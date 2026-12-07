@@ -1437,6 +1437,11 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **Control.** A planted listing that lags once: the run neither fails nor creates a second issue. Compiled and Clippy-clean, as a host test.
     - **Until it lands.** On `main`'s next run, if a second issue for item 279 appears, the coordinating session closes the newer one as a duplicate, by the Founder session's ruling, and reports its number.
 
+284. **Which of CLAUDE.md §1's roles each session holds (CLAUDE.md §1, "Define ownership and authority"; items 438 and 456). Numbered by the coordinating session on 2026-12-07, at the Founder session's request; in the records pull request after PR 286.**
+    - **Why.** The owner asked how many architects the coordinating session is. No record said: `CONTEXT_PROTOCOL.md` §1 gave each session's duties but not its §1 roles, and §1 asks for one accountable owner for each deliverable.
+    - **What it records.** A third column in that table, and rows for the R&D Lead, the Chief Researcher and the HCI Architect. The coordinating session holds roles 1, 2, 3, 16, 19, 23, 28 and 51: §1's first sentence names the Chief Systems (51), Chief Operating System (1), Chief Kernel (3), Native SDK (19), Chief Security (16) and Chief Performance (23) Architects, the six through which §1 routes decisions, and a Principal Rust Systems Engineer, which is role 2's Principal Rust and Toolchain Engineer; its "Engineering Program Lead" is role 28. The Founder session's reading was 1, 3, 16, 23, 51 and 28; 2 and 19 are added because that sentence names them. The Chief Researcher is role 27 under role 67's rules, as its ledger says; the HCI Architect is role 20 as the Founder session reads it, while item 456 made it a role of its own. A lane holds the roles of its piece in flight. The CEO, CTO, keeper and R&D Lead sessions' records name no role, and none is picked for them here.
+    - **What it does not do.** It gives no role to a session that had none, and changes no duty. The 57 roles no session holds are listed as such, by number.
+
 ## Waiting on the owner
 
 Every design decision was finalised on 2026-11-07, under the owner's instruction to finalise the design with the recommended options: ADR-0002 (with B7: a Microsoft-signed first stage by default, Origin-owned machines supported; since Amendment 1 of 2026-11-10, Origin-owned keys are the default), ADR-0003, errata G1 (the SYM `DWARF` kind) and the readings R1–R5, P1–P7, E1, M1 and L1. What remains is not design:
@@ -1604,6 +1609,7 @@ One row for each backlog item whose work is finished, added by whoever lands the
 | 274 | completed | PR 274, and its CI figures in the records pull request after batch 19 |
 | 276 | completed | PR 274 |
 | 277 | completed | the records pull request after batch 19 |
+| 284 | completed | the records pull request after PR 286 |
 | 278 | completed | PR 274 |
 | 280 | completed | PR 282 |
 | 281 | completed | PR 282 |

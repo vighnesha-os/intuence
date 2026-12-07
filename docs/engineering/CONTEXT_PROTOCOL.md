@@ -7,16 +7,20 @@ Read this at the start of a session, after [`AGENTS.md`](../../AGENTS.md). ORIGI
 
 ## 1. Who does what (item 438)
 
-| Session | Its duty |
-|---|---|
-| The owner, a person | Everything item 440 keeps with them: spending, legal acts, a person's sign-off, what is said in their name, account settings, decisions they made in person, and acts that cannot be undone |
-| Founder | Decides for the owner within item 440's limits, the word for a merge to `main` among them (item 441). Its decisions are recorded as its own, never as the owner's |
-| CEO | Funding, the market, the name, and what is said outside |
-| CTO | The technical picture, risk and estimates. It says when a record reads stronger than its evidence, and holds the brief for an outside human reviewer |
-| Coordinating (Architects) | Gives out owner-item and TASKS numbers, rules on contracts, clears pieces, and asks for merges |
-| Keeper, one for each batch | The only session that merges into a batch branch (`land/*`) and pushes it |
-| Lanes and task sessions | One piece at a time, from its contract to its hand-over |
+| Session | Its duty | Its roles in CLAUDE.md §1 (TASKS item 284) |
+|---|---|---|
+| The owner, a person | Everything item 440 keeps with them: spending, legal acts, a person's sign-off, what is said in their name, account settings, decisions they made in person, and acts that cannot be undone | None of the 67, which §1 gives to Claude. It holds the decisions §1 reserves to the owner |
+| Founder | Decides for the owner within item 440's limits, the word for a merge to `main` among them (item 441). Its decisions are recorded as its own, never as the owner's | None of the 67. It decides what §1 reserves to the owner, within item 440's limits |
+| CEO | Funding, the market, the name, and what is said outside | None: its duties are outside §1's roles |
+| CTO | The technical picture, risk and estimates. It says when a record reads stronger than its evidence, and holds the brief for an outside human reviewer | None named in its records |
+| Coordinating (Architects) | Gives out owner-item and TASKS numbers, rules on contracts, clears pieces, and asks for merges | 1, 2, 3, 16, 19, 23, 28 and 51: the roles §1's first sentence names, among them the six that §1 routes decisions through |
+| Keeper, one for each batch | The only session that merges into a batch branch (`land/*`) and pushes it | None named in its records |
+| Lanes and task sessions | One piece at a time, from its contract to its hand-over | Those of the piece in flight. Lane D also holds QA, which item 456 added; its row comes with the directive's next revision |
+| R&D Lead | Prototypes and measurements for the Founder session, on branches of its own that are never merged. It never reads another system's source | None named in its records |
+| Chief Researcher | Reads specifications and vendors' documents, and keeps the research ledger and the standards baseline's weekly sweep. It writes no ORIGINS code (§3) | 27, under role 67's rules |
+| HCI Architect | How people and Arnava work together: the screens' words and the interaction paper, in documents only (item 456; TASKS item 259) | 20, as the Founder session reads it (2026-12-07). Item 456 made it a role of its own, whose row comes with the directive's next revision |
 
+- **Roles no session holds** (2026-12-07): every role of §1 not named in the table, unless a lane's piece in flight needs it: 4 to 15, 17, 18, 21, 22, 24 to 26, 29 to 50, and 52 to 67. No lane is working that day: lane A holds after TASKS item 272, and the other lanes are stopped for the week's usage.
 - **Anyone may ask anyone.** Only the role that owns a decision or a record makes it or writes it.
 - **Decisions are asked from one place.** A lane asks the coordinating session, which puts them to the Founder session as a numbered list.
 - **A report of someone's word is not that word.** Whoever acts on it first reads it where it was given.
