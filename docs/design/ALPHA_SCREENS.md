@@ -16,6 +16,8 @@ TASKS item 259, part 1, for item 255. 2026-12-03, by an AI session, against batc
 
 The leaf chooses words and nothing else. The verdict, the counts and the record stay as they are, and a machine that names itself wrongly gets a wrong sentence and no better result.
 
+*Accepted, not built yet (TASKS item 282, 2026-12-07):* one more failure, or a check not measured, will no longer take "expected" away from a failure that this machine expects. Case (c) then keeps that failure's mark, and still asks for a report. The words are under "Accepted, not built yet", after case (c).
+
 ## Page 1: the limits, with the progress under them
 
 Drawn before the first check, and left there until the last has ended. So it can be read in peace, and a person whose start hangs still sees how to leave. Here in case (a), while it runs:
@@ -143,6 +145,33 @@ The page is the same but for these rows, here with "speculation controls" as the
 - **All passed, in every case:** `RESULT: all 84 checks passed.` There is no failure, no row about "degraded" and no request to report.
 - **The picture failed.** It comes after the checks and is not one of them, and it fails nowhere without a fault. So no failure is expected beside it. If every check passed, the row is `RESULT: all 84 checks passed, but the picture FAILED. Please report it.`, and the one about the record is `START-HERE.txt says how to report it.` *(The building session's words, after the review. The Founder session has not read them.)*
 - **A part that was not tested.** A check passes on a machine that has nothing for it to test, and the picture needs a screen. The package's machine always has every part, so there it is a fault, and nothing is expected beside it. The parts are the disk, the network and the picture, which have rows of their own, and seven that have none: device protection (the IOMMU), a second processor, device interrupts, disk interrupts, the firmware's tables, the loader's random value, and the full record itself. TASKS item 253's sixth part lists every check that passes untested, and why each is one of these or not. With a failed check the result is as above, with "Please report it." If every check passed: `RESULT: all 84 checks passed, but a part was not tested. Please report it.`, and the same row about the record. The part's own row says which and why, as below. The seven have their names in the record and in the terminal alone, as the result asks for the report. *(The coordinating session's words, after QA's second and third readings on 2026-12-04. The seven names are the building session's.)*
+
+### Accepted, not built yet: an expected failure beside another one (TASKS item 282)
+
+*The HCI Architect's words, which the Founder session accepted under item 440 on 2026-12-07. Lane B builds them after TASKS item 269. Until then the pages are as above.*
+
+Today one switch decides both the mark "(expected here)" on the rows and ", as expected here." in the result, and anything else that is wrong turns it off. Take a slow Mac: "speculation controls" fails, as it always does on QEMU's software processor, and "wait timing" is not measured. The first page has said "One X is expected in this row", but the last page says nothing of it and asks for a report.
+
+- **The rule.** A failed check keeps "(expected here)", on its row and in the result, whenever this machine expects it. Another failure, or a check not measured, no longer takes the mark away. Four things still take every mark away, as in case (c): the package's whole machine was not there, a part did not work, a check did not run, or a fact was never collected. Every result in which anything else is wrong still ends "Please report it."
+- **The result.** Only a part in brackets is added after the count. Every other word stays as it is. With 85 checks:
+
+| What failed | The result |
+|---|---|
+| Nothing | `all 85 checks passed.` (as today) |
+| Nothing, and 1 check not measured | `84 of 85 checks passed. 1 not measured. Please report it.` (as today) |
+| Only expected checks | `84 of 85 checks passed. 1 FAILED, as expected here.` (as today). Under KVM: `83 of 85 checks passed. 2 FAILED, as expected here.` |
+| Only expected checks, and 1 not measured | `83 of 85 checks passed. 1 FAILED (expected here), 1 not measured. Please report it.` Under KVM: `82 of 85 checks passed. 2 FAILED (expected here), 1 not measured. Please report it.` |
+| One expected check and one not | `83 of 85 checks passed. 2 FAILED (1 of them expected here). Please report it.` |
+| The same, and 1 not measured | `82 of 85 checks passed. 2 FAILED (1 of them expected here), 1 not measured. Please report it.` |
+| Only checks that are not expected | `84 of 85 checks passed. 1 FAILED. Please report it.` (as today) |
+| The same, and 1 not measured | `83 of 85 checks passed. 1 FAILED, 1 not measured. Please report it.` (as today) |
+
+- **The rows under it.** A failed check that this machine expects has "(expected here)" after its name, and its machine's text (QEMU's software processor's, or KVM's), even when the result asks for a report. The row about the record follows the result. One that asks for a report keeps `It calls this result "degraded". START-HERE.txt says how to report it.`
+- **Why brackets.** They repeat the mark of the rows just below, so the eye matches the two. "Please report it" then means the result as a whole. A sentence of its own, such as "The failure was expected here.", would stand just before "Please report it." and make "it" read as the expected failure. **(A)** That a person reads the brackets so, and still reports.
+- **Why "here",** and not "on this computer": the failure is expected of the virtual machine, not of the person's computer. "On this computer" would tell a Mac's owner that their own Mac lacks the guards.
+- **No new result ends with `expected here.`** The start files and `is_good` take a result that ends with `as expected here.` as one that needs no report. `was expected here.` ends with the same letters.
+- **The four new results are longer than their row:** up to 103 columns with `  RESULT: ` before them. So each goes on in the next row, and the page must still fit in its 24 rows.
+- **Not changed:** "did not run", and the words for a failed picture or a part that was not tested, stand without "expected", as above. So does AMD's family 1AH or 19H with no hypervisor: nothing is expected there, and the result asks for a report, since the project wants to hear of a start on a real computer.
 
 ## What the kernel fills in. Every other word is fixed
 
