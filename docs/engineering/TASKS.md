@@ -14443,3 +14443,133 @@ Numbered by the coordinating session on 2026-12-06, from lane A's note in TASKS 
 | Architecture contract | The coordinating session's contract of 2026-12-06: xtask makes the folder before it writes the signed image |
 | Required tests | A run in a fresh target folder inside `exclusive`, with a control at `main`; the 29 quick gates |
 | Acceptance | The control fails at the signed image and the fixed run passes; the gates pass |
+
+### 103. CPU accounting from the TSC at every switch (ADR-0020 S14; plan P12)
+
+Built by lane A on `claude/lane-a-t103`, cut from `main` at `2643bb5a`, on 2026-12-07, under the coordinating session's contract (`t103-contract.md`) and owner item 484's usage rule.
+- It follows the coordinating session's rulings of 2026-12-07 on lane A's three questions (`t103-questions.md`), written here as the contract asks.
+- No person has reviewed it. As shared kernel scheduling code, it belongs on TASKS item 225's list for the first human review.
+
+**The rulings.**
+- **Q1, yes.** Source ownership grows by two files beyond `sched.rs` and `runqueue.rs`:
+  - `threads.rs`, for the `Account` field in `threads::State` only. It is charged under the record locks the switch already takes, and an exiting thread is charged inside `on_exit`'s closure.
+  - `process.rs`, for two `AtomicU64` sums, run and scaled run, added with Relaxed ordering at a user thread's switch-out. The reason stands beside them: each is a counter read alone, with no other data published through it.
+  - Ready-wait starts stay in `runqueue.rs`, and a move's source part rides in `Departed`.
+- **Q2, yes, with (d1).** One RDTSC on the wake path, only when the woken thread's queue is the waker's own. A wake-up from another processor stays unstamped, marked by a bit, until the owner's next scheduling event.
+  - **A limit:** a pull closes the source's part at the source's last own reading, so a move can lose up to one tick of the thread's wait.
+  - (d1)'s RDTSC is part of the accounting's cost, so CL55 names it beside the switch's.
+  - The signatures of `wake`, `push`, `depart` and `arrive` stay; `cargo xtask loom` ran all the same.
+- **Q3, yes to checks 1 to 5, on two conditions.**
+  - Check 2 is a timing check. It was tried on the large machines under QEMU's software processor, in `boot-matrix` and in a round of its own beside spinning shells (below). Where its premise cannot hold on a slow host it would end "not measured", as TASKS item 278 rules, never as a pass. Its premise held on every machine tried, the large ones under load included, so the proof has no "not measured" case: check 2 passes or fails the boot.
+  - The process sums are host-tested only. That is a limit: a boot check of them would come from a user program in the proof, later.
+- **Q4, (a): the thread record grows from 128 to 192 bytes.** The account's 48 bytes found no room in the record's two 64-byte lines. `threads.rs`'s assert says 192, with the reason beside it, and keeps its history; no field moved and no `repr` changed (R1, R2).
+  - ADR-0020 has a dated note under S14 that changes no decision (R5). The older records that say 128 stay as history: ADR-0020's note of 2026-11-22, TASKS' entries for 92, 93 and 98, and SOURCE_PROVENANCE's line on the pin count.
+  - Two comments in origin-sync's `threads.rs` tests said the kernel asserts 128 bytes; they now say it did, and that it is 192 since this item. Comments only.
+  - CL55 names the record's extra line beside (d1)'s RDTSC (R4).
+  - `try_update` replaces two `fetch_update` calls of this item's own code, which Rust 1.100.0 deprecates (R6). `cargo xtask loom` printed no warning at `origin_sync`'s `models.rs:1036`, which R6 asked to report and leave: its `take` calls `fetch_update` on Loom's `AtomicU32` (`models.rs:263`), and the gate shows the models' build and runs Clippy with `-D warnings`.
+  - `cargo xtask check` stopped at the Loom control `run_queue_wake_readies_nobody`, whose text spanned the spot in `RunQueue::wake` where this item put the ready-wait stamp. Its `from` and `to` now carry the two new lines and the plant is unchanged (`12db761d`); with it `cargo xtask loom` passed all 96 models and caught all 148 controls.
+
+**What it builds.**
+- **One clock per processor.** Each run queue keeps its processor's own TSC reading, set by `RunQueue::begin` from one RDTSC at the start of every scheduling event (`sched::with_queue`) and never lowered. Every time below is a difference of two readings of one processor's clock (N10). The queue's first event is its start.
+- **At every switch** (`RunQueue::account_switch`, inside `switch` and `preempt_for_wake`), the stretch since the running context switched in goes to the processor's busy or idle time, and is kept as the last stretch.
+  - Under the outgoing record's lock, the one the switch already takes for the FPU save, `with_queue` charges it to the thread's `Account`: run time, run time scaled by the capacity the queue noted at its last tick (`scaled_time`, in 128 bits), and a voluntary or involuntary switch by how the switch was made (`Leave`: the tick and a reschedule are involuntary; a yield, a sleep, a block and an exit voluntary).
+  - The same charge goes to the thread's process, if it has one, by a saturating compare-and-swap on each of the two sums (`Process::charge_cpu`).
+  - An exiting thread is charged inside `on_exit`'s closure, before its record can be given back. A spawn starts its record's account at zero.
+- **Ready-wait** (from becoming ready to running, on one processor):
+  - What a processor makes ready in its own scheduling event (a sleeper that falls due, a preempted thread that stays ready) waits from its clock.
+  - What another processor makes ready (a wake-up, a spawn, an arrival) is marked unstamped, and the owner stamps it at its next event, or at once by (d1) when the waker is the owner.
+  - A switch-in closes the incoming thread's wait into what its slot owes, and `follow_thread` settles that into its record under the lock it already takes.
+  - A move closes the source's part at the source's clock and carries it, with the moves made so far, in `Departed`. The destination adds one move and opens its own part. Two processors' readings are never subtracted.
+- **Capacity** is read at each tick (`capacity::current`) and kept in the queue, so the switch path makes no call across crates. A change of capacity reaches scaled time at most one tick late.
+- **Overflow:** every counter adds with saturation, and `Times::whole` checks its arithmetic. The choice is written beside each.
+- **Nothing new on the switch path takes a lock or allocates.** The charges ride under the locks the switch already holds.
+- **Readers:** `sched::accounts_on` and `sched::times_on`, for the kernel's proof only. No program can read a counter in this task (the contract; S14's rights wait for ADR-0011's accounting interface).
+
+**The record's layout (Q4, R2),** measured on the kernel's target (`x86_64-unknown-none`, rustc 1.100.0) from deliberate type errors in a scratch export of the commit, in which the record's and the spin lock's fields were made public so that `offset_of!` could name them (never committed). `State` is 144 bytes, aligned to 8: `fpu` at 0 (24 bytes), `stack` at 24 (56), `user` at 80 (8), `ending` at 88 (8), `account` at 96 (48). The record is 192 bytes, aligned to 64; `Record` and `SpinLock` have Rust's default representation. In it: `location` at 0; the spin lock at 8, its `State` at 8 and its lock flag at 152; `generation` at 160, `pins` at 164, `hard` at 168, `movable` at 172 and `balanced` at 173.
+- So the account takes bytes 104 to 151, across the record's second and third lines.
+- The lock flag, the generation, the pin count, the hard affinity and the two flags are now in the third line. In the 128-byte record they came after a 96-byte `State` and so were in the second line (by the same placement; the base's offsets were not measured, only its sizes, 128 and 96). The compiler's layout moved them, not the source. A switch touches three lines of the record where it touched two.
+- No reordering in this item (R2). R4's trends (below) cannot show what touching a third line costs: QEMU's software processor models no cache, so they show the extra instructions only, and the context switch came to the base's within its spread. The line's cost is owed to hardware, with B25 (CL55).
+
+**Memory (Q4, R3).**
+- **Each processor, the thread records.** A `threads::Processor` is 6,400 bytes; its block of 32 records is 6,208 (32 × 192 and the block's own 64), 2,048 bytes more than with 128-byte records. The boot processor's is in the kernel's image, in `.bss`; each other processor's is an element of the threads table's one heap allocation (ADR-0008 Amendment 1, D1).
+- **Each processor, the run queue.** The queue's accounting state (`runqueue::Accounting`, in `sched::QUEUES`' per-CPU table) is 448 bytes: the 16 slots' ready-wait starts (128) and owed parts (256), and the clock, start, running stretch, last stretch, busy and idle sums, capacity and unstamped mask (64 with padding). Lane A's figure for the coordinating session's ruling on R3 left this out.
+- **Measured at boot.** The boot line "CPU indexes" (`origin_frame::smp`, `smp.rs:979`) gives the bytes per index of the 32 per-CPU tables together: 8,688 at `2643bb5a`, and 11,184 at this item's head on all 62 boots of `boot-matrix` that print it, from 1 to 67 processors, none holding a processor back: 2,496 more, the 2,048 of the records and the 448 of the queue. On the 67-processor machine that is 66 × 11,184 = 738,144 bytes for the processors other than the boot processor.
+- **At the most processors the kernel accepts.** No count is compiled in; the bound is the kernel stacks' region's address space, 262,144 processors (`origin_frame::stack::MAX_PROCESSORS`). There the 32 tables would take 262,143 × 11,184 bytes, 2.73 GiB (2.12 GiB before this item; lane A's earlier figure, 2.62 GiB, left out the queue's 448 bytes, 112 MiB at the bound). The threads table's share is one contiguous run of physical frames, 262,143 × 6,400 bytes, 1.56 GiB: this item raises it by half, from 1.06 GiB.
+- **When the tables do not fit.** The heap has no bound of its own: a large allocation is a first-fit run of physical frames (`FrameAllocator::allocate_run`). `PerCpu::size_with` (`percpu.rs:185`) sizes each table for the largest count whose memory `try_reserve_exact` can have, and keeps at least the boot processor's index. The processors past the fewest any table holds stay in firmware, counted and named by the same boot line's "held back:" part (`smp.rs:979`; ADR-0008 Amendment 1, D3). So the worst this item can cause on a machine without the memory is processors held back, never a failed boot (the coordinating session's ruling on R3's figures, which rests on this path and not on the figure). No machine near that count was booted; the largest had 67 processors.
+
+**The proof "CPU accounting"** (Report, after "scheduling classes", the 86th check), on a processor other than the boot processor where there is one (`accounting_proof.rs`):
+1. **Every stretch is charged once.** On every processor online, busy time, idle time and the running context's open stretch come exactly to its clock less its start, all its own readings, read under its own queue's lock.
+2. **Each one's wait is the other's run, and each one's run is its own measure.** Two equal threads that never yield share one processor for 1 s. Each one's ready-wait comes to the other's run time within 1% of their runs and one tick. Each one's run time comes to its own measure within 10%: the sum of the steps between its successive TSC readings shorter than a quarter of a tick. That second relation is ADR-0020 S23's row for this proof, which lane A's Q3 had left out; it was added before any gate ran (`9b9ed27d`).
+3. **Switches are counted by kind.** Both threads were preempted, and a thread that yielded 20 times beside them gave the processor up at least 20 times by its own act.
+4. **Moves are counted.** With two processors taking part in moves, a movable thread moved 4 times between the boot processor and the first other has 4 moves in its account. On one processor the line says so and the case is not run (ADR-0013 R6).
+5. **B25.** The accounting steps of a switch (the clock, a charge, a settle and a process's compare-and-swap) are timed in a loop of 4,096 rounds and printed against B25's 20 ns, a trend that judges nothing.
+
+A failure ends its line ": scheduler failed", a boot failure under QEMU, forgiven on no machine. xtask's markers require every outcome true on every machine of `boot-test` and `boot-matrix`.
+
+**Host tests** (`runqueue::tests::accounting`, seven): a move closes the source's part and opens the destination's, with clocks 9×10¹² apart; moves before a switch-in add up part by part; a preempted thread waits exactly while the other runs; a thread made ready elsewhere waits from its owner's next stamp; every stretch is charged once and a process's sums are its threads' charges; `Times::whole` is true only when every stretch is charged; a charge counts its kind and scales without loss.
+
+**The large-machine round** (2026-12-07, 15:29 to 15:43 UTC, at `12db761d`). The 65-processor machine and the 67-processor sparse one were each booted twice idle and twice beside three spinning shells on the Mac, under QEMU's software processor, the trial the ruling on Q3 asks of a timing check. It ran in turn B after `boot-matrix`, which boots the same two machines once each, and not before the gates: turn A, which would have run it first, stopped at the build on the record's size (Q4). All eight boots passed.
+- **Check 2 held on all eight.** Each thread's wait came to the other's run within 1% and a tick, with runs from 478 to 521 ms. Each one's run came to its own measure within 10%: the widest was 495 ms against 475 ms measured, about 4%.
+- **None said "not measured".**
+- **Check 1 held:** every processor's stretches came to its clock, on 65 of 65 and 67 of 67.
+- **B25's loop** printed 88 to 377 ns, a trend.
+- **Scheduler fairness failed on five of the eight boots,** and xtask forgives it on these two machines, which are oversubscribed and named (ADR-0013). That proof is not this item's. No round at the base ran beside this one, so whether this item's steps change how often it fails there is not known.
+
+**The trends (R4),** which claim nothing. `boot-test`'s kernel boot ran three times at the base `2643bb5a` and three at `12db761d`, alternating, each in its own fresh export and target. It ran on 2026-12-07, 15:46 to 15:51 UTC, on the development Mac (QEMU 11.1.3 TCG, AC power), right after the round.
+
+| Line | Base `2643bb5a` | Head `12db761d` |
+|---|---|---|
+| Context switch, a yield ping-pong of 3 contexts | 1,844, 1,922 and 1,790 ns | 1,847, 1,847 and 2,058 ns |
+| IPC ping-pong round trip between two processors | 73,222, 77,021 and 75,097 ns | 68,045, 68,771 and 83,523 ns |
+| Wait queues' ping-pong, woken by IPI | 22, 20 and 21 µs | 25, 28 and 23 µs |
+| Ports: 30 round trips by two processes | 164, 140 and 139 µs | 142, 145 and 159 µs |
+| B25: accounting at a switch | (none) | 90, 88 and 89 ns |
+| Bytes per CPU index ("CPU indexes") | 8,688 | 11,184 |
+
+- **Context switch and IPC.** The medians are 1,844 and 1,847 ns, and 75,097 and 68,771 ns. No difference shows beyond each side's own spread.
+- **Wait queues.** The ping-pong was slower in all three runs at the head (23 to 28 µs) than in all three at the base (20 to 22 µs). Three runs a side under QEMU's software processor cannot say whether that is this item's. It is named here as a trend to watch on hardware beside B25, not as a measured cost.
+- **Ports** show no difference.
+- The base's boots passed 84 of 85 proofs, the head's 85 of 86 (the 86th is this item's); each failed only "speculation controls".
+
+**Gates** at `12db761d` (QEMU 11.1.3 TCG on the development Mac, on AC power, 2026-12-07, 14:02 to 15:46 UTC, in one turn of `cargo xtask exclusive`), each at its first run with no failed-boots unless said:
+- The keeper's 31 quick gates: all passed.
+- The compile turn: the build; the kernel's library tests, 739 passed, 0 failed, 1 ignored; its doc tests, 3 passed.
+- `cargo xtask check`: passed, 3,783 tests passed, 0 failed, 34 ignored.
+- `cargo xtask loom`: all 96 models passed and all 148 negative controls were caught (195 model runs).
+- `cargo xtask boot-test`: 19 of 19 scenarios; the kernel boot's verdict "85 of 86 proofs passed; failed: speculation controls", as at the base (whose own boot passed 84 of 85: the trends, above).
+- `cargo xtask boot-matrix`: passed, in 51 minutes. The CPU accounting line ended true on every machine, from 1 to 67 processors, and check 2 held on each; none said "not measured". Fairness was forgiven once, on the 65-processor machine, which names itself oversubscribed (65 guest processors on 10 host threads; ADR-0013). No `failed-boots`.
+- `cargo xtask package-test`: passed, with the count at 86; the start without disk, device protection and second processor asked for a report, as it must.
+
+**Controls** (also in ADR-0013). Each plant is an edit to a scratch export, never to the tree, and each built and passed both Clippy runs before it was judged. They ran on 2026-12-07, 15:43 to 15:46 UTC, Rust 1.100.0, QEMU 11.1.3 TCG on the development Mac, on AC power, at `12db761d`, in one fresh export. Without a plant the export passed both Clippy runs, the run queue's seven accounting tests and the kernel boot (its line "on 2 of 2 … ended true").
+
+| Control | Planted | Result |
+|---|---|---|
+| C103-1 | A stretch of slot 0, the boot or idle flow, while it is not idle is charged to neither busy nor idle time (`RunQueue::account_switch`) | The kernel boot's line said "every processor's busy, idle and running stretch its clock since its start on 1 of 2": scheduler failed, and `boot-test` failed. The seven accounting host tests passed with it, so the boot is this plant's only catch |
+| h1 | A move carries only what was owed before, without closing the source's part of the wait (`RunQueue::depart`) | Exactly `a_move_closes_the_source_s_part_and_opens_the_destination_s` and `moves_before_a_switch_in_add_up_part_by_part` failed, "5 passed; 2 failed" |
+| h2 | A move's count is 1, not one more than the moves carried (`RunQueue::arrive`) | Exactly `every_stretch_is_charged_once_and_a_process_sums_its_threads` and `moves_before_a_switch_in_add_up_part_by_part` failed, "5 passed; 2 failed" |
+| h3 | A preempted thread that stays ready does not start its wait at its switch-out (`RunQueue::account_switch`) | Exactly `a_preempted_thread_waits_while_the_other_runs` failed, "6 passed; 1 failed" |
+| h4 | A wake-up stamps its thread at once, with the clock of the owner's last event, in place of marking it unstamped (`RunQueue::wake`) | Exactly `a_thread_made_ready_elsewhere_waits_from_its_owner_s_next_stamp` failed, "6 passed; 1 failed" |
+| h5 | A charge hands the process its run time where its scaled time belongs (`Account::charge`) | Exactly `a_charge_counts_its_leave_and_scales_without_loss` and `every_stretch_is_charged_once_and_a_process_sums_its_threads` failed, "5 passed; 2 failed" |
+| h6 | A processor's times leave out the running context's open stretch (`Times::whole`) | Exactly `every_stretch_is_charged_once_and_a_process_sums_its_threads` and `times_are_whole_only_when_every_stretch_is_charged` failed, "5 passed; 2 failed" |
+| h7 | Scaled time in 64 bits, saturating where 128 bits would not (`scaled_time`) | Exactly `a_charge_counts_its_leave_and_scales_without_loss` failed, "6 passed; 1 failed" |
+
+**Limits.**
+- **Not measured on hardware.** QEMU's software processor and, once the batch lands, CI's KVM guests only. A20-S14 is `built`, never `done`, until a declared machine runs it.
+- **A move can lose up to one tick of the thread's wait** (Q2): a pull closes the source's part at the source's last own reading.
+- **A spawn from another processor** is stamped at the target's next event, up to a tick later, since a spawn sends no IPI.
+- **Capacity** reaches scaled time at most one tick late. Under QEMU every processor reports full capacity, so scaled time equals run time at boot; the host tests carry the scaling.
+- **Interrupt time is not split out** (S14, at M3): an interrupt is charged to the context it interrupted.
+- **The process sums are host-tested only** (Q3). A boot check would need a user program in the proof.
+- **No reading interface** for programs (ADR-0011). Only the kernel reads the counters.
+- **B25** is a trend, and its loop times the steps `with_queue` adds, not `account_switch`'s own additions inside `switch`, nor (d1)'s RDTSC on the wake path.
+- **No "not measured" case.** Check 2's premise held on every QEMU machine here. On a host where it cannot hold, the check would fail the boot rather than pass it, and TASKS item 278's "not measured" would be added then.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 103 (plan P12) |
+| Objective | ADR-0020 S14: at every switch, the outgoing thread charged its run time and its capacity-scaled run time by its processor's own TSC; per thread, ready-wait in parts per processor, voluntary and involuntary switches and moves; per processor, busy and idle time; per process, its threads' sums |
+| Source ownership | `framekernel/src/runqueue.rs`, `sched.rs`, `threads.rs` (`State.account`), `process.rs` (the two sums), `accounting_proof.rs`, `bootproof.rs`, `lib.rs`, `alpha_page/tests.rs` (the count); xtask's `main.rs` (markers), `alpha.rs` (the count) and `loom.rs` (one control's text, which follows `wake`); the records named in the records' commit |
+| Architecture contract | ADR-0020 S14, S23 and N10; ADR-0013 R1 (b), R6. No ABI or format change |
+| Security invariants | No counter readable outside the kernel; counter arithmetic saturating or checked, the choice written beside it; nothing new on the switch path takes a lock or allocates |
+| Performance constraints | B25 (20 ns, CL55), a trend. One RDTSC per scheduling event and one on a local wake-up |
+| Acceptance | The proof on every `boot-test` and `boot-matrix` machine, check 2 tried on the large machines first; C103-1 and the host-test plants caught; `package-test` with the count at 86. Met at `12db761d`, under QEMU only: the proof on every machine of `boot-test` and `boot-matrix`, check 2 on the large machines in `boot-matrix` and in the round; C103-1 and h1 to h7 caught; `package-test` with the count at 86. No person has reviewed it |
