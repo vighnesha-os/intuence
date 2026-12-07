@@ -164,7 +164,7 @@ fn run(bsp: CpuIndex, tsc_hz: u64, word: u8) -> Option<(u64, [u32; BUCKETS])> {
         return None;
     }
     let mut counts = [0u32; BUCKETS];
-    for (pair, value) in counts.chunks_exact_mut(2).zip(packed) {
+    for (pair, value) in counts.as_chunks_mut::<2>().0.iter_mut().zip(packed) {
         pair[0] = *value as u32;
         pair[1] = (*value >> 32) as u32;
     }
