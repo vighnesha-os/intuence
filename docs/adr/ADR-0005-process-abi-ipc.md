@@ -461,3 +461,24 @@ The work is bounded by the child's limit on mappings, and it is on no hot path.
 - K5's single source becomes the Package Service's once it exists. Since the CIT is extended only by the Package Service, that is the first time a call adds to it.
 
 **Performance cost (ADR-0018 V3).** Unmeasured, owed (cost ledger rows CL66 and CL67): the first fill of each page of a sealed mapping hashes that page and compares it (CL66, TASKS item 244); each start reads and compares one count for each unsealed object mapped into the child, within its limit on mappings (CL67, TASKS item 246). Both are new paths, and no existing call does more work.
+
+## Amendment 14 (Accepted, 2026-12-07, by the Founder session under item 440, as owner item 508): the keyboard object, for typed input
+
+**Performance cost** (ADR-0018 V3): Unmeasured, owed: ADR-0022's "Cost", ledger row CL73, against budget B27. One new call; nothing changes on the switch, tick or other system-call paths.
+
+**Decision.** ADR-0022 (accepted the same day, items 501 to 509) adds to `origin.kernel`, each at the next free value, checked on every branch on 2026-12-07:
+
+- **The object type `keyboard`, 8** (after `timer`, 7). The kernel's keyboard lender makes one for each loan of the keyboard, charged as the display's device object is (Amendment 12), and it carries its loan's number. It raises one signal, `readable`: while its loan is the present one and an event is queued, and once, at its loan's end, after which it never changes.
+- **Its rights, `keyboard_rights` = `read | wait`,** generated as `KEYBOARD_RIGHTS` in the kernel's `types.rs` and held equal to `origin-abi`'s by the existing test. The handle can be neither duplicated nor sent.
+- **The start record's role `keyboard`, 8,** "the keyboard, lent to this process". Its entry's type is `keyboard` and its rights are `read | wait`. Role 7 is `image` (Amendment 13, K5). A program that was not lent the keyboard has no such entry. Until a launcher lends it, only the boot proof does.
+- **The status `loan_ended`, -15,** appended after `not_found` (-14), as new statuses always are.
+- **The call `keyboard_read`** (ADR-0022 I1): up to 64 events, never blocking. It compares the handle's object's loan number with the present loan's, never the caller's process. It answers `ok`, `should_wait`, `loan_ended`, `invalid_args`, `fault`, `bad_handle`, `wrong_type` or `access_denied`.
+- **The keyboard among the objects that `object_wait_async` watches** (Amendment 7, F2), with the signal `readable`.
+
+Together they are one step of `user-abi`. System-call numbers stay private to each release.
+
+**Evidence.** ADR-0022, at `be4ec5a4` when it was decided; `sdk/interfaces/origin.kernel.oidl` at `2643bb5a`: status ends at `not_found` = -14, `object_type` `timer` = 7, `start_role` `image` = 7.
+
+**Cost.** As ADR-0022's "Cost": owed, against budget B27.
+
+**Migration.** `origin.kernel.oidl`, the generated `types.rs` and `origin-abi` change together, with the `user-abi` step, when TASKS item 289 builds K3. Until then nothing in the tree uses these values.

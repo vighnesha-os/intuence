@@ -1763,3 +1763,26 @@ The transmit ring's result holds when every frame was sent and taken back and no
 **Performance cost (ADR-0018 V3).** None, by construction: the proof already runs at every boot, and only its result is now returned and counted. With item 464 a boot that has a virtio card takes at most 20 ms longer for each try, and one try is enough where the ring fills.
 
 **Migration consequences.** `framekernel::bootproof`'s table, its host test and this inventory change together. No ABI or format changes.
+
+## Amendment 5 (Accepted, 2026-12-07): a network that is not QEMU's own is "not checked"
+
+**Status: Accepted by the Founder session on 2026-12-07 under owner item 440 (decision sheet item 496), as the coordinating session proposed it, with conditions N1 to N3. Not built yet: TASKS item 288 builds it.** It follows from the Chief Security Architect's ruling R1 to R6 on finding SF-1, which the Founder session accepted the same day. That ruling holds the network card's proof to QEMU's own network. One AI session wrote this text, and no person has reviewed it.
+
+**What changes.** Amendment 4 said that the proof cannot tell another network from a broken receive path, so a machine on another network counts as failed, "for now". With TASKS item 288 the proof checks the first DHCP OFFER against QEMU's user network's plan before it sends anything but the DISCOVER: the address offered 10.0.2.15, the mask 255.255.255.0, and the server identifier and router both 10.0.2.2. It can now tell the two apart in one case.
+
+- **An OFFER or ACK arrived and does not match the plan.** The receive path worked, and the network is another one. The proof stops as R2 says: it sends nothing more, resets the card and reads the reset back before giving up its memory, and masks its vectors. It returns a fourth answer, **not checked**. The verdict counts it as TASKS item 278 counts `not measured`: never as passed, never as failed, and named apart (`; not checked: network card`). The boot is degraded.
+- **No OFFER in time.** That cannot be told from a broken receive path. It stays **failed**, as Amendment 4 says, after the same stop. Its line says that no offer came and ends `virtio-net failed`.
+- **No card, or a card that is not virtio,** is still nothing to test, as before.
+
+**Conditions** (the Founder session's):
+- **N1. Only where the network can differ.** Every boot of the default scenario must pass the network proof: in CI, in `boot-test`, in `boot-matrix` and in `package-test`, all on QEMU's user network as the alpha's launcher sets it. So `not checked` is among `cargo xtask`'s failures, as `not measured` is, and `check_kernel_log` fails on it. Otherwise a regression that misreads QEMU's own OFFER would hide as "not checked". The one boot that expects it is TASKS item 288's boot on QEMU's user network moved to 192.0.2.0/24 (RFC 5737). A control plants a misread of the offered address in the default scenario, and that boot must fail.
+- **N2. No peer's numbers in the record.** The proof's line for `not checked` names no address, mask, router or MAC that the peer sent. Testers send their records, and their network's numbers are their own.
+- **N3. On the tester's path, `not checked` is named, never passed, and the result ends "Please report it."** The launcher always gives QEMU's own network, so a `not checked` there means something was changed. The page's words are decision sheet item 497's.
+
+**It is not a security boundary.** A peer that answers as QEMU's network would passes the check (the Chief Security Architect's R4). The residual is DS2 in `docs/engineering/THREAT_MODEL_SYSTEM.md`, accepted for the alpha only.
+
+**The inventory's row** gains, in its second column: "or the first DHCP OFFER or ACK was not QEMU's own network's, which is `not checked`, never passed (Amendment 5)".
+
+**Performance cost (ADR-0018 V3).** Unmeasured, owed: a few comparisons once a boot, and nothing per operation, in cost row CL72.
+
+**Migration consequences.** `virtionet::Network` gains a variant; `framekernel::bootproof`'s tally and `cargo xtask`'s list of failures gain `not checked`; the alpha's page shows it (item 497). The paragraph "A machine on another network counts as failed, for now" in Amendment 4 is replaced by this amendment once TASKS item 288 lands. No ABI or format changes.
