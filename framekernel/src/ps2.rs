@@ -1,19 +1,42 @@
-//! PS/2 keyboard scancode decoding (CLAUDE.md §56: keyboards). Scan code set 1 (the set
-//! an i8042 controller delivers by default after translation) is turned into key events:
-//! a physical key, whether it was pressed or released, and — through a US QWERTY layout
-//! with the modifier state — the character it types, if any.
+//! PS/2 keyboard scan code decoding (CLAUDE.md §56: keyboards; ADR-0022 I3 and I5; TASKS item 289,
+//! K1). Scan code set 1, which an i8042 controller delivers once it translates (`src/i8042.rs`), is
+//! turned into key events: a physical key, and whether it went down or up. Each key names its usage
+//! on the HID keyboard and keypad page (page 0x07), which is what a program receives (ADR-0022 I3).
+//! Characters are not made here: the US layout is the library `origin-keys`, above the kernel.
 //!
-//! Pure and table-driven, tested on the host; the kernel's i8042 driver (`src/i8042.rs`)
-//! feeds bytes in. The scancode tables and the US layout are authored here from the
-//! published set-1 code assignments, not copied.
+//! Pure and table-driven, and tested on the host; the kernel's i8042 driver feeds bytes in. The tables are authored here from two documents, read on 2026-12-07 and stated in
+//! the project's own words:
 //!
-//! Set 1: a make code is one byte (0x01–0x58 for the main keys), a break code is the make
-//! code with bit 7 set (`+ 0x80`). `0xE0` introduces an extended key (arrows, right-hand
-//! modifiers, and so on); its next byte, masked, selects the key.
+//! - each key's set-1 make code, from the scan code table of Microsoft's "Keyboard Input Overview"
+//!   (Win32 documentation, page dated 2025-07-14, CC BY 4.0);
+//! - each key's usage, from the USB HID Usage Tables 1.7, §10 (USB-IF, 2026-01-27), used as
+//!   reasonably necessary to implement them (owner item 510), never copied.
+//!
+//! Set 1: a make code is one byte, and its break code is the same byte with bit 7 set. `0xE0`
+//! introduces an extended key: the arrows, the navigation keys, the right-hand modifiers and so on.
+//! `0xE1` introduces Pause: `E1 1D 45` is its make, and by the same rule `E1 9D C5` its break.
+//!
+//! **Bounded, and nothing guessed** (ADR-0022 I5, KB11). The decoder holds at most the two bytes
+//! after an `E1`. A byte or sequence that names no key here gives no event, is counted
+//! ([`Decoder::unknown`]) and leaves the decoder ready for the next key. A prefix byte where a key's
+//! byte was due ends the broken sequence, which is counted, and starts its own.
+//!
+//! **What is not here** (not supported, so counted as unknown): F13 to F24, the keypad's `=`, the
+//! Power key, the keys of Brazilian and Japanese keyboards, and the bytes some keyboards send around
+//! the grey keys under Num Lock or Shift, which the documents read name nowhere. The key beside Enter
+//! on a non-US keyboard sends the same code as the US backslash, so it decodes as that key, and the
+//! layout above the kernel tells the two apart.
+//!
+//! **Nothing typed is printed** (KB9): no `Debug` or `Display` on a key, an event or the decoder's
+//! state outside the host tests.
 
-/// A physical key, named by what it is on a US keyboard. Only the keys set 1's one-byte
-/// and `E0` forms reach are listed; anything else decodes to [`Key::Unknown`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The usage page of every key: the keyboard and keypad page.
+pub const PAGE: u16 = 0x07;
+
+/// A physical key, named by what it is on a US keyboard.
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(test, derive(Debug))]
+#[cfg_attr(not(test), allow(missing_debug_implementations, reason = "KB9: a key is what a person typed"))]
 #[non_exhaustive]
 pub enum Key {
     // Letters.
@@ -66,6 +89,8 @@ pub enum Key {
     Comma,
     Period,
     Slash,
+    /// The key between left Shift and Z on a non-US keyboard.
+    NonUsBackslash,
     // Whitespace and editing.
     Space,
     Enter,
@@ -79,8 +104,10 @@ pub enum Key {
     RightCtrl,
     LeftAlt,
     RightAlt,
+    LeftGui,
+    RightGui,
     CapsLock,
-    // Navigation (mostly E0-extended).
+    // Navigation and editing (extended).
     Up,
     Down,
     Left,
@@ -91,52 +118,172 @@ pub enum Key {
     PageDown,
     Insert,
     Delete,
-    /// A function key F1–F12 (the number is 1–12).
-    Function(u8),
-    /// A key this decoder does not name.
-    Unknown,
+    // Function keys.
+    F1,
+    F2,
+    F3,
+    F4,
+    F5,
+    F6,
+    F7,
+    F8,
+    F9,
+    F10,
+    F11,
+    F12,
+    // The keys above the navigation block, and the menu key.
+    PrintScreen,
+    ScrollLock,
+    Pause,
+    Application,
+    // The keypad.
+    NumLock,
+    KeypadSlash,
+    KeypadStar,
+    KeypadMinus,
+    KeypadPlus,
+    KeypadEnter,
+    Keypad0,
+    Keypad1,
+    Keypad2,
+    Keypad3,
+    Keypad4,
+    Keypad5,
+    Keypad6,
+    Keypad7,
+    Keypad8,
+    Keypad9,
+    KeypadPeriod,
+}
+
+impl Key {
+    /// The key's usage on page [`PAGE`] (HID Usage Tables §10).
+    pub const fn usage(self) -> u16 {
+        use Key::*;
+        match self {
+            A => 0x04,
+            B => 0x05,
+            C => 0x06,
+            D => 0x07,
+            E => 0x08,
+            F => 0x09,
+            G => 0x0A,
+            H => 0x0B,
+            I => 0x0C,
+            J => 0x0D,
+            K => 0x0E,
+            L => 0x0F,
+            M => 0x10,
+            N => 0x11,
+            O => 0x12,
+            P => 0x13,
+            Q => 0x14,
+            R => 0x15,
+            S => 0x16,
+            T => 0x17,
+            U => 0x18,
+            V => 0x19,
+            W => 0x1A,
+            X => 0x1B,
+            Y => 0x1C,
+            Z => 0x1D,
+            Num1 => 0x1E,
+            Num2 => 0x1F,
+            Num3 => 0x20,
+            Num4 => 0x21,
+            Num5 => 0x22,
+            Num6 => 0x23,
+            Num7 => 0x24,
+            Num8 => 0x25,
+            Num9 => 0x26,
+            Num0 => 0x27,
+            Enter => 0x28,
+            Escape => 0x29,
+            Backspace => 0x2A,
+            Tab => 0x2B,
+            Space => 0x2C,
+            Minus => 0x2D,
+            Equals => 0x2E,
+            LeftBracket => 0x2F,
+            RightBracket => 0x30,
+            Backslash => 0x31,
+            Semicolon => 0x33,
+            Apostrophe => 0x34,
+            Grave => 0x35,
+            Comma => 0x36,
+            Period => 0x37,
+            Slash => 0x38,
+            CapsLock => 0x39,
+            F1 => 0x3A,
+            F2 => 0x3B,
+            F3 => 0x3C,
+            F4 => 0x3D,
+            F5 => 0x3E,
+            F6 => 0x3F,
+            F7 => 0x40,
+            F8 => 0x41,
+            F9 => 0x42,
+            F10 => 0x43,
+            F11 => 0x44,
+            F12 => 0x45,
+            PrintScreen => 0x46,
+            ScrollLock => 0x47,
+            Pause => 0x48,
+            Insert => 0x49,
+            Home => 0x4A,
+            PageUp => 0x4B,
+            Delete => 0x4C,
+            End => 0x4D,
+            PageDown => 0x4E,
+            Right => 0x4F,
+            Left => 0x50,
+            Down => 0x51,
+            Up => 0x52,
+            NumLock => 0x53,
+            KeypadSlash => 0x54,
+            KeypadStar => 0x55,
+            KeypadMinus => 0x56,
+            KeypadPlus => 0x57,
+            KeypadEnter => 0x58,
+            Keypad1 => 0x59,
+            Keypad2 => 0x5A,
+            Keypad3 => 0x5B,
+            Keypad4 => 0x5C,
+            Keypad5 => 0x5D,
+            Keypad6 => 0x5E,
+            Keypad7 => 0x5F,
+            Keypad8 => 0x60,
+            Keypad9 => 0x61,
+            Keypad0 => 0x62,
+            KeypadPeriod => 0x63,
+            NonUsBackslash => 0x64,
+            Application => 0x65,
+            LeftCtrl => 0xE0,
+            LeftShift => 0xE1,
+            LeftAlt => 0xE2,
+            LeftGui => 0xE3,
+            RightCtrl => 0xE4,
+            RightShift => 0xE5,
+            RightAlt => 0xE6,
+            RightGui => 0xE7,
+        }
+    }
 }
 
 /// A decoded key event.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(test, derive(Debug))]
+#[cfg_attr(not(test), allow(missing_debug_implementations, reason = "KB9: an event is what a person typed"))]
 pub struct Event {
     pub key: Key,
     /// True on a make code (key down), false on a break code (key up).
     pub pressed: bool,
 }
 
-/// Which modifier keys are held, and whether Caps Lock is on.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Modifiers {
-    pub shift: bool,
-    pub ctrl: bool,
-    pub alt: bool,
-    pub caps_lock: bool,
-}
-
-impl Modifiers {
-    /// Updates the state from an event; returns whether this event was a modifier (so the
-    /// caller knows it typed nothing).
-    pub fn update(&mut self, event: Event) -> bool {
-        match event.key {
-            Key::LeftShift | Key::RightShift => self.shift = event.pressed,
-            Key::LeftCtrl | Key::RightCtrl => self.ctrl = event.pressed,
-            Key::LeftAlt | Key::RightAlt => self.alt = event.pressed,
-            Key::CapsLock => {
-                if event.pressed {
-                    self.caps_lock = !self.caps_lock;
-                }
-            }
-            _ => return false,
-        }
-        true
-    }
-}
-
-/// The one-byte set-1 make code (0x00–0x58) to [`Key`] table.
-const fn base_key(code: u8) -> Key {
+/// The one-byte set-1 make code to [`Key`] table.
+const fn base_key(code: u8) -> Option<Key> {
     use Key::*;
-    match code {
+    Some(match code {
         0x01 => Escape,
         0x02 => Num1,
         0x03 => Num2,
@@ -191,24 +338,55 @@ const fn base_key(code: u8) -> Key {
         0x34 => Period,
         0x35 => Slash,
         0x36 => RightShift,
+        0x37 => KeypadStar,
         0x38 => LeftAlt,
         0x39 => Space,
         0x3A => CapsLock,
-        0x3B..=0x44 => Function(code - 0x3A), // F1..F10
-        0x57 => Function(11),
-        0x58 => Function(12),
-        _ => Unknown,
-    }
+        0x3B => F1,
+        0x3C => F2,
+        0x3D => F3,
+        0x3E => F4,
+        0x3F => F5,
+        0x40 => F6,
+        0x41 => F7,
+        0x42 => F8,
+        0x43 => F9,
+        0x44 => F10,
+        0x45 => NumLock,
+        0x46 => ScrollLock,
+        0x47 => Keypad7,
+        0x48 => Keypad8,
+        0x49 => Keypad9,
+        0x4A => KeypadMinus,
+        0x4B => Keypad4,
+        0x4C => Keypad5,
+        0x4D => Keypad6,
+        0x4E => KeypadPlus,
+        0x4F => Keypad1,
+        0x50 => Keypad2,
+        0x51 => Keypad3,
+        0x52 => Keypad0,
+        0x53 => KeypadPeriod,
+        // Print Screen with Alt held (its SysRq code) is the same key.
+        0x54 => PrintScreen,
+        0x56 => NonUsBackslash,
+        0x57 => F11,
+        0x58 => F12,
+        _ => return None,
+    })
 }
 
 /// The `E0`-extended make code (low 7 bits) to [`Key`] table.
-const fn extended_key(code: u8) -> Key {
+const fn extended_key(code: u8) -> Option<Key> {
     use Key::*;
-    match code {
+    Some(match code {
+        0x1C => KeypadEnter,
         0x1D => RightCtrl,
+        0x35 => KeypadSlash,
+        0x37 => PrintScreen,
         0x38 => RightAlt,
-        0x1C => Enter, // keypad Enter
-        0x35 => Slash, // keypad /
+        // Pause with Control held (its Break code) is the same key.
+        0x46 => Pause,
         0x47 => Home,
         0x48 => Up,
         0x49 => PageUp,
@@ -219,342 +397,103 @@ const fn extended_key(code: u8) -> Key {
         0x51 => PageDown,
         0x52 => Insert,
         0x53 => Delete,
-        _ => Unknown,
-    }
+        0x5B => LeftGui,
+        0x5C => RightGui,
+        0x5D => Application,
+        _ => return None,
+    })
 }
 
-/// The incremental decoder: it holds the one-byte `E0` prefix state between bytes.
-#[derive(Clone, Copy, Debug, Default)]
+/// Pause's two bytes after `E1`, as a make code.
+const PAUSE_MAKE: [u8; 2] = [0x1D, 0x45];
+
+/// Where the decoder is between bytes.
+#[derive(Clone, Copy, Default)]
+enum State {
+    /// At rest: the next byte begins a key.
+    #[default]
+    Idle,
+    /// After `E0`.
+    Extended,
+    /// After `E1`, with the first byte after it once that has come.
+    Pause(Option<u8>),
+}
+
+/// The incremental decoder: it holds the state of a key's bytes between them, and counts what it
+/// could not decode. Its `Debug` shows the count only, never the bytes it holds (KB9).
+#[derive(Clone, Copy, Default)]
 pub struct Decoder {
-    /// Set when the previous byte was `0xE0`.
-    extended: bool,
+    state: State,
+    /// Bytes and sequences that named no key, saturating.
+    unknown: u32,
+}
+
+impl core::fmt::Debug for Decoder {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Decoder")
+            .field("unknown", &self.unknown)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Decoder {
     pub const fn new() -> Self {
-        Self { extended: false }
+        Self {
+            state: State::Idle,
+            unknown: 0,
+        }
     }
 
-    /// Feeds one scancode byte; returns a key event once one is complete (the `0xE0`
-    /// prefix byte itself, and the unused `0xE1` pause sequence, return `None`).
+    /// Feeds one scan code byte; returns a key event once one is complete. A prefix byte, and each
+    /// byte of a sequence before its last, returns `None`; so does a byte or sequence that names no
+    /// key, which is counted.
     pub fn feed(&mut self, byte: u8) -> Option<Event> {
-        if byte == 0xE0 {
-            self.extended = true;
+        let state = core::mem::take(&mut self.state);
+        if byte == 0xE0 || byte == 0xE1 {
+            if !matches!(state, State::Idle) {
+                self.count();
+            }
+            self.state = if byte == 0xE0 {
+                State::Extended
+            } else {
+                State::Pause(None)
+            };
             return None;
         }
-        if byte == 0xE1 {
-            // The Pause/Break key's multi-byte sequence is not decoded.
-            self.extended = false;
-            return None;
-        }
-        let extended = core::mem::take(&mut self.extended);
         let pressed = byte & 0x80 == 0;
-        let code = byte & 0x7F;
-        let key = if extended {
-            extended_key(code)
-        } else {
-            base_key(code)
+        let key = match state {
+            State::Idle => base_key(byte & 0x7F),
+            State::Extended => extended_key(byte & 0x7F),
+            State::Pause(None) => {
+                self.state = State::Pause(Some(byte));
+                return None;
+            }
+            State::Pause(Some(first)) => {
+                let both = [first & 0x7F, byte & 0x7F];
+                // Both bytes are a make, or both a break: half of each is not Pause.
+                (both == PAUSE_MAKE && first & 0x80 == byte & 0x80).then_some(Key::Pause)
+            }
         };
-        Some(Event { key, pressed })
+        if key.is_none() {
+            self.count();
+        }
+        key.map(|key| Event { key, pressed })
     }
-}
 
-/// The character a key types under `mods` on the US QWERTY layout, or `None` if it types
-/// nothing (a modifier, a navigation key, a release, Ctrl held, and so on).
-pub fn to_char(event: Event, mods: Modifiers) -> Option<char> {
-    if !event.pressed || mods.ctrl || mods.alt {
-        return None;
+    /// How many bytes and sequences named no key since this decoder was made (saturating).
+    pub const fn unknown(&self) -> u32 {
+        self.unknown
     }
-    use Key::*;
-    // Letters: Caps Lock xor Shift gives upper case.
-    let upper = mods.shift ^ mods.caps_lock;
-    let letter = |lower: char, up: char| Some(if upper { up } else { lower });
-    // Symbols and digits: Shift gives the upper symbol; Caps Lock does not affect them.
-    let shifted = |base: char, shift: char| Some(if mods.shift { shift } else { base });
-    match event.key {
-        A => letter('a', 'A'),
-        B => letter('b', 'B'),
-        C => letter('c', 'C'),
-        D => letter('d', 'D'),
-        E => letter('e', 'E'),
-        F => letter('f', 'F'),
-        G => letter('g', 'G'),
-        H => letter('h', 'H'),
-        I => letter('i', 'I'),
-        J => letter('j', 'J'),
-        K => letter('k', 'K'),
-        L => letter('l', 'L'),
-        M => letter('m', 'M'),
-        N => letter('n', 'N'),
-        O => letter('o', 'O'),
-        P => letter('p', 'P'),
-        Q => letter('q', 'Q'),
-        R => letter('r', 'R'),
-        S => letter('s', 'S'),
-        T => letter('t', 'T'),
-        U => letter('u', 'U'),
-        V => letter('v', 'V'),
-        W => letter('w', 'W'),
-        X => letter('x', 'X'),
-        Y => letter('y', 'Y'),
-        Z => letter('z', 'Z'),
-        Num1 => shifted('1', '!'),
-        Num2 => shifted('2', '@'),
-        Num3 => shifted('3', '#'),
-        Num4 => shifted('4', '$'),
-        Num5 => shifted('5', '%'),
-        Num6 => shifted('6', '^'),
-        Num7 => shifted('7', '&'),
-        Num8 => shifted('8', '*'),
-        Num9 => shifted('9', '('),
-        Num0 => shifted('0', ')'),
-        Grave => shifted('`', '~'),
-        Minus => shifted('-', '_'),
-        Equals => shifted('=', '+'),
-        LeftBracket => shifted('[', '{'),
-        RightBracket => shifted(']', '}'),
-        Backslash => shifted('\\', '|'),
-        Semicolon => shifted(';', ':'),
-        Apostrophe => shifted('\'', '"'),
-        Comma => shifted(',', '<'),
-        Period => shifted('.', '>'),
-        Slash => shifted('/', '?'),
-        Space => Some(' '),
-        Enter => Some('\n'),
-        Tab => Some('\t'),
-        _ => None,
+
+    /// Whether the decoder is at rest, holding no part of a key.
+    pub const fn at_rest(&self) -> bool {
+        matches!(self.state, State::Idle)
+    }
+
+    fn count(&mut self) {
+        self.unknown = self.unknown.saturating_add(1);
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    extern crate std;
-    use std::string::String;
-
-    /// Types a byte stream through a decoder and layout, collecting the characters.
-    fn typed(bytes: &[u8]) -> String {
-        let mut dec = Decoder::new();
-        let mut mods = Modifiers::default();
-        let mut out = String::new();
-        for &b in bytes {
-            if let Some(ev) = dec.feed(b) {
-                if mods.update(ev) {
-                    continue;
-                }
-                if let Some(c) = to_char(ev, mods) {
-                    out.push(c);
-                }
-            }
-        }
-        out
-    }
-
-    #[test]
-    fn plain_lowercase_and_a_release() {
-        // h e l l o  (make codes), each followed by its break code.
-        let bytes = [0x23, 0xA3, 0x12, 0x92, 0x26, 0xA6, 0x26, 0xA6, 0x18, 0x98];
-        assert_eq!(typed(&bytes), "hello");
-    }
-
-    #[test]
-    fn shift_makes_capitals_and_symbols() {
-        // LeftShift down, h, i, LeftShift up  -> "HI"; then "1" and shifted "1" -> "1!".
-        let bytes = [0x2A, 0x23, 0x17, 0xAA, 0x02, 0x2A, 0x02, 0xAA];
-        assert_eq!(typed(&bytes), "HI1!");
-    }
-
-    #[test]
-    fn caps_lock_affects_letters_not_digits() {
-        // CapsLock, a, 1, (shift)a -> "A1a": caps makes 'a' upper, leaves '1', and
-        // shift+caps on a letter is lower again.
-        let bytes = [0x3A, 0x1E, 0x02, 0x2A, 0x1E, 0xAA];
-        assert_eq!(typed(&bytes), "A1a");
-    }
-
-    #[test]
-    fn ctrl_and_modifiers_type_nothing() {
-        let mut dec = Decoder::new();
-        let mut mods = Modifiers::default();
-        // Ctrl down (E0 1D), c, c up, Ctrl up.
-        for b in [0xE0, 0x1D] {
-            if let Some(ev) = dec.feed(b) {
-                assert!(mods.update(ev));
-            }
-        }
-        assert!(mods.ctrl);
-        let c = dec.feed(0x2E).unwrap();
-        assert_eq!(
-            c,
-            Event {
-                key: Key::C,
-                pressed: true
-            }
-        );
-        assert_eq!(to_char(c, mods), None, "Ctrl+C types nothing");
-    }
-
-    #[test]
-    fn extended_keys_decode() {
-        let mut dec = Decoder::new();
-        assert_eq!(dec.feed(0xE0), None, "the prefix alone");
-        assert_eq!(
-            dec.feed(0x48),
-            Some(Event {
-                key: Key::Up,
-                pressed: true
-            })
-        );
-        assert_eq!(dec.feed(0xE0), None);
-        assert_eq!(
-            dec.feed(0xC8),
-            Some(Event {
-                key: Key::Up,
-                pressed: false
-            }),
-            "release"
-        );
-        assert_eq!(
-            dec.feed(0xE0).or(dec.feed(0x4D)),
-            Some(Event {
-                key: Key::Right,
-                pressed: true
-            })
-        );
-        // A right-hand Ctrl is distinct from the left.
-        assert_eq!(dec.feed(0xE0), None);
-        assert_eq!(
-            dec.feed(0x1D),
-            Some(Event {
-                key: Key::RightCtrl,
-                pressed: true
-            })
-        );
-    }
-
-    #[test]
-    fn make_and_break_and_function_keys() {
-        let mut dec = Decoder::new();
-        assert_eq!(
-            dec.feed(0x1E),
-            Some(Event {
-                key: Key::A,
-                pressed: true
-            })
-        );
-        assert_eq!(
-            dec.feed(0x9E),
-            Some(Event {
-                key: Key::A,
-                pressed: false
-            })
-        );
-        assert_eq!(
-            dec.feed(0x3B),
-            Some(Event {
-                key: Key::Function(1),
-                pressed: true
-            })
-        );
-        assert_eq!(
-            dec.feed(0x44),
-            Some(Event {
-                key: Key::Function(10),
-                pressed: true
-            })
-        );
-        assert_eq!(
-            dec.feed(0x58),
-            Some(Event {
-                key: Key::Function(12),
-                pressed: true
-            })
-        );
-        assert_eq!(
-            dec.feed(0x00),
-            Some(Event {
-                key: Key::Unknown,
-                pressed: true
-            })
-        );
-    }
-
-    /// Any byte stream from the controller decodes: a key event per ordinary byte, the
-    /// E0 prefix consumed, modifiers tracking exactly their own keys, and `to_char` giving
-    /// only a printable character, a newline or a tab, and only for a key press (§72).
-    #[test]
-    fn any_scancode_stream_decodes_consistently() {
-        use crate::testing::{Rng, mutate};
-        let seed: std::vec::Vec<u8> = alloc_sentence();
-        let mut rng = Rng::new(0x5053_325F);
-        let mut events = 0u32;
-        for case in 0..crate::testing::cases(4000) {
-            let mut bytes = seed.clone();
-            mutate(&mut bytes, &mut rng);
-            for _ in 0..rng.below(16) {
-                bytes.push(rng.byte());
-            }
-            let mut d = Decoder::new();
-            let mut m = Modifiers::default();
-            for &b in &bytes {
-                let event = d.feed(b);
-                match b {
-                    0xE0 | 0xE1 => assert!(event.is_none(), "case {case}"),
-                    _ => {
-                        let e = event.expect("every other byte is a key event");
-                        events += 1;
-                        assert_eq!(e.pressed, b & 0x80 == 0, "case {case}");
-                        let before = m;
-                        let was_modifier = m.update(e);
-                        let held_changed =
-                            (before.shift, before.ctrl, before.alt, before.caps_lock)
-                                != (m.shift, m.ctrl, m.alt, m.caps_lock);
-                        assert!(was_modifier || !held_changed, "case {case}: {e:?}");
-                        if !was_modifier && let Some(c) = to_char(e, m) {
-                            assert!(e.pressed && !m.ctrl && !m.alt, "case {case}: {e:?}");
-                            assert!(
-                                c == '\n' || c == '\t' || (' '..='~').contains(&c),
-                                "case {case}: {c:?}"
-                            );
-                        }
-                    }
-                }
-            }
-        }
-        assert!(events > 5000, "{events}");
-    }
-
-    fn alloc_sentence() -> std::vec::Vec<u8> {
-        [
-            0x2A, 0x18, 0x98, 0xAA, 0x13, 0x93, 0xE0, 0x48, 0xE0, 0xC8, 0x1D, 0x9D, 0x1C,
-        ]
-        .to_vec()
-    }
-
-    #[test]
-    fn a_full_sentence_round_trips() {
-        // Type "Origin OS!" : Shift+o, r, i, g, i, n, space, Shift+o, Shift+s, Shift+1.
-        let mut bytes = std::vec::Vec::new();
-        let press = |b: &mut std::vec::Vec<u8>, code: u8| {
-            b.push(code);
-            b.push(code | 0x80);
-        };
-        let shifted = |b: &mut std::vec::Vec<u8>, code: u8| {
-            b.push(0x2A);
-            b.push(code);
-            b.push(code | 0x80);
-            b.push(0xAA);
-        };
-        shifted(&mut bytes, 0x18); // O
-        press(&mut bytes, 0x13); // r
-        press(&mut bytes, 0x17); // i
-        press(&mut bytes, 0x22); // g
-        press(&mut bytes, 0x17); // i
-        press(&mut bytes, 0x31); // n
-        press(&mut bytes, 0x39); // space
-        shifted(&mut bytes, 0x18); // O
-        shifted(&mut bytes, 0x1F); // S
-        shifted(&mut bytes, 0x02); // !
-        assert_eq!(typed(&bytes), "Origin OS!");
-    }
-}
+mod tests;
