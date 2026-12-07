@@ -32,15 +32,15 @@ Drawn before the first check, and left there until the last has ended. So it can
   * Its signature uses a test key that anyone can use. To check your copy,
     compare the file's SHA-256 with the published one.
 
-  It will start, check itself, show the result and stop. Nothing you type
-  or click does anything yet. How long it takes depends on your computer.
+  It will start, check itself, show the result and stop. Nothing you type or
+  click does anything yet. Its network check runs only on QEMU's own network.
   Before the result, a test program draws a picture for about 8 seconds.
   The full record is in arnava-log.txt, in the folder you unpacked.
   To leave at any time, close this window.
   In a Mac's full screen: press Command+Tab, then Control+C in the terminal.
 
   Running 84 checks. A dot means passed. An X means FAILED: see the result.
-  A ? means not measured: see the result.
+  A ? means not measured or not checked: see the result.
   1 Memory             .....
   2 Clocks             ......
   3 Processors         ....X..........   One X is expected in this row.

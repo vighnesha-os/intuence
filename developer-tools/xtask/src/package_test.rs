@@ -1484,12 +1484,22 @@ mod tests {
             boots.push(vec![proof]);
             boots.push(vec![proof, Proof::SpeculationControls]);
         }
-        let (mut asked, mut calm) = (0, 0);
+        // Each of them again on a network that is not QEMU's own, where the network card's check did not fail (TASKS
+        // item 288).
+        let mut tallies = Vec::new();
         for failed in boots {
             let mut tally = Tally::new();
             for &proof in Proof::ALL {
                 tally.record(proof, !failed.contains(&proof));
             }
+            tallies.push(tally);
+            if tally.passed(Proof::NetworkCard) {
+                tally.record_unchecked(Proof::NetworkCard);
+                tallies.push(tally);
+            }
+        }
+        let (mut asked, mut calm) = (0, 0);
+        for tally in tallies {
             for accel in [Accel::Tcg, Accel::Kvm] {
                 let known = alpha::known(accel, tally);
                 for found in parts {
@@ -1514,11 +1524,10 @@ mod tests {
             }
         }
         // On each of the two machines: no failure, and "speculation controls" alone (twice in the list). Under KVM
-        // the filter's check too, alone and beside it.
-        assert_eq!(
-            (asked, calm),
-            (2 * parts.len() * (1 + 2 * Proof::ALL.len()) - 8, 8)
-        );
+        // the filter's check too, alone and beside it. None of them on a network that is not QEMU's own: of the boots'
+        // tallies, all but the two in which the network card's check failed have that one too.
+        let tallies = 2 * (1 + 2 * Proof::ALL.len()) - 2;
+        assert_eq!((asked, calm), (2 * parts.len() * tallies - 8, 8));
     }
 
     /// The rows of `page` that hold its result: the row "  RESULT: …", and those that go on behind the same margin.
@@ -1540,7 +1549,10 @@ mod tests {
     /// The result of `page` as one line, without "RESULT:", however many rows it takes there.
     fn result_of(page: &str) -> String {
         let rows: Vec<&str> = page.lines().collect();
-        let result: Vec<&str> = rows[result_rows(&rows)].iter().map(|row| row.trim()).collect();
+        let result: Vec<&str> = rows[result_rows(&rows)]
+            .iter()
+            .map(|row| row.trim())
+            .collect();
         result.join(" ").trim_start_matches("RESULT: ").to_string()
     }
 

@@ -241,14 +241,15 @@ impl Known {
     }
 
     /// Whether one X is expected among the checks `row`, of which `tally` has those that ended: one failed, or
-    /// will, as expected, and none failed otherwise. A check that could not be measured has no X (TASKS item 278).
+    /// will, as expected, and none failed otherwise. A check that could not be measured has no X (TASKS item 278), nor
+    /// has one that could not check what it is for (TASKS item 288).
     #[must_use]
     pub fn expects_in(self, row: impl IntoIterator<Item = Proof>, tally: Tally) -> bool {
         let mut one = false;
         for proof in row {
             if !tally.ran(proof) {
                 one |= self.foretells(proof);
-            } else if !tally.passed(proof) && !tally.unmeasured(proof) {
+            } else if !tally.passed(proof) && !tally.unmeasured(proof) && !tally.unchecked(proof) {
                 if !self.expects(proof) {
                     return false;
                 }
