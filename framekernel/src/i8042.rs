@@ -1,16 +1,19 @@
 //! The i8042 PS/2 controller (CLAUDE.md §31 device discovery, §56 keyboards): controller
-//! bring-up and a read path that decodes scancodes with `framekernel::ps2`.
+//! bring-up. Its keyboard bytes are scan code set 1, which `framekernel::ps2` decodes once the
+//! keyboard interrupt is wired (ADR-0022; TASKS item 289, K3).
 //!
 //! The controller is reached through I/O ports 0x60 (data) and 0x64 (command/status).
 //! After `ExitBootServices` the kernel owns it. Bring-up follows the usual sequence:
 //! disable both ports, flush the output buffer, run the controller self-test (0xAA, which
 //! answers 0x55), test the keyboard port (0xAB, which answers 0x00), then enable the
-//! keyboard port and clear its scancode-translation-independent state. Every wait on the
-//! status register is bounded, so a missing or wedged controller cannot hang the kernel.
+//! keyboard port. The configuration turns the first port's translation on, so the keyboard's
+//! bytes reach the kernel as scan code set 1 whatever set the keyboard itself sends, and leaves
+//! the first port's interrupt off (ADR-0022 I5; TASKS item 289, K1). Every wait on the status
+//! register is bounded, so a missing or wedged controller cannot hang the kernel.
 //!
 //! Only the boot processor touches these ports, at CPL 0, and nothing else drives them, so
 //! the port I/O is sound. This brings the controller up and proves it answers; delivering
-//! live keystrokes needs the keyboard IRQ (vector routing), which is not wired yet.
+//! live keystrokes needs the keyboard interrupt, which K3 turns on and routes.
 #![forbid(unsafe_code)]
 
 use core::fmt::Write;
@@ -136,10 +139,11 @@ pub(crate) fn init(com1: &mut Console, rsdp: u64) -> bool {
     c.command(DISABLE_PORT1);
     c.command(DISABLE_PORT2);
     c.flush();
-    // Read the current config, clear the IRQ and translation bits for now, write it back.
+    // Read the current config; turn translation on, so the bytes are set 1, and keep the first
+    // port's interrupt off until K3 routes it; write it back.
     c.command(READ_CONFIG);
     let config = c.read().unwrap_or(0xFF);
-    let new_config = config & !(CONFIG_PORT1_IRQ | CONFIG_PORT1_TRANSLATE);
+    let new_config = (config & !CONFIG_PORT1_IRQ) | CONFIG_PORT1_TRANSLATE;
     c.command_arg(WRITE_CONFIG, new_config);
     // Controller self-test and keyboard-port test.
     c.command(SELF_TEST);

@@ -15232,3 +15232,132 @@ Built by lane B on `claude/b21-lane-b-t273` on 2026-12-07, cut from `main` at `b
 | Performance constraints | None |
 | Required tests | The name tests; the test that refuses each old name, with its control; the AMD IOMMU boot that checks the marker; `package-test`; the 31 quick gates |
 | Acceptance | No old name printed or quoted; the control found; the AMD IOMMU boot, `package-test` and the gates pass |
+
+### 289, K1. Keys as usages, Pause decoded whole, and the US layout above the kernel (ADR-0022 I3, I5, KB9 to KB11; owner items 501 to 510; CLAUDE.md §56, §72)
+
+Built by lane B on `claude/lane-b-t289-k1`, cut from `main` at `be35127b`, to `t289-plan.md` and the coordinating session's rulings on its Q1 to Q17 (2026-12-07). **No person has reviewed it.**
+
+**The two faults on `main`.**
+- `i8042.rs` cleared the first port's translation bit, so the kernel would have received the keyboard's own scan code set (set 2 on most keyboards) while `ps2.rs` decodes set 1.
+- `ps2.rs` dropped `E1` and then decoded the bytes after it as keys of their own: Pause gave a press and a release of Left Control and two unknown keys.
+
+**The change.**
+- **`framekernel/src/ps2.rs`,** rewritten.
+  - Each key names its usage on page 0x07 (`Key::usage`). An event is a key and whether it went down; the modifiers, the layout and characters are above the kernel (ADR-0022 I3).
+  - Pause is one key: a press at the third byte of `E1 1D 45`, and a release at the sixth, `E1 9D C5` (Q3). The break follows set 1's rule that a break is its make with bit 7 set. Control and Pause, `E0 46`, is the same key.
+  - A byte or sequence that names no key gives no event and is counted (`Decoder::unknown`, saturating). A prefix where a key's byte was due ends the broken sequence, which is counted once, and starts its own. The decoder holds at most the byte after `E1` (I5, KB11).
+  - New keys, each from Microsoft's table: Num Lock, Scroll Lock, Print Screen (`E0 37`, and `54` under Alt), the keypad's digits, `.`, `*`, `-` and `+`, F11 and F12, the non-US backslash, both GUI keys and Application. The keypad's Enter (`E0 1C`, 0x58) and `/` (`E0 35`, 0x54) have usages of their own (Q16).
+  - Not supported, so counted as unknown: F13 to F24, the keypad's `=`, Power, the Brazilian and Japanese keys, and the bytes some keyboards send around the grey keys (see the deviation below). Microsoft's table lists two usages, 0x32 and Lang5, whose codes it also gives to another key, and those two are left out.
+  - No `Debug` on `Key` or `Event` outside `cfg(test)` (Q5, KB9); `Decoder`'s own `Debug` prints its count and nothing it holds.
+- **`framekernel/src/ps2/tests.rs`,** new, with every key written a second time by usage, independently of the tables.
+- **`runtime/keys` (`origin-keys`),** new (Q1): `no_std`, `forbid(unsafe_code)`, no dependency. `to_char(usage, modifiers, caps_lock)` is the US layout `ps2.rs` held before, now taking a usage and ADR-0022's modifiers byte. The kernel's tests type through it as a dev-dependency; the kernel's image does not link it.
+- **`framekernel/src/i8042.rs`:** the configuration turns translation on and keeps the first port's interrupt off until K3.
+- **`developer-tools/xtask/src/main.rs`:** `origin-keys` among `FREESTANDING_LIBS`. It is `no_std`, without `alloc` and free of panic paths, so `check` runs Clippy on the host and on both freestanding targets, its tests and the no-panic check, and the coverage gate, which places every workspace member, finds it placed. The plan had it host-only until a program linked it; the coverage gate needs a place for it now, and this is the strictest one.
+- **`framekernel/src/lib.rs`:** its list of modules no longer says `ps2` holds the US layout.
+- **`Cargo.toml`, `framekernel/Cargo.toml`, `Cargo.lock`:** the new crate.
+
+**Sources** (Q16, Q17), read on 2026-12-07 in memory, with no copy and no scratch extract kept:
+- **The USB HID Usage Tables 1.7** (USB-IF, dated 2026-01-27). USB-IF's document page was read as text in the built-in browser, and the document's PDF in memory by a Python process, never saved and never opened as an address in the browser: 441 pages, 4,528,416 bytes, SHA-256 `65e85bd8cb146a7ee5c905bf5ab0a12a6d6925d1c866bad609a772fbdfeb8df5`. Its notice, on its fifth page, allows reproduction for internal use and use as reasonably necessary to implement the tables, and forbids republishing them. §10, the keyboard and keypad page, is on its pages 90 to 95. Only usage numbers are in the code (item 510).
+- **Microsoft's "Keyboard Input Overview",** Win32 documentation on Microsoft Learn: the page is dated 2025-07-14, and its source, in the `MicrosoftDocs/win32` repository, was last changed in commit `3aee48ac3f48`. The repository licenses its documentation CC BY 4.0. Its scan code table gives each usage's set-1 make code; Pause's `E1 1D 45`, Control and Pause's `E0 46`, Print Screen's `E0 37` and Alt and Print Screen's `54` are in its notes. `ps2.rs`'s head and SOURCE_PROVENANCE attribute it.
+- **The source of the tables before K1:** 2026-11-08's entry says only "authored from the published set-1 assignments", and names no document, so none is recorded. Checked against Microsoft's table, every code they held names the key the table gives it, except that they read `E0 1C` and `E0 35` as the main block's Enter and `/`, where the table gives the keypad's.
+- No other operating system's input code was read, and no other source.
+
+**A deviation from Q16, ruled.** Q16 said the bytes some keyboards send around the grey keys (an `E0 2A` or `E0 AA` before an arrow under Num Lock, for example) are dropped uncounted. Neither document names them, so K1 has no source to name them from. They stay counted as unknown, as any other sequence no key here has; `a_broken_sequence_is_counted_and_the_next_prefix_starts_afresh` shows `E0 2A` counted once and giving nothing. Dropping them uncounted needs a source that names them. **The coordinating session's ruling (2026-12-07):** they stay counted as unknown, which replaces Q16's bullet, and it is recorded as a limit below.
+
+**What was run.** On the development Mac (rustc 1.100.0, QEMU 11.1.3's software processor, AC power), each turn inside `cargo xtask exclusive`, the tree clean.
+- **At `56d8b08b`** (10:24 to 10:34 UTC): `origin-keys`' 6 tests and its Clippy passed. `boot-test` passed, 19 of 19 scenarios, 113 s; the i8042 line is unchanged ("config 0x77; self-test 0x55 (want 0x55), keyboard port test 0x00 (want 0x00)"), and the verdict is TCG's usual one, failed: speculation controls. `package-test` passed, 87 s, a kernel with one byte changed refused. The 31 quick gates passed. One host test failed: `every_key_and_no_other_gives_its_usage` fed the break of every code that names no key, and the breaks of 0x60 and 0x61 are `E0` and `E1`, the prefixes. That failure stopped `check` part way. The test was wrong, not the decoder: `0732b936` leaves those two breaks out, as set 1 has none.
+- **At `0732b936`** (10:52 to 11:12 UTC): `ps2`'s 12 tests passed. `check` passed, 1134 s: 3786 tests passed and 34 ignored, the kernel library's 736 passed and 1 ignored among them; for `origin-keys`, Clippy on the host and on both freestanding targets, its tests, and the no-panic check ("references 0 external symbols"). `target/xtask/KERNEL.ONBF`, rebuilt by `check`, is the same as at `56d8b08b` (SHA-256 `977f01bae0687a91d7647b9ed1ed5e6f53699f2918242771d850cc13e4a225fb`, 2,656,120 bytes): the change after the boots was a test file only. The 31 quick gates passed.
+- **Controls,** in a fresh `git archive` of `0732b936` with a target folder of their own, after the unplanted copy passed `ps2`'s tests (12 of 12); each plant passed the kernel's host Clippy, and the copy matched the commit again afterwards:
+
+| Control | Plant | Result |
+|---|---|---|
+| C289-1 | `Key::A`'s usage 0x04 changed to 0x05 | **Failed,** 2 tests: `every_key_and_no_other_gives_its_usage` (`[1e]`), and `caps_lock_affects_letters_not_digits` through the layout |
+| C289-2 | The byte after `E1` decoded as a key of its own again, as on `main` | **Failed,** 3 tests: `pause_is_one_key_and_none_of_its_bytes_is_another`, `every_key_and_no_other_gives_its_usage` (`[e1, 1d, 45]`) and `a_broken_sequence_is_counted_and_the_next_prefix_starts_afresh` |
+
+**Limits.**
+- No keystroke from a real or emulated keyboard reaches the decoder yet: the interrupt stays off until K3. Translation is shown only by K3's boot proof, when QEMU's typed keys arrive as set 1.
+- The fuzz target and control C289-3 wait for TASKS items 285 and 290 to reach `main` (Q8), as K1's second hand-over.
+- No image links `origin-keys` yet; K3's program is the first.
+- The bytes some keyboards send around the grey keys and Print Screen (an `E0 2A` or `E0 AA`, for example) are counted as unknown, as the ruling above has it. K3's proof must not require the unknown count to be 0 after the grey keys or Print Screen.
+- `i8042.rs` writes the configuration before the controller's self-test and does not read it back after it. K3's acceptance reads it back after the self-test, and its proof fails if translation is off or the first port's interrupt is in the wrong state (the coordinating session's ruling, 2026-12-07).
+- Its files reach `developer-tools/public-index/files.json` in the coordinating session's records pull request (Q1).
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 289, part K1 |
+| Objective | The PS/2 decoder gives HID usages and decodes Pause whole; the controller keeps translation on; the US layout lives above the kernel |
+| Source ownership | `framekernel/src/ps2.rs`, `framekernel/src/ps2/tests.rs`, `framekernel/src/i8042.rs`, `runtime/keys` |
+| Architecture contract | ADR-0022 I3, I5, KB9 to KB11; `t289-plan.md` and the coordinating session's rulings |
+| Required tests | Every key and no other gives its usage; Pause whole; every state at rest within two bytes; the soak; the layout's tests; controls C289-1 and C289-2 |
+| Acceptance | The tests and the 31 quick gates pass; each control fails the test named for it |
+
+### 289, K2. The keyboard's queue, its loans and the secure attention key's mark, on the host (ADR-0022 I2, I4, I6, I7, P11, KB5, KB9; owner items 501 to 509; CLAUDE.md §52, §72)
+
+Built by lane B on `claude/lane-b-t289-k2`, cut from K1's head `7e78b815`, to `t289-plan.md`'s K2 and the coordinating session's rulings (Q2 and Q6, and those on K1's hand-over). **No person has reviewed it.** No kernel path calls it yet: K3 makes it live.
+
+**The change.** New files, and the module's line in `framekernel/src/lib.rs` (Q2: a `pub` module of the kernel's library, as `ps2` is).
+- **`framekernel/src/keyboard.rs`:** `Keyboard<CAP>`, a pure core with no interrupt, no object, no lock and no allocation. K3 keeps one, with `CAPACITY` (64), in one `SpinLock` taken only with interrupts off. What K3 calls:
+  - `write_key(usage, pressed, time)`, the handler's one write: `Queued`, `Dropped`, `Withheld` (to nobody, not a drop), `NotLent`, `Chord(the loan it ended)` or `ChordKey` (the chord's Delete repeated or released);
+  - `read(loan, out)`: a number of events, `ShouldWait` or `LoanEnded`;
+  - `readable(loan)`: what the loan's `readable` signal must be, for the thread to set;
+  - `may_lend(holder, escaped)`, which both lenders ask, `begin_loan`, `end_loan`, `move_mark(holder, flag)` and `take_notice`;
+  - `present`, `mark`, `dropped` and `queued`.
+- **`framekernel/src/keyboard/queue.rs`:** `Queue<CAP>`, a ring made once that never allocates and writes over every slot when it is emptied; `Event` and `Kind`, and `Event::to_bytes`, I3's 16 bytes of version 1 with every byte written, `reserved` included.
+- **`framekernel/src/keyboard/keys.rs`:** `Keys`, a set of page 0x07's usages in 256 bits, and its modifiers byte.
+- **`framekernel/src/keyboard/tests.rs`:** the host tests below.
+- The plan named a file `keyboard/loan.rs`. The loan is two fields of `Keyboard`, so there is no such file; the records' set is `keys.rs` instead.
+
+**How each rule is kept.**
+- **I7, the drop rule.** *D* is the number of keys in the present loan's record `held`: pressed during the loan, the press queued or read, the release not yet queued. A press is queued only if the queue has *D* + 2 free places. A repeat is queued only if it has *D* + 1 and is less than half full. A release of a key in `held` is always queued, since the rule keeps its place. So the free places never fall below *D*, and *D* stops at 63 with 64 places. A dropped press goes into a second record, `lost`, until its release, and that release and the key's repeats are dropped too. Every drop is counted (saturating), and the next event queued carries the flag.
+- **I6, the loan's own record.** `held` and `lost` are cleared when a loan begins. A release or repeat of a key the present loan never saw pressed goes to nobody (`Withheld`). The modifiers byte is read from `held`, so it counts only this loan's keys.
+- **I5, repeats.** A make code for a key already down is a repeat: the keyboard sends the same byte for both, and the core's record of every key tells them apart.
+- **I4 and KB5, the chord.** A third record, `down`, holds every key the decoder gives, lent or not. The chord is a press of Delete Forward (0x4C) that is not a repeat, while either Control and either Alt are in `down`. It is looked for before any loan, queue or drop decision, so it is caught with a full queue and across a hand-over. In that one call, which K3 makes inside the handler's section, the present loan ends, the queue is emptied, and the holder's process ID is put in the mark's one place. The chord's Delete never enters a queue, and nor do its repeats or its release.
+- **P11, the refusals.** `may_lend` refuses a process whose flag is set, refuses the process in the mark's place, and refuses everyone while the place holds a mark. `begin_loan` asks it first. The second rule is covered by the third; it is kept as P11 words it, so that the escaped process's refusal in the window does not rest on the rule for everyone else (control 10 below shows the second rule holding alone). `move_mark` sets the process's flag, through the thread's closure, and only then clears the place. Ending a loan that has ended changes nothing.
+- **I1, `readable`.** Raised while the present loan's queue holds an event, and for good once the loan has ended; never raised for a loan not yet begun.
+- **P11, numbers only.** The core holds the loan number and the holder's process ID, never a reference.
+- **KB9.** `Keys`, `Event` and `Kind` have `Debug` only under `cfg(test)`. `Queue`'s and `Keyboard`'s own `Debug` print counts and the loan, never a key.
+
+**The tests.** Each K2 item of ADR-0022's "Tests and controls" has a test: the bound of 64; *D* capped at 63, from every *D* from 0 to 63 at the real capacity, with every counted release queued; the flag on the next event only; the queue emptied at a loan's end and the old read answering `LoanEnded`; `readable` raised while an event is queued and after the end, and not otherwise; a key held across a loan's start going to nobody; the modifiers byte; the chord's Delete never queued, caught across a hand-over and with a full queue; the window refused, and ending the loan again leaving the same state; two escapes, both refused; the escaped process closing its display before the thread runs, then every lend refused until the mark moves; an ended loan's `readable` never changing while the next holder types; the event's 16 bytes; and `Keyboard`'s `Debug` naming no key.
+
+**The drop rule as a property, and a deviation from Q6.** Q6 set the bound: a queue of 4 (so *D* stops at 3), three keys, the symbols press, repeat and release of each, "read one" and "read all", every sequence up to length 6, 1.77 million. The keyboard sends the same byte for a press and a repeat, and the core decides which it is, so press and repeat of one key are one input. The test's symbols are the core's own inputs: each key's make and break, "read one" and "read all", 8 symbols, every sequence up to length 7, 2,396,744 sequences. Every sequence of Q6's symbols up to length 6 is among them. The keys are A, B and Left Shift, a modifier, so the modifiers byte is checked in every sequence. After each step it checks: the free places are at least *D*; each key's events go press, repeats, release; a counted key's release is never dropped; the flag is on the first event after a drop and on no other; the modifiers byte; and `readable`.
+
+**Controls** (ADR-0022's numbers), each planted in a `git archive` copy, Clippy-clean, and caught by its K2 test:
+- 4, the per-loan record removed: a loan begins with the last loan's records;
+- 5, the chord's filter removed: Control, Alt and Delete are three keys like any others;
+- 6, the escaped process's refusals removed: its flag and its own rule in the window;
+- 7, the mark set later, when the thread asks for the notice, outside the handler's section;
+- 9, the mark not moved onto the process: its place cleared with no flag set;
+- 10, lends not refused while the place holds an unmoved mark (only the escaped process is);
+- 11, the queue not emptied at a loan's end;
+- 12, the drop order changed: a press takes any free place.
+
+**Limits.**
+- No caller yet; no boot runs it. The objects, the signal, the thread, the process's flag, the display's taking back, the console's line and the interrupt are K3's.
+- If a key's break byte is lost before it reaches the decoder, the key stays in `down`. Its next make is then taken as a repeat, which goes to nobody under a loan that never saw it pressed, until a break comes. A Control or Alt left in `down` that way makes Alt and Delete, or Control and Delete, the chord.
+- Loan numbers run from 1 to 2^64 − 1; past that a lend is refused (`Exhausted`).
+- No Loom model and no Kani proof: the core has no atomic and no lock, and no Kani work is unassigned.
+
+**What was run.** On the development Mac (rustc 1.100.0, AC power), each turn inside `cargo xtask exclusive`, the tree clean.
+- **At `71556199`** (from 11:48 UTC): the keyboard's 19 tests passed, the property in 714 ms. The kernel's host Clippy refused one line of the tests, `manual_is_multiple_of` at `tests.rs:163`, so the turn was stopped by its process group before `check`. `19b99c53` writes both of the tests' `% 2 == 0` as `is_multiple_of(2)`, and changes nothing else.
+- **At `19b99c53`** (12:10 to 12:31 UTC): the keyboard's 19 tests passed in 0.72 s; the property held over 2,396,744 sequences in 713 ms. The kernel's host Clippy passed. `check` passed, 1159 s: 3805 tests passed and 34 ignored (K1's 3786 and K2's 19), the kernel library's 755 passed and 1 ignored among them; the kernel's Clippy on the host and on `x86_64-unknown-none`; the N-version check agreed. `target/xtask/KERNEL.ONBF`, rebuilt by `check`, is the same as K1's (SHA-256 `977f01bae0687a91d7647b9ed1ed5e6f53699f2918242771d850cc13e4a225fb`, 2,656,120 bytes), since nothing in the kernel calls the core yet. The 31 quick gates passed.
+- **Controls,** in a fresh `git archive` of `19b99c53` with a target folder of their own, after the unplanted copy passed the keyboard's tests (19 of 19); each plant passed the kernel's host Clippy, except control 7's first plant (below), and the copy matched the commit again afterwards:
+
+| Control | Plant | Result |
+|---|---|---|
+| 4 | `held` and `lost` not cleared when a loan begins | **Failed,** 2 tests: `a_key_held_across_a_loans_start_goes_to_nobody` (the release `Queued`, not `Withheld`) and `the_modifiers_byte_counts_only_this_loans_keys` (Shift, from the last loan, in the byte) |
+| 5 | The chord's check removed from `write_key`, with its two key lists and `chord_held` | **Failed,** 6 tests: the chord's three, the window's, the two escapes' and the unmoved mark's (Delete `Queued` or `Dropped`, not `Chord`) |
+| 6 | `may_lend`'s first two rules removed | **Failed,** 3 tests: the window's, the two escapes' and the unmoved mark's (the escaped process lent after the mark moved) |
+| 7 | The mark set in `take_notice`, not in the chord's call | **Failed,** 4 tests: the window's (`!k.may_lend(P1, false)`, line 468), the unmoved mark's, and two of the chord's (no mark after the chord). The first plant left a variable unused, and the kernel's host Clippy refused it. The corrected plant (`if ended.is_some()` in the chord's call; `take_notice` sets the mark from a notice that names a holder) passed the kernel's host Clippy and failed the same 4 tests, at 14:02 UTC |
+| 9 | `move_mark` clears the place without setting the flag | **Failed,** 3 tests: the window's, the two escapes' and the unmoved mark's (the escaped process lent once the place was clear) |
+| 10 | `may_lend`'s third rule removed | **Failed,** 2 tests: the window's at line 470, after its lines 468 and 469 held (the escaped process still refused, by the second rule alone, and another process lent), and the unmoved mark's |
+| 11 | The queue not emptied when a loan ends | **Failed,** 5 tests: the loan's end, the key held across a loan, the modifiers byte, and two of the chord's (events left in the queue) |
+| 12 | The drop rule's press check made "any free place" | **Failed,** 2 tests: `d_stops_at_63_and_every_counted_release_fits` and the property `the_drop_rule_holds_for_every_sequence_at_capacity_4` |
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 289, part K2 |
+| Objective | The keyboard's queue, loans, records and the chord's mark, as a pure core that K3 makes live |
+| Source ownership | `framekernel/src/keyboard.rs`, `framekernel/src/keyboard/` |
+| Architecture contract | ADR-0022 I2, I4, I6, I7, P11, KB5, KB9; `t289-plan.md` and the coordinating session's rulings |
+| Required tests | ADR-0022's K2 tests, the drop rule as a property over every sequence to the stated bound, and controls 4, 5, 6, 7, 9, 10, 11 and 12 |
+| Acceptance | The tests, the kernel's Clippy on the host and the target, `check` and the 31 quick gates pass; each control fails the test named for it |

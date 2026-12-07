@@ -61,6 +61,8 @@
 //! - [`ioapic`]: I/O APIC redirection-table encoding;
 //! - [`ivrs`]: the ACPI IVRS table (AMD IOMMUs, their device entries, memory definitions);
 //! - [`json`]: a depth-limited JSON parser (config, manifests, SDK data);
+//! - [`keyboard`]: the keyboard's queue, loans, records of keys down and the secure attention
+//!   key's mark, which the interrupt and `keyboard_read` will share (ADR-0022);
 //! - [`klog`]: a bounded kernel log ring (level + inline message, drop-oldest);
 //! - [`linequeue`]: the bounded text queue behind each of the console's two sinks;
 //! - [`net`]: Ethernet/IPv4/ICMP/ARP headers and the Internet checksum;
@@ -83,7 +85,8 @@
 //!   shared with the loader);
 //! - [`pci`]: the MCFG, ECAM addressing, configuration headers, enumeration and BAR
 //!   sizing over an abstract configuration space;
-//! - [`ps2`]: PS/2 set-1 scancode decoding and the US keyboard layout;
+//! - [`ps2`]: PS/2 set-1 scancode decoding into keyboard-page usages (the US layout is
+//!   `origin-keys`, above the kernel; ADR-0022 I3);
 //! - [`quota`]: count quotas a process's creator sets (ADR-0005 P11);
 //! - [`raster`]: a 2D software rasterizer (fills, blits, alpha blend) for the UI;
 //! - [`runqueue`]: the per-CPU round-robin run queue (scheduler policy);
@@ -153,6 +156,7 @@ pub mod hpet;
 pub mod initramfs;
 pub mod ioapic;
 pub mod json;
+pub mod keyboard;
 pub mod klog;
 pub mod lending;
 pub mod linequeue;
