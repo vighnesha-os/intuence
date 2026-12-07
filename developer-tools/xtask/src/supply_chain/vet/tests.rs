@@ -152,6 +152,12 @@ fn control_e_the_list_widened_or_malformed_is_refused() {
     assert_eq!(list_problems(&wider).len(), 1);
     let fewer = list_text().replace("supply-chain/*/imports.lock\tuser-id\n", "");
     assert_eq!(list_problems(&fewer).len(), 1);
+    // As many lines, one of them another key.
+    let swapped = list_text().replace(
+        "supply-chain/*/imports.lock\tuser-id\n",
+        "supply-chain/*/imports.lock\tnotes\n",
+    );
+    assert_eq!(list_problems(&swapped).len(), 1);
     for line in [
         "supply-chain/**/imports.lock\twho",
         "supply-chain/*.lock\twho",
@@ -204,8 +210,9 @@ fn control_g_other_shapes_of_who_are_refused() {
         // Something after the value: a comment, a second value.
         format!("who = \"Planted <{a}>\" # note"),
         format!("who = \"Planted <{a}>\", \"x\""),
-        // A backslash in the string.
+        // A backslash in the string, before a quote and alone.
         format!("who = \"Planted \\\" <{a}>\""),
+        format!("who = \"Planted \\\\ <{a}>\""),
         // Control (g2): one-line arrays in other forms: something after the `]`, an element that
         // is not a basic string, another separator, an empty element.
         format!("who = [\"Planted <{a}>\"] # note"),
@@ -265,6 +272,12 @@ fn control_h_a_lock_on_the_site_s_list_is_refused() {
     assert_eq!(published(&site(""), &entries()), Ok(Vec::new()));
     assert_eq!(
         published(&site(&format!(", \"{LOCK}\"")), &entries()),
+        Ok(vec![LOCK.to_string()])
+    );
+    // A lock among the images is published too.
+    let in_images = format!("{{\"images\": {{\"a.png\": \"{LOCK}\"}}, \"files\": []}}");
+    assert_eq!(
+        published(&in_images, &entries()),
         Ok(vec![LOCK.to_string()])
     );
     assert!(published("{\"files\": [1]}", &entries()).is_err());
