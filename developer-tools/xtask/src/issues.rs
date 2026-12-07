@@ -47,7 +47,9 @@
 //!   rather than being taken for a person's and doubled.
 //! - **Idempotent.** A body holds only the item's text and the generator's fixed lines: no
 //!   commit, date, line number or repository name (the link to `TASKS.md` is relative). So a
-//!   second run against what the first wrote plans nothing, and `--apply` checks that it does.
+//!   second run against what the first wrote plans nothing, and `--apply` checks that it does:
+//!   it reads GitHub back up to [`READINGS`] times, [`PACE`] apart, and fails if a write it made is
+//!   still missing from the last reading (TASKS item 271: GitHub's list can lag behind a write).
 //! - **One run at a time, the newest.** The workflow runs one at a time, and `--apply` writes
 //!   only while its commit is still `main`'s tip, so an older run can never undo a newer one.
 //! - **Paced:** one write every [`PACE`], at most [`CAP`] a run, stopping at the first error. The
@@ -98,6 +100,13 @@ const BODY_LIMIT: usize = 65_536;
 /// The pause between two writes, and the most writes in one run.
 pub(crate) const PACE: Duration = Duration::from_secs(3);
 pub(crate) const CAP: usize = 150;
+
+/// How many times `--apply` reads GitHub back after its last write, each after a pause of
+/// [`PACE`], before it calls a write that is still missing lost (TASKS item 271). On 2026-12-05
+/// the first run by hand created all 130 issues, and its one reading, made at once, missed the last
+/// two; GitHub's list showed both a minute later, each once. A write that is missing from every
+/// reading still fails the run.
+pub(crate) const READINGS: usize = 2;
 
 /// The most pages of 100 read from a listing before the run refuses: 10,000 entries.
 pub(crate) const PAGES: usize = 100;
@@ -1464,10 +1473,36 @@ pub(crate) struct Report {
     pub(crate) written: BTreeSet<u32>,
 }
 
+/// The items of `written` that GitHub does not show as written: after a pause of [`PACE`], it reads
+/// GitHub's issues and plans `desired` against them, up to [`READINGS`] times, and stops at the
+/// first reading that shows every write. What it returns is the last reading's (TASKS item 271).
+fn read_back(
+    api: &mut dyn Api,
+    repository: &str,
+    desired: &[Desired],
+    written: &BTreeSet<u32>,
+) -> Result<BTreeSet<u32>> {
+    let mut unkept = written.clone();
+    for _ in 0..READINGS {
+        if unkept.is_empty() {
+            break;
+        }
+        api.pause(PACE);
+        let (after, _) = read_live(api, repository)?;
+        let again = plan(desired, &after.ours).map_err(refused)?;
+        unkept = again
+            .iter()
+            .map(Change::item)
+            .filter(|item| written.contains(item))
+            .collect();
+    }
+    Ok(unkept)
+}
+
 /// The live modes' whole sequence over `api`: plan `text` against GitHub's issues, refuse a
 /// listing it cannot trust and labels GitHub lacks, and with `head` (the run's commit, `--apply`)
-/// write the plan while `head` is still `main`'s tip, then read and plan again and fail if a
-/// write did not stick.
+/// write the plan while `head` is still `main`'s tip, then read and plan again ([`read_back`])
+/// and fail if a write did not stick.
 pub(crate) fn live_with(
     api: &mut dyn Api,
     repository: &str,
@@ -1519,18 +1554,13 @@ pub(crate) fn live_with(
         ));
     }
     let written = apply(api, repository, &changes)?;
-    let (after, _) = read_live(api, repository)?;
-    let again = plan(&desired, &after.ours).map_err(refused)?;
-    let unkept: BTreeSet<u32> = again
-        .iter()
-        .map(Change::item)
-        .filter(|item| written.contains(item))
-        .collect();
+    let unkept = read_back(api, repository, &desired, &written)?;
     if !unkept.is_empty() {
         let items: Vec<String> = unkept.iter().map(u32::to_string).collect();
         return Err(format!(
-            "issues: GitHub did not keep what was written for TASKS items {}: the next run would write them again",
-            items.join(", ")
+            "issues: GitHub did not keep what was written for TASKS items {}, in {READINGS} readings {} s apart: the next run would write them again",
+            items.join(", "),
+            PACE.as_secs()
         ));
     }
     Ok(Report {
