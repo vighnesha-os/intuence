@@ -14446,7 +14446,7 @@ Numbered by the coordinating session on 2026-12-06, from lane A's note in TASKS 
 
 ### 271. The issues tool reads GitHub back again before it calls a write lost (TASKS item 150; decision item 440)
 
-Built by lane C on `claude/b18-lane-c-t271` on 2026-12-05, from `main` at `136db4c2`, to the coordinating session's brief of that day. It lands in batch 18's second part. **No person has reviewed it**, and no AI reviewer other than its author has read it. No run against GitHub was made for it: the next real run is the Founder session's.
+Built by lane C on `claude/b18-lane-c-t271` on 2026-12-05, from `main` at `136db4c2`, to the coordinating session's brief of that day. It lands with TASKS item 283, which takes it in as its first half (the coordinating session, 2026-12-07); item 283 made `READINGS` three, added a direct read to each reading, and rewrote the two tests of a lagging list below, so this entry's figures are those of `d4745064`. **No person has reviewed it**, and no AI reviewer other than its author has read it. No run against GitHub was made for it: the next real run is the Founder session's.
 
 **What went wrong.** The first run by hand created all 130 issues and went red on its read-back alone, which named the last two items written. `apply` had written them and the run read GitHub's list at once. A minute later the list showed both, each once. So the write was kept, and the list lagged behind it.
 
@@ -14482,3 +14482,54 @@ Built by lane C on `claude/b18-lane-c-t271` on 2026-12-05, from `main` at `136db
 | Performance constraints | At most 6 s more for a run that wrote something; none for one that wrote nothing |
 | Required tests | The issues tests and the planted faults above, and the whole `check` at the tip |
 | Acceptance | A list that lags for one reading passes; a list that lags for every reading fails and names the items; a write left out fails; the gates pass |
+
+### 283. The issues tool never opens an issue twice (TASKS items 150 and 271; decision item 440; CLAUDE.md §45, §79)
+
+Built by lane C on `claude/lane-c-t283` on 2026-12-07, from `main` at `2643bb5a` with TASKS item 271 merged in (`d186d7ba`), to the coordinating session's contract `t283-contract.md`, which the Founder session approved on 2026-12-06. It lands with 271. **No person has reviewed it.** One independent AI review is commissioned by the coordinating session. No run against GitHub was made for it.
+
+**What went wrong.** Three of `main`'s runs of the issues workflow created issues and then went red on their read-back alone: 47705612698 at `9c2bf0aa` (item 279), 47720792028 at `09fe5808` (item 283's own issue) and 47740415155 at `2643bb5a`. The last created three issues 3.6 s apart, at 03:11:17.2, 20.8 and 24.4 UTC. At 25.8 it said that GitHub "did not keep what was written for TASKS items 280, 281". `main` reads back once, with no pause, so that reading came 1.4 s after the last write and 5.0 s after the one before. Each time, a later run's list showed every issue, and no item had two. GitHub's list lags behind an issue made seconds before.
+
+**What changed** in `developer-tools/xtask/src/issues.rs`:
+- **A direct read.** In each reading after the writes, an issue the list leaves out, or shows without what was written, is read again by its number (`GET /repos/{repository}/issues/{number}`, `Api::find`). That reading stands in for the list's. A direct read that lacks the write still fails the run. `apply` now returns each item with the number of the issue it wrote.
+- **Three readings,** `PACE` (3 s) apart, in place of 271's two. They serve a create whose answer held no number, which only the list can confirm: about 9 s after the last write.
+- **Never twice.** Before it plans, each live run reads, by number, the issues past the highest number the list shows, and stops at the first that does not exist (404). A deleted one (410) is passed over. An answer for another number, as for an issue moved to another repository, is not taken. What it finds joins the plan, by the list's own rules (`read_entry`). If the first `PROBES` (30) numbers all exist, the run refuses before it writes. A run that creates nothing reads one number more.
+- **`gh`'s answer.** `Gh::find` reads "(HTTP 404)" and "(HTTP 410)" from the end of `gh`'s error. `gh` 2.103.3 printed "gh: Not Found (HTTP 404)" for an issue never made on 2026-12-07. GitHub's REST page "Get an issue", read the same day, gives 410 for a deleted issue and 301 for a moved one.
+
+**What was shown,** on the development Mac with rustc 1.100.0, on 2026-12-07, against the tests' fake GitHub:
+- **The issues tests** under the turn lock: 56 passed and none failed. Clippy found nothing, and `cargo fmt` is clean.
+- **The control** (`a_list_that_lags_for_every_reading_fails_nothing_and_doubles_nothing`). The fake's list leaves out the two newest issues in every reading the run makes, as on `main`. The run passes on its direct reads, after one reading. The next run's own list still lags. That run finds both issues past the end of the list, plans nothing, and makes no second issue: five issues, each for another item.
+- **The other new tests:**
+  - a list that lags only behind the last run;
+  - a deleted issue passed over in the search;
+  - a list too far behind, refused before any write;
+  - a create without a number, which rests on the list and still fails after three readings;
+  - `gh`'s words read as 404, 410 or neither;
+  - a direct read that stands only for its own number.
+- **271's tests,** with 283's figures. A list that lags for one reading is settled by direct reads in that reading. A write GitHub drops fails after three readings, each with a direct read that also lacks it.
+
+**Planted faults,** each written into `issues.rs` at `c7377c5e`, run once with the issues tests in one turn of the lock, and taken out again from the commit. Each was caught by every test named for it:
+- **P1, no direct read:** both lag tests.
+- **P2, no search past the list:** the control, the lag behind the last run, the deleted issue, and the list too far behind.
+- **P3, a deleted issue ends the search:** the deleted-issue test.
+- **P4, any direct read taken as the write kept:** `a_write_github_did_not_keep_fails_the_run`.
+- **P5, an answer for another number taken:** `a_direct_read_stands_only_for_its_own_number`.
+- **P6, `gh`'s 404 not read:** `a_missing_issue_is_read_from_the_end_of_gh_s_words`.
+- **P7, a search at its bound that plans anyway:** the list too far behind.
+- **P8, no pause before a reading (271's half):** the one-reading lag test, the dropped write, and the pace.
+
+**Limits.**
+- **That a direct read does not lag is GitHub's behaviour as seen,** not a promise in its documentation. If one does lag, the run fails as before, and the next run's search past the list still makes no second issue.
+- **The search past the list assumes** that the list leaves out only the newest issues, and never an older one while it shows a newer. A moved issue is answered with 301. Whether `gh` follows it was not tried; if it does not, the run fails with `gh`'s error.
+- **The fake lags in one way only:** the two newest issues are missing from a listing.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 283 |
+| Objective | A list that lags behind a just-created issue neither fails the run nor leads a later run to create a second issue |
+| Source ownership | `developer-tools/xtask/src/issues.rs` and its tests |
+| Architecture contract | The coordinating session's contract `t283-contract.md`, approved by the Founder session; TASKS items 150 and 271 |
+| Relevant specifications | GitHub's REST documentation, "Get an issue", read on 2026-12-07 |
+| Security invariants | No new permission, token or write; every new call is a GET. The workflow file and the guard are unchanged |
+| Performance constraints | One GET more for each run; one more for each issue the list leaves out after a write |
+| Required tests | The issues tests, the planted faults above, and the quick gates at the tip |
+| Acceptance | The control passes and makes no second issue; each planted fault is caught; the gates pass |
