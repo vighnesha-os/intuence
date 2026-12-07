@@ -2770,7 +2770,7 @@ You asked the Founder session: "change repository name to arnava like it will ef
 
 | # | Question | Answer |
 |---|---|---|
-| 470, answered | When should the repository become vighnesha-os/arnava? | **"After the attorney"**. *On 2026-12-05 you gave the go, "Yes, then", for once batch 18's second part has merged. The attorney's answer on the name has not come yet, and whether the rename waits for it is put to you (item 475)* |
+| 470, answered | When should the repository become vighnesha-os/arnava? | **"After the attorney"**. *On 2026-12-05 you gave the go, "Yes, then", for once batch 18's second part has merged. The attorney's answer on the name has not come yet, and whether the rename waits for it is put to you (item 475). On 2026-12-07 you answered that it waits for that result (item 483)* |
 
 - **The address** becomes `vighnesha-os/arnava`, and not `vighnesha-os/os`. `os` says nothing about the project and is almost impossible to search for. Its one advantage, that it would survive a "no" on the name, was told to you.
 - **When:** once the attorney says that ARNAVA is fine, and before the developer alpha is announced. If the attorney says no, the name is looked at again and nothing is renamed.
@@ -3029,3 +3029,17 @@ AMD published on 2026-11-10 that Zen 5 processors are affected by Transient Sche
 - **Performance cost** (ADR-0018 V3): CL71, unmeasured and owed.
 - **Checked against:** `CLAUDE.md` 7.10 §2 (P0), §3, §17, §24 and §58; ADR-0009 Amendment 1, ADR-0013, ADR-0017; items 110, 440 and 474's rule on quoting AMD's documents. The check was made by the coordinating session and the Founder session. No person has reviewed it.
 - **Where it is written:** this sheet; ADR-0017 Amendment 3 and its row A17-Am3 in `docs/requirements/adr-0017.md`; the cost row CL71; the Chief Researcher's ledger `docs/research/2026-12-05-amd-sb-3055-tsa.md`; TASKS item 272, which comes with the code.
+
+### The repository's rename waits for the attorney's result (item 483): your answer, 2026-12-07
+
+The Founder session asked you in person, at about 02:23 UTC on 2026-12-07: "Should the repository rename wait for the trademark attorney's result?"
+
+| # | Question | Answer |
+|---|---|---|
+| 483, answered | Should the repository rename wait for the trademark attorney's result? | **"Yes, wait"** |
+
+- **What it settles:** TASKS item 263 was held until you said whether the rename waits for the attorney's result on the name's availability (item 475). It now waits for that result. On the day it still needs your go, since the rename is a setting of your account. If the attorney says no, the name is looked at again and nothing is renamed (item 470).
+- **What it does not change:** item 432, the files and identifiers, still waits for the attorney's answer and your word, and runs no earlier than the usage week that begins on 2026-12-09 at 16:00 UTC. The rename still comes before the developer alpha is announced. No session renames anything.
+- **Performance cost** (ADR-0018 V3): none, by construction. It is a decision of naming.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions"), §76 and §79; items 432, 440, 470 and 475. The coordinating session wrote this entry from the Founder session's report of your question and your answer, quoted word for word in it, and the Founder session confirmed both from its own record. No person other than you has reviewed it.
+- **Where it is written:** this sheet, with a dated note in item 470's row; TASKS item 263, and the "Waiting on the owner" table's row 77; and the list of items without rows in `docs/requirements/README.md`.

@@ -1230,6 +1230,8 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 
 243. **The quick gates as one command, `cargo xtask quick-gates`. Numbered by the coordinating session on 2026-12-03; lane B, after TASKS item 222.**
     - **Why:** a piece reached the keeper after 11 of the 22 gates, with a crate whose tests `check` did not run. The list lives in a script outside the repository.
+    - **Gate 28, approved by the Founder session on 2026-12-05:** the fuzz harness's host tests (`cargo test --locked --manifest-path tests/fuzz/harness/Cargo.toml`). TASKS item 245 raised the boot information's version, which the generators write into images, from 0.8 to 0.9, and the corpus and the seeds were not written again. Every fuzz job of PR 271 failed, and `cargo xtask check` does not run the harness's tests. Since then `fence` (TASKS item 274) is the 29th, `icr` (TASKS item 281) the 30th and `tsa` (TASKS item 272) the 31st. Recorded by the coordinating session on 2026-12-07.
+    - **A line for the list's checks, with gate 28:** when a version that a generator writes into images changes, the same commit writes again, in this order, the malicious corpus, the seeds and the written inputs (`cargo run --locked --manifest-path tests/fuzz/Cargo.toml -p origin-fuzz-harness --example seeds -- tests/fuzz/seeds`), and the corpus's index (`write_corpus_index`), as the header of `tests/onbf-nversion/first/src/tests.rs` gives them. No `xtask` command runs the seeds (TASKS item 277).
 
 244. **A2: sealed memory objects, each page checked when it is first filled (ADR-0005 K5 and K6; CL66). Numbered by the coordinating session on 2026-12-03; lane A, after TASKS item 240; it lands after items 238 and 241.**
     - **What:** content that cannot change, with its root and page hashes from the boot information; a page that does not match is not mapped, and the process gets an integrity fault.
@@ -1247,6 +1249,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 
 248. **A6: the first signed `.ose` and its boot proof (exit test M6-2). Numbered by the coordinating session on 2026-12-03; after TASKS item 247.**
     - **What:** the program runs in ring 3. A bad signature, a changed page and an unlisted root are each refused, each planted and each seen by the proof. The signing key is a development key, and the proof's lines say so.
+    - **Its exit includes TASKS item 275,** the first program in the tester's package, so the two land together and the package's bytes change once (the Founder session's decision of 2026-12-05, under item 440).
 
 249. **A boot proof's cleanup that failed once (ADR-0013; CLAUDE.md §72). Numbered by the coordinating session on 2026-12-03; lane B.**
     - **Seen:** CI run 47005572473 on `main` at `44db5093`, in `boot-matrix` on QEMU's software processor with 2 processors. The affinity proof said that heap, frames and stacks had not come back 2 s after it ended; everything else in it was right. The same check passed in the 22 other boots of that job.
@@ -1361,6 +1364,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 
 263. **The repository becomes `vighnesha-os/arnava` (owner item 470). Numbered by the coordinating session on 2026-12-04; waits for the attorney's answer and the owner's go on the day.**
     - **2026-12-05, item 475:** the owner gave the go: to "Rename the repository to vighnesha-os/arnava once batch 18's second part has merged?" the owner answered "Yes, then". The attorney's answer on the name has not come yet: the owner reviewed and confirmed an application to register ARNAVA. The Founder session has asked the owner whether the rename waits for the attorney's result on availability, and this task is held until the owner answers. The alpha's next file no longer waits for it.
+    - **2026-12-07, item 483:** asked whether the rename waits for the trademark attorney's result, the owner answered "Yes, wait". This task waits for that result, and on the day for the owner's go, since the rename is a setting of the owner's account. If the attorney says no, the name is looked at again and nothing is renamed (item 470).
     - **Before:** no batch is in the middle of a merge, no run of CI that is needed is running, and each pull request that is open is noted. GitHub keeps issues, pull requests, stars and settings.
     - **The rename on GitHub** is an account setting. It needs the owner's go on that day, after the attorney's answer.
     - **At once after it, one pull request for the live addresses.** On `main` at `442bf578` they are in ten files: the four under `.github/ISSUE_TEMPLATE/`, `.github/workflows/public-index.yml`, `README.md`, `SECURITY.md`, and in `developer-tools/public-index/` `README.md`, `build.py` and `files.json`. Search again on the day, because the alpha's package and the testers' page may add more. The site is not published until `public-index.yml`'s test of the repository's name changes. The pull request changes a workflow, so it goes to the Founder session.
@@ -1406,6 +1410,18 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
         - **Why no window is clean is not measured.** Probably one access to the PIT already takes longer than 20 us there: with the package's split interrupt controller it goes out of the virtual machine to QEMU, and GitHub's computers are virtual machines themselves. A tester's own Linux computer may be faster, and nobody has tried one.
     - **Open, for whoever gets the repair:** a budget that ends when more windows cannot help, for example because the least disturbed ones are all equally wide, with the RTC second still the judge of the rate. The 1,024 windows are there for machines of 65 processors on the software processor, where one in fifty is clean (item 66), so that case must stay as it is. The repair would save each KVM boot in CI 10 s too.
 
+273. **The IOMMU's event names in the project's own words (owner item 474; CLAUDE.md §3). Numbered by the coordinating session on 2026-12-05 and decided by the Founder session the same day; lane B, when the pace allows.**
+    - **What:** `event_name` in `framekernel/frame/src/amdvi.rs` prints each event type of AMD's IOMMU under the specification's own name. Each becomes a plain description of what the code does with it, printed with the event's type code, for example "event 0x2: a device's page fault", so a reader can still find it in AMD's document by its code.
+    - **How:** every proof, test, verdict, document or matcher that reads those words changes in the same commit. Field and table names written as identifiers stay. The new words are written from the code, not from AMD's document, which is quoted nowhere (owner item 474).
+    - **Control:** one old name planted, caught by a test that refuses each old name. It is code, so its merge goes to the Founder session.
+
+275. **The first program in the tester's package (`docs/ALPHA_PLAN.md`; ONBF §7.1). Numbered by the coordinating session on 2026-12-05 and decided by the Founder session the same day (item 440); with TASKS item 248, never before.**
+    - **What:** `\EFI\ORIGIN\FIRST.OSE` goes into the package that `cargo xtask package` makes, signed under the program role's test key with `package.rs`'s fixed hedge, so the package is the same bytes from every host. `package-test` expects the first program verified and listed again, which reverses the form without it that batch 18's second part gave the package. The tester's boot then runs the code-integrity and sealed-image proofs.
+    - **Rules:** the fixed hedge is for test keys only. Release signing with real keys stays hedged, FIPS 204 §3.4's default. No ADR changes.
+
+277. **The fuzz seeds' writer names a command that does not exist (TASKS item 144). Numbered by the coordinating session on 2026-12-06; in the records pull request after batch 19.**
+    - **What:** the header of `tests/fuzz/harness/examples/seeds.rs` said that `cargo xtask fuzz seeds` runs it. No such command exists. It is run with `cargo run --manifest-path tests/fuzz/Cargo.toml -p origin-fuzz-harness --example seeds -- tests/fuzz/seeds`, as `tests/onbf-nversion/first/src/tests.rs` gives it. Only the comment changes.
+
 279. **A framebuffer whose large pages span more than one MTRR type, on a machine in scope (Intel SDM §14.11.9; ADR-0021 Amendment 1; owner item 479). Numbered by the coordinating session on 2026-12-06. It has no owner until a machine in the declared scope exists.**
     - **The question.** The kernel maps the framebuffer with 2 MiB pages where it can. Intel SDM 325384-093 Vol. 3A §14.11.9 leaves the memory type undefined for a large page whose range the MTRRs give more than one type. What the kernel should do on such a machine is not decided.
     - **What triggers it.** On the first machine in scope, the boot prints "framebuffer memory type: the firmware's MTRRs make its N pages mixed, of more than one type; no effective type is claimed for them". `docs/hardware/FIRST_BOOT_CHECKLIST.md` lists that line among what the first boot must capture. Under QEMU the MTRRs are the hypervisor's: every boot so far has said "uncached", and no virtual machine settles this.
@@ -1428,7 +1444,7 @@ Every design decision was finalised on 2026-11-07, under the owner's instruction
 | # | Decision | Blocks |
 |---|---|---|
 | — | The owner cannot buy machines for now. The steps that need the owner (sign-ups and small rentals) are in `docs/research/2026-11-09-testing-without-buying-hardware.md`; ADR-0009's choices (#2, then #5 once its serial option is confirmed, H5) stand for when that changes | The first physical boot (§74) |
-| 77 | A trademark search for the product name (vivo has shipped "OriginOS" worldwide since 2025-10-15). Since 2026-12-01 (items 431 to 436): an AI desk search found ORIGINS at high risk against vivo's registered marks, and a trademark lawyer's check of the chosen name is the owner's to arrange. **2026-12-05 (item 475):** the owner reviewed and confirmed an application to register ARNAVA in class 42 and paid for it; the attorney's report on the name's availability has not come yet. The owner gave the go for the repository's rename for once batch 18's second part has merged, and is asked whether it waits for that report | The first public release (§76); the rename (item 432); the repository's new address (item 470, TASKS item 263) |
+| 77 | A trademark search for the product name (vivo has shipped "OriginOS" worldwide since 2025-10-15). Since 2026-12-01 (items 431 to 436): an AI desk search found ORIGINS at high risk against vivo's registered marks, and a trademark lawyer's check of the chosen name is the owner's to arrange. **2026-12-05 (item 475):** the owner reviewed and confirmed an application to register ARNAVA in class 42 and paid for it; the attorney's report on the name's availability has not come yet. The owner gave the go for the repository's rename for once batch 18's second part has merged, and is asked whether it waits for that report. **2026-12-07 (item 483):** the owner answered that it waits for it | The first public release (§76); the rename (item 432); the repository's new address (item 470, TASKS item 263) |
 | 78 | An organisation that can hold an EV certificate and pass Microsoft's annual audit | The Microsoft-signed first stage (ADR-0002 Amendment 1) |
 | 106 | Read revision 7.4's wording, and say whether the records pull request may merge | CLAUDE.md 7.4, ADR-0014, ADR-0015 and items 71–123 reaching `main` |
 | 122 | Confirm ADR-0009's text, which was delegated and not reviewed, and ADR-0007's two additions marked "for the owner's review" | Their acceptance being the owner's own (§18) |
@@ -1570,15 +1586,27 @@ One row for each backlog item whose work is finished, added by whoever lands the
 | 235 | completed | PR 114 |
 | 236 | completed | PR 119 |
 | 237 | completed | PR 115 |
+| 238 | completed | PR 271 |
 | 239 | completed | PR 126 |
 | 240 | completed | PR 126 |
+| 241 | completed | PR 271 |
 | 242 | completed | PR 126 |
+| 244 | completed | PR 271 |
+| 245 | completed | PR 271 |
 | 249 | completed | PR 126 |
 | 250 | completed | batch 18, part 2 |
 | 251 | completed | PR 126 |
 | 252 | completed | PRs 122 and 123 |
 | 256 | completed | PR 126 |
+| 266 | completed | PR 135 |
 | 267 | completed | batch 18, part 2 |
+| 272 | completed | PR 282 |
+| 274 | completed | PR 274, and its CI figures in the records pull request after batch 19 |
+| 276 | completed | PR 274 |
+| 277 | completed | the records pull request after batch 19 |
+| 278 | completed | PR 274 |
+| 280 | completed | PR 282 |
+| 281 | completed | PR 282 |
 
 ## Task contracts (CLAUDE.md §78; decision item 122)
 
@@ -14016,6 +14044,7 @@ The boot then passes every proof but the two that say so themselves: "applicatio
 - **A late processor that stops before it has set itself up has no interrupt table,** nor has one still in the trampoline. If it faults there, it shuts down. Under QEMU the machine then resets (C250-2), a rented Zen 4 board reset after each of six triple faults, and what a machine in scope does is not known (ADR-0008's note, with the sources). Its interrupts are off and the kernel sends it no NMI, so only an NMI or a machine check that the platform itself sends could do it.
 - **Processors still start one at a time** (ADR-0008 D8), and none is tried a second time.
 - **QEMU's software processor only.** The KVM side is the batch's own CI.
+- **Under KVM, that CI found one thing, repaired at `45dd43ff`** (recorded by the coordinating session on 2026-12-07). `boot-late-ap` failed on both KVM runners at `50aa44c5` (run 47539180097). Its verdict check allowed only "application processors" and "speculation controls", and under KVM the verdict also names "remapped I/O APIC", failed by a line that every KVM boot lets pass (`kvm_forgives`). By the Founder session's ruling of 2026-12-05, under KVM the late boot's verdict may also name the proofs of those lines that the boot printed, and nothing else; `kvm_forgiven_proof` holds the one list. Under QEMU's software processor it is as strict as before. Host tests with a control: a planted failure beside KVM's lines still fails the late boot. It landed with batch 18's second part. Since then `boot-late-ap` has passed under KVM, on an AMD EPYC 9V45 in both real-CPU jobs of run 47693779102 at batch 19's head.
 
 | Field | |
 |---|---|
@@ -14108,8 +14137,8 @@ Built by lane A on `claude/b19-lane-a-t274` on 2026-12-05 and 2026-12-06, from `
 - The gate reads text: a drawing kept alive across a call to a function that halts (the halts after a report cover that), the statics the build writes for the carried programs, a macro that builds a guarded name out of pieces, and unsafe code that maps the framebuffer again escape it (`fences.rs`'s head). Safe code cannot map it again, since `map_mmio` refuses its pages (R274-R3-5).
 - Three of the gate's checks are narrow, as the third review noted, and are left so: checks 9 and 10 match paths as written (`use core::ptr as p; p::read` and `NonNull::read` pass them), which matters little since copying a drawing out from behind its `&mut` needs `unsafe`, which the kernel crate and `display.rs` forbid; check 8 matches only a call named `halt(`; and `ENDS` looks only at the last statement of `report_exception`, where today only the breakpoint exception returns early and `dispatch` resumes it.
 - A framebuffer over more than one MTRR type with 2 MiB pages is undefined (SDM §14.11.9); the kernel reports it as mixed and decides nothing more (Amendment 1). TASKS item 279 tracks it, until the first machine in scope.
-- The `virt` figures are owed, from the CI run at batch 19's head (owner item 479).
-- The R&D Lead's report, `docs/research/2026-12-05-rnd-wc-framebuffer.md`, is not on this branch.
+- The `virt` figures are owed, from the CI run at batch 19's head (owner item 479). *(Recorded by the coordinating session on 2026-12-07: CI run 47693779102 at `0b53ad25` printed them, on an AMD EPYC 9V45 in both real-CPU jobs; they are in CL8, CL14 and CL65.)*
+- The R&D Lead's report, `docs/research/2026-12-05-rnd-wc-framebuffer.md`, is not on this branch. *(It is on `main` since the records pull request after batch 19, with its boot-phase report beside it.)*
 
 ### 278. Wait timing on a slow host ends "not measured", never a pass (ADR-0013; owner items 477 and 478; CLAUDE.md §68, §72)
 
