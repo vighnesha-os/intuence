@@ -1,5 +1,7 @@
 //! Writes each fuzz target's first seeds (TASKS item 144; the coordinating session's ruling
-//! Q9) into `<directory>/<target>/`: `cargo xtask fuzz seeds` runs it.
+//! Q9) into `<directory>/<target>/`. No `xtask` command runs it (TASKS item 277):
+//! `cargo run --locked --manifest-path tests/fuzz/Cargo.toml -p origin-fuzz-harness --example seeds
+//! -- tests/fuzz/seeds`, the second of the steps in `tests/onbf-nversion/first/src/tests.rs`.
 //!
 //! It then writes what the `*_built` targets' writers make of those seeds into
 //! `tests/onbf-nversion/corpus/built`, for ONBF's N-version check (TASKS item 164). After it,

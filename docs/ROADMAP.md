@@ -183,6 +183,7 @@ M3-6 needs the prerequisites in "Before a first boot on a machine in scope".
 | A13-Am2 | The fair share reported, not failed, on the oversubscribed software-processor machines (ADR-0013 Amendment 2, item 308; placed by the coordinating session under item 264's rule, in no exit test) |
 | A13-Am3 | A kernel stack lost to a stalled shootdown reported, not failed, or its boot run once more, on the oversubscribed software-processor machines (ADR-0013 Amendment 3, items 313, 314 and 316; placed by the coordinating session under item 264's rule, in no exit test). Ended by the change that lands TASKS item 73 (2026-11-20), and removed from scope (item 316) |
 | A13-Am4 | The network card's proof joins the verdict (ADR-0013 Amendment 4, item 460; placed by the coordinating session under item 264's rule, in no exit test). Built by TASKS item 255, step P6, for the developer alpha |
+| A13-Am5 | A network that is not QEMU's own is "not checked" (ADR-0013 Amendment 5, item 496; placed by the coordinating session under item 264's rule, in no exit test). Built by TASKS item 288, for the developer alpha |
 | A09-H4, A09-H5 | The first machines, one hybrid and one with SMT, as M3-6 asks; what to check before buying |
 | S13-05 | Explicit memory ordering |
 | S18-03, S18-04 | ADRs for the scheduler and for locking (TASKS item 27) |
@@ -440,6 +441,13 @@ These tests need a keyboard and a pointer: ADR-0014 S3 has the GUI take input fr
 | A21-G2 | A program reaches the display only through `origin.core` (ADR-0021) |
 | A21-G3 | Two pixel formats, from the firmware's report (ADR-0021) |
 | A21-G5 | The renderer from `raster.rs`, at `ui/rendering/` (ADR-0021) |
+
+**Eight more rows placed here (owner items 501 to 509, 2026-12-07).** Accepted with ADR-0022, typed input from the keyboard, and built by TASKS item 289; in no exit test, and they change none.
+
+| Rows | Subject |
+|---|---|
+| A05-Am14 | The keyboard object, for typed input (ADR-0005 Amendment 14) |
+| A22-I1 to A22-I7 | Typed input from the keyboard: the object and its read, one holder, the event, the secure attention key, PS/2 first, keys held across a loan's end, and the bounded queue (ADR-0022) |
 
 **One more row placed here (item 463, 2026-12-03).** In no exit test, and it changes none.
 

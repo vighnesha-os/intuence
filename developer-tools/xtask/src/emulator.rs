@@ -184,7 +184,14 @@ pub(crate) fn description(settings: &Settings, machine: &Machine) -> Vec<Argumen
     // fetch its own initramfs image over the network and compare it with the embedded
     // copy (no host network involved). `iommu_platform=on` puts its DMA behind the IOMMU
     // (without it QEMU's virtio devices bypass it) and offers VIRTIO_F_ACCESS_PLATFORM.
-    args.path("-netdev", "user,id=net0,tftp=", Place::NetworkFiles);
+    // `boot-other-network` moves it to 192.0.2.0/24 (TASKS item 288, R5 (a)): the card's proof
+    // then sends nothing after the DHCP exchange and is not checked.
+    let netdev = if settings.other_network {
+        "user,id=net0,net=192.0.2.0/24,tftp="
+    } else {
+        "user,id=net0,tftp="
+    };
+    args.path("-netdev", netdev, Place::NetworkFiles);
     args.option(
         "-device",
         format!(
