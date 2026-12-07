@@ -1000,7 +1000,7 @@ fn every_page_of_every_boot_fits() {
     let worst = all_but(Proof::ALL);
     let every = [Known::NOTHING, SOFTWARE, KVM];
     for known in every {
-        for tally in [Tally::new(), worst, all_but(&[])] {
+        for tally in [Tally::new(), worst, all_but(&[]), unchecked(all_but(&[]))] {
             let page = first_on(tally, known);
             assert!(!page.lost());
             // 24 of 25 since TASKS item 278's row under the legend, and still with TASKS item 269's row for a Mac's full
