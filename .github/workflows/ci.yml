@@ -455,6 +455,13 @@ jobs:
           - virtio
           - virtqueue
           - pci
+          - net_echo
+          - net_udp
+          - net_arp
+          - dhcp_frame
+          - dhcp_client
+          - tftp_packet
+          - tftp_download
     env:
       TARGET: ${{ matrix.target }}
     steps:
