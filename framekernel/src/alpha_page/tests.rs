@@ -1416,7 +1416,7 @@ fn a_last_page_that_fits_stays_as_it_is_and_one_that_does_not_gives_way() {
         ..step_1
     };
     // Each machine on a thread of its own: there are about 1.6 million pages, each drawn twice.
-    let counts: Vec<[usize; 2]> = std::thread::scope(|scope| {
+    let counts: Vec<[usize; 3]> = std::thread::scope(|scope| {
         let each: Vec<_> = knowns
             .iter()
             .map(|&known| {

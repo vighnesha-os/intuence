@@ -1500,14 +1500,15 @@ mod tests {
                         .fold(page.unwrap().join("\n"), |page, proof| {
                             page.replace(proof.name(), "")
                         });
-                    let result = page.lines().find_map(|l| l.strip_prefix("  RESULT: "));
-                    if alpha_page::is_good(result.unwrap()) {
+                    // A result too long for one row goes on in the next, and may break "Please report it." in two.
+                    let result = result_of(&page);
+                    if alpha_page::is_good(&result) {
                         calm += 1;
                     } else {
                         asked += 1;
                         // Owner item 500: "expected here" only as a failure's mark (TASKS item 282).
                         assert_eq!(calming(&unmarked(&page)), [""; 0], "{page}");
-                        assert!(page.contains(alpha_page::REPORT), "{page}");
+                        assert!(result.ends_with(alpha_page::REPORT), "{page}");
                     }
                 }
             }
@@ -1520,16 +1521,12 @@ mod tests {
         );
     }
 
-    /// `page` without the marks that owner item 500 allows (TASKS item 282): "(expected here)" and "(N of them expected
-    /// here)", in the rows of a result that ends "Please report it." and on a failed check's row. A mark anywhere else,
-    /// or in any other form, stays, and is heard.
-    fn unmarked(page: &str) -> String {
-        let rows: Vec<&str> = page.lines().collect();
+    /// The rows of `page` that hold its result: the row "  RESULT: …", and those that go on behind the same margin.
+    fn result_rows(rows: &[&str]) -> std::ops::RangeInclusive<usize> {
         let at = rows
             .iter()
             .position(|row| row.starts_with("  RESULT: "))
             .unwrap();
-        // A result too long for one row goes on behind the same margin.
         let mut end = at;
         while rows
             .get(end + 1)
@@ -1537,13 +1534,28 @@ mod tests {
         {
             end += 1;
         }
-        let result: Vec<&str> = rows[at..=end].iter().map(|row| row.trim()).collect();
-        let reports = result.join(" ").ends_with(alpha_page::REPORT);
+        at..=end
+    }
+
+    /// The result of `page` as one line, without "RESULT:", however many rows it takes there.
+    fn result_of(page: &str) -> String {
+        let rows: Vec<&str> = page.lines().collect();
+        let result: Vec<&str> = rows[result_rows(&rows)].iter().map(|row| row.trim()).collect();
+        result.join(" ").trim_start_matches("RESULT: ").to_string()
+    }
+
+    /// `page` without the marks that owner item 500 allows (TASKS item 282): "(expected here)" and "(N of them expected
+    /// here)", in the rows of a result that ends "Please report it." and on a failed check's row. A mark anywhere else,
+    /// or in any other form, stays, and is heard.
+    fn unmarked(page: &str) -> String {
+        let rows: Vec<&str> = page.lines().collect();
+        let at = result_rows(&rows);
+        let reports = result_of(page).ends_with(alpha_page::REPORT);
         let rows: Vec<String> = rows
             .iter()
             .enumerate()
             .map(|(n, &row)| {
-                if reports && ((at..=end).contains(&n) || row.starts_with("  FAILED: ")) {
+                if reports && (at.contains(&n) || row.starts_with("  FAILED: ")) {
                     without_marks(row)
                 } else {
                     row.to_string()
