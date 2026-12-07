@@ -195,6 +195,14 @@ Every answered item of `docs/engineering/OWNER_DECISIONS.md` is named in the "De
 | 485 | none | Ultrareview, an AI review in Anthropic's cloud that only the owner starts, is the deeper review for sensitive batches; a person still signs §3's similarity check, and it is never called a human review: the owner's answer. A rule of review, which no row carries. |
 | 486 | none | Ultrareview runs on its free runs only, never on usage credits: the owner's answer, which narrows item 485. A rule of review and of spending, which no row carries. |
 | 487 | none | One ultrareview run goes on the root of trust, through draft PR 287, which is never merged; two are kept; and the project's own AI sessions read the rest of the repository in TASKS item 287: the owner's answer, which narrows items 485 and 486. A rule of review, which no row carries. |
+| 488 | none | `docs/AFTER_THE_ALPHA.md` is the plan after the alpha, with the changes of items 489 to 492: the Founder session's decision under item 440. A decision of plan, which no row carries until its tasks have ADRs. |
+| 489 | none | The interfaces after the alpha are decided by the owner or by the Founder session under item 440, each as a numbered ADR: the Founder session's decision. A rule of process, as item 440's. |
+| 490 | none | Typed input does not wait for the SDK's diagnostics interface; ADR-0011 N14's order stands: the Founder session's decision under item 440. It changes no accepted text, so no row moves. |
+| 491 | none | What the key-input ADR must say: the Founder session's decision under item 440. Its rows come with ADR-0022. |
+| 492 | none | One ADR for text and the first controls, with Arabic designed in from the start: the Founder session's decision under item 440. Its rows come with that ADR. |
+| 493 | none | FAT16 from ECMA-107 for the first system partition on QEMU's disk: the Founder session's decision under item 440. Accepting Microsoft's FAT32 agreement stays the owner's, after an attorney. Its rows come with the storage ADR. |
+| 494 | none | The installer onto a virtual disk under QEMU, and its name: the Founder session's decision under item 440. Its rows come with the storage ADR. |
+| 495 | none | The key-input ADR draft is the one piece that starts now: the Founder session's decision under item 440. A decision of order, which no row carries. |
 
 ## Scope changes
 

@@ -14,15 +14,15 @@ Read this at the start of a session, after [`AGENTS.md`](../../AGENTS.md). ORIGI
 | CEO | Funding, the market, the name, and what is said outside | None: its duties are outside §1's roles |
 | CTO | The technical picture, risk and estimates. It says when a record reads stronger than its evidence, and holds the brief for an outside human reviewer | None named in its records |
 | Coordinating (Architects) | Gives out owner-item and TASKS numbers, rules on contracts, clears pieces, and asks for merges | 1, 2, 3, 19, 23, 28 and 51: the roles §1's first sentence names, but for 16, among them five of the six that §1 routes decisions through |
-| Chief Security Architect | Rulings on security in both editions, and the system threat model and its findings (§58). Started by the Founder session on 2026-12-07 | 16 |
+| Chief Security Architect | Rulings on every contract that touches a security boundary, in both editions, before it is cleared; the system threat model and the security findings register (§58). Documents only. Started by the Founder session on 2026-12-07 | 16 |
 | Keeper, one for each batch | The only session that merges into a batch branch (`land/*`) and pushes it | None named in its records |
 | Lanes and task sessions | One piece at a time, from its contract to its hand-over | Those of the piece in flight. Lane D also holds QA, which item 456 added; its row comes with the directive's next revision |
 | R&D Lead | Prototypes and measurements for the Founder session, on branches of its own that are never merged. It never reads another system's source | None named in its records |
 | Chief Researcher | Reads specifications and vendors' documents, and keeps the research ledger and the standards baseline's weekly sweep. It writes no ORIGINS code (§3) | 27, under role 67's rules |
-| HCI Architect | How people and Arnava work together: the screens' words and the interaction paper, in documents only (item 456; TASKS item 259) | 20, as the Founder session reads it (2026-12-07). Item 456 made it a role of its own, whose row comes with the directive's next revision |
+| HCI Architect | How people and Arnava work together: the screens' words and the interaction paper, in documents only (item 456; TASKS item 259) | 20, as the Founder session reads it (2026-12-07). Item 456 made it a role of its own, whose row comes with the directive's next revision. For the draft of ADR-0022 (owner item 495), also 14 and 61 |
 
 - **The lanes' pieces in flight** (2026-12-07): lane A has TASKS item 103, roles 5 and 53; lane B item 269, role 48; lane C item 283, roles 25 and 45; lane D item 258, roles 24 and 32, with QA. No contract names its roles yet, so these are the coordinating session's reading of each piece's subject, and they change with the pieces.
-- **Roles no session holds** (2026-12-07): 4, 6 to 15, 17, 18, 21, 22, 26, 29 to 31, 33 to 44, 46, 47, 49, 50, 52, and 54 to 67.
+- **Roles no session holds** (2026-12-07): 4, 6 to 13, 15, 17, 18, 21, 22, 26, 29 to 31, 33 to 44, 46, 47, 49, 50, 52, 54 to 60, and 62 to 67.
 - **Anyone may ask anyone.** Only the role that owns a decision or a record makes it or writes it.
 - **Decisions are asked from one place.** A lane asks the coordinating session, which puts them to the Founder session as a numbered list.
 - **A report of someone's word is not that word.** Whoever acts on it first reads it where it was given.
