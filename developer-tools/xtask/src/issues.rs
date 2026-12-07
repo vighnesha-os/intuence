@@ -801,7 +801,7 @@ fn is_local_part(b: u8) -> bool {
 }
 
 /// `local@domain.tld`.
-fn email(line: &str) -> bool {
+pub(crate) fn email(line: &str) -> bool {
     let bytes = line.as_bytes();
     bytes.iter().enumerate().any(|(at, b)| {
         if *b != b'@' || at == 0 || !is_local_part(bytes[at - 1]) {

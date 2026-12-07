@@ -381,6 +381,16 @@ commands:
               is one it checks, its controls' texts and the crates it lets run code while
               they are built are in the tree, and CI installs the version that was read
               (part of check; quick)
+  vet [--propose]
+              cargo-vet over every lock file in the tree, each against its store under
+              supply-chain/, with audits imported from five organisations and none in
+              ORIGINS' name, and its negative controls (TASKS item 214; owner item 422); with
+              --propose, each store regenerated in a copy from the imports as they stand
+              today. It refuses outside GitHub Actions: cargo-vet is never installed on the
+              development Mac
+  vet-gate    only the gate on that check, without cargo-vet: each lock has its store, which
+              imports the ruled sets and holds no audit, and reviewers' names stand only where
+              supply-chain/IDENTIFIER_EXCEPTIONS allows (owner item 514) (part of check; quick)
   cost-gate   only the gate on the cost ledger in docs/engineering/PERFORMANCE_BUDGETS.md:
               each row's decision and figure, the list of ADR-0001 to ADR-0017, and a
               Performance cost statement in every ADR or amendment accepted after
@@ -5646,6 +5656,9 @@ fn main() -> ExitCode {
         ["deny"] => supply_chain::run(false),
         ["deny", "--advisories"] => supply_chain::run(true),
         ["deny-gate"] => supply_chain::gate(),
+        ["vet"] => supply_chain::vet::run(false),
+        ["vet", "--propose"] => supply_chain::vet::run(true),
+        ["vet-gate"] => supply_chain::vet::gate(),
         ["aml-alloc-gate"] => amlalloc::gate(),
         ["percpu-gate"] => per_cpu::gate(),
         ["settle-gate"] => settle::gate(),
@@ -7560,6 +7573,9 @@ fn check() -> Result {
     // What `cargo xtask deny` checks on CI: every lock file of Cargo's, with the cargo-deny that
     // was read (TASKS item 212). cargo-deny itself runs on CI alone.
     supply_chain::gate()?;
+    // Each lock's cargo-vet store, and where reviewers' names may stand (TASKS item 214; owner
+    // items 422 and 514). cargo-vet itself runs on CI alone.
+    supply_chain::vet::gate()?;
     costs::gate()?;
     unsafety::gate()?;
     // Which files may name the bench build's flag (TASKS item 112, F1).
