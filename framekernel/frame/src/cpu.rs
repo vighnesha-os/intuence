@@ -2527,6 +2527,158 @@ static TSA_VERW: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::ne
 /// structures TSA uses; which selector it checks makes no difference to that.
 static VERW_SELECTOR: u16 = KERNEL_DATA;
 
+/// R&D item 3 (TASKS 286), an experiment never merged: the word as it stands.
+pub fn tsa_word() -> u8 {
+    TSA_VERW.load(Ordering::SeqCst)
+}
+
+/// R&D item 3 (TASKS 286), an experiment never merged: sets the word for one measurement window
+/// and returns what it was, which the caller puts back. Only for first-party proof programs in a
+/// test guest (ADR-0017 Amendment 3, point 9).
+pub fn set_tsa_word_for_measurement(value: u8) -> u8 {
+    TSA_VERW.swap(value, Ordering::SeqCst)
+}
+
+/// A barrier [`time_barrier`] times (R&D item 3, TASKS 286; an experiment never merged).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Barrier {
+    /// Nothing: what the two time stamps cost by themselves.
+    Nothing,
+    /// The word's test, as the exit and the idles make it.
+    WordTest,
+    /// One VERW of the kernel's selector, as the exit and the idles execute it.
+    Verw,
+    /// Eight stores to eight cache lines, then one VERW.
+    StoresVerw,
+    /// The same eight stores alone.
+    Stores,
+    /// One LFENCE, as every entry and the Fence form of `nospec` execute it.
+    Lfence,
+    /// One IBPB, a write of `PRED_CMD`. Only where this processor has the command.
+    Ibpb,
+    /// CPUID leaf 0: an instruction that leaves the guest under every hypervisor.
+    Cpuid,
+}
+
+/// A time stamp after every earlier instruction has completed, before any later one starts.
+#[inline(always)]
+fn stamp_before() -> u64 {
+    let (low, high): (u32, u32);
+    // SAFETY: LFENCE and RDTSC read no memory and write only EAX and EDX; CR4.TSD does not
+    // matter at CPL 0.
+    unsafe { asm!("lfence", "rdtsc", "lfence", out("eax") low, out("edx") high, options(nostack)) };
+    (u64::from(high) << 32) | u64::from(low)
+}
+
+/// A time stamp once every earlier instruction has completed, before any later one: the same
+/// sequence as [`stamp_before`], which needs no RDTSCP.
+#[inline(always)]
+fn stamp_after() -> u64 {
+    stamp_before()
+}
+
+/// Times one `barrier` between two time stamps, with interrupts off, and returns the ticks
+/// (R&D item 3, TASKS 286; an experiment never merged). `scratch` is where the stores go.
+/// [`Barrier::Ibpb`] only where this processor recorded the command, which the caller checks.
+pub fn time_barrier(barrier: Barrier, scratch: &mut [u64; 64]) -> u64 {
+    let at = scratch.as_mut_ptr();
+    without_interrupts(|| {
+        let start = stamp_before();
+        match barrier {
+            Barrier::Nothing => {}
+            Barrier::WordTest => {
+                // SAFETY: reads one static byte; writes only flags.
+                unsafe {
+                    asm!(
+                        "cmp byte ptr [rip + {tsa}], 0",
+                        "je 2f",
+                        "2:",
+                        tsa = sym TSA_VERW,
+                        options(nostack),
+                    );
+                }
+            }
+            Barrier::Verw => {
+                // SAFETY: CPL 0; VERW reads the static selector and writes only ZF, so no
+                // `preserves_flags` (decision item 110).
+                unsafe {
+                    asm!(
+                        "verw word ptr [rip + {selector}]",
+                        selector = sym VERW_SELECTOR,
+                        options(nostack),
+                    );
+                }
+            }
+            Barrier::StoresVerw => {
+                // SAFETY: the eight stores land in `scratch`, 512 bytes this function holds
+                // mutably; then VERW as in `Barrier::Verw`.
+                unsafe {
+                    asm!(
+                        "mov qword ptr [{at}], {at}",
+                        "mov qword ptr [{at} + 64], {at}",
+                        "mov qword ptr [{at} + 128], {at}",
+                        "mov qword ptr [{at} + 192], {at}",
+                        "mov qword ptr [{at} + 256], {at}",
+                        "mov qword ptr [{at} + 320], {at}",
+                        "mov qword ptr [{at} + 384], {at}",
+                        "mov qword ptr [{at} + 448], {at}",
+                        "verw word ptr [rip + {selector}]",
+                        at = in(reg) at,
+                        selector = sym VERW_SELECTOR,
+                        options(nostack),
+                    );
+                }
+            }
+            Barrier::Stores => {
+                // SAFETY: as for `Barrier::StoresVerw`, without the VERW.
+                unsafe {
+                    asm!(
+                        "mov qword ptr [{at}], {at}",
+                        "mov qword ptr [{at} + 64], {at}",
+                        "mov qword ptr [{at} + 128], {at}",
+                        "mov qword ptr [{at} + 192], {at}",
+                        "mov qword ptr [{at} + 256], {at}",
+                        "mov qword ptr [{at} + 320], {at}",
+                        "mov qword ptr [{at} + 384], {at}",
+                        "mov qword ptr [{at} + 448], {at}",
+                        at = in(reg) at,
+                        options(nostack),
+                    );
+                }
+            }
+            Barrier::Lfence => {
+                // SAFETY: LFENCE reads and writes nothing.
+                unsafe { asm!("lfence", options(nostack)) };
+            }
+            Barrier::Ibpb => {
+                // SAFETY: CPL 0; the caller checked that this processor recorded the IBPB
+                // command, so the register exists. Bit 0 changes nothing but what the branch
+                // predictors hold.
+                unsafe { wrmsr(PRED_CMD, 1) };
+            }
+            Barrier::Cpuid => {
+                // SAFETY: CPUID leaf 0 reads nothing and writes EAX to EDX; RBX, which LLVM
+                // reserves, is kept in a register of its own and put back.
+                unsafe {
+                    asm!(
+                        "mov {kept}, rbx",
+                        "xor eax, eax",
+                        "xor ecx, ecx",
+                        "cpuid",
+                        "mov rbx, {kept}",
+                        kept = out(reg) _,
+                        out("eax") _,
+                        out("ecx") _,
+                        out("edx") _,
+                        options(nostack),
+                    );
+                }
+            }
+        }
+        stamp_after().wrapping_sub(start)
+    })
+}
+
 /// Whether SMAP is enabled (so user accesses need `stac`/`clac`).
 static SMAP_ON: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 /// Whether UMIP is on (ring 3 cannot read the descriptor-table registers).

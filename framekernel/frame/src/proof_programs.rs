@@ -508,6 +508,67 @@ ipc_step_start:
     jmp .Lstep_exit
 ipc_step_end:
 
+    // R&D item 3 (TASKS 286), an experiment never merged. Makes the number of calls at
+    // DATA + 8 of the unknown call, each timed in ring 3 between two time stamps (CR4.TSD is
+    // clear), into 240 counts of 16 ticks each at DATA + 0x1000, the last for every longer call.
+    // Reports the sum of the ticks, then the counts two to a report, and exits 0; exits 1 at once
+    // if a call did not return NOT_SUPPORTED.
+    .globl ipc_calls_start
+    .globl ipc_calls_end
+ipc_calls_start:
+    mov r12d, {DATA} + 0x1000
+    mov r13, qword ptr [{DATA} + 8]
+    xor ebx, ebx
+    xor r15d, r15d
+.Lcalls_loop:
+    lfence
+    rdtsc
+    lfence
+    shl rdx, 32
+    or rax, rdx
+    mov rbp, rax
+    mov eax, {UNKNOWN_CALL}
+    syscall
+    mov r14, rax
+    lfence
+    rdtsc
+    lfence
+    shl rdx, 32
+    or rax, rdx
+    sub rax, rbp
+    add r15, rax
+    shr rax, 4
+    cmp rax, 239
+    jbe .Lcalls_count
+    mov eax, 239
+.Lcalls_count:
+    inc dword ptr [r12 + rax * 4]
+    cmp r14, {NOT_SUPPORTED}
+    jne .Lcalls_wrong
+    inc rbx
+    cmp rbx, r13
+    jne .Lcalls_loop
+    mov rdi, r15
+    mov eax, {DEBUG_REPORT}
+    syscall
+    xor ebx, ebx
+.Lcalls_report:
+    mov rdi, qword ptr [r12 + rbx * 8]
+    mov eax, {DEBUG_REPORT}
+    syscall
+    inc rbx
+    cmp rbx, 120
+    jne .Lcalls_report
+    xor edi, edi
+    jmp .Lcalls_exit
+.Lcalls_wrong:
+    mov edi, 1
+.Lcalls_exit:
+    mov eax, {THREAD_EXIT}
+    syscall
+    jmp .Lcalls_exit
+ipc_calls_end:
+
     .popsection
 "#,
     DATA = const DATA,
@@ -553,6 +614,8 @@ unsafe extern "C" {
     static ipc_sidt_end: u8;
     static ipc_step_start: u8;
     static ipc_step_end: u8;
+    static ipc_calls_start: u8;
+    static ipc_calls_end: u8;
 }
 
 /// The bytes between two labels of the image.
@@ -616,4 +679,10 @@ pub fn sidt() -> &'static [u8] {
 /// Sets RFLAGS.TF, so that the next instruction traps to #DB.
 pub fn step() -> &'static [u8] {
     between(&raw const ipc_step_start, &raw const ipc_step_end)
+}
+
+/// Times the calls of an unknown number in ring 3, into counts of 16 ticks (R&D item 3, TASKS
+/// 286; an experiment never merged).
+pub fn calls() -> &'static [u8] {
+    between(&raw const ipc_calls_start, &raw const ipc_calls_end)
 }

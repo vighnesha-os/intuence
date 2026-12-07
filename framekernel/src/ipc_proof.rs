@@ -121,6 +121,7 @@ enum Arg {
 }
 use Arg::{Handle as Hd, Imm};
 
+pub(crate) mod barriers;
 mod core_pin;
 mod directory;
 pub(crate) mod display;

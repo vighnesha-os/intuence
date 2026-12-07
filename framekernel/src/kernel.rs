@@ -473,6 +473,13 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
         crate::panic_boot::run(&mut com1, &online, tsc_hz);
         // ADR-0017 Z3, after the proofs above have run several processes in ring 3.
         proofs.record(Proof::Ibpb, prove_ibpb(flow, &mut com1, online.cpus()));
+        // R&D item 3 (TASKS 286), an experiment never merged: what the barriers cost, VERW among
+        // them. It records no proof.
+        crate::ipc_proof::barriers::time_barriers(
+            &mut com1,
+            cpu::this_cpu(flow.here()).index(),
+            tsc_hz,
+        );
         // The example programs of `sdk/examples/` (TASKS item 256), as a developer reads them.
         // Like every launch they need randomness, for the places the programs go to; without it
         // they are left out, as the launches in `sched::prove` are (ADR-0016 R8).
