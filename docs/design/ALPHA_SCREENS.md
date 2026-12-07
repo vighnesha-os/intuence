@@ -275,8 +275,22 @@ Both pages said only "close this window", where a Mac hides the window's buttons
 
 - **In a window,** and on Linux and Windows, it names a case that is not there. "Mac's" keeps it off GTK's full screen, where Command+Tab would be wrong.
 - **The keys are written as the terminal writes them** before Enter, so a person sees them a second time. The words are the HCI Architect's (2026-12-05).
-- **Rows:** the first page has 24, as it had with TASKS item 278's row under the legend: the empty row above the record's line went, so the description, the record and both ways out stand together (layout (A), which the coordinating session ruled on the HCI Architect's reading, 2026-12-07). A last page has 24 at most: the one under KVM above, and one with six rows of failures beside six results that each take one row. The tests hold every page to 24.
+- **Rows:** the first page has 24, as it had with TASKS item 278's row under the legend: the empty row above the record's line went, so the description, the record and both ways out stand together (layout (A), which the coordinating session ruled on the HCI Architect's reading, 2026-12-07). A last page would have 25 in 7,128 of the 1,639,440 variants that the tests draw, among them the likeliest one on QEMU's software processor: "speculation controls" failed and "wait timing" not measured. Those give way, as below, and the tests hold every page to 24.
 - **Not shown:** Command+Tab pressed by a person. The row says nothing of a normal start after the green button, and no text or record claims it as a way back from there.
+
+**What gives way on a full last page** (owner item 497, which the Founder session ruled under item 440 on the HCI Architect's reading, 2026-12-07; `GiveWay` in `framekernel/src/alpha_page.rs`). The words are the HCI Architect's. These give way, first to last, and only as far as the page needs:
+
+1. The empty row between the failure list and "The full record is in...". Without it, that row reads a little as part of the list, so it goes only where a row is needed.
+2. The two rows under NOT MEASURED. The terminal prints them anyway.
+3. The text under a failure marked "(expected here)". The mark, which stays, says what the text would.
+4. The text under a failure that is not expected.
+5. The names, which fold into "And N more FAILED".
+
+These never give way: the result, the six rows of what worked, the marks, the row about the record, the row that says how to report, the rows on leaving, and "NEVER use this version for real data."
+
+- **A page that fits stays exactly as it is.** A test draws each of the 1,639,440 variants as it would be with nothing given way and as the kernel draws it, and finds the two the same wherever the first fits.
+- **Today step 1 is enough for every one of those variants.** The likeliest page that does not fit has 25 rows, and loses only the empty row above the record's line, so the person still reads both texts on it.
+- **Step 2 is reached by a result in two rows** beside a failure and a check not measured, such as three checks that did not run: a test has that page, with 26 rows. Steps 3 to 5 are reached only in tests that give a page fewer rows. TASKS item 282's results in two rows will reach step 2 more often, and it counts every variant again.
 
 ### What lane B had to know or measure, and the answers
 
