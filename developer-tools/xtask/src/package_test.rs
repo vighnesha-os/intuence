@@ -1379,8 +1379,9 @@ mod tests {
 
     /// No start whose result is no good one says that nothing is wrong, on neither screen. Of everything that the start
     /// files can print, one sentence says so (the other line with such a word prints nothing: it asks for the end of a
-    /// good result), and they say that one behind the result alone, where it is one of the two good ones (`a_late_timer_is_told_of_behind_the_result` in `alpha-package`). The last page says "expected" only
-    /// where its result is one. The refused timer's lines (TASKS item 269) are the only others, each one whole line
+    /// good result), and they say that one behind the result alone, where it is one of the two good ones (`a_late_timer_is_told_of_behind_the_result` in `alpha-package`). The last page says "expected" in prose only
+    /// where its result is one, and elsewhere only as a failed check's mark where the result asks for a report (owner
+    /// item 500). The refused timer's lines (TASKS item 269) are the only others, each one whole line
     /// matched exactly (owner item 499): in each file, its condition, and the row that quotes the kernel.
     #[test]
     fn nobody_who_is_asked_to_report_hears_that_nothing_is_wrong() {
@@ -1504,8 +1505,9 @@ mod tests {
                         calm += 1;
                     } else {
                         asked += 1;
+                        // Owner item 500: "expected here" only as a failure's mark (TASKS item 282).
+                        assert_eq!(calming(&unmarked(&page)), [""; 0], "{page}");
                         assert!(page.contains(alpha_page::REPORT), "{page}");
-                        assert_eq!(calming(&page), [""; 0], "{page}");
                     }
                 }
             }
@@ -1516,6 +1518,55 @@ mod tests {
             (asked, calm),
             (2 * parts.len() * (1 + 2 * Proof::ALL.len()) - 8, 8)
         );
+    }
+
+    /// `page` without the marks that owner item 500 allows (TASKS item 282): "(expected here)" and "(N of them expected
+    /// here)", in the rows of a result that ends "Please report it." and on a failed check's row. A mark anywhere else,
+    /// or in any other form, stays, and is heard.
+    fn unmarked(page: &str) -> String {
+        let rows: Vec<&str> = page.lines().collect();
+        let at = rows
+            .iter()
+            .position(|row| row.starts_with("  RESULT: "))
+            .unwrap();
+        // A result too long for one row goes on behind the same margin.
+        let mut end = at;
+        while rows
+            .get(end + 1)
+            .is_some_and(|row| row.starts_with("          "))
+        {
+            end += 1;
+        }
+        let result: Vec<&str> = rows[at..=end].iter().map(|row| row.trim()).collect();
+        let reports = result.join(" ").ends_with(alpha_page::REPORT);
+        let rows: Vec<String> = rows
+            .iter()
+            .enumerate()
+            .map(|(n, &row)| {
+                if reports && ((at..=end).contains(&n) || row.starts_with("  FAILED: ")) {
+                    without_marks(row)
+                } else {
+                    row.to_string()
+                }
+            })
+            .collect();
+        rows.join("\n")
+    }
+
+    /// `row` without its marks of either form; a bracket with anything but a count before "of them" is no mark.
+    fn without_marks(row: &str) -> String {
+        const SOME: &str = " of them expected here)";
+        let mut row = row.replace(" (expected here)", "");
+        while let Some(end) = row.find(SOME) {
+            let start = row[..end].rfind(" (").unwrap();
+            let count = &row[start + 2..end];
+            assert!(
+                !count.is_empty() && count.bytes().all(|b| b.is_ascii_digit()),
+                "{row}"
+            );
+            row.replace_range(start..end + SOME.len(), "");
+        }
+        row
     }
 
     /// The package test hears it too, wherever in the start file's words it stands.

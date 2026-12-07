@@ -560,8 +560,8 @@ fn explanation(
 fn failures(
     page: &mut Page,
     tally: Tally,
-    expected_by: Option<Host>,
-    controls: Controls,
+    found: Found,
+    known: Known,
     give: GiveWay,
 ) -> fmt::Result {
     let others = || {
@@ -576,24 +576,25 @@ fn failures(
     let unmeasured = tally.unmeasured_ones().count();
     let texts = count + unmeasured <= 2;
     let named = named(tally, give);
-    // Every failure is expected here, or none is.
-    let gives_way = if expected_by.is_some() {
-        give.expected_texts
-    } else {
-        give.other_texts
-    };
     for proof in others().chain(speculation).take(named) {
+        // Each failure that this machine expects keeps its mark and its machine's text (TASKS item 282).
+        let by = expected_here(proof, tally, found, known);
         write!(page, "  FAILED: {}", proof.name())?;
         if let Consequence::Withdraw(what) = proof.consequence() {
             write!(page, " ({what})")?;
         }
-        if expected_by.is_some() {
+        if by.is_some() {
             page.write_str(" (expected here)")?;
         }
         page.write_str("\n")?;
+        let gives_way = if by.is_some() {
+            give.expected_texts
+        } else {
+            give.other_texts
+        };
         if texts
             && !gives_way
-            && let Some(text) = explanation(proof, expected_by, controls)
+            && let Some(text) = explanation(proof, by, known.controls)
         {
             write_rows(page, "    ", "    ", text)?;
         }
@@ -716,8 +717,23 @@ fn not_worked(tally: Tally, found: Found) -> impl Iterator<Item = &'static str> 
     .filter_map(|(name, worked)| (!worked).then_some(name))
 }
 
+/// The machine by which a failure may be called expected here, unless something takes every mark away (TASKS items 253
+/// and 282): a part that did not work, among them those of the package's whole machine, or a check that did not run.
+/// A fact that was never collected leaves `known` expecting nothing. Another failure, or a check that could not be
+/// measured, takes no mark away.
+fn marked_by(tally: Tally, found: Found, known: Known) -> Option<Host> {
+    let whole = not_worked(tally, found).next().is_none()
+        && Proof::ALL.iter().all(|&proof| tally.ran(proof));
+    whole.then_some(known.host)
+}
+
+/// The machine by which `proof`, which failed, is expected here, if it is (TASKS item 282).
+fn expected_here(proof: Proof, tally: Tally, found: Found, known: Known) -> Option<Host> {
+    marked_by(tally, found, known).filter(|_| known.expects(proof))
+}
+
 /// The machine by which every failure there was is expected, if one explains them all and everything else worked:
-/// a check that could not be measured did not (TASKS item 278).
+/// a check that could not be measured did not (TASKS item 278). Only then is the result a good one.
 fn expected_by(tally: Tally, found: Found, known: Known) -> Option<Host> {
     let worked =
         not_worked(tally, found).next().is_none() && tally.unmeasured_ones().next().is_none();
@@ -748,9 +764,20 @@ fn result(out: &mut impl Write, tally: Tally, found: Found, known: Known) -> fmt
         "{} of {total} checks passed. ",
         ran - failed - unmeasured
     )?;
+    let good = expected_by(tally, found, known).is_some();
+    // The failures that this machine expects, named in brackets where the result asks for a report (TASKS item 282).
+    let expected = tally
+        .failures()
+        .filter(|&proof| expected_here(proof, tally, found, known).is_some())
+        .count();
     let mut comma = "";
     if failed != 0 {
         write!(out, "{failed} FAILED")?;
+        if !good && expected == failed {
+            out.write_str(" (expected here)")?;
+        } else if !good && expected != 0 {
+            write!(out, " ({expected} of them expected here)")?;
+        }
         comma = ", ";
     }
     if unmeasured != 0 {
@@ -760,7 +787,7 @@ fn result(out: &mut impl Write, tally: Tally, found: Found, known: Known) -> fmt
     if ran != total {
         write!(out, "{comma}{} did not run", total - ran)?;
     }
-    out.write_str(if expected_by(tally, found, known).is_some() {
+    out.write_str(if good {
         ", as expected here."
     } else {
         concat!(". ", report!())
@@ -868,7 +895,7 @@ fn write_last_as(
     let list = tally.failures().next().is_some() || tally.unmeasured_ones().next().is_some();
     if list {
         page.write_str("\n")?;
-        failures(page, tally, expected_by, known.controls, give)?;
+        failures(page, tally, found, known, give)?;
     }
     if !(list && give.gap) {
         page.write_str("\n")?;
