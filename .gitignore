@@ -37,3 +37,7 @@ specifications/
 # kept become host tests in their crates instead.
 tests/fuzz/artifacts/
 tests/fuzz/corpus/
+
+# Fuzz findings fetched from CI to be opened (TASKS item 290): each is sealed to the owner's key,
+# and the input opened from it enters only the commit of its fix (FS6).
+fuzz-findings/
