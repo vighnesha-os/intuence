@@ -60,7 +60,7 @@ Drawn before the first check, and left there until the last has ended. So it can
 ```
 
 - **In case (c)** there is no note. If page 1 had one and something else fails as well, the last page is that of case (c).
-- **The note promises one X and no more.** It goes once another check of its row has failed, and once the check that it means has passed, so it never stands beside an X that it does not mean.
+- **The note promises one X and no more.** It goes once another check of its row has failed, once the check that it means has passed, and once any check has ended not checked. So it never stands beside an X that it does not mean, and never promises what the last page will not say.
 
 ## The last page: the result, which stays until the window is closed
 
@@ -200,10 +200,11 @@ TASKS item 288 holds the network card's check to QEMU's own network. On any othe
 - **The row Network:** `Not checked. Not QEMU's own network, so it sent nothing more.` "Nothing more" is true: the DISCOVER went out before the check, and nothing after it.
 - **The failure list:** `  NOT CHECKED: network card`, one row with no text under it, because the row Network above says why.
 - **No "(expected here)" beside it.** A network that is not QEMU's means that the package's whole machine was not there, which takes every mark away, as in case (c). The result asks for a report in any case.
+- **No note on the first page either.** Once a check has ended not checked, "One X is expected in this row." goes from every row when the ? appears. The last page will call nothing expected, so the first page does not promise it. The X stays, and the ? and its legend send the person to the result.
 
 **When the last page would pass 24 rows,** it gives way as TASKS item 269's section below says (owner item 497). The likeliest page that does not fit, on QEMU's software processor, has "speculation controls" expected and "wait timing" not measured. With TASKS item 282's result in two rows it has 26 rows, after step 1 it has 25, and after step 2 it has 23. So the person still reads why "speculation controls" was expected. The row NOT CHECKED never gives way: it is one row, and it names what the result counts.
 
-**(A)** That a person who meets a full page misses nothing they need: what gave way is in the terminal or the record. **(A)** That "not checked" and "not measured" read as two different things that both ask for a report.
+**(A)** That a person who meets a full page misses nothing they need: what gave way is in the terminal or the record. **(A)** That "not checked" and "not measured" read as two different things that both ask for a report. **(A)** That a person who sees the note go as the ? appears waits for the result, and does not take the X for a new fault.
 
 ## What the kernel fills in. Every other word is fixed
 

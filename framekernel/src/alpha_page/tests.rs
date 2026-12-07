@@ -1329,8 +1329,25 @@ fn a_check_not_checked_is_never_passed_and_asks_for_a_report() {
             );
             let page = text(&last_on(tally, WORKED, known));
             assert!(!page.contains("expected"), "{page}");
+            // Nor on the first page: its note goes from every row once the ? has come, and the X stays (owner
+            // item 513).
+            let first = first_on(tally, known);
+            assert!(!text(&first).contains("expected"), "{}", text(&first));
+            let xs: usize = progress(&first)
+                .iter()
+                .map(|row| row[MARKS..].split(' ').next().unwrap().matches('X').count())
+                .sum();
+            assert_eq!(xs, failed.len(), "{}", text(&first));
         }
     }
+    // Before the network card's check has ended, the notes stand as they did.
+    let mut before = Tally::new();
+    for &proof in Proof::ALL {
+        if proof != Proof::NetworkCard {
+            before.record(proof, proof != Proof::SpeculationControls);
+        }
+    }
+    assert!(text(&first_on(before, SOFTWARE)).contains("One X is expected in this row."));
 }
 
 /// A last page as it would be with nothing given way, and as [`write_last`] draws it: with what gave way.

@@ -262,7 +262,7 @@ const NOTE: usize = 41;
 
 /// The first page, as it is once `tally` holds what it holds: the limits, a dot or an X for each check that has
 /// ended, and a note beside each row in which `known` says that one fails here without a fault, as long as no
-/// other has failed there.
+/// other has failed there and no check has ended not checked (owner item 513).
 ///
 /// # Errors
 ///
@@ -287,6 +287,9 @@ pub fn write_first(page: &mut Page, tally: Tally, known: Known) -> fmt::Result {
   A {UNMEASURED_MARK} means not measured or not checked: see the result.",
         Proof::ALL.len()
     )?;
+    // Once a check has ended not checked, the note goes from every row and the X stays: the start was not on the
+    // machine that the note speaks of (owner item 513).
+    let unchecked = tally.unchecked_ones().next().is_some();
     for (at, &(_, name)) in PARTS.iter().enumerate() {
         write!(page, "  {} {name:<width$}", at + 1, width = MARKS - 4)?;
         let of_row = || {
@@ -298,7 +301,7 @@ pub fn write_first(page: &mut Page, tally: Tally, known: Known) -> fmt::Result {
         for proof in of_row().filter(|&proof| tally.ran(proof)) {
             page.write_str(mark(tally, proof))?;
         }
-        if known.expects_in(of_row(), tally) {
+        if !unchecked && known.expects_in(of_row(), tally) {
             let gap = NOTE.saturating_sub(page.column);
             write!(page, "{:gap$}One X is expected in this row.", "")?;
         }
