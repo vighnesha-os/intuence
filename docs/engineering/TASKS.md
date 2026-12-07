@@ -14622,6 +14622,22 @@ Built by lane B on `claude/lane-b-t289-k2`, cut from K1's head `7e78b815`, to `t
 - Loan numbers run from 1 to 2^64 − 1; past that a lend is refused (`Exhausted`).
 - No Loom model and no Kani proof: the core has no atomic and no lock, and no Kani work is unassigned.
 
+**What was run.** On the development Mac (rustc 1.100.0, AC power), each turn inside `cargo xtask exclusive`, the tree clean.
+- **At `71556199`** (from 11:48 UTC): the keyboard's 19 tests passed, the property in 714 ms. The kernel's host Clippy refused one line of the tests, `manual_is_multiple_of` at `tests.rs:163`, so the turn was stopped by its process group before `check`. `19b99c53` writes both of the tests' `% 2 == 0` as `is_multiple_of(2)`, and changes nothing else.
+- **At `19b99c53`** (12:10 to 12:31 UTC): the keyboard's 19 tests passed in 0.72 s; the property held over 2,396,744 sequences in 713 ms. The kernel's host Clippy passed. `check` passed, 1159 s: 3805 tests passed and 34 ignored (K1's 3786 and K2's 19), the kernel library's 755 passed and 1 ignored among them; the kernel's Clippy on the host and on `x86_64-unknown-none`; the N-version check agreed. `target/xtask/KERNEL.ONBF`, rebuilt by `check`, is the same as K1's (SHA-256 `977f01bae0687a91d7647b9ed1ed5e6f53699f2918242771d850cc13e4a225fb`, 2,656,120 bytes), since nothing in the kernel calls the core yet. The 31 quick gates passed.
+- **Controls,** in a fresh `git archive` of `19b99c53` with a target folder of their own, after the unplanted copy passed the keyboard's tests (19 of 19); each plant passed the kernel's host Clippy, except control 7's first plant (below), and the copy matched the commit again afterwards:
+
+| Control | Plant | Result |
+|---|---|---|
+| 4 | `held` and `lost` not cleared when a loan begins | **Failed,** 2 tests: `a_key_held_across_a_loans_start_goes_to_nobody` (the release `Queued`, not `Withheld`) and `the_modifiers_byte_counts_only_this_loans_keys` (Shift, from the last loan, in the byte) |
+| 5 | The chord's check removed from `write_key`, with its two key lists and `chord_held` | **Failed,** 6 tests: the chord's three, the window's, the two escapes' and the unmoved mark's (Delete `Queued` or `Dropped`, not `Chord`) |
+| 6 | `may_lend`'s first two rules removed | **Failed,** 3 tests: the window's, the two escapes' and the unmoved mark's (the escaped process lent after the mark moved) |
+| 7 | The mark set in `take_notice`, not in the chord's call | **Failed,** 4 tests: the window's (`!k.may_lend(P1, false)`, line 468), the unmoved mark's, and two of the chord's (no mark after the chord). The first plant left a variable unused, and the kernel's host Clippy refused it. The corrected plant (`if ended.is_some()` in the chord's call; `take_notice` sets the mark from a notice that names a holder) passed the kernel's host Clippy and failed the same 4 tests, at 14:02 UTC |
+| 9 | `move_mark` clears the place without setting the flag | **Failed,** 3 tests: the window's, the two escapes' and the unmoved mark's (the escaped process lent once the place was clear) |
+| 10 | `may_lend`'s third rule removed | **Failed,** 2 tests: the window's at line 470, after its lines 468 and 469 held (the escaped process still refused, by the second rule alone, and another process lent), and the unmoved mark's |
+| 11 | The queue not emptied when a loan ends | **Failed,** 5 tests: the loan's end, the key held across a loan, the modifiers byte, and two of the chord's (events left in the queue) |
+| 12 | The drop rule's press check made "any free place" | **Failed,** 2 tests: `d_stops_at_63_and_every_counted_release_fits` and the property `the_drop_rule_holds_for_every_sequence_at_capacity_4` |
+
 | Field | |
 |---|---|
 | Task ID | TASKS item 289, part K2 |
