@@ -1,6 +1,6 @@
 # Origin OS progress
 
-**3.4% of 1,717 requirements are done.** Done is the only state that counts as complete.
+**3.4% of 1,718 requirements are done.** Done is the only state that counts as complete.
 
 A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of an accepted ADR.
 
@@ -11,8 +11,8 @@ A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of a
 | Done | 58 | 3.4% |
 | Built | 390 | 22.7% |
 | In progress | 284 | 16.5% |
-| Not started | 985 | 57.4% |
-| **Total** | **1,717** | **100.0%** |
+| Not started | 986 | 57.4% |
+| **Total** | **1,718** | **100.0%** |
 
 ## What the states mean
 
@@ -31,7 +31,7 @@ A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of a
 | An emulator (QEMU) | 170 |
 | A virtual machine on a real processor | 283 |
 | Physical hardware | 0 |
-| No evidence yet | 1,025 |
+| No evidence yet | 1,026 |
 
 ## By milestone
 
@@ -43,7 +43,7 @@ Each milestone counts the requirements that [`docs/ROADMAP.md`](docs/ROADMAP.md)
 | M1. Bootable Framekernel | built | 55 | 1.8% | 92.7% | 3.7% | 1.8% |
 | M2. CPU and memory | built | 44 | 0.0% | 75.0% | 22.7% | 2.3% |
 | M3. SMP and scheduler | partial | 108 | 0.9% | 45.4% | 30.6% | 23.1% |
-| M4. Processes and IPC | partial | 140 | 0.7% | 69.3% | 17.1% | 12.9% |
+| M4. Processes and IPC | partial | 141 | 0.7% | 68.8% | 17.0% | 13.5% |
 | M5. Storage | partial | 116 | 0.0% | 42.2% | 17.3% | 40.5% |
 | M6. Native runtime | partial | 141 | 0.0% | 14.2% | 29.8% | 56.0% |
 | M7. Native packaging | not started | 80 | 2.5% | 3.7% | 13.8% | 80.0% |
@@ -89,8 +89,8 @@ Each specification, standard and protocol the project relies on, with the requir
 | Unified Extensible Firmware Interface (UEFI) 2.11 | 50 | 0.0% | 58.0% | 0.0% | 42.0% |
 | Advanced Configuration and Power Interface (ACPI) 6.6 | 20 | 0.0% | 30.0% | 10.0% | 60.0% |
 | Rust language, compiler and Cargo 1.100.0 stable, edition 2024 | 88 | 17.0% | 40.9% | 9.1% | 33.0% |
-| Intel 64 and IA-32 Architectures Software Developer's Manual current (version 093 read) | 79 | 1.3% | 77.2% | 13.9% | 7.6% |
-| AMD64 Architecture Programmer's Manual current | 79 | 1.3% | 77.2% | 13.9% | 7.6% |
+| Intel 64 and IA-32 Architectures Software Developer's Manual current (version 093 read) | 80 | 1.3% | 76.2% | 13.7% | 8.8% |
+| AMD64 Architecture Programmer's Manual current | 80 | 1.3% | 76.2% | 13.7% | 8.8% |
 | PCI Express Base 6.4 and 7.0 | 11 | 0.0% | 45.4% | 9.1% | 45.5% |
 | PCI Firmware 3.3 | 2 | 0.0% | 100.0% | 0.0% | 0.0% |
 | NVM Express Base 2.4 | 16 | 0.0% | 50.0% | 12.5% | 37.5% |
@@ -315,7 +315,7 @@ The requirements of each accepted ADR, one for each of its decisions.
 | ADR-0014: Origin Server is an edition of the same release, with the same native desktop | 10 | 0.0% | 0.0% | 0.0% | 100.0% |
 | ADR-0015: Every device standard, completely, through the SDK | 9 | 11.1% | 0.0% | 0.0% | 88.9% |
 | ADR-0016: The kernel's random-number generator | 14 | 0.0% | 92.9% | 7.1% | 0.0% |
-| ADR-0017: Speculation and processor hardening | 13 | 0.0% | 61.5% | 0.0% | 38.5% |
+| ADR-0017: Speculation and processor hardening | 14 | 0.0% | 57.1% | 0.0% | 42.9% |
 | ADR-0018: Performance cost policy | 9 | 44.4% | 0.0% | 11.1% | 44.5% |
 | ADR-0019: ACPI 6.6, everything it asks of the operating system on x86-64 | 9 | 0.0% | 44.4% | 11.1% | 44.5% |
 | ADR-0020: Scheduling across processors: moving threads, balancing, placement, classes, accounting and quotas (M3) | 24 | 0.0% | 12.5% | 58.3% | 29.2% |
@@ -523,7 +523,7 @@ Named in CLAUDE.md §8, §17. §17 baseline: S17-03. Implemented in: `xtask`.
 </details>
 
 <details>
-<summary>SP-04. Intel 64 and IA-32 Architectures Software Developer's Manual current (version 093 read): 79 requirements</summary>
+<summary>SP-04. Intel 64 and IA-32 Architectures Software Developer's Manual current (version 093 read): 80 requirements</summary>
 
 Named in CLAUDE.md §17. §17 baseline: S17-04. Implemented in: `framekernel`, `origin-frame`, `origin-paging`.
 
@@ -580,6 +580,7 @@ Named in CLAUDE.md §17. §17 baseline: S17-04. Implemented in: `framekernel`, `
 | A17-Z12: A guard for nested NMIs on the IDT path | not started |
 | A17-Am1: the toolchain's prebuilt libraries are outside Z10 (decision item 152) | built |
 | A17-Am2: the option behind Z10's INT3 after every RET is to become an error in the compiler, and stays while the compiler accepts it (decision items 280 and 281) | built |
+| A17-Am3: Transient Scheduler Attacks on AMD's processors: VERW at every return to ring 3 and before idle, where the processor needs it (TASKS item 272; decision item 482) | not started |
 | S24-01: Implement: CPU feature discovery. | built |
 | S24-02: Implement: GDT, IDT and TSS. | built |
 | S24-03: Implement: Exceptions. | built |
@@ -612,7 +613,7 @@ Named in CLAUDE.md §17. §17 baseline: S17-04. Implemented in: `framekernel`, `
 </details>
 
 <details>
-<summary>SP-05. AMD64 Architecture Programmer's Manual current: 79 requirements</summary>
+<summary>SP-05. AMD64 Architecture Programmer's Manual current: 80 requirements</summary>
 
 Named in CLAUDE.md §17. §17 baseline: S17-05. Implemented in: `framekernel`, `origin-frame`, `origin-paging`.
 
@@ -669,6 +670,7 @@ Named in CLAUDE.md §17. §17 baseline: S17-05. Implemented in: `framekernel`, `
 | A17-Z12: A guard for nested NMIs on the IDT path | not started |
 | A17-Am1: the toolchain's prebuilt libraries are outside Z10 (decision item 152) | built |
 | A17-Am2: the option behind Z10's INT3 after every RET is to become an error in the compiler, and stays while the compiler accepts it (decision items 280 and 281) | built |
+| A17-Am3: Transient Scheduler Attacks on AMD's processors: VERW at every return to ring 3 and before idle, where the processor needs it (TASKS item 272; decision item 482) | not started |
 | S24-01: Implement: CPU feature discovery. | built |
 | S24-02: Implement: GDT, IDT and TSS. | built |
 | S24-03: Implement: Exceptions. | built |
@@ -1720,7 +1722,7 @@ The milestone, feature-area and specification tables, with the number of require
 | M1. Bootable Framekernel | 55 | 1 | 51 | 2 | 1 |
 | M2. CPU and memory | 44 | 0 | 33 | 10 | 1 |
 | M3. SMP and scheduler | 108 | 1 | 49 | 33 | 25 |
-| M4. Processes and IPC | 140 | 1 | 97 | 24 | 18 |
+| M4. Processes and IPC | 141 | 1 | 97 | 24 | 19 |
 | M5. Storage | 116 | 0 | 49 | 20 | 47 |
 | M6. Native runtime | 141 | 0 | 20 | 42 | 79 |
 | M7. Native packaging | 80 | 2 | 3 | 11 | 64 |
@@ -1754,8 +1756,8 @@ The milestone, feature-area and specification tables, with the number of require
 | Unified Extensible Firmware Interface (UEFI) 2.11 | 50 | 0 | 29 | 0 | 21 |
 | Advanced Configuration and Power Interface (ACPI) 6.6 | 20 | 0 | 6 | 2 | 12 |
 | Rust language, compiler and Cargo 1.100.0 stable, edition 2024 | 88 | 15 | 36 | 8 | 29 |
-| Intel 64 and IA-32 Architectures Software Developer's Manual current (version 093 read) | 79 | 1 | 61 | 11 | 6 |
-| AMD64 Architecture Programmer's Manual current | 79 | 1 | 61 | 11 | 6 |
+| Intel 64 and IA-32 Architectures Software Developer's Manual current (version 093 read) | 80 | 1 | 61 | 11 | 7 |
+| AMD64 Architecture Programmer's Manual current | 80 | 1 | 61 | 11 | 7 |
 | PCI Express Base 6.4 and 7.0 | 11 | 0 | 5 | 1 | 5 |
 | PCI Firmware 3.3 | 2 | 0 | 2 | 0 | 0 |
 | NVM Express Base 2.4 | 16 | 0 | 8 | 2 | 6 |
