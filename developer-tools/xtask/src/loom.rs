@@ -595,9 +595,13 @@ const CONTROLS: &[Control] = &[
                     *s = State::Ready;
                 }
                 self.admit(slot, floor);
+                // Ready from now: stamped by this queue's processor (ADR-0020 S14).
+                self.acct.unstamped |= bit(slot);
                 if let Some(w) = self.woken.get_mut(slot) {
 ",
         to: "                self.admit(slot, floor);
+                // Ready from now: stamped by this queue's processor (ADR-0020 S14).
+                self.acct.unstamped |= bit(slot);
                 if let Some(w) = self.woken.get_mut(slot) {
 ",
         models: &[
