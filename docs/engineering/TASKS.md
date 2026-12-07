@@ -15236,7 +15236,7 @@ Built by lane B on `claude/b21-lane-b-t273` on 2026-12-07, cut from `main` at `b
 
 ### 214. cargo-vet on CI, in imports-only mode (owner items 422 and 514; CLAUDE.md §4, §5 and §60; row S60-04)
 
-Assigned by the coordinating session to lane C under its contract (`t214-contract.md` in the coordination notes). Ruled on 2026-12-07 (`t214-ruling.md`): Q1 to Q13, with R1 to R5. Q14, the reviewers' names, is owner item 514, decided by the Founder session under item 440, with Q14-1 to Q14-7. Built on `claude/lane-c-t214`, on `main` at `2d356288`, 2026-12-07 and 12-08.
+Assigned by the coordinating session to lane C under its contract (`t214-contract.md` in the coordination notes). Ruled on 2026-12-07 (`t214-ruling.md`): Q1 to Q13, with R1 to R5. Q14, the reviewers' names, is owner item 514, decided by the Founder session under item 440, with Q14-1 to Q14-7. Built on `claude/lane-c-t214`, on `main` at `2d356288`, 2026-12-07.
 
 **What was built.**
 - **`.github/ci/install-cargo-vet.sh`:** cargo-vet 0.10.3 from crates.io. Its crate is checked against a pinned SHA-256 before it is unpacked, and the tool is built from the lock it carries. It is installed on CI alone (item 422 (2)).
@@ -15289,7 +15289,7 @@ It has 14 planted changes of its own, each named. The identifier list has contro
 **The rename (R2).** The fuzzers' store names `origin-fuzz` and `origin-fuzz-harness` in its policies. The contract of the later rename (TASKS item 215's successor) must list `supply-chain/` among the files it renames, beside `deny.toml`. A policy for a crate not in the graph is refused by cargo-vet, so a miss shows.
 
 **Evidence on the development Mac,** which has no cargo-vet:
-- **Turn 1c, at `4651983c`'s tree** (2026-12-08, 18:53 to 18:54 UTC, under `exclusive`, every step bounded):
+- **Turn 1c, at `4651983c`'s tree** (2026-12-07, 18:53 to 18:54 UTC, under `exclusive`, every step bounded):
   - `xtask`'s 941 tests pass, 32 of them this module's;
   - Clippy is clean on the binary and on all targets;
   - `vet-gate`, `deny-gate`, `merge-rule-gate` and `provenance-gate` pass;
@@ -15297,6 +15297,45 @@ It has 14 planted changes of its own, each named. The identifier list has contro
 - **Three fixes before it,** from earlier tries of the same turn:
   - one of item 212's tests planted a line at the end of `advisories.yml`, where `audit-proposals` now stands; it now plants it inside the cargo-deny job;
   - two of Clippy's findings.
+- **Turn 2, at `543d273e`** (2026-12-07, after a wait for the machine, 19:56 to 19:59 UTC, the same way):
+  - `xtask`'s 941 tests pass, and Clippy is clean both ways;
+  - **24 planted faults in the module's own code,** C214-1 to C214-24, each in turn and then taken back. 22 built, passed Clippy and made the test their row names fail. C214-2 and C214-5 were refused by Clippy as first written (a loop over one element, and a binding left unused), so they did not run.
+- **Turn 2b, at `543d273e`** (19:59 to 20:22 UTC):
+  - C214-2 and C214-5, planted again so that Clippy accepts them, each made its test fail;
+  - the keeper's 31 quick gates passed, all at rc 0;
+  - `cargo xtask check` passed in 1,264 s.
+- **Three test cases came from writing the faults** (`543d273e`), each a fault the tests would have missed:
+  - the list with as many lines as it must hold, one key swapped;
+  - a `who` string with a backslash and no quote;
+  - a lock among the site list's images (R5).
+- **The quick gates ran again on the commit with these records.**
+
+| Fault | What it plants | The test it fails |
+|---|---|---|
+| C214-1 | The judge: cargo-vet's error not read as one | `an_error_gives_its_messages_and_the_related_ones` |
+| C214-2 | The judge: a success read from two of its three lists (Clippy refuses a loop over one) | `a_success_names_every_package_of_its_three_lists` |
+| C214-3 | The judge: a conclusion it does not know taken as a success | `anything_but_one_report_is_an_error` |
+| C214-4 | A vetted graph that leaves a locked package out passes | `a_vetted_graph_must_hold_every_locked_package_that_is_built` |
+| C214-5 | A control caught by any failure, not the one it expects | `each_control_is_caught_only_by_what_it_expects` |
+| C214-6 | The guard lets any value of GITHUB_ACTIONS through | `the_run_refuses_outside_github_actions` |
+| C214-7 | An exemption's keys compared by count alone (other criteria pass) | `a_store_s_configuration_otherwise_is_refused` |
+| C214-8 | An exemption of a version the lock does not hold passes | `a_store_s_configuration_otherwise_is_refused` |
+| C214-9 | The imports compared by name alone, as `--locked` does | `a_store_s_configuration_otherwise_is_refused` |
+| C214-10 | An audit after the empty `[audits]` passes | `a_store_s_audits_are_its_empty_table_and_nothing_else` |
+| C214-11 | A key Q14-7 does not allow, in a table it does, passes | `a_lock_of_imports_with_anything_else_is_refused` |
+| C214-12 | Audits of a set the store does not import pass | `a_lock_of_imports_with_anything_else_is_refused` |
+| C214-13 | A header's `*` stands for a dotted name too | `a_star_in_a_header_is_one_name_without_a_dot` |
+| C214-14 | A plant takes out only the first table its header matches (KV4 would keep the others) | `a_plant_takes_out_every_table_its_header_matches` |
+| C214-15 | The gate: a file in supply-chain/ that is no store's, the notice or the list passes | `the_vet_gate_catches_each_change` |
+| C214-16 | The gate: the identifier scan's refusals dropped | `the_vet_gate_catches_each_change` |
+| C214-17 | The gate: a lock on the site's list passes (R5) | `the_vet_gate_catches_each_change` |
+| C214-18 | The list's `*` matches an empty folder name | `a_pattern_s_star_is_one_folder_name_and_nothing_else` |
+| C214-19 | A one-line array of one string excepted | `a_one_line_array_holds_two_strings_or_more` |
+| C214-20 | A backslash allowed in an excepted string | `control_g_other_shapes_of_who_are_refused` |
+| C214-21 | The elements of an array that never closes excepted | `control_g_other_shapes_of_who_are_refused` |
+| C214-22 | Every path judged as if the list named it | `control_c_a_who_in_a_path_not_listed_is_refused` |
+| C214-23 | The list held to the entries' count, not the entries | `control_e_the_list_widened_or_malformed_is_refused` |
+| C214-24 | The site's images not read (R5) | `control_h_a_lock_on_the_site_s_list_is_refused` |
 
 **Still to come, in this order:**
 1. The control branch, pushed once by the coordinating session with the Founder session's word. The `--propose` run is dispatched on it.
