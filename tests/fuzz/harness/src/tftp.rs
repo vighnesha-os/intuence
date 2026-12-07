@@ -33,6 +33,11 @@
 //!   failure.
 //! - **T3:** `data` is exactly the blocks taken, in order; `blocks` is how many; `is_complete`
 //!   and `failure` say what T2 says the download is; the data never passes the limit.
+//!
+//! The proof stops at the final block's acknowledgement or at a failure, and so does
+//! `tftp_download`; `tftp_packet` gives its one packet to a fresh download. So no target
+//! reaches T2's last two clauses, what a complete or a failed download does with a later
+//! packet: the model holds them, and nothing here exercises them.
 
 use crate::devices::Cursor;
 use crate::network::{

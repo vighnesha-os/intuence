@@ -704,6 +704,15 @@ mod tests {
     }
 
     #[test]
+    #[should_panic(expected = "N2")]
+    fn a_frame_given_a_wrong_ethertype_fails_n2() {
+        let frame = frame_of(&echo_seeds()[0]);
+        let mut got = EthFrame::parse(&frame).unwrap();
+        got.ethertype ^= 1;
+        check_eth(&frame, Some(got));
+    }
+
+    #[test]
     #[should_panic(expected = "N3")]
     fn a_header_taken_with_a_wrong_sum_fails_n3() {
         let frame = frame_of(&echo_seeds()[0]);
@@ -711,6 +720,16 @@ mod tests {
         let right = Ipv4Packet::parse(&frame[ETH..]);
         header[10] ^= 1;
         check_ipv4(&header, right);
+    }
+
+    #[test]
+    #[should_panic(expected = "N4")]
+    fn an_echo_given_a_wrong_identifier_fails_n4() {
+        let frame = frame_of(&echo_seeds()[0]);
+        let packet = Ipv4Packet::parse(&frame[ETH..]).unwrap();
+        let mut got = IcmpEcho::parse(packet.payload).unwrap();
+        got.identifier ^= 1;
+        check_icmp(packet.payload, Some(got));
     }
 
     #[test]

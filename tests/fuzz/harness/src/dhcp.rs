@@ -15,7 +15,8 @@
 //! send its last message again, which does not touch the client.
 //!
 //! Each run is judged by [`crate::network`]'s rules for the layers below DHCP, and by rules read
-//! again here from RFC 2131 and RFC 2132 and the module's documentation, not imported:
+//! again here from RFC 2131, RFC 2132, RFC 1122 §3.2.1.3 (D3's addresses) and the module's
+//! documentation, not imported:
 //!
 //! - **D1:** `message_in_frame` gives a message exactly when the frame is an IPv4 frame to the
 //!   proof's MAC or to the broadcast MAC whose header N3 accepts, carrying UDP that N5 accepts
@@ -40,7 +41,7 @@
 //!   for an address a host can use, binds its lease; a NAK of the transaction from that server
 //!   or naming none starts over. Anything else is ignored. An address a host can use is not in
 //!   0.0.0.0/8 or 127.0.0.0/8 or at 224.0.0.0 and up, and, under a mask wider than a /31, is
-//!   neither its subnet's network nor its broadcast address.
+//!   neither its subnet's network nor its broadcast address (RFC 1122 §3.2.1.3).
 //! - **D4:** `start` and `restart` give a DISCOVER of the new transaction from the proof's MAC,
 //!   and the REQUEST that D3 has the client send is a REQUEST of the transaction from the proof's
 //!   MAC naming the address and server it requests. `restart` succeeds only after a NAK, at
@@ -53,7 +54,7 @@ use crate::network::{
     check_udp, frame_of, ipv4_accepts, proof_arp_reply, proof_request, record, udp_accepts,
     udp_frame,
 };
-use framekernel::dhcp::{self, Action, Client, MAX_RESTARTS, MessageType, Reply};
+use framekernel::dhcp::{self, Action, Client, Lease, MAX_RESTARTS, MessageType, Reply};
 use framekernel::net::{EthFrame, Ipv4Packet, Udp};
 
 /// The DHCP magic cookie (RFC 2131 §3).
@@ -264,17 +265,24 @@ pub fn frame(data: &[u8]) {
     }
 }
 
-/// Whether D3 counts `address` as one a host can use under `mask`.
+/// Whether D3 counts `address` as one a host can use under `mask`. RFC 1122 §3.2.1.3 gives
+/// network 0 to "this network" and network 127 to loopback; class D (224 to 239) is multicast,
+/// and class E (240 and up) is reserved. A host part of all zeros names the subnet itself, and
+/// one of all ones its broadcast, so no host takes either; a /31 or a /32 sets no address
+/// aside for them, and every address in it is a host's.
 fn usable(address: [u8; 4], mask: Option<[u8; 4]>) -> bool {
-    if address[0] == 0 || address[0] == 127 || address[0] >= 224 {
+    if matches!(address[0], 0 | 127 | 224..=255) {
         return false;
     }
-    let Some(mask) = mask else {
-        return true;
-    };
-    let host_mask = !u32::from_be_bytes(mask);
-    let host = u32::from_be_bytes(address) & host_mask;
-    host_mask <= 1 || (host != 0 && host != host_mask)
+    match mask.map(u32::from_be_bytes) {
+        None | Some(0xFFFF_FFFE..=u32::MAX) => true,
+        Some(m) => {
+            let a = u32::from_be_bytes(address);
+            let all_zeros = a & !m == 0;
+            let all_ones = a | m == u32::MAX;
+            !all_zeros && !all_ones
+        }
+    }
 }
 
 /// The client's state as D3 follows it.
@@ -366,6 +374,83 @@ fn check_built(msg: &[u8], xid: u32, kind: MessageType, carries: &[(u8, &[u8])])
     );
 }
 
+/// D4 for the restart after `done` restarts: `restart` gives a DISCOVER exactly while fewer than
+/// `MAX_RESTARTS` are done.
+fn check_restart(given: bool, done: u32) {
+    assert_eq!(
+        given,
+        done < MAX_RESTARTS,
+        "D4: restart number {} of {MAX_RESTARTS}",
+        done + 1
+    );
+}
+
+/// D5 for the lease the client bound, `bound`: the ACK's lease, `ack`, and what `lease` then
+/// gives, `held`.
+fn check_lease(bound: &Lease, ack: Option<&Lease>, held: Option<&Lease>) {
+    assert!(
+        ack == Some(bound) && held == Some(bound),
+        "D5: the client bound a lease other than the ACK's"
+    );
+}
+
+/// D5 while the client has bound nothing: `lease` gives nothing.
+fn check_unbound(held: Option<&Lease>) {
+    assert!(held.is_none(), "D5: a lease before the client bound one");
+}
+
+/// D3 for the client's `action` on `msg`, whose reply `parse` gave as `reply`, in `state`, and
+/// D4 and D5 for what the action gives. Returns the state that follows, or `None` once the
+/// exchange has ended. A restart takes the next of `xids` after the `restarts` done.
+fn judge(
+    client: &mut Client,
+    state: State,
+    msg: &[u8],
+    reply: Option<&Reply>,
+    action: &Action,
+    xids: &[u32; 4],
+    restarts: &mut u32,
+) -> Option<State> {
+    let want = expected(state, msg, reply);
+    match (action, &want) {
+        (Action::Ignore, Expected::Ignore) => Some(state),
+        (
+            Action::Send(p),
+            &Expected::Send {
+                xid,
+                offered,
+                server,
+            },
+        ) => {
+            check_built(
+                p,
+                xid,
+                MessageType::Request,
+                &[(50, &offered[..]), (54, &server[..])],
+            );
+            Some(State::Requesting {
+                xid,
+                offered,
+                server,
+            })
+        }
+        (Action::Bound(lease), Expected::Bound) => {
+            check_lease(lease, reply.map(|r| &r.lease), client.lease());
+            None
+        }
+        (Action::Restart, Expected::Restart) => {
+            let xid = xids[(*restarts as usize + 1).min(xids.len() - 1)];
+            let again = client.restart(xid);
+            check_restart(again.is_some(), *restarts);
+            let discover = again?;
+            check_built(&discover, xid, MessageType::Discover, &[]);
+            *restarts += 1;
+            Some(State::Selecting { xid })
+        }
+        _ => panic!("D3: the client answered {action:?} where {want:?} was due in {state:?}"),
+    }
+}
+
 /// Target `dhcp_client`: the proof's ARP wait, then the DHCP client fed the frames that follow.
 pub fn client(data: &[u8]) {
     let mut c = Cursor::new(data);
@@ -390,60 +475,21 @@ pub fn client(data: &[u8]) {
             continue;
         };
         let reply = check_reply(msg, dhcp::parse(msg));
-        let want = expected(state, msg, reply.as_ref());
         let action = client.on_receive(msg);
-        match (&action, &want) {
-            (Action::Ignore, Expected::Ignore) => {}
-            (
-                Action::Send(p),
-                &Expected::Send {
-                    xid,
-                    offered,
-                    server,
-                },
-            ) => {
-                check_built(
-                    p,
-                    xid,
-                    MessageType::Request,
-                    &[(50, &offered[..]), (54, &server[..])],
-                );
-                state = State::Requesting {
-                    xid,
-                    offered,
-                    server,
-                };
-            }
-            (Action::Bound(lease), Expected::Bound) => {
-                let r = reply.unwrap();
-                assert!(
-                    *lease == r.lease && client.lease() == Some(lease),
-                    "D5: the client bound a lease other than the ACK's"
-                );
-                return;
-            }
-            (Action::Restart, Expected::Restart) => {
-                let xid = xids[(restarts as usize + 1).min(3)];
-                let again = client.restart(xid);
-                assert_eq!(
-                    again.is_some(),
-                    restarts < MAX_RESTARTS,
-                    "D4: restart number {} of {MAX_RESTARTS}",
-                    restarts + 1
-                );
-                let Some(discover) = again else {
-                    return;
-                };
-                check_built(&discover, xid, MessageType::Discover, &[]);
-                restarts += 1;
-                state = State::Selecting { xid };
-            }
-            _ => panic!("D3: the client answered {action:?} where {want:?} was due in {state:?}"),
-        }
-        assert!(
-            client.lease().is_none(),
-            "D5: a lease before the client bound one"
+        let next = judge(
+            &mut client,
+            state,
+            msg,
+            reply.as_ref(),
+            &action,
+            &xids,
+            &mut restarts,
         );
+        let Some(next) = next else {
+            return;
+        };
+        state = next;
+        check_unbound(client.lease());
     }
 }
 
@@ -506,6 +552,10 @@ fn frame_for(msg: &[u8], broadcast: bool) -> Vec<u8> {
 /// The transaction IDs of the seeds.
 const XIDS: [u32; 4] = [0x0000_1001, 0x0000_2002, 0x0000_3003, 0x0000_4004];
 
+/// Another client's MAC, for the OFFER to it among a seed's frames: the next of the unicast
+/// addresses RFC 7042 §2.1.1 sets aside for documentation after the gateway's.
+const OTHER_CLIENT: [u8; 6] = [0x00, 0x00, 0x5e, 0x00, 0x53, 0x02];
+
 /// The committed seeds of `dhcp_frame`: an OFFER broadcast, an ACK to the offered address, a NAK
 /// that names no server, and an OFFER with pads and a broken checksum sealed by the harness.
 pub fn frame_seeds() -> Vec<Vec<u8>> {
@@ -542,7 +592,7 @@ pub fn client_seeds() -> Vec<Vec<u8>> {
     let offer = |xid| record(&reply_frame(2, xid, true, &opts));
     let ack = |xid| record(&reply_frame(5, xid, false, &opts));
     let mut other = reply_to_proof(2, XIDS[0], &opts);
-    other[33] ^= 0x01;
+    other[28..34].copy_from_slice(&OTHER_CLIENT);
     let other = frame_for(&other, true);
     let timeout = record(&[]);
     vec![
@@ -627,7 +677,7 @@ mod tests {
                 Action::Bound(l) => return Some(l.address),
                 Action::Restart => {
                     restarts += 1;
-                    client.restart(xids[restarts])?;
+                    client.restart(xids[restarts.min(xids.len() - 1)])?;
                 }
                 _ => {}
             }
@@ -687,6 +737,52 @@ mod tests {
         let mut r = dhcp::parse(&msg).unwrap();
         r.lease.router = Some(framekernel::net::Ipv4(GATEWAY));
         check_reply(&msg, Some(r));
+    }
+
+    #[test]
+    #[should_panic(expected = "D3")]
+    fn an_offer_ignored_while_selecting_fails_d3() {
+        let msg = reply_to_proof(2, XIDS[0], &lease_options());
+        let mut client = Client::new(MAC);
+        client.start(XIDS[0]);
+        judge(
+            &mut client,
+            State::Selecting { xid: XIDS[0] },
+            &msg,
+            dhcp::parse(&msg).as_ref(),
+            &Action::Ignore,
+            &XIDS,
+            &mut 0,
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "D4")]
+    fn a_discover_of_another_transaction_fails_d4() {
+        let discover = Client::new(MAC).start(XIDS[0]);
+        check_built(&discover, XIDS[1], MessageType::Discover, &[]);
+    }
+
+    #[test]
+    #[should_panic(expected = "D4")]
+    fn a_restart_past_the_last_fails_d4() {
+        check_restart(true, MAX_RESTARTS);
+    }
+
+    #[test]
+    #[should_panic(expected = "D5")]
+    fn a_lease_other_than_the_ack_s_fails_d5() {
+        let ack = dhcp::parse(&reply_to_proof(5, XIDS[0], &lease_options())).unwrap();
+        let mut other = ack.lease.clone();
+        other.lease_secs = Some(1);
+        check_lease(&other, Some(&ack.lease), Some(&other));
+    }
+
+    #[test]
+    #[should_panic(expected = "D5")]
+    fn a_lease_before_one_is_bound_fails_d5() {
+        let ack = dhcp::parse(&reply_to_proof(5, XIDS[0], &lease_options())).unwrap();
+        check_unbound(Some(&ack.lease));
     }
 
     #[test]

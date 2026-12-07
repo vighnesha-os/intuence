@@ -25,9 +25,10 @@
 //! or a timeout is minimized, printed as hex, and fails the run: it is a finding, for the
 //! coordinating session.
 //!
-//! **The seeds** are written by the harness's own writers (`tests/fuzz/harness/examples/seeds.rs`,
-//! run by hand: `cargo run --manifest-path tests/fuzz/Cargo.toml -p origin-fuzz-harness
-//! --example seeds -- tests/fuzz/seeds`), and committed.
+//! **The seeds** are written by the harness's own writers, its examples `seeds`, `seeds_acpi`,
+//! `seeds_devices` and `seeds_network` (`tests/fuzz/harness/examples/`), each run by hand:
+//! `cargo run --manifest-path tests/fuzz/Cargo.toml -p origin-fuzz-harness --example <name>
+//! -- tests/fuzz/seeds`. They are committed.
 //!
 //! **What it cannot show:** fuzzing finds bugs and proves nothing (matrix row S73-12); a run
 //! that finds nothing says only that the inputs it reached did not fail. Without a sanitizer,
