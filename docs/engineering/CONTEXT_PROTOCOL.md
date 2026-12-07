@@ -13,7 +13,8 @@ Read this at the start of a session, after [`AGENTS.md`](../../AGENTS.md). ORIGI
 | Founder | Decides for the owner within item 440's limits, the word for a merge to `main` among them (item 441). Its decisions are recorded as its own, never as the owner's | None of the 67. It decides what §1 reserves to the owner, within item 440's limits |
 | CEO | Funding, the market, the name, and what is said outside | None: its duties are outside §1's roles |
 | CTO | The technical picture, risk and estimates. It says when a record reads stronger than its evidence, and holds the brief for an outside human reviewer | None named in its records |
-| Coordinating (Architects) | Gives out owner-item and TASKS numbers, rules on contracts, clears pieces, and asks for merges | 1, 2, 3, 16, 19, 23, 28 and 51: the roles §1's first sentence names, among them the six that §1 routes decisions through |
+| Coordinating (Architects) | Gives out owner-item and TASKS numbers, rules on contracts, clears pieces, and asks for merges | 1, 2, 3, 19, 23, 28 and 51: the roles §1's first sentence names, but for 16, among them five of the six that §1 routes decisions through |
+| Chief Security Architect | Rulings on security in both editions, and the system threat model and its findings (§58). Started by the Founder session on 2026-12-07 | 16 |
 | Keeper, one for each batch | The only session that merges into a batch branch (`land/*`) and pushes it | None named in its records |
 | Lanes and task sessions | One piece at a time, from its contract to its hand-over | Those of the piece in flight. Lane D also holds QA, which item 456 added; its row comes with the directive's next revision |
 | R&D Lead | Prototypes and measurements for the Founder session, on branches of its own that are never merged. It never reads another system's source | None named in its records |
@@ -57,6 +58,7 @@ Read this at the start of a session, after [`AGENTS.md`](../../AGENTS.md). ORIGI
 3. **After a piece is cleared,** its branch gets no more commits, and is kept until the piece is on `main`.
 4. **The merge request** is made once for a pull request, when every check is green at its exact head. Item 430 has a shorter rule for a pull request of documents only.
 5. **A request names every changed file under `.github/`, and any change to the merge rule's own code, and says that the asking session read it.** GitHub takes a pull request's workflow files from the pull request itself, so a change there can change the check that judges it, and no gate here stops that (TASKS item 229).
+6. **A sensitive batch is named so in its merge request:** one that touches a file allowed `unsafe`, any assembly, the system-call, IPC or capability paths, cryptography, the loader and the boot's chain of trust, speculation hardening, or the IOMMU and DMA. The Founder session chooses which of them the owner's free runs of ultrareview, the AI review in Anthropic's cloud, look at; the merge does not wait for one. Its record reads "AI review (ultrareview), started by the owner, <date>, <n> findings", and it is never called a human review (items 485 and 486).
 
 ## 4. What is written where
 

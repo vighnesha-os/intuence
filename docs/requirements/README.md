@@ -192,6 +192,8 @@ Every answered item of `docs/engineering/OWNER_DECISIONS.md` is named in the "De
 | 481 | none | An IPI sent only after the stores it announces are visible, with a gate on the one place that sends it: the Founder session's answer. A rule of the code that ADR-0008's note of 2026-12-06 carries with TASKS item 281, under ADR-0008 C7, whose row does not change. |
 | 483 | none | The repository's rename waits for the trademark attorney's result on the name, and still needs the owner's go on the day: the owner's answer. A decision of naming, as items 470 and 475. |
 | 484 | none | No task or session is stopped in the middle by the usage limit, and pace does not matter: the owner's words, made a rule by the Founder session under item 440. A rule of working, which no row carries. |
+| 485 | none | Ultrareview, an AI review in Anthropic's cloud that only the owner starts, is the deeper review for sensitive batches; a person still signs §3's similarity check, and it is never called a human review: the owner's answer. A rule of review, which no row carries. |
+| 486 | none | Ultrareview runs on its free runs only, never on usage credits: the owner's answer, which narrows item 485. A rule of review and of spending, which no row carries. |
 
 ## Scope changes
 

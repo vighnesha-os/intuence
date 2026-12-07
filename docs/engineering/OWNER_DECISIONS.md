@@ -3067,3 +3067,27 @@ You told the Founder session in person, at about 03:40 UTC on 2026-12-07:
 - **Performance cost** (ADR-0018 V3): none, by construction. It is a rule of working.
 - **Checked against:** `CLAUDE.md` 7.10 §1 ("Coordinate bounded work"), §79, and §80 ("Do not assume unlimited execution, token availability or background activity", "Do not silently incur external expenses"); items 440 and 442. The coordinating session wrote this entry from the Founder session's message, which quotes your words; it has not read them where you gave them. No person other than you has reviewed it.
 - **Where it is written:** this sheet; `docs/engineering/CONTEXT_PROTOCOL.md` §2, the paragraph on the week; and the list of items without rows in `docs/requirements/README.md`.
+
+### An AI review in Anthropic's cloud for sensitive batches, on its free runs only (items 485 and 486): your words, 2026-12-07
+
+You told the Founder session in person on 2026-12-07, first:
+
+> "there is ultrareview option check that instead of Human review i prefer this, But check how many times we can use this in a month, what do you think?"
+
+To its question "Record ultrareview as the review for sensitive batches, with a person still signing §3's check?" you answered "Yes, record it". You then said "Use 3 free runs, every month that would be good." The Founder session told you that the free runs are given once and never renewed, and asked whether, from January, three runs a month might be paid from your usage credits. You answered "Free runs only".
+
+| # | Question | Answer |
+|---|---|---|
+| 485, answered | Record ultrareview as the review for sensitive batches, with a person still signing §3's check? | **"Yes, record it"** |
+| 486, answered | May ultrareview's runs be paid from your usage credits once the free ones are used? | **"Free runs only"** |
+
+- **What ultrareview is,** from Anthropic's documentation, which the Founder session read on 2026-12-07: a review of a pull request by several AI agents in Anthropic's cloud. Only you can start one, by typing `/code-review ultra <PR number>`; no session can. The free runs are three, given once and never renewed. A change may hold at most 500 files and 8,000 changed lines. Nothing is posted to the pull request, and `--post` is not used.
+- **No paid runs (item 486).** Usage credits are never spent on it. Changing that is your decision again, in person.
+- **Which batches are sensitive:** those that touch a file allowed `unsafe`, any assembly, the system-call, IPC or capability paths, cryptography, the loader and the boot's chain of trust, speculation hardening, or the IOMMU and DMA. The coordinating session's merge request says so.
+- **Which ones the free runs look at** (the Founder session, under item 440): the first, PR 282 (batch 20: TASKS items 281, 272 and 280), as a trial against the AI reviews each of those tasks already had; the second, the crate `security/crypto` as a whole, through a draft pull request that is never merged and whose change is that crate alone; the third, chosen after the first two report. Once they are used, sensitive batches have their own tasks' AI reviews alone, and their records say so.
+- **The merge does not wait for it.** If you are there when the merge request comes, the run comes before the merge word; otherwise it runs on the merged pull request. Each finding is checked first, then becomes a TASKS item with its severity, an owner and a regression check.
+- **How it is recorded:** "AI review (ultrareview), started by the owner, <date>, <n> findings", in the task's review record and in `SOURCE_PROVENANCE.md`. It is never called a human review, and `CLAUDE.md` §1's "say so when no person has" stands.
+- **What it does not change:** a person still signs `CLAUDE.md` §3's similarity check before the first driver written from notes on Linux is published (decision item 121). Every task keeps its own independent AI review.
+- **Performance cost** (ADR-0018 V3): none, by construction. It is a rule of review.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Review sensitive boundaries independently"; "Reserve the owner's decisions": external spending), §3, §80 ("Do not silently incur external expenses"); items 121, 440 and 484. The coordinating session wrote this entry from the Founder session's messages, which quote your words; it has not read them where you gave them. No person other than you has reviewed it.
+- **Where it is written:** this sheet; `docs/engineering/CONTEXT_PROTOCOL.md` §3, point 6; and the list of items without rows in `docs/requirements/README.md`.
