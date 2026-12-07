@@ -191,6 +191,22 @@ Every answered item of `docs/engineering/OWNER_DECISIONS.md` is named in the "De
 | 477, 478 | none | A host finding on GitHub's Mac waived for one merge (477), and wait timing on a slow host ending "not measured", never a pass, with the tester's words for it (478): the Founder session's answers. Rules of merging and of a test runner, as item 437's, which TASKS item 278 and ADR-0013 describe and no requirement row carries. |
 | 481 | none | An IPI sent only after the stores it announces are visible, with a gate on the one place that sends it: the Founder session's answer. A rule of the code that ADR-0008's note of 2026-12-06 carries with TASKS item 281, under ADR-0008 C7, whose row does not change. |
 | 483 | none | The repository's rename waits for the trademark attorney's result on the name, and still needs the owner's go on the day: the owner's answer. A decision of naming, as items 470 and 475. |
+| 484 | none | No task or session is stopped in the middle by the usage limit, and pace does not matter: the owner's words, made a rule by the Founder session under item 440. A rule of working, which no row carries. |
+| 485 | none | Ultrareview, an AI review in Anthropic's cloud that only the owner starts, is the deeper review for sensitive batches; a person still signs §3's similarity check, and it is never called a human review: the owner's answer. A rule of review, which no row carries. |
+| 486 | none | Ultrareview runs on its free runs only, never on usage credits: the owner's answer, which narrows item 485. A rule of review and of spending, which no row carries. |
+| 487 | none | One ultrareview run goes on the root of trust, through draft PR 287, which is never merged; two are kept; and the project's own AI sessions read the rest of the repository in TASKS item 287: the owner's answer, which narrows items 485 and 486. A rule of review, which no row carries. |
+| 488 | none | `docs/AFTER_THE_ALPHA.md` is the plan after the alpha, with the changes of items 489 to 492: the Founder session's decision under item 440. A decision of plan, which no row carries until its tasks have ADRs. |
+| 489 | none | The interfaces after the alpha are decided by the owner or by the Founder session under item 440, each as a numbered ADR: the Founder session's decision. A rule of process, as item 440's. |
+| 490 | none | Typed input does not wait for the SDK's diagnostics interface; ADR-0011 N14's order stands: the Founder session's decision under item 440. It changes no accepted text, so no row moves. |
+| 491 | none | What the key-input ADR must say: the Founder session's decision under item 440. Its rows come with ADR-0022. |
+| 492 | none | One ADR for text and the first controls, with Arabic designed in from the start: the Founder session's decision under item 440. Its rows come with that ADR. |
+| 493 | none | FAT16 from ECMA-107 for the first system partition on QEMU's disk: the Founder session's decision under item 440. Accepting Microsoft's FAT32 agreement stays the owner's, after an attorney. Its rows come with the storage ADR. |
+| 494 | none | The installer onto a virtual disk under QEMU, and its name: the Founder session's decision under item 440. Its rows come with the storage ADR. |
+| 495 | none | The key-input ADR draft is the one piece that starts now: the Founder session's decision under item 440. A decision of order, which no row carries. |
+| 497 | none | How the tester's pages hold TASKS items 269, 282 and 288 in their rows: the Founder session's decision under item 440. Words and layout of a development snapshot's pages, which no row carries. |
+| 498 | none | TASKS item 270's roadmap links the page after the alpha and drops "the diagnostics interface first": the Founder session's decision under item 440. It changes no accepted text, so no row moves. |
+| 499 | none | Three exact lines of TASKS item 269's start files may hold "wrong", with a control: the Founder session's decision under item 440. An exception to a test of a development snapshot's words, which no row carries. |
+| 500 | none | Two exact mark forms, "(expected here)" and "(N of them expected here)", in TASKS item 282's results, with a control: the Founder session's decision under item 440. An exception to the same test, which no row carries. |
 
 ## Scope changes
 
