@@ -70,7 +70,7 @@ Read this at the start of a session, after [`AGENTS.md`](../../AGENTS.md). ORIGI
 | A lesson about one folder's code | A comment beside the code, or that folder's own `AGENTS.md` (item 413) |
 | A lesson about working here | §5 below |
 
-**Private notes may hold a draft, never the only copy of something another session needs.** These stay out of the repository: personal data, contact details, another person's machine, money, account limits and session identifiers.
+**Private notes may hold a draft, never the only copy of something another session needs.** These stay out of the repository: personal data, contact details, another person's machine, money, account limits and session identifiers. Owner item 514 makes one exception: the reviewers' names and e-mail addresses, and the crates.io publisher entries, that cargo-vet writes into `supply-chain/*/imports.lock` for the audit sets it imports. They stay in those files exactly as cargo-vet writes them, and are copied nowhere else.
 
 ## 5. Lessons
 
