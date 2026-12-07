@@ -14517,3 +14517,92 @@ Numbered by the coordinating session on 2026-12-06, from lane A's note in TASKS 
 | Architecture contract | The coordinating session's contract of 2026-12-06: xtask makes the folder before it writes the signed image |
 | Required tests | A run in a fresh target folder inside `exclusive`, with a control at `main`; the 29 quick gates |
 | Acceptance | The control fails at the signed image and the fixed run passes; the gates pass |
+
+### 290. A fuzz finding leaves no copy of its input in a public place (owner item 512; CLAUDE.md §60, §72)
+
+Numbered by the coordinating session on 2026-12-07, on the Chief Security Architect's ruling of the same day (conditions FZ1 to FZ6). Lane C's scheme (S1 to S10) was approved by that session with conditions FS1 to FS8. Built by lane C on `claude/lane-c-t290`, cut from `main` at `be35127b`. **No person has reviewed it.**
+
+**Why.** The repository, CI's logs and CI's artifacts are public. Until this change, a finding printed its input: libFuzzer writes a failing input as a list of bytes and as Base64, the harnesses' assertions print what they compared, and the fuzz job uploaded `artifacts/` as it was. An input that crashes one of the kernel's parsers is the start of an exploit, so it must not be public before its fix. That a finding exists stays public (FZ6).
+
+**The change.**
+- **Hidden output (FZ1, FS3).** `cargo xtask fuzz` sends the output of every program it starts that sees an input to a hidden log. These are libFuzzer's runs, `tmin`, the control's replay and OpenSSL. In CI the log is `$RUNNER_TEMP/fuzz-hidden/<target>.log`, which no step uploads; elsewhere it is under the target directory.
+  - Only lines that xtask writes reach the job's log: the target, a finding's kind and length, the sealed file's name and SHA-256, and the run count, read from libFuzzer's numbered field `stat::number_of_executed_units` and nothing else.
+  - `cargo fuzz build` still prints, since it compiles and runs nothing.
+  - In CI, `replay` is refused.
+- **Sealing (FZ2; owner item 512; FS1, FS2, FS4).** Each finding is minimized, then sealed to the recipient certificate `tests/fuzz/findings-recipient.pem`, the public half of a key the owner makes and holds.
+  - **Minimizing.** `cargo fuzz tmin` writes its smaller forms into `tests/fuzz/artifacts/<target>/`, whatever folder the input is in. On `main`, xtask looked for them beside the input, never found them, and reported the input as found. Now the forms that one call of `tmin` made, and only those, are moved beside the input; the smallest is sealed, and the audit searches all of them. A form another input left is never taken for this one's.
+  - The seal is `openssl cms -encrypt -binary -outform DER -aes-256-gcm -recip <certificate>`, with the key carried by RSAES-OAEP with SHA-256 and MGF1-SHA-256. The `-keyopt` options follow `-recip`, as OpenSSL 4.1.0 requires, and a host test holds the order. The input goes by path.
+  - Before anything of a run is built, the certificate is checked: against the SHA-256 pinned in `fuzz/seal.rs`; its subject, one common name, `fuzz findings recipient`; its issuer, the same name; its key, RSA of at least 4096 bits; and its extensions. These must be basicConstraints `CA:FALSE` and keyUsage `keyEncipherment`, both critical, as the owner's command makes them, with only the key identifiers beside them. A certificate that fails any of these stops the run.
+  - A certificate past its end date still seals and opens, on the OpenSSL that runs xtask's tests. The end date is a reminder to review the key; the key changes only by the owner's steps.
+  - After each seal, xtask reads the file's DER and refuses anything but one AuthEnvelopedData of that shape for one recipient.
+  - A seal that fails leaves no file. Nothing falls back to the input as it is.
+  - Until the owner's certificate is committed with its pin, a finding is reported by its kind and length and is uploaded nowhere.
+- **The audit (FZ3 (a), FS5 (a)).** `cargo xtask fuzz audit <job output>` searches what `tee` kept of the fuzz step for libFuzzer's own words, and for every input the run kept, in each of thirteen forms: the bytes themselves; hex in either case; libFuzzer's `0x4f,0x0,` list; Base64 with and without its padding; `\xNN` escapes alone; printable text with `\xNN`, `\xN` or octal escapes; the decimal list that `Debug` prints; the input's SHA-256; and the SHA-1 in libFuzzer's name for its file.
+  - The inputs are the control `smoke_finds`'s crash, which every run keeps, `mldsa65_finds`'s in the `mldsa65` job, and each finding with its minimized forms.
+  - CI runs the audit after the fuzz step, whether that step passed or failed.
+  - A run whose control kept no input fails the audit, since then nothing would show that the redirect held.
+- **The job (FZ3 (c), FZ4, FS4).** `ci.yml`'s fuzz job:
+  - runs xtask under `bash` with `pipefail`, into `tee`;
+  - runs the audit with `if: always()`;
+  - uploads only `target/fuzz/<target>/sealed`, and caches nothing.
+  - A host test holds the job to this, and another holds that no other workflow, and no other job of `ci.yml`, runs a fuzzer or reaches what one leaves. The session read every workflow.
+- **Records.**
+  - `.gitignore` ignores `fuzz-findings/`, where the owner's steps put the sealed findings they fetch (FS6).
+  - `verify.sh` records the OpenSSL at each place xtask looks (P7), and `host_tools.rs`'s G1 list names OpenSSL.
+- **The owner's steps** (P3, P4, FS2, FS6, FS7) are in the coordinating session's notes folder, `t290-owner-steps.md`. They cover:
+  - making the key, with the Founder session's commands copied exactly;
+  - fetching only this repository's own runs;
+  - checking a sealed file's hash;
+  - opening it by hand in macOS's Terminal;
+  - replacing a lost or exposed key.
+
+**What was run,** on the development Mac (macOS 27.0.1, Apple M1 Max, AC power, rustc 1.100.0, cargo-fuzz 0.13.2, OpenSSL 4.1.0 at `/opt/homebrew/bin/openssl`) on 2026-12-07, each turn inside `cargo xtask exclusive`. Every key used was a throwaway key made for the run; none is the owner's.
+- **Earlier turns** found four faults, each fixed before the turns below:
+  - the certificate's key size was read from the outer SEQUENCE, not the RSAPublicKey inside it (three tests failed);
+  - two Clippy findings, `manual_is_multiple_of` and `double_ended_iterator_last`;
+  - the trial certificate lacked the owner's extensions, so the run was refused before anything ran (kept below as D4a).
+- **Turn 4** (10:14 to 10:24 UTC, at a work-in-progress commit `55fb0a6a`) passed as turn 5 did, but D4 sealed the 87-byte crash as found. `tmin` had made a 16-byte form under `tests/fuzz/artifacts/spcr/`, where xtask did not look. The fix is the minimizing described above.
+- **Turn 5** (10:27 to 10:52 UTC, at `cffc1230`, whose tree is the code commit's, `af011c40`; only the message changed):
+  - xtask's `fuzz::` tests, 31 passed. Clippy on xtask, alone and with all targets, gave no warnings.
+  - Controls C290-1 to C290-14 each passed Clippy and failed the tests named in the table below. C290-15 failed Clippy as first planted (an unused parameter) and was planted again in turn 6.
+  - **D1, D2:** `cargo xtask fuzz spcr --seconds 5` and `cargo xtask fuzz mldsa65 --seconds 5`, as committed. Neither found anything (`spcr`: 461907 executions). The audit passed on each output: 2 inputs kept, the control's among them, none of their 21 forms and none of libFuzzer's words in the output.
+  - **D3:** `spcr` with C290-1 (the redirect taken away). The audit failed. It found five of libFuzzer's own phrases, and the control's input as Base64, as libFuzzer's `0x` list and as the SHA-1 in its file's name.
+  - **D4a:** a certificate made without the owner's two extensions, pinned for the run. The run stopped before anything was built: "… is not an end entity whose key only enciphers keys …".
+  - **D4:** a certificate made by the owner's command with a throwaway key and pinned for the run alone, and a planted finding in `spcr` (any input of 16 bytes or more fails). Clippy passed on xtask and on the fuzz workspace with the plants. The run failed, as planted, and its log said "1: a crash, 16 bytes, sealed as spcr-1.p7m, SHA-256 e4a8292f…". `openssl cms -decrypt` with the throwaway key opened the sealed file to 16 bytes, equal to `tmin`'s smallest form. The audit passed: 10 inputs kept (the control's, `mldsa65_finds`'s, the crash and seven forms), 125 forms, none in the output. The seven forms were moved beside the crash; the seven turn 4 left stayed where they were.
+  - xtask's host tests: 910 passed, 2 ignored. `verify.sh`: PASS 22, FAIL 0, INFO 6.
+- **Turn 6** (ended 11:16 UTC, at the code commit `af011c40`): C290-15, planted again, passed Clippy and failed `tmin_s_forms_are_moved_beside_their_input_and_no_other_is_taken`; the tree was clean after it. The 31 quick gates all passed. `verify.sh` gave PASS 22, FAIL 0, INFO 6; its record is the commit after the code (`49ea8542`).
+
+| Control | Planted | Tests that failed |
+|---|---|---|
+| C290-1 | The hidden log's redirect taken away | `a_child_s_output_goes_to_the_hidden_log_and_nowhere_else`, `a_seal_that_fails_leaves_nothing_to_upload` |
+| C290-2 | AES-256-CBC in place of GCM | the round trip, the expired certificate's, the argument order's, and the upload test |
+| C290-3 | RSAES-PKCS1-v1_5 padding in place of OAEP | the same four |
+| C290-4 | Any DER taken as sealed | `only_the_ruled_structure_counts_as_sealed` |
+| C290-5 | The pin not compared | `the_recipient_is_held_to_its_pin_its_subject_and_its_size` |
+| C290-6 | A failed seal copies the input into `sealed` | `only_a_sealed_file_is_left_to_upload_and_its_line_shows_no_input` |
+| C290-7 | libFuzzer's list searched as `0x4f,` padded | `libfuzzer_s_forms_are_the_ones_it_prints` |
+| C290-8 | `ci.yml` uploads `artifacts` | `ci_uploads_only_sealed_inputs_caches_nothing_and_audits_its_log` |
+| C290-9 | `ci.yml` caches `target/fuzz` | the same |
+| C290-10 | The audit not run when the fuzz step fails | the same |
+| C290-11 | A certificate that may sign, or be a CA, taken | `the_recipient_is_held_to_its_pin_its_subject_and_its_size` |
+| C290-12 | The `check` job runs a fuzzer | `only_ci_s_fuzz_job_fuzzes` |
+| C290-13 | `-in` and `-out` before `-recip` | `the_seal_s_arguments_are_in_the_working_order` |
+| C290-14 | The issuer not held to the subject | `a_recipient_issued_by_another_name_is_refused` |
+| C290-15 | The forms beside the input taken too, as on `main` | `tmin_s_forms_are_moved_beside_their_input_and_no_other_is_taken` |
+
+**Limits.**
+- **No certificate is committed yet.** Until the owner's is, nothing is sealed or uploaded. CI has sealed nothing, and the round trips here used throwaway keys.
+- **The audit's search.** It does not search for a form under 8 bytes, which would be found by chance, or for a form it does not know.
+- **What the audit sees.** It sees only the fuzz step's output, as `tee` kept it. The harness's own tests print their output (`--nocapture`), and are not hidden. They run committed seeds and plants, not found inputs.
+- **`verify.sh`'s fuzz section** runs the smoke targets and keeps some of libFuzzer's output in its report, on a machine with cargo-fuzz. CI's `toolchain` job installs no cargo-fuzz, so there it records only that it is missing. The FZ4 test fails if any job but the fuzz job names cargo-fuzz.
+- **CI has not run this branch.** Whether the runner's OpenSSL 3.0.13 seals to a certificate past its end date is shown only when CI's `check` job runs xtask's tests there.
+- **FZ5.** Item 455's check is the coordinating session's.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 290 |
+| Objective | A fuzz finding in a public CI run leaves no copy of its input in any public place, and still reaches the fix's owner |
+| Source ownership | `developer-tools/xtask/src/fuzz.rs`, `fuzz/seal.rs`, `fuzz/seal/tests.rs`, `fuzz/audit.rs`; `ci.yml`'s fuzz job; `.gitignore`; one line of `host_tools.rs`; `verify.sh`'s OpenSSL record and `VERIFICATION.md` made by it |
+| Architecture contract | The coordinating session's `t290-contract.md` (FZ1 to FZ6), owner item 512, and the Chief Security Architect's FS1 to FS8 |
+| Required tests | xtask's `fuzz::` tests; controls C290-1 to C290-15, each passing Clippy; `cargo xtask fuzz` with the audit, with and without the redirect, with a planted finding sealed and opened, and with a certificate that lacks the owner's extensions; the 31 quick gates |
+| Acceptance | Every control fails as planted; the audit passes on the committed code and fails without the redirect; the gates pass |
