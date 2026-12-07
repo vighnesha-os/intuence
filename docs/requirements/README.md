@@ -188,6 +188,8 @@ Every answered item of `docs/engineering/OWNER_DECISIONS.md` is named in the "De
 | 473 | none | A start of the alpha's package that fills a Mac's screen: the Founder session's answer. An option of a start file of a development snapshot, as item 472's. |
 | 474 | none | AMD's IOMMU specification kept under its agreement, with stricter rules for reading and quoting it: the owner's answer. A rule of process, as item 458's. |
 | 475 | none | The owner's application to register the name ARNAVA in class 42, reviewed, confirmed and paid, with the attorney's report on availability still to come, and the owner's go for the repository's rename: the owner's words. A decision of naming, as item 470's. |
+| 477, 478 | none | A host finding on GitHub's Mac waived for one merge (477), and wait timing on a slow host ending "not measured", never a pass, with the tester's words for it (478): the Founder session's answers. Rules of merging and of a test runner, as item 437's, which TASKS item 278 and ADR-0013 describe and no requirement row carries. |
+| 481 | none | An IPI sent only after the stores it announces are visible, with a gate on the one place that sends it: the Founder session's answer. A rule of the code that ADR-0008's note of 2026-12-06 carries with TASKS item 281, under ADR-0008 C7, whose row does not change. |
 
 ## Scope changes
 
