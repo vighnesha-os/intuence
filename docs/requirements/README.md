@@ -194,6 +194,7 @@ Every answered item of `docs/engineering/OWNER_DECISIONS.md` is named in the "De
 | 484 | none | No task or session is stopped in the middle by the usage limit, and pace does not matter: the owner's words, made a rule by the Founder session under item 440. A rule of working, which no row carries. |
 | 485 | none | Ultrareview, an AI review in Anthropic's cloud that only the owner starts, is the deeper review for sensitive batches; a person still signs §3's similarity check, and it is never called a human review: the owner's answer. A rule of review, which no row carries. |
 | 486 | none | Ultrareview runs on its free runs only, never on usage credits: the owner's answer, which narrows item 485. A rule of review and of spending, which no row carries. |
+| 487 | none | One ultrareview run goes on the root of trust, through draft PR 287, which is never merged; two are kept; and the project's own AI sessions read the rest of the repository in TASKS item 287: the owner's answer, which narrows items 485 and 486. A rule of review, which no row carries. |
 
 ## Scope changes
 

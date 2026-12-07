@@ -3084,10 +3084,43 @@ To its question "Record ultrareview as the review for sensitive batches, with a 
 - **What ultrareview is,** from Anthropic's documentation, which the Founder session read on 2026-12-07: a review of a pull request by several AI agents in Anthropic's cloud. Only you can start one, by typing `/code-review ultra <PR number>`; no session can. The free runs are three, given once and never renewed. A change may hold at most 500 files and 8,000 changed lines. Nothing is posted to the pull request, and `--post` is not used.
 - **No paid runs (item 486).** Usage credits are never spent on it. Changing that is your decision again, in person.
 - **Which batches are sensitive:** those that touch a file allowed `unsafe`, any assembly, the system-call, IPC or capability paths, cryptography, the loader and the boot's chain of trust, speculation hardening, or the IOMMU and DMA. The coordinating session's merge request says so.
-- **Which ones the free runs look at** (the Founder session, under item 440): the first, PR 282 (batch 20: TASKS items 281, 272 and 280), as a trial against the AI reviews each of those tasks already had; the second, the crate `security/crypto` as a whole, through a draft pull request that is never merged and whose change is that crate alone; the third, chosen after the first two report. Once they are used, sensitive batches have their own tasks' AI reviews alone, and their records say so.
+- **Which ones the free runs look at:** item 487, below, decides this. One run goes on the root of trust and two are kept in reserve. That replaces the Founder session's first plan: PR 282 first, then `security/crypto` alone, then a third. Once the runs are used, sensitive batches have their own tasks' AI reviews alone, and their records say so.
 - **The merge does not wait for it.** If you are there when the merge request comes, the run comes before the merge word; otherwise it runs on the merged pull request. Each finding is checked first, then becomes a TASKS item with its severity, an owner and a regression check.
 - **How it is recorded:** "AI review (ultrareview), started by the owner, <date>, <n> findings", in the task's review record and in `SOURCE_PROVENANCE.md`. It is never called a human review, and `CLAUDE.md` §1's "say so when no person has" stands.
 - **What it does not change:** a person still signs `CLAUDE.md` §3's similarity check before the first driver written from notes on Linux is published (decision item 121). Every task keeps its own independent AI review.
 - **Performance cost** (ADR-0018 V3): none, by construction. It is a rule of review.
 - **Checked against:** `CLAUDE.md` 7.10 §1 ("Review sensitive boundaries independently"; "Reserve the owner's decisions": external spending), §3, §80 ("Do not silently incur external expenses"); items 121, 440 and 484. The coordinating session wrote this entry from the Founder session's messages, which quote your words; it has not read them where you gave them. No person other than you has reviewed it.
 - **Where it is written:** this sheet; `docs/engineering/CONTEXT_PROTOCOL.md` §3, point 6; and the list of items without rows in `docs/requirements/README.md`.
+
+### One ultrareview run on the root of trust, two kept, and the rest read by the project's own sessions (item 487): your words, 2026-12-07
+
+You told the Founder session in person on 2026-12-07:
+
+> "Then review entire code base and designs, documentation and entire repository under 1 ultrareview, keep two for safe side. what do you think?"
+
+The Founder session told you that one run reads at most 500 files and 8,000 changed lines, and `main` holds about 535,000 lines, so no single run can read the whole repository. It asked: "Use the one ultrareview on the signature-checking code, and our sessions for the rest?" You answered "Yes, both".
+
+| # | Question | Answer |
+|---|---|---|
+| 487, answered | Use the one ultrareview on the signature-checking code, and our sessions for the rest? | **"Yes, both"** |
+
+- **The one run: the root of trust.** It covers three parts, 32 files and 7,830 lines:
+  - `security/crypto/src`, 28 files;
+  - the ONBF verifier's source, `runtime/onbf/verify/src`, 3 files;
+  - the loader's `boot/uefi/src/trust.rs`.
+
+  The Founder session made draft PR 287 to carry them. It is never merged, and it carries `[skip ci]`. Its base is `main` at `2643bb5a` without those files; its head is `main`'s tree. You start the run, and the Founder session checks each finding before it becomes a TASKS item.
+- **Two runs kept** in reserve. They are used as items 485 and 486 say, on the free runs only.
+- **The rest of the repository** is read by the project's own AI sessions in TASKS item 287:
+  - its code in five areas, at one pinned commit;
+  - its designs and documents against the code.
+
+  Each finding is checked by a second reader before it gets a number. The coordinating session wrote that task's contract, the Founder session approves it, and the Founder session starts its sessions on 2026-12-09 or later. Its records say that AI sessions did the review and that no person reviewed it.
+- **What it changes:** items 485 and 486's plan for the free runs, as their entry above now says. Nothing else in them.
+- **Performance cost** (ADR-0018 V3): none, by construction. It is a rule of review.
+- **Checked against:**
+  - `CLAUDE.md` 7.10 §1 ("Review sensitive boundaries independently"; "say so when no person has"), §3 and §80;
+  - items 440, 484, 485 and 486.
+
+  The coordinating session wrote this entry from the Founder session's messages, which quote your words; it has not read them where you gave them. No person other than you has reviewed it.
+- **Where it is written:** this sheet; TASKS item 287; and the list of items without rows in `docs/requirements/README.md`.
