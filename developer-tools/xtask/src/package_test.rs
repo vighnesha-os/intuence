@@ -1408,7 +1408,7 @@ mod tests {
                 [
                     // A condition that prints nothing.
                     format!(
-                        "\"%system%\\findstr.exe\" /l /c:\"{wrong}\" {LOG} >nul 2>nul && goto timer_wrong"
+                        "\"%system%\\findstr.exe\" /l /c:\"{wrong}\" {LOG} >nul 2>nul && goto refused_timer"
                     ),
                     // A quote of the kernel's failure word.
                     format!(

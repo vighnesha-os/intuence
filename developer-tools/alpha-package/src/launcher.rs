@@ -624,8 +624,8 @@ goto stopped
             If it happens again, please keep arnava-log.txt and report it. START-HERE.txt says how.";
         let windows = text("start.cmd").replace("\r\n", "\n");
         let order = [
-            "\n:early\n\"%system%\\findstr.exe\" /l /c:\": the timer is wrong\" arnava-log.txt >nul 2>nul && goto timer_wrong\necho(\necho It ended before The System had finished.\necho Did it end by itself",
-            "\n:timer_wrong\necho(\n",
+            "\n:early\n\"%system%\\findstr.exe\" /l /c:\": the timer is wrong\" arnava-log.txt >nul 2>nul && goto refused_timer\necho(\necho It ended before The System had finished.\necho Did it end by itself",
+            "\n:refused_timer\necho(\n",
         ];
         let mut rest = windows.as_str();
         for part in order {
