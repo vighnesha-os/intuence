@@ -593,25 +593,39 @@ fn target_control(root: &Path, target: Target, control: &str, sealing: &Sealing)
             ));
         }
     };
+    control_replays(root, target, control, &crash, sealing, &bounded)
+}
+
+/// The two replays of a control's crash: on the control, which must fail again with its plant's
+/// message, and on the target, which must pass. Each is run by `run` within its bound, which in
+/// a run is [`bounded`] (RR3).
+fn control_replays(
+    root: &Path,
+    target: Target,
+    control: &str,
+    crash: &Path,
+    sealing: &Sealing,
+    run: &dyn Fn(&mut Command, &str, Duration) -> Ended,
+) -> Result {
     // Both replays carry the run's own limits and are bounded by the clock, so the control stage
     // ends inside the job's time; a replay stopped at its bound is a finding of its own, sealed and
     // reported as a control's timeout is (RR3, R5).
     let hung = |on: &str| -> Result {
-        let kept = kept_as_target_s(target, std::slice::from_ref(&crash))?;
+        let kept = kept_as_target_s(target, &[crash.to_path_buf()])?;
         Err(format!(
             "fuzz: FINDING in {}'s harness: the replay of its control {control}'s crash on {on} \
              ran past its bound of {REPLAY_SECONDS} s, so it hangs, and not on its plant. \
              {FINDING_NOTE}\n{}",
             target.name,
-            report(root, target, &kept, sealing)
+            report_by(root, target, &kept, sealing, run)
         ))
     };
     // The plant's message is read from the control's own words, kept in a log of their own beside
     // the hidden log and never shown.
     let words = sealing.hidden.with_extension("replay.log");
     fs::write(&words, b"").map_err(|e| format!("fuzz: {}: {e}", words.display()))?;
-    let mut again = replay_command(root, control, &crash);
-    let shown = match bounded(
+    let mut again = replay_command(root, control, crash);
+    let shown = match run(
         hidden(&mut again, &words)?,
         &format!("cargo fuzz run {control} on its crash"),
         Duration::from_secs(REPLAY_SECONDS),
@@ -623,8 +637,8 @@ fn target_control(root: &Path, target: Target, control: &str, sealing: &Sealing)
             control,
         ),
     };
-    let mut replay = replay_command(root, target.name, &crash);
-    let replay = bounded(
+    let mut replay = replay_command(root, target.name, crash);
+    let replay = run(
         hidden(&mut replay, &sealing.hidden)?,
         &format!("cargo fuzz run {} on its control's crash", target.name),
         Duration::from_secs(REPLAY_SECONDS),
@@ -647,12 +661,12 @@ fn target_control(root: &Path, target: Target, control: &str, sealing: &Sealing)
             target.name
         )),
         ControlOutcome::Finding => {
-            let kept = kept_as_target_s(target, &[crash])?;
+            let kept = kept_as_target_s(target, &[crash.to_path_buf()])?;
             Err(format!(
                 "fuzz: FINDING in {}: the crash its control {control} found fails the target too, \
                  or the target did not build. {FINDING_NOTE}\n{}",
                 target.name,
-                report(root, target, &kept, sealing)
+                report_by(root, target, &kept, sealing, run)
             ))
         }
     }
@@ -798,9 +812,20 @@ fn executions(hidden: &str) -> Option<u64> {
 /// is made, so a job that ends during `tmin` still shows what it had sealed, and the step that
 /// uploads them runs on a cancelled job too. The line returned closes the report.
 fn report(root: &Path, target: Target, inputs: &[PathBuf], sealing: &Sealing) -> String {
+    report_by(root, target, inputs, sealing, &bounded)
+}
+
+/// [`report`], with `tmin` run by `run`, which in a run is [`bounded`].
+fn report_by(
+    root: &Path,
+    target: Target,
+    inputs: &[PathBuf],
+    sealing: &Sealing,
+    run: &dyn Fn(&mut Command, &str, Duration) -> Ended,
+) -> String {
     let sealed_dir = target_dir().join("fuzz").join(target.name).join(SEALED);
     report_with(target.name, inputs, &sealed_dir, sealing, &|input| {
-        minimize(root, target, input, &sealing.hidden)
+        minimize(root, target, input, &sealing.hidden, run)
     });
     format!(
         "  {} input(s) in all, each in the lines above; only what they name as sealed leaves \
@@ -904,13 +929,10 @@ const TMIN_SECONDS: u64 = 120;
 /// cargo-fuzz writes each smaller form into the fuzz folder's own `artifacts/<target>`, whatever
 /// folder the input is in. The forms this call made, and only those, are moved beside the input
 /// ([`smallest_made`]); the audit searches both places (R8).
-fn minimize(root: &Path, target: Target, input: &Path, hidden_log: &Path) -> PathBuf {
-    minimize_with(root, target, input, hidden_log, &bounded)
-}
-
-/// [`minimize`], with `run` running `tmin`'s command within its bound: [`bounded`] in a run, and
-/// in a test something that notes what it was given (RR4).
-fn minimize_with(
+///
+/// `run` runs `tmin`'s command within its bound: [`bounded`] in a run, and in a test something
+/// that notes what it was given (RR4).
+fn minimize(
     root: &Path,
     target: Target,
     input: &Path,
@@ -1749,7 +1771,7 @@ mod tests {
             given.borrow_mut().push((args, shown.to_string(), bound));
             Ended::Passed
         };
-        let smallest = minimize_with(
+        let smallest = minimize(
             &dir.join("root"),
             TARGETS[7],
             &input,
@@ -1798,6 +1820,86 @@ mod tests {
             );
         }
         assert!(Duration::from_secs(REPLAY_SECONDS) <= Duration::from_secs(120));
+    }
+
+    #[test]
+    fn a_replay_stopped_at_its_bound_is_a_finding_kept_and_reported() {
+        // RR3: a replay of a control's crash that runs past its bound, on the control or on the
+        // target, is a finding of the harness: kept as the target's, reported by its kind and
+        // length, and named by no file of it. No fuzz target runs: the runner notes what it is
+        // given, and the call at `stops_at` is stopped at its bound.
+        let dir = target_dir().join("xtask").join("fuzz-replay-stopped");
+        fresh(&dir).unwrap();
+        let name = "crash-2222222222222222222222222222222222222222";
+        let crash = dir.join(name);
+        let bytes = b"\x00\xff a crash whose replay hangs";
+        fs::write(&crash, bytes).unwrap();
+        let sealing = Sealing {
+            openssl: seal::OpenSsl {
+                path: dir.join("no-openssl"),
+                version: String::new(),
+            },
+            recipient: None,
+            hidden: dir.join("hidden.log"),
+        };
+        let target = target("t290-replay-test", 16);
+        let control = "mldsa65_finds";
+        let work = dir.join("work");
+        let smoke = work.join(CONTROL).join("artifacts");
+        fs::create_dir_all(&smoke).unwrap();
+        fs::write(
+            smoke.join("crash-1111111111111111111111111111111111111111"),
+            b"ORGN, the control's own",
+        )
+        .unwrap();
+        let kept_by_control = work.join(control).join("artifacts");
+        fs::create_dir_all(&kept_by_control).unwrap();
+        fs::write(kept_by_control.join(name), bytes).unwrap();
+        for (stops_at, on) in [(0, control), (1, target.name)] {
+            let given = std::cell::RefCell::new(Vec::new());
+            let run = |_: &mut Command, shown: &str, _: Duration| {
+                let mut given = given.borrow_mut();
+                given.push(shown.to_string());
+                if given.len() == stops_at + 1 {
+                    Ended::Stopped
+                } else {
+                    Ended::Failed
+                }
+            };
+            let refused =
+                control_replays(&repo_root(), target, control, &crash, &sealing, &run).unwrap_err();
+            let given = given.take();
+            let kept = target_dir()
+                .join("fuzz")
+                .join(target.name)
+                .join("artifacts")
+                .join(name);
+            let kept_bytes = fs::read(&kept);
+            let _ = fs::remove_dir_all(target_dir().join("fuzz").join(target.name));
+            assert!(
+                refused.contains(&format!(
+                    "FINDING in {}'s harness: the replay of its control {control}'s crash on {on} \
+                     ran past its bound of {REPLAY_SECONDS} s",
+                    target.name
+                )),
+                "{refused}"
+            );
+            // Kept as the target's and reported, by the report that goes through the same runner
+            // for `tmin`: one call after the stopped replay. The report prints each input's line
+            // as it is made, and the error closes with its count.
+            assert_eq!(kept_bytes.ok().as_deref(), Some(&bytes[..]), "{on}");
+            assert!(refused.contains("\n  1 input(s) in all"), "{refused}");
+            assert_eq!(given.len(), stops_at + 2, "{given:?}");
+            assert!(
+                given[stops_at].starts_with(&format!("cargo fuzz run {on} ")),
+                "{given:?}"
+            );
+            // Named by no file of it, by the job's own leak search (S7 (a)) and plainly.
+            let job = dir.join("job-output.txt");
+            fs::write(&job, format!("{refused}\n")).unwrap();
+            assert_eq!(audit::audit(&job, &work, &dir.join("made")), Ok(()), "{on}");
+            assert!(!refused.contains("crash-"), "{refused}");
+        }
     }
 
     #[test]
@@ -2082,6 +2184,12 @@ mod tests {
                 problems.push(format!("`{word}`, which sends files, in `{}`", line.trim()));
             }
         }
+        // The fuzz step itself keeps `bash`: another shell, or none, can change what a child prints
+        // or where its files go (the CSA's ruling §12).
+        let fuzz_step = steps.iter().find(|s| s.contains("xtask fuzz \"$TARGET\""));
+        if !fuzz_step.is_some_and(|s| s.lines().any(|l| l.trim() == "shell: bash")) {
+            problems.push("the fuzz step does not run under `shell: bash`".to_string());
+        }
         // The job's own keys and environment, and each step's keys, as allow-lists (RR2).
         let lines = lines_run(job);
         let keys: Vec<&str> = lines
@@ -2141,9 +2249,14 @@ mod tests {
     const JOB_PERMISSIONS: [&str; 3] = ["changes", "processors", "merge-rule"];
     const JOB_SCOPES: [&str; 2] = ["contents: read", "actions: read"];
 
+    /// The workflow's top-level keys and its environment, exactly as they are: a `defaults:` or
+    /// another variable there reaches the fuzz job (the CSA's ruling §12).
+    const WORKFLOW_KEYS: [&str; 6] = ["name", "on", "permissions", "concurrency", "env", "jobs"];
+    const WORKFLOW_ENV: [&str; 1] = ["  ORIGIN_BOOT_TEST_TIMEOUT: 600"];
+
     /// What in `ci`'s frame would let a run reach more than it should (FR3): its triggers other
-    /// than a pull request and a push to `main`, permissions beyond reading, and a checkout that
-    /// keeps its credentials.
+    /// than a pull request and a push to `main`, permissions beyond reading, a checkout that
+    /// keeps its credentials, and top-level keys or variables beyond today's.
     fn frame_problems(ci: &str) -> Vec<String> {
         let lines = lines_run(ci);
         let mut problems = Vec::new();
@@ -2161,6 +2274,22 @@ mod tests {
         }
         if block("permissions:") != ["  contents: read"] {
             problems.push(format!("its permissions are {:?}", block("permissions:")));
+        }
+        let top: Vec<&str> = lines
+            .iter()
+            .filter(|l| !l.starts_with(' '))
+            .map(|l| key_of(l))
+            .collect();
+        if top != WORKFLOW_KEYS {
+            problems.push(format!(
+                "its top-level keys are {top:?}, not {WORKFLOW_KEYS:?}"
+            ));
+        }
+        if block("env:") != WORKFLOW_ENV {
+            problems.push(format!(
+                "its environment is {:?}, not {WORKFLOW_ENV:?}",
+                block("env:")
+            ));
         }
         let text = lines.join("\n");
         for refused in [
@@ -2338,6 +2467,14 @@ mod tests {
                 "      TARGET: ${{ matrix.target }}\n",
                 "      TARGET: ${{ matrix.target }}\n      CARGO_TARGET_DIR: elsewhere\n",
             ),
+            // The CSA's §12: the fuzz step without `shell: bash`, under another shell, and with an
+            // environment of its own.
+            in_job("        shell: bash\n", ""),
+            in_job("        shell: bash\n", "        shell: sh\n"),
+            in_job(
+                "        shell: bash\n",
+                "        shell: bash\n        env:\n          RUSTFLAGS: -Cdebuginfo=2\n",
+            ),
         ];
         for (n, planted) in planted.iter().enumerate() {
             assert_ne!(planted, &ci, "plant {n} did not change the file");
@@ -2382,6 +2519,16 @@ mod tests {
                 "      actions: read\n",
                 "      actions: read\n      pull-requests: read\n",
                 1,
+            ),
+            // The workflow's top level (the CSA's §12): a `defaults:` with a working folder, and
+            // a second variable.
+            ci.replace(
+                "  ORIGIN_BOOT_TEST_TIMEOUT: 600\n",
+                "  ORIGIN_BOOT_TEST_TIMEOUT: 600\n\ndefaults:\n  run:\n    working-directory: target/fuzz\n",
+            ),
+            ci.replace(
+                "  ORIGIN_BOOT_TEST_TIMEOUT: 600\n",
+                "  ORIGIN_BOOT_TEST_TIMEOUT: 600\n  CARGO_TARGET_DIR: elsewhere\n",
             ),
         ];
         for (n, planted) in planted.iter().enumerate() {
