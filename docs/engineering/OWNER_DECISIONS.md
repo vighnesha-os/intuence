@@ -3162,3 +3162,24 @@ The Founder session decided these under item 440 (part 1: ADR acceptance and cha
 - **Performance cost** (ADR-0018 V3): item 496's is a few comparisons once a boot (cost row CL72); items 497 to 500 have none, by construction.
 - **Checked against:** `CLAUDE.md` 7.10 §1 ("Discover and report capabilities truthfully"; "Protect diagnostic data"), §52, §58, §61 and §72; ADR-0013 R3 and Amendment 4; items 278's rule (477, 478), 440, 472, 488 to 495; the Chief Security Architect's ruling R1 to R6. The coordinating session wrote this entry from the Founder session's messages of 2026-12-07. No person has reviewed it.
 - **Where it is written:** this sheet; ADR-0013 Amendment 5 and its row A13-Am5 in `docs/requirements/adr-0013.md`; TASKS items 269, 282 and 288; `developer-tools/xtask/src/package_test.rs`'s test, when lane B builds items 499 and 500; `docs/design/ALPHA_SCREENS.md`; and the list of items without rows in `docs/requirements/README.md`.
+
+### Typed input from the keyboard, ADR-0022 (items 501 to 510): decided by the Founder session under item 440, 2026-12-07, except item 510, which is yours
+
+The Founder session decided items 501 to 509 under item 440 (part 1: ABI decisions and ADR acceptance). You were told at the end of its turn, and you may overturn any of them. Item 510 is a reading of a licence, close to item 440 part 4(b), so it is yours. The draft was written by the HCI Architect session and read by the coordinating session (P1 to P11) and the Chief Security Architect (KB1 to KB13 and three changes, confirmed at `be4ec5a4`).
+
+| # | Question | Answer |
+|---|---|---|
+| 501, answered | Is typed input a kernel interface, reached through `origin.core` from a kernel object, with a right given at a program's start (ADR-0022 I1)? | **Yes.** It is not a service, so it does not overtake Diagnostics in ADR-0011 N14's order (item 490) |
+| 502, answered | One holder at a time, and the keyboard follows the display until the compositor exists (I2)? | **Yes.** One keyboard object for each loan; the keys are taken back when the display's loan closes |
+| 503, answered | The event, version 1: 16 bytes, the HID usage page and usage, the time in microseconds, for the holder alone (I3)? | **Yes** |
+| 504, answered | Repeats as one kind of event: from the keyboard for PS/2, from the kernel for USB at M10 (I5)? | **Yes** |
+| 505, answered | Is the secure attention key Control, Alt and Delete: a way out until the compositor, not a trusted path, with no first-party prompt for a secret before then (I4)? | **Yes.** The program escaped from is not lent the keyboard or the display again in that boot. How to send the chord on each host, a Mac keyboard included, is owed with K3 before any page mentions it (KB7) |
+| 506, answered | One queue of 64 events, repeats dropped first, and an invariant that keeps room for every release (I7)? | **Yes** |
+| 507, answered | At a loan's end, are the events still queued for it dropped or kept for the old holder (I2)? | **Dropped.** The old handle's read answers `loan_ended`. The HCI Architect, the coordinating session and the Chief Security Architect all recommended it |
+| 508, answered | ADR-0005 Amendment 14: object type `keyboard` 8, start role `keyboard` 8, status `loan_ended` -15, `KEYBOARD_RIGHTS` = read and wait, and one step of `user-abi`? | **Yes.** Each is the next free value; they are checked again on every branch when K3 lands them |
+| 509, answered | Does the controller translate, so that scan code set 1 arrives (I5)? | **Yes**, with the Pause fix (K1) |
+| 510, with you | Is the USB-IF *HID Usage Tables* 1.7's notice read as allowing the code to hold the usage numbers it needs ("use as reasonably necessary to implement"), with no copy of the Tables in the repository? | Open. Recommended: yes. TASKS item 289's K1 waits for your word |
+
+- **Performance cost** (ADR-0018 V3): ADR-0022's, owed: budget B27 (100 µs at p99 from the interrupt to the holder's read, a hypothesis) and ledger row CL73.
+- **Checked against:** `CLAUDE.md` 7.10 §1 (roles 14, 19, 61 and 65; "Deny by default"), §10, §42, §48, §52, §58; ADR-0005 and its Amendments 7, 12 and 13; ADR-0011 N14; ADR-0021; items 440 and 488 to 495. The coordinating session wrote this entry from the Founder session's message of 2026-12-07. No person has reviewed it.
+- **Where it is written:** this sheet; ADR-0022; ADR-0005 Amendment 14; the rows A22-I1 to A22-I7 and A05-Am14; `docs/ROADMAP.md`'s M8; TASKS item 289 and item 510 on the owner's list in `docs/engineering/TASKS.md`; `docs/engineering/PERFORMANCE_BUDGETS.md` (B27, CL73).

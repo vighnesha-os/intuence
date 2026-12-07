@@ -20,6 +20,8 @@ The developer alpha ([the plan](ALPHA_PLAN.md)) starts in QEMU, checks itself an
 - **The secure attention key,** the key that only the system ever receives, so that no program can fake a password prompt (`CLAUDE.md` §52): the ADR says how it is kept from every program, though the screen that answers it comes with the compositor. It also says who may hold the right, and what happens to keys when a program loses the keyboard or ends (§58).
 - **Which keyboard first:** PS/2, which QEMU's machine has and which the decoder already reads. A physical machine's keyboard is usually on USB, which waits for the USB driver (milestone M10).
 
+**Decided on 7 December 2026:** [ADR-0022](adr/ADR-0022-typed-input.md), accepted by the Founder session under item 440 (decision items 501 to 509), with ADR-0005 Amendment 14. Task 1 is TASKS item 289. It waits for the owner's word on how the Usage Tables' notice is read (item 510).
+
 **Task 1, keys to a program** (1 to 2 batches, estimate, not a promise). The keyboard's interrupt is connected, its codes are decoded, and the key events go through the new interface to the one program that holds the right. A boot test has QEMU type a fixed sequence of keys, and the program must receive exactly that sequence. A control runs a program without the right, which must receive nothing.
 
 ## 2. Text and simple controls

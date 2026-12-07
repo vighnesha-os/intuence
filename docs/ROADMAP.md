@@ -442,6 +442,13 @@ These tests need a keyboard and a pointer: ADR-0014 S3 has the GUI take input fr
 | A21-G3 | Two pixel formats, from the firmware's report (ADR-0021) |
 | A21-G5 | The renderer from `raster.rs`, at `ui/rendering/` (ADR-0021) |
 
+**Eight more rows placed here (owner items 501 to 509, 2026-12-07).** Accepted with ADR-0022, typed input from the keyboard, and built by TASKS item 289; in no exit test, and they change none.
+
+| Rows | Subject |
+|---|---|
+| A05-Am14 | The keyboard object, for typed input (ADR-0005 Amendment 14) |
+| A22-I1 to A22-I7 | Typed input from the keyboard: the object and its read, one holder, the event, the secure attention key, PS/2 first, keys held across a loan's end, and the bounded queue (ADR-0022) |
+
 **One more row placed here (item 463, 2026-12-03).** In no exit test, and it changes none.
 
 | Rows | Subject |
