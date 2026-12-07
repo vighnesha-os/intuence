@@ -3052,7 +3052,7 @@ You told the Founder session in person, at about 03:40 UTC on 2026-12-07:
 
 | # | What | Answer |
 |---|---|---|
-| 484, given | How the sessions use each week's usage | **Your words above.** The Founder session made them a rule the same day, under item 440 |
+| 484, answered | How should the sessions use each week's usage? | **Your words above.** The Founder session made them a rule the same day, under item 440 |
 
 - **What it means:** pace does not matter, and the whole weekly limit may be used early. The one rule is that no task or session is stopped in the middle by the limit.
 - **The rule** (the Founder session, under item 440): before each step, a session reads the weekly and the 5-hour figures.
