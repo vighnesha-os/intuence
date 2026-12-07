@@ -1230,6 +1230,8 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 
 243. **The quick gates as one command, `cargo xtask quick-gates`. Numbered by the coordinating session on 2026-12-03; lane B, after TASKS item 222.**
     - **Why:** a piece reached the keeper after 11 of the 22 gates, with a crate whose tests `check` did not run. The list lives in a script outside the repository.
+    - **Gate 28, approved by the Founder session on 2026-12-05:** the fuzz harness's host tests (`cargo test --locked --manifest-path tests/fuzz/harness/Cargo.toml`). TASKS item 245 raised the boot information's version, which the generators write into images, from 0.8 to 0.9, and the corpus and the seeds were not written again. Every fuzz job of PR 271 failed, and `cargo xtask check` does not run the harness's tests. Since then `fence` (TASKS item 274) is the 29th, `icr` (TASKS item 281) the 30th and `tsa` (TASKS item 272) the 31st. Recorded by the coordinating session on 2026-12-07.
+    - **A line for the list's checks, with gate 28:** when a version that a generator writes into images changes, the same commit writes again, in this order, the malicious corpus, the seeds and the written inputs (`cargo run --locked --manifest-path tests/fuzz/Cargo.toml -p origin-fuzz-harness --example seeds -- tests/fuzz/seeds`), and the corpus's index (`write_corpus_index`), as the header of `tests/onbf-nversion/first/src/tests.rs` gives them. No `xtask` command runs the seeds (TASKS item 277).
 
 244. **A2: sealed memory objects, each page checked when it is first filled (ADR-0005 K5 and K6; CL66). Numbered by the coordinating session on 2026-12-03; lane A, after TASKS item 240; it lands after items 238 and 241.**
     - **What:** content that cannot change, with its root and page hashes from the boot information; a page that does not match is not mapped, and the process gets an integrity fault.
@@ -1247,6 +1249,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 
 248. **A6: the first signed `.ose` and its boot proof (exit test M6-2). Numbered by the coordinating session on 2026-12-03; after TASKS item 247.**
     - **What:** the program runs in ring 3. A bad signature, a changed page and an unlisted root are each refused, each planted and each seen by the proof. The signing key is a development key, and the proof's lines say so.
+    - **Its exit includes TASKS item 275,** the first program in the tester's package, so the two land together and the package's bytes change once (the Founder session's decision of 2026-12-05, under item 440).
 
 249. **A boot proof's cleanup that failed once (ADR-0013; CLAUDE.md §72). Numbered by the coordinating session on 2026-12-03; lane B.**
     - **Seen:** CI run 47005572473 on `main` at `44db5093`, in `boot-matrix` on QEMU's software processor with 2 processors. The affinity proof said that heap, frames and stacks had not come back 2 s after it ended; everything else in it was right. The same check passed in the 22 other boots of that job.
@@ -1310,6 +1313,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **Written on 2026-12-04** (`docs/ALPHA_TEST_GUIDE.md`), from the package's own texts at item 253's P3 (`40e7d6c8`). No person has followed it yet.
     - **Changed once on 2026-12-04, with everything that was open and could be closed:** QA's first report (item 258, `bc7a59f7`), the HCI Architect's ten points, and item 253's P4 texts at `16126a55`. New are the start on Windows; the Terminal before the double-click on a Mac; QA's two times, with the one Mac that they come from; what a start that cannot go on looks like; and the sentence on another network, which now names its one case, a QEMU command of the person's own. What it says of Safari, `certutil` and Smart App Control is from Apple's and Microsoft's own pages, read that day, and that Safari's setting includes archives is from Safari's settings on macOS 27.
     - **Changed a second time on 2026-12-04, for the package of batch 17** (`bf5825c4`, SHA-256 `319c2d17828a6f984fc829ec688a978ac1d4b2531b08a656c188e3131be76551`). Corrected is what a normal start shows on Linux: with KVM, "remapped I/O APIC" always fails, and "speculation controls" can fail too. The words are the HCI Architect's, and agree with `START-HERE.txt` and the last page. New is the line for a busy or slow computer (item 253's P5). "What has been tried" now follows QA's third report (`170ee1fb`) and run 47297710429 of `package.yml`. Its jobs are 144921260305 for macOS, 144921260319 for Windows Server 2025, 144921260437 for Linux with QEMU 11.1.3, and 144921260482 for Linux with Ubuntu's QEMU 8.2.2. They ran at `713ac07e`, GitHub's merge of `bf5825c4` with `main`, which has the same files. Each job made the package itself, so its SHA-256 is another one: the commit is in the package, and Windows makes other bytes. None of them opened its window.
+    - **Changed on 2026-12-07** for the Founder session's rulings on G1 and G2 (item 440): start only with the start file and keep QEMU's command, because the network check runs in the kernel; and the build trusts a public test key, so it is a snapshot and not a release (the CTO session's `603b2835`). Once TASKS item 288 lands, the network sentence is checked against what it builds.
     - **Open, each for its own moment:** a person's test; Windows 10 and 11, where nothing has been tried; the window on Linux; and the download's address and SHA-256, with the owner's word to publish.
 
 258. **QA: a build tested as a user meets it (item 456; CLAUDE.md §72, §76). Numbered by the coordinating session on 2026-12-03; lane D, beside its adversarial work: the list after TASKS item 256, the runs once item 253's package exists.**
@@ -1347,6 +1351,8 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 260. **What comes after the alpha, on one page (item 456). Numbered by the coordinating session on 2026-12-03; the CTO session, once TASKS item 253's package exists and not before.**
     - **What:** typed input, then text and simple controls, then the installer onto a virtual disk, as the fewest tasks in order, with what each needs decided first.
     - **One thing the installer needs decided, for the owner:** a UEFI system partition is FAT32 (UEFI 2.11 §13.3), and its specification, with the long file names, is Microsoft's "EFI FAT32 File System Specification" 1.03. It opens with an agreement that binds whoever downloads, copies or uses it. The page says what it asks, in plain words, and what else is possible: ECMA-107 has no such terms but covers FAT12 and FAT16 with short names only, which may be enough for a bootable CD image and so for other virtual machine programs. Nothing of this is legal advice.
+    - **Written on 2026-12-07** (`docs/AFTER_THE_ALPHA.md`): seven tasks in order, each with what is decided first, and the FAT32 question for the owner with four alternatives and a recommendation. No person has reviewed it.
+    - **Ruled on 2026-12-07** by the Founder session under item 440 (owner items 488 to 495, its R260-1 to R260-8). The page is accepted as the plan after the alpha, with changes it now carries (the CTO session's blob `b0409f16`). The legal part of item 493, Microsoft's FAT32 agreement, is the owner's ("Waiting on the owner"). The one piece that starts now is the key-input ADR draft, ADR-0022, by the HCI Architect session; none of the seven tasks starts before its ADR is decided.
 
 261. **The IOMMU's check asks for a network card that a machine need not have (ADR-0013 R6; found by TASKS item 255's controls C255-26 and C255-27). Numbered by the coordinating session on 2026-12-03; lane A.**
     - **What is wrong:** the check "IOMMU proofs through NVMe" counts the interrupt entries of the NVMe controller and of the virtio network card together, and expects exactly two of the card's (`framekernel/src/storage.rs`, `routes.len() == nvme_routes + 2`). On a machine with an NVMe disk and no virtio network card it fails, and the verdict is "degraded", though nothing is wrong. R6 says that a machine with nothing to test says so and passes.
@@ -1361,6 +1367,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 
 263. **The repository becomes `vighnesha-os/arnava` (owner item 470). Numbered by the coordinating session on 2026-12-04; waits for the attorney's answer and the owner's go on the day.**
     - **2026-12-05, item 475:** the owner gave the go: to "Rename the repository to vighnesha-os/arnava once batch 18's second part has merged?" the owner answered "Yes, then". The attorney's answer on the name has not come yet: the owner reviewed and confirmed an application to register ARNAVA. The Founder session has asked the owner whether the rename waits for the attorney's result on availability, and this task is held until the owner answers. The alpha's next file no longer waits for it.
+    - **2026-12-07, item 483:** asked whether the rename waits for the trademark attorney's result, the owner answered "Yes, wait". This task waits for that result, and on the day for the owner's go, since the rename is a setting of the owner's account. If the attorney says no, the name is looked at again and nothing is renamed (item 470).
     - **Before:** no batch is in the middle of a merge, no run of CI that is needed is running, and each pull request that is open is noted. GitHub keeps issues, pull requests, stars and settings.
     - **The rename on GitHub** is an account setting. It needs the owner's go on that day, after the attorney's answer.
     - **At once after it, one pull request for the live addresses.** On `main` at `442bf578` they are in ten files: the four under `.github/ISSUE_TEMPLATE/`, `.github/workflows/public-index.yml`, `README.md`, `SECURITY.md`, and in `developer-tools/public-index/` `README.md`, `build.py` and `files.json`. Search again on the day, because the alpha's package and the testers' page may add more. The site is not published until `public-index.yml`'s test of the repository's name changes. The pull request changes a workflow, so it goes to the Founder session.
@@ -1406,20 +1413,72 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
         - **Why no window is clean is not measured.** Probably one access to the PIT already takes longer than 20 us there: with the package's split interrupt controller it goes out of the virtual machine to QEMU, and GitHub's computers are virtual machines themselves. A tester's own Linux computer may be faster, and nobody has tried one.
     - **Open, for whoever gets the repair:** a budget that ends when more windows cannot help, for example because the least disturbed ones are all equally wide, with the RTC second still the judge of the rate. The 1,024 windows are there for machines of 65 processors on the software processor, where one in fifty is clean (item 66), so that case must stay as it is. The repair would save each KVM boot in CI 10 s too.
 
+273. **The IOMMU's event names in the project's own words (owner item 474; CLAUDE.md §3). Numbered by the coordinating session on 2026-12-05 and decided by the Founder session the same day; lane B, when the pace allows.**
+    - **What:** `event_name` in `framekernel/frame/src/amdvi.rs` prints each event type of AMD's IOMMU under the specification's own name. Each becomes a plain description of what the code does with it, printed with the event's type code, for example "event 0x2: a device's page fault", so a reader can still find it in AMD's document by its code.
+    - **How:** every proof, test, verdict, document or matcher that reads those words changes in the same commit. Field and table names written as identifiers stay. The new words are written from the code, not from AMD's document, which is quoted nowhere (owner item 474).
+    - **Control:** one old name planted, caught by a test that refuses each old name. It is code, so its merge goes to the Founder session.
+
+275. **The first program in the tester's package (`docs/ALPHA_PLAN.md`; ONBF §7.1). Numbered by the coordinating session on 2026-12-05 and decided by the Founder session the same day (item 440); with TASKS item 248, never before.**
+    - **What:** `\EFI\ORIGIN\FIRST.OSE` goes into the package that `cargo xtask package` makes, signed under the program role's test key with `package.rs`'s fixed hedge, so the package is the same bytes from every host. `package-test` expects the first program verified and listed again, which reverses the form without it that batch 18's second part gave the package. The tester's boot then runs the code-integrity and sealed-image proofs.
+    - **Rules:** the fixed hedge is for test keys only. Release signing with real keys stays hedged, FIPS 204 §3.4's default. No ADR changes.
+
+277. **The fuzz seeds' writer names a command that does not exist (TASKS item 144). Numbered by the coordinating session on 2026-12-06; in the records pull request after batch 19.**
+    - **What:** the header of `tests/fuzz/harness/examples/seeds.rs` said that `cargo xtask fuzz seeds` runs it. No such command exists. It is run with `cargo run --manifest-path tests/fuzz/Cargo.toml -p origin-fuzz-harness --example seeds -- tests/fuzz/seeds`, as `tests/onbf-nversion/first/src/tests.rs` gives it. Only the comment changes.
+
 279. **A framebuffer whose large pages span more than one MTRR type, on a machine in scope (Intel SDM §14.11.9; ADR-0021 Amendment 1; owner item 479). Numbered by the coordinating session on 2026-12-06. It has no owner until a machine in the declared scope exists.**
     - **The question.** The kernel maps the framebuffer with 2 MiB pages where it can. Intel SDM 325384-093 Vol. 3A §14.11.9 leaves the memory type undefined for a large page whose range the MTRRs give more than one type. What the kernel should do on such a machine is not decided.
     - **What triggers it.** On the first machine in scope, the boot prints "framebuffer memory type: the firmware's MTRRs make its N pages mixed, of more than one type; no effective type is claimed for them". `docs/hardware/FIRST_BOOT_CHECKLIST.md` lists that line among what the first boot must capture. Under QEMU the MTRRs are the hypervisor's: every boot so far has said "uncached", and no virtual machine settles this.
     - **Until then** the kernel reports the range and decides nothing more (ADR-0021 Amendment 1, "The MTRRs, reported, not relied on").
-282. **The tester's result line asks for a report only of a failure not expected on that computer (owner item 472; `docs/ALPHA_PLAN.md`). Numbered by the coordinating session on 2026-12-06, from the Founder session's note with batch 19's merge word; the HCI Architect, after batch 20.**
-    - **The finding.** The line says "1 FAILED. Please report it." even when the only failure is the speculation controls, which the detail line already marks "expected here" (`alpha_page.rs`, about line 531 at `9c2bf0aa`). A tester on a Mac is asked to report what the project expects.
-    - **What changes.** Only the advice after the count: a failure that every check marks "expected here" is not one the tester is asked to report, and the line says it was expected on this computer. Any other failure still asks for a report.
-    - **What stays.** Item 472's check, count and verdict. A "not measured" (TASKS item 278) is never counted as passed and keeps its own words. The words are HCI's draft, read by the coordinating session and then the Founder session before any code; none says a failure "is not a failure of Arnava".
-    - **Tests and gates.** Host tests of the line with no failure, only expected failures, one of each, only unexpected ones, and each with and without "not measured"; the quick gates; `package-test`, since the tester's markers change.
+282. **An expected failure keeps its "expected here" when the tester's result is mixed (owner item 472; `docs/ALPHA_PLAN.md`). Numbered by the coordinating session on 2026-12-06, from the Founder session's note with batch 19's merge word; corrected on 2026-12-07 by the Founder session's ruling, under item 440. The rule and the words are the HCI Architect's; lane B builds them after TASKS item 269.**
+    - **The finding as first written was wrong.** It said the line ends "1 FAILED. Please report it." when the only failure is the speculation controls. That line came from `package-test`'s deliberately reduced start, with no disk, no device protection and no second processor, where TASKS item 253's rule rightly removes every mark. On a whole machine, a failure that the machine expects already ends ", as expected here." (`expected_by`, `framekernel/src/alpha_page.rs` line 639 at `2643bb5a`; `Known::explains`, `alpha_page/known.rs` line 264).
+    - **The real case,** which the HCI Architect found: an expected failure beside a "not measured", or beside another failure, loses its mark. The tester then cannot tell which failure the project expects.
+    - **What changes.** A failed check keeps "(expected here)" whenever this machine expects it. TASKS item 253's four conditions still remove every mark: the machine not all there, a part not working, a check not run, a fact never collected. Every mixed result ends "Please report it."
+    - **The words,** HCI's, read by the coordinating session and ruled by the Founder session.
+      - Unchanged: "all 85 checks passed."; "84 of 85 checks passed. 1 not measured. Please report it."; "84 of 85 checks passed. 1 FAILED, as expected here."; "84 of 85 checks passed. 1 FAILED. Please report it."; "83 of 85 checks passed. 1 FAILED, 1 not measured. Please report it."
+      - New: "83 of 85 checks passed. 1 FAILED (expected here), 1 not measured. Please report it."; "83 of 85 checks passed. 2 FAILED (1 of them expected here). Please report it."; "82 of 85 checks passed. 2 FAILED (1 of them expected here), 1 not measured. Please report it."; and under KVM, "82 of 85 checks passed. 2 FAILED (expected here), 1 not measured. Please report it."
+    - **What stays.** Item 472's check, count and verdict; `EXPECTED` and `start.sh`'s match on it. A "not measured" (TASKS item 278) is never counted as passed and keeps its own words. No line says a failure "is not a failure of Arnava".
+    - **Tests and gates.** Host tests of each form above, and of each of item 253's four conditions; the page's rows counted against its limit; the quick gates; `package-test`, since the tester's markers may change.
 283. **The tool that opens issues from the backlog never opens one twice (CLAUDE.md §45, §79). Numbered by the coordinating session on 2026-12-06 and approved by the Founder session the same day; lane C, after its queue, with one independent AI review.**
     - **The finding.** On `main` at `9c2bf0aa`, run 47705612698 opened one issue each for TASKS items 274, 276, 278 and 279, then failed: GitHub "did not keep what was written" for item 279, and the next run "would write them again". The listing the tool reads showed that issue later. The likely cause is that GitHub's list lagged an issue created about 1.6 seconds before; that is the Founder session's reading of the live listing, not yet a test.
     - **What changes.** Before failing, the tool reads back again a bounded number of times, a few seconds apart. A write that still seems unkept is checked by reading the issue just created by its number, not only through the list. The tool never creates an issue for an item while an issue of its own with that item's marker exists, open, or closed other than as a duplicate.
     - **Control.** A planted listing that lags once: the run neither fails nor creates a second issue. Compiled and Clippy-clean, as a host test.
     - **Until it lands.** On `main`'s next run, if a second issue for item 279 appears, the coordinating session closes the newer one as a duplicate, by the Founder session's ruling, and reports its number.
+
+284. **Which of CLAUDE.md §1's roles each session holds (CLAUDE.md §1, "Define ownership and authority"; items 438 and 456). Numbered by the coordinating session on 2026-12-07, at the Founder session's request; in the records pull request after PR 286.**
+    - **Why.** The owner asked how many architects the coordinating session is. No record said: `CONTEXT_PROTOCOL.md` §1 gave each session's duties but not its §1 roles, and §1 asks for one accountable owner for each deliverable.
+    - **What it records.** A third column in that table, and rows for the R&D Lead, the Chief Researcher and the HCI Architect. The coordinating session holds roles 1, 2, 3, 19, 23, 28 and 51: §1's first sentence names the Chief Systems (51), Chief Operating System (1), Chief Kernel (3), Native SDK (19), Chief Security (16) and Chief Performance (23) Architects, the six through which §1 routes decisions, and a Principal Rust Systems Engineer, which is role 2's Principal Rust and Toolchain Engineer; its "Engineering Program Lead" is role 28. The Founder session's reading was 1, 3, 16, 23, 51 and 28; 2 and 19 are added because that sentence names them. Role 16 is held by the Chief Security Architect session, which the Founder session started on 2026-12-07, and so leaves the coordinating session's row. The Chief Researcher is role 27 under role 67's rules, as its ledger says; the HCI Architect is role 20 as the Founder session reads it, while item 456 made it a role of its own. A lane holds the roles of its piece in flight; no contract names them yet, so the table gives the coordinating session's reading of each piece's subject on 2026-12-07. The CEO, CTO, keeper and R&D Lead sessions' records name no role, and none is picked for them here.
+    - **What it does not do.** It gives no role to a session that had none, and changes no duty. The 50 roles no session held on 2026-12-07 are listed as such, by number.
+285. **Fuzz targets for the ring-0 network parsers that the boot's network proof runs (the Chief Security Architect's G1; CLAUDE.md §58, §72). Numbered by the coordinating session on 2026-12-07, from the Founder session's ruling of that day under item 440; lane D, after its QA run on `main` at `2643bb5a` and before QA's final pass on the alpha.**
+    - **The finding.** Every boot that finds a virtio-net card, the alpha's included, runs DHCP, ARP and TFTP in ring 0. The alpha's launcher pins QEMU's isolated user network (`restrict=on`), so as the package starts it the only peer is QEMU's own; a rewired VM puts any peer in reach of these parsers, and no fuzz target covers them. The Founder session accepted that residual by name for the alpha only.
+    - **What.** Targets for Ethernet, ARP, IPv4 and UDP in `framekernel/src/net.rs`, and for `dhcp.rs` and `tftp.rs`, on the existing harness and seeds, in CI's `fuzz` matrix. A crash found is fixed before the alpha goes out, as a TASKS item of its own owned by lane A.
+    - **Cleared on 2026-12-07,** after the Chief Security Architect approved its contract with conditions S1 to S8. They add the ICMP echo and IPv4 parsers by name, and one sequence target each for the DHCP and TFTP state machines. Checksums are corrected in the harness, never skipped in the kernel. There is one control per target, and no parser, launcher or kernel change. Its finding is SF-2. The hostile-peer model (TASKS item 23) still comes before any build meets a real network.
+286. **What the barriers on the kernel's paths cost, VERW among them (ADR-0017 Amendment 3, point 7; cost row CL71; CLAUDE.md §24, §53). Numbered by the coordinating session on 2026-12-07 for the R&D Lead's item 3; the R&D Lead, at the Founder session's start.**
+    - **What.** One VERW at the return to ring 3, at the NMI and machine-check exits and before HLT, with the other barriers ADR-0017 runs on those paths, timed on the processors CI's KVM hosts give. QEMU's software processor's figures do not count.
+    - **How.** On the R&D Lead's own branch, never merged: the hypothesis, the method, p50, p95 and p99 with the processor and the environment named, the cost and the risk. The figures reach CL71 through the coordinating session's records pull request; any production change that follows takes a number of its own.
+287. **The whole repository read by the project's own AI sessions (owner item 487; CLAUDE.md §1, "Review sensitive boundaries independently"). Numbered by the coordinating session on 2026-12-07. The Founder session approved its contract the same day under item 440, with area E and condition C1: area B's findings on either ONBF parser or the N-version corpus are kept outside the repository until every clean-room task has ended. It starts the review sessions after 2026-12-09 16:00 UTC.**
+    - **Why.** One ultrareview run reads at most 500 files and 8,000 changed lines, and `main` holds about 535,000. Item 487 gives the one run to the root of trust, through draft PR 287, which is never merged. The rest goes to the project's sessions.
+    - **Areas.**
+      - A: the privileged core (`framekernel/frame`, `paging`, `syscalls` and the scheduler).
+      - E: the kernel's drivers and parsers in `framekernel/src`.
+      - B: boot and the formats (`boot/`, `runtime/`, `security/`, the signing tools and the N-version corpus).
+      - C: the SDK and the tools (`sdk/`, `services/`, `xtask`'s gates, `oidl`, the alpha package, the tests and CI).
+      - D: designs and documents against the code, read by the CTO session and the Chief Security Architect session.
+      - Units hold at most about 15,000 lines. The most exposed are read first.
+    - **A finding** gives its file and line at one pinned commit, a severity, its evidence and a concrete failure. A second reader tries to refute it, and the coordinating session reads each finding before it gets a TASKS number. The records go in `docs/engineering/REVIEW_2026-12-09/`, and security findings also go in the Chief Security Architect's register.
+    - **Read only.** No builds, no boots, no code changes, and no other system's source. No session reviews what it wrote. The records say that AI sessions did the review and that no person reviewed it, and they name any unit not read.
+
+288. **The network card's proof is held to QEMU's own network (the Chief Security Architect's G1, finding SF-1, ruling R1 to R6; ADR-0013 Amendment 4; CLAUDE.md §1's driver contract, §58). Numbered by the coordinating session on 2026-12-07, after the Founder session accepted that ruling under item 440; lane A, ahead of TASKS item 103, with cost row CL72.**
+    - **The finding.** The proof runs DHCP, ARP, ICMP and TFTP in ring 0 on whatever network the virtual machine has, and nothing checks that the network is QEMU's. Its ARP request goes out before the DHCP exchange (`framekernel/src/virtionet.rs` about line 1358 at `2643bb5a`).
+    - **What.** The exchange goes on only if the first DHCP OFFER is QEMU's user network's own plan: the address, mask and server that `virtionet.rs` already assumes, and a router that is that server or none, as `dhcp::parse` reads it (the Chief Security Architect's change to R1, 2026-12-07: QEMU's network under `restrict=on` offers no router). The ACK must match the OFFER the same way. Before that check the card sends only the DISCOVER and parses only Ethernet, IPv4, UDP and DHCP; the ARP exchange moves after it. On a mismatch, or with no OFFER in time, nothing more is sent, the card is reset and the reset read back before its memory is released, and the result is never counted as passed. The proof answers nothing it did not start. The check is not a security boundary (DS2).
+    - **How the verdict counts it** is ADR-0013 Amendment 5, accepted by the Founder session under item 440 on 2026-12-07 (decision sheet item 496): a mismatch is "not checked", never passed and never failed; no OFFER in time is failed. Its conditions: every boot of the default scenario must pass the network proof, so "not checked" fails `check_kernel_log` (N1); the line names nothing the peer sent (N2); on the tester's path the result ends "Please report it." (N3).
+    - **Tests.** Host tests of the check and of "nothing unsolicited"; a boot on QEMU's user network moved to 192.0.2.0/24 (RFC 5737); today's boot unchanged; controls C288-1 and C288-2, and C288-3, a planted misread of the offered address in the default scenario, whose boot must fail (N1); `package-test`. The alpha's page lines for it are lane B's, with TASKS item 282's words.
+    - **Before QA's final pass on the alpha,** this and TASKS item 285 have both landed.
+
+289. **Typed input from the keyboard: ADR-0022's K1 to K3 (owner items 501 to 509, and 510 for the Usage Tables' notice; ADR-0005 Amendment 14; CLAUDE.md §1 roles 14, 61 and 65, §52, §58). Numbered by the coordinating session on 2026-12-07, on the Founder session's word under item 440; cost row CL73, budget B27.**
+    - **What.** K1: the PS/2 decoder gives HID usages, the controller keeps translation on so that set 1 arrives, and Pause is decoded whole (two faults on `main` at `2643bb5a`), with its fuzz target in CI's matrix. K2: the queue, the loan and the escape's mark, as host tests and properties, with controls. K3: the kernel object, `keyboard_read`, the keyboard's thread, ADR-0005 Amendment 14's values and one `user-abi` step, and a boot proof in which a carried program receives keys that xtask types through QEMU, with controls.
+    - **Starts when all three hold:** the owner's word on item 510, which holds since 2026-12-07 ("Yes, use them"); a kernel lane free after TASKS item 288 (lane A's TASKS item 103 keeps its place unless another lane frees first); weekly usage below 80% (item 484).
+    - **Owed with K3, before any page mentions the chord (KB7):** how a person sends Control, Alt and Delete into QEMU's window on each host the launcher supports, a Mac keyboard included (Delete is Backspace there, and forward Delete needs fn). QA shows it on each host (TASKS item 258).
+    - **Review.** A sensitive batch (a new system call and an interrupt handler): one independent AI review, commissioned by the coordinating session. No person.
 
 ## Waiting on the owner
 
@@ -1428,12 +1487,13 @@ Every design decision was finalised on 2026-11-07, under the owner's instruction
 | # | Decision | Blocks |
 |---|---|---|
 | — | The owner cannot buy machines for now. The steps that need the owner (sign-ups and small rentals) are in `docs/research/2026-11-09-testing-without-buying-hardware.md`; ADR-0009's choices (#2, then #5 once its serial option is confirmed, H5) stand for when that changes | The first physical boot (§74) |
-| 77 | A trademark search for the product name (vivo has shipped "OriginOS" worldwide since 2025-10-15). Since 2026-12-01 (items 431 to 436): an AI desk search found ORIGINS at high risk against vivo's registered marks, and a trademark lawyer's check of the chosen name is the owner's to arrange. **2026-12-05 (item 475):** the owner reviewed and confirmed an application to register ARNAVA in class 42 and paid for it; the attorney's report on the name's availability has not come yet. The owner gave the go for the repository's rename for once batch 18's second part has merged, and is asked whether it waits for that report | The first public release (§76); the rename (item 432); the repository's new address (item 470, TASKS item 263) |
+| 77 | A trademark search for the product name (vivo has shipped "OriginOS" worldwide since 2025-10-15). Since 2026-12-01 (items 431 to 436): an AI desk search found ORIGINS at high risk against vivo's registered marks, and a trademark lawyer's check of the chosen name is the owner's to arrange. **2026-12-05 (item 475):** the owner reviewed and confirmed an application to register ARNAVA in class 42 and paid for it; the attorney's report on the name's availability has not come yet. The owner gave the go for the repository's rename for once batch 18's second part has merged, and is asked whether it waits for that report. **2026-12-07 (item 483):** the owner answered that it waits for it | The first public release (§76); the rename (item 432); the repository's new address (item 470, TASKS item 263) |
 | 78 | An organisation that can hold an EV certificate and pass Microsoft's annual audit | The Microsoft-signed first stage (ADR-0002 Amendment 1) |
 | 106 | Read revision 7.4's wording, and say whether the records pull request may merge | CLAUDE.md 7.4, ADR-0014, ADR-0015 and items 71–123 reaching `main` |
 | 122 | Confirm ADR-0009's text, which was delegated and not reviewed, and ADR-0007's two additions marked "for the owner's review" | Their acceptance being the owner's own (§18) |
 | 121 | Name the person who signs off the first driver written from reference reading, when one exists | Publishing that driver (CLAUDE.md §3) |
 | 149, 151 | Nothing new to decide: you accepted both with ADR-0016. Their wording for CLAUDE.md §59 and §17 is in draft 7.4 on `docs/design-review-2026-11-10` (`44de977`), not on this branch, and reaches `main` on your word with that draft's pull request (item 106) | The directive naming the standards ADR-0016 is built on, and saying what its health tests are |
+| 493 | Whether to accept the agreement that opens Microsoft's "EFI FAT32 File System Specification" 1.03, which binds whoever downloads, copies or uses it: a legal act (item 440 part 4(b)), yours after an attorney has read it. Until then no session downloads, copies or reads past it, and none accepts the SD Association's terms | A system partition with long file names; until then FAT16 from ECMA-107, short names only (TASKS item 260) |
 
 ## Closed items
 
@@ -1570,15 +1630,28 @@ One row for each backlog item whose work is finished, added by whoever lands the
 | 235 | completed | PR 114 |
 | 236 | completed | PR 119 |
 | 237 | completed | PR 115 |
+| 238 | completed | PR 271 |
 | 239 | completed | PR 126 |
 | 240 | completed | PR 126 |
+| 241 | completed | PR 271 |
 | 242 | completed | PR 126 |
+| 244 | completed | PR 271 |
+| 245 | completed | PR 271 |
 | 249 | completed | PR 126 |
 | 250 | completed | batch 18, part 2 |
 | 251 | completed | PR 126 |
 | 252 | completed | PRs 122 and 123 |
 | 256 | completed | PR 126 |
+| 266 | completed | PR 135 |
 | 267 | completed | batch 18, part 2 |
+| 272 | completed | PR 282 |
+| 274 | completed | PR 274, and its CI figures in the records pull request after batch 19 |
+| 276 | completed | PR 274 |
+| 277 | completed | the records pull request after batch 19 |
+| 284 | completed | the records pull request after PR 286 |
+| 278 | completed | PR 274 |
+| 280 | completed | PR 282 |
+| 281 | completed | PR 282 |
 
 ## Task contracts (CLAUDE.md §78; decision item 122)
 
@@ -14016,6 +14089,7 @@ The boot then passes every proof but the two that say so themselves: "applicatio
 - **A late processor that stops before it has set itself up has no interrupt table,** nor has one still in the trampoline. If it faults there, it shuts down. Under QEMU the machine then resets (C250-2), a rented Zen 4 board reset after each of six triple faults, and what a machine in scope does is not known (ADR-0008's note, with the sources). Its interrupts are off and the kernel sends it no NMI, so only an NMI or a machine check that the platform itself sends could do it.
 - **Processors still start one at a time** (ADR-0008 D8), and none is tried a second time.
 - **QEMU's software processor only.** The KVM side is the batch's own CI.
+- **Under KVM, that CI found one thing, repaired at `45dd43ff`** (recorded by the coordinating session on 2026-12-07). `boot-late-ap` failed on both KVM runners at `50aa44c5` (run 47539180097). Its verdict check allowed only "application processors" and "speculation controls", and under KVM the verdict also names "remapped I/O APIC", failed by a line that every KVM boot lets pass (`kvm_forgives`). By the Founder session's ruling of 2026-12-05, under KVM the late boot's verdict may also name the proofs of those lines that the boot printed, and nothing else; `kvm_forgiven_proof` holds the one list. Under QEMU's software processor it is as strict as before. Host tests with a control: a planted failure beside KVM's lines still fails the late boot. It landed with batch 18's second part. Since then `boot-late-ap` has passed under KVM, on an AMD EPYC 9V45 in both real-CPU jobs of run 47693779102 at batch 19's head.
 
 | Field | |
 |---|---|
@@ -14108,8 +14182,8 @@ Built by lane A on `claude/b19-lane-a-t274` on 2026-12-05 and 2026-12-06, from `
 - The gate reads text: a drawing kept alive across a call to a function that halts (the halts after a report cover that), the statics the build writes for the carried programs, a macro that builds a guarded name out of pieces, and unsafe code that maps the framebuffer again escape it (`fences.rs`'s head). Safe code cannot map it again, since `map_mmio` refuses its pages (R274-R3-5).
 - Three of the gate's checks are narrow, as the third review noted, and are left so: checks 9 and 10 match paths as written (`use core::ptr as p; p::read` and `NonNull::read` pass them), which matters little since copying a drawing out from behind its `&mut` needs `unsafe`, which the kernel crate and `display.rs` forbid; check 8 matches only a call named `halt(`; and `ENDS` looks only at the last statement of `report_exception`, where today only the breakpoint exception returns early and `dispatch` resumes it.
 - A framebuffer over more than one MTRR type with 2 MiB pages is undefined (SDM §14.11.9); the kernel reports it as mixed and decides nothing more (Amendment 1). TASKS item 279 tracks it, until the first machine in scope.
-- The `virt` figures are owed, from the CI run at batch 19's head (owner item 479).
-- The R&D Lead's report, `docs/research/2026-12-05-rnd-wc-framebuffer.md`, is not on this branch.
+- The `virt` figures are owed, from the CI run at batch 19's head (owner item 479). *(Recorded by the coordinating session on 2026-12-07: CI run 47693779102 at `0b53ad25` printed them, on an AMD EPYC 9V45 in both real-CPU jobs; they are in CL8, CL14 and CL65.)*
+- The R&D Lead's report, `docs/research/2026-12-05-rnd-wc-framebuffer.md`, is not on this branch. *(It is on `main` since the records pull request after batch 19, with its boot-phase report beside it.)*
 
 ### 278. Wait timing on a slow host ends "not measured", never a pass (ADR-0013; owner items 477 and 478; CLAUDE.md §68, §72)
 
@@ -14443,6 +14517,111 @@ Numbered by the coordinating session on 2026-12-06, from lane A's note in TASKS 
 | Architecture contract | The coordinating session's contract of 2026-12-06: xtask makes the folder before it writes the signed image |
 | Required tests | A run in a fresh target folder inside `exclusive`, with a control at `main`; the 29 quick gates |
 | Acceptance | The control fails at the signed image and the fixed run passes; the gates pass |
+
+### 269. Three changes of words for the alpha's next file (QA's fourth report; the Founder session under owner item 440; CLAUDE.md §51, §72)
+
+Built by lane B on `claude/b18-lane-b-t269` on 2026-12-05, on `136db4c2` (`main` after pull request 138). Point 2, the first page's layout (A) and the last page's fit rule were built on 2026-12-07, after `main` at `2643bb5a` was merged in. The Founder session decided the three under item 440 on 2026-12-05 at 03:45 UTC, after QA's fourth report (`docs/engineering/QA_REPORT_ALPHA_4.md`, on lane D's branch, pull request 139), "What a stranger would stumble over", points 2, 5 and 7. Pull request 138's file is not to be published. The next file comes with TASKS item 267, and this lands with it in batch 18's second part. The HCI Architect's session read the words of points 1 and 2. **No person has reviewed it.** The other stumbling points (Control+C in the normal window's terminal, the loader's refusal prompt) stay in item 253's entry.
+
+**Point 1: the system's pages in a filled screen (QA's point 2).**
+- **What was wrong.** Both pages said only "close this window", and a Mac hides the window's buttons in full screen. The terminal names the way out before Enter, and then it is hidden.
+- **The kernel cannot know which it is.** The full-screen start differs from the normal one only in `-display cocoa,…,zoom-to-fit=on,full-screen=on`, which is the host's window. The machine has the same screen of 1280 by 800 and the same devices. The kernel reads nothing that a start file could set: at `136db4c2`, no fw_cfg, SMBIOS or command line in `framekernel` or `boot`. A new channel, such as QEMU's fw_cfg, would be new device code reading what the host gives. The coordinating session ruled it out, and ruled one text that is true in both.
+- **The row,** below the line for a window on both pages (`FULL_SCREEN` in `framekernel/src/alpha_page.rs`), 76 of 80 columns:
+
+  `  In a Mac's full screen: press Command+Tab, then Control+C in the terminal.`
+
+  In a window, and on Linux and Windows, it names a case that is not there. "Mac's" keeps it off GTK's full screen, where Command+Tab would be wrong. The keys are written as the terminal writes them before Enter. The words are the HCI Architect's: the first draft, "Command and Tab to the terminal, then Control and C", had no verb.
+- **Rows.** The first page has 24 now, at every count of checks. A last page has 24 at most, and the tests hold every page to that. The page's parts: the title, the result and the sentence after it take five rows with the empty ones between them; the six results take one row each, since the longest text is 66 characters behind a name of 13; the failures take six rows at most, as a list of six or as two failures with their texts; then come the empty rows, the record's line, at most one line on reporting, the line for a window, the new row and "NEVER". That is 24. The test of every page's rows now has the longest one: every check failed but the five of the results, with the read-only disk's text, no network card, no screen for the picture and none of the other parts. It has exactly 24. Before the row was added, a probe over the tests' own boots found 23 at most. That was at `136db4c2`: `main`'s TASKS item 278 changed it, as below.
+- **Each file:** `first.txt` 24 rows; `first-kvm.txt` holds only the three rows of progress that differ, and did not change; `last.txt` 22; `last-kvm.txt` 24; `last-report.txt` is the 9 rows of a failure that is not expected, without the lines on leaving, and did not change. There is no `remapped.txt` at `136db4c2`, though item 266's table names one: what "remapped I/O APIC" is about is in `last-kvm.txt` and in `alpha_page.rs`.
+- **The normal kernel is main's, byte for byte.** `cargo xtask build` gave `KERNEL.ONBF` of 2,548,440 bytes with SHA-256 `3204d0fad9263a3a58162e20e686d9292af0198baaebab7179ca769ad2e54b7c` from a `git archive` export of `136db4c2` and at `d7bcaad6`, the same number as at `24071ccd` (item 253's seventh part). Only the alpha's kernel draws these pages.
+- **Not shown.** Command+Tab pressed by a person, and the row on a real screen: it has not been drawn in a window here, since boots wait for the coordinating session's word. *A hypothesis, not shown:* after the green button in a normal start, the same keys may leave too, since Control+C in that terminal ends the machine (QA's point 4). Nobody has seen it, and no text or record claims the row as a way back from there. The normal start's request not to click the green button stays.
+
+**Point 3: the line for a folder (QA's point 7).**
+- **What was wrong.** It called a folder with an added file "the published folder". It compares `MANIFEST.txt` with its published number, and then the files that the list names, and no other.
+- **What it says now:** "The published files are all here and unchanged, so you can start it. Nothing else in the folder was checked." `START-HERE.txt` says that the line and the start file compare the files that `MANIFEST.txt` names, and that neither of them checks a file that was added to the folder.
+- **No refusal and no count** (lane B's ruling, which the coordinating session kept). Either would also say "Do NOT start it" of a good folder: one that was started once, with its record and `run/`, or one in which a Mac's Finder left a `.DS_Store`.
+- **The live test** runs the line in each shell against a folder with a file added: it says the same words, and names no added file.
+
+**After `main` at `2643bb5a` (2026-12-07).** Main was merged in (`d450f239`). TASKS item 278's row under the first page's legend had made that page 24 rows, so 269's row made it 25; and main's rows for a check not measured, with 269's row, made 7,128 of 1,639,440 variants of the last page 25 rows (a probe over the tests' boots, on all 72 machines that `Known` can name). The coordinating session ruled both on the HCI Architect's reading:
+- **Layout (A).** The first page loses the empty row between "Before the result, a test program draws…" and "The full record is in…", so the description, the record and both ways out stand together. It has 24 rows again, at every count of checks.
+- **The fit rule** (owner item 497, the Founder session under item 440, on the HCI Architect's reading). Below.
+
+**Point 2: "APIC timer is wrong" (QA's point 5).** Where the record holds the kernel's line that ends in ": APIC timer is wrong", `start.sh`'s `unfinished()` and `start.cmd`'s early end say these four rows in place of the three for any start that ended early, in a window, without one, and under "Stopped." after Control+C in a full screen:
+
+  `It ended before Arnava OS had finished. Its record, arnava-log.txt, says "APIC timer is wrong".`
+  `That can happen when your computer is slow or has too much else to do.`
+  `Close other programs and try again: each start is a new one.`
+  `If it happens again, please keep arnava-log.txt and report it. START-HERE.txt says how.`
+
+- **Why it stays after TASKS item 267.** The exact 20 ms cycle is not covered there, and a start stopped for 55 ms after its calibration still refuses its timer. So the rows were needed.
+- **The words are the HCI Architect's.** The first wording said "busy or slow". The Founder session's rule of 2026-12-04, held by xtask's `nobody_who_is_asked_to_report_hears_that_nothing_is_wrong`, lets no start whose result is not good print a calming word. So row 2 took TASKS item 278's own phrase. "Probably" is out: only QEMU held back by a script has been seen to do this. `START-HERE.txt` is unchanged.
+- **The marker alone** triggers them: the kernel's words whole, in one line of the record. Both real lines are 147 bytes, under the console's split at 160: QA's held-back start, and GitHub's macOS runner (job 144864700068). A line cut before "wrong" and any other line keep the rows for a start that ended early.
+- **One source.** xtask's `TIMER_WRONG` is the text that `boot_failures()` and the package's `Texts` take. `the_refused_timer_s_words_are_the_kernel_s` ties it to `timer.rs`'s line.
+- **Owner item 499.** The calming-words test lists the refused timer's lines by their exact text, each one whole line with a one-line comment: in each file, its condition, which prints nothing, and the row that quotes the kernel's failure word. Each must be in its file once. Row 2 has no exception, and every other use of a CALMING word still fails (C269-11, C269-12).
+
+**The fit rule** (`GiveWay` in `framekernel/src/alpha_page.rs`). A last page that would pass 24 rows is drawn again with one more step given way, first to last, and only as far as it needs:
+1. the empty row between the failure list and "The full record is in…", where there is a list;
+2. the two rows under NOT MEASURED;
+3. the text under a failure marked "(expected here)", whose mark stays;
+4. the text under a failure that is not expected;
+5. the names, one at a time, folded into "And N more FAILED".
+
+The result, the six rows of what worked, the marks, the record's row, the report row, the rows on leaving and "NEVER use this version for real data." never give way. Where nothing more can give way, the page is drawn as it then is. The page clears itself in place (`Page::clear`), so a redraw puts no second page on the kernel's stack. Only the alpha's kernel draws the last page.
+- **What it takes today.** Over the variants that the tests draw, step 1 is enough for every page: the 7,128 that would have 25 rows lose the empty row above the record's line and nothing else. The likeliest of them is QEMU's software processor with "speculation controls" failed and "wait timing" not measured. Step 2 is reached by a result in two rows beside a failure and a check not measured, such as three checks that did not run: a test has that page, with 26 rows. Steps 3 to 5 are reached only in tests that give a page fewer rows. TASKS item 282's results in two rows will reach step 2 more often, and it counts every variant again.
+- **A page that fits is unchanged.** `a_last_page_that_fits_stays_as_it_is_and_one_that_does_not_gives_way` draws each of the 1,639,440 variants as it would be with nothing given way and as the kernel draws it: where the first fits, the two are the same, and every other page took step 1 alone and fits. A one-off digest showed that "nothing given way" is the page that `write_last` drew at `2a974da3`: `28bc6d5ce63183a0` both ways, over the same variants in the same order, with the same count of pages at each number of rows.
+- **A test for each step**, with a page that reaches it: `a_full_last_page_gives_up_the_row_above_the_record_first`, `then_the_rows_under_not_measured`, `then_the_texts_of_the_expected_failures_and_then_of_the_others` and `then_the_names_and_nothing_else`. The last one also gives a page a single row, and finds every row that never gives way still there. `every_page_of_every_boot_fits` passes as it stood, with nothing weakened.
+
+**The comment in `start.sh`** on Control+C in a filled screen calls it "the way", and no longer "one of the ways": the texts name no other since item 473 (lane D's third point on 473). No word that is said changed.
+
+**What was run,** on the development Mac (rustc 1.100.0, AC power), in turns of `cargo xtask exclusive`:
+- 04:20 UTC, at `136db4c2` with a probe test added and taken out again: the last page's rows over the tests' boots, 23 at most.
+- 04:36 to 04:37 UTC: `cargo xtask build` in an export of `136db4c2`.
+- 04:37 to 04:39 UTC, at `d7bcaad6`, the tree clean: `framekernel`'s 32 tests of `alpha_page`, and `alpha-package`'s 32, 4 and 25 tests, none failed; `cargo xtask limits-gate`; Clippy on both crates with `-D warnings`; `cargo xtask build`, and the comparison above; the controls below, after which the tree was as before.
+- 2026-12-07, 03:47 UTC, at `d450f239` with a probe test added and taken out again: both pages' rows over the tests' boots on all 72 machines that `Known` can name. The first page had 25 rows in every one; the last page had 25 in 7,128 of 1,639,440, and 24 at most in the rest.
+- 04:03 UTC, at `2a974da3`, with layout (A) and point 2's first words: `every_page_of_every_boot_fits` failed on a last page of 25 rows, and the calming-words test on "busy" and "wrong", as they had to before the fit rule and the new words. `alpha-package`'s tests and Clippy on it and on xtask passed.
+- 04:28 to 04:36 UTC, at `ea54f5af`, the tree clean: `framekernel`'s 40 tests of `alpha_page` in 11 s, and the test over every variant alone in 13 s (1,632,312 pages fit as they are, 7,128 gave way); all 738 of `framekernel`'s library tests, one ignored as on `main`; `alpha-package`'s 27, 34 and 4 tests; Clippy with `-D warnings` on the kernel's library and tests, on `alpha-package` and on xtask; the digest; C269-7 and C269-13 to C269-19. Of xtask's tests of `package_test` and `package`, the calming-words test failed: `start.cmd`'s label `:timer_wrong` was a fourth line with "wrong", which item 499 does not allow. The label is `:refused_timer` now (`da3c8152`), and nothing printed changed.
+- 04:46 to 04:51 UTC, at `da3c8152`, the tree clean: `alpha-package`'s 27, 34 and 4 tests and xtask's 23 tests of `package_test` and `package`, none failed; Clippy with `-D warnings` on both; C269-8 to C269-12 again, since their runs of xtask's tests at `ea54f5af` met a test that already failed; `cargo xtask build` here and in a `git archive` export of `main` at `2643bb5a`: `KERNEL.ONBF` of 2,656,120 bytes with SHA-256 `29843a775b0eb0bfe60f2bcd02d1093542021c72e60c0de160583ae7b2285ed0` in both, byte for byte; `cargo xtask package-test`: passed in 87 s, with QEMU 11.1.3. The package's own start file started it, and it finished with the kernel's result in 34.8 s; without its disk, its IOMMU and its second processor it asked for a report; a kernel with one byte changed was refused by the start file and by the loader.
+
+**Controls**, C269-1 to C269-6 each planted on `d7bcaad6`'s tree and taken out again; C269-7 and on in a `git archive` copy of the commit named in their row, compiled, with the copy found as it was after them:
+
+| Control | Planted | Found by |
+|---|---|---|
+| C269-1 | The last page without the row | `both_pages_name_the_way_out_of_a_mac_s_full_screen`, `every_page_of_every_boot_fits` (the longest page has 23), the two documents' tests and `a_failure_that_is_not_expected_is_to_be_reported`: 5 failed |
+| C269-2 | The first page's row above the line for a window | `both_pages_name_the_way_out_of_a_mac_s_full_screen` and `the_first_page_is_the_documents`: 2 failed |
+| C269-3 | The first draft's words, before the HCI Architect's reading | `both_pages_name_the_way_out_of_a_mac_s_full_screen`, the three documents' tests and `a_failure_that_is_not_expected_is_to_be_reported`: 5 failed |
+| C269-4 | One more empty row on every last page | `every_page_of_every_boot_fits`, the two documents' tests and `a_failure_that_is_not_expected_is_to_be_reported`: 4 failed |
+| C269-5 | The folder line's words as they were | `download::tests::nothing_calls_an_added_file_checked`: 1 failed |
+| C269-6 | `START-HERE.txt`'s two sentences as they were | `download::tests::nothing_calls_an_added_file_checked`: 1 failed |
+| C269-7 | Layout (A) taken out: the empty row above the record's line back on the first page (`ea54f5af`) | `every_page_of_every_boot_fits` and `the_first_page_is_the_documents`: 2 failed |
+| C269-8 | `start.sh` no longer reads the refused timer's marker (`da3c8152`) | `launcher::tests::a_refused_timer_has_rows_of_its_own_in_both_files`, and the calming-words test, which no longer finds the condition line once: 2 failed |
+| C269-9 | `start.cmd` no longer reads it (`da3c8152`) | `a_refused_timer_has_rows_of_its_own_in_both_files`, `the_windows_file_is_whole` and the calming-words test: 3 failed |
+| C269-10 | xtask's words for it, ": APIC timer wrong", unlike the kernel's (`da3c8152`) | `the_refused_timer_s_words_are_the_kernel_s`: 1 failed |
+| C269-11 | Owner item 499's control: "wrong" on one other printed line of `start.sh`, "Close other programs and try again if something went wrong: …" (`da3c8152`) | `nobody_who_is_asked_to_report_hears_that_nothing_is_wrong`: 1 failed. Clippy with `-D warnings` on xtask and on `alpha-package` passed with the plant |
+| C269-12 | The same on that line of `start.cmd` (`da3c8152`) | `nobody_who_is_asked_to_report_hears_that_nothing_is_wrong`: 1 failed. Clippy with `-D warnings` on xtask passed with the plant |
+| C269-13 | Step 1 never taken (`ea54f5af`) | The four steps' tests, the test over every variant and `a_check_not_measured_is_neither_a_dot_nor_an_x_and_asks_for_a_report`: 6 failed |
+| C269-14 | Step 1 taken on every page with a list, whether it fits or not (`ea54f5af`) | The test over every variant (no page gave way, and pages that fit changed), `every_page_of_every_boot_fits`, `the_last_page_is_the_documents`, the four steps' tests and four more of the last page's: 11 failed |
+| C269-15 | Steps 2 and 3 in the other order (`ea54f5af`) | `then_the_rows_under_not_measured` and `then_the_texts_of_the_expected_failures_and_then_of_the_others`: 2 failed |
+| C269-16 | The rows under NOT MEASURED never give way (`ea54f5af`) | `then_the_rows_under_not_measured`: 1 failed |
+| C269-17 | The texts under failures not expected give way with the expected ones, at step 3 (`ea54f5af`) | `then_the_texts_of_the_expected_failures_and_then_of_the_others`: 1 failed |
+| C269-18 | The names never fold: no step 5 (`ea54f5af`) | `then_the_names_and_nothing_else`: 1 failed |
+| C269-19 | A row that never gives way does: the record's row, once the names fold (`ea54f5af`) | `then_the_names_and_nothing_else`: 1 failed |
+
+**Not run, and not shown.**
+- No boot but `package-test`'s: not `boot-alpha`. The pages were compared as text, and not seen in a window.
+- The refused timer's rows ran in `start.sh` in each shell on the Mac. `start.cmd`'s are held as text: no Windows ran them.
+- Not on Linux or Windows, and not on GitHub.
+- No person has read the pages, the folder line or the refused timer's rows in use. No person has reviewed the change; lane D reads it at the end.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 269 |
+| Objective | The alpha's next file says the way out of a Mac's full screen on its pages, calls no added file checked, says what a refused timer means, and fits every last page in 24 rows |
+| Source ownership | `framekernel/src/alpha_page.rs`, `alpha_page/{first,last,last-kvm}.txt` and the page tests; `docs/design/ALPHA_SCREENS.md`; `developer-tools/alpha-package/src/{download.rs,launcher.rs,START-HERE.txt,start.sh,start.cmd}` and `tests/{download_lines.rs,start_script.rs}`; xtask's `TIMER_WRONG` in `main.rs`, `package.rs`, and `package_test.rs`'s two tests |
+| Architecture contract | The coordinating session's rulings of 2026-12-05 and 2026-12-07; the Founder session's decisions under owner item 440, among them owner items 497 (the fit rule) and 499 (the refused timer's exceptions); `docs/design/ALPHA_SCREENS.md` |
+| Relevant specifications | None new |
+| Security invariants | No new `unsafe`, no new channel from the host to the kernel, and the normal kernel's image unchanged |
+| Performance constraints | None |
+| Required tests | A planted fault for each change, found by its test; a host test for each step of the fit rule with a page that reaches it, and one over every variant; no test fills a screen |
+| Acceptance | Every line of the texts for the person stays true; a last page that fits is unchanged; the controls are found; the normal kernel is main's, byte for byte; the gates and `package-test` pass |
 
 ### 271. The issues tool reads GitHub back again before it calls a write lost (TASKS item 150; decision item 440)
 
