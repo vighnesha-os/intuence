@@ -1783,6 +1783,6 @@ The transmit ring's result holds when every frame was sent and taken back and no
 
 **The inventory's row** gains, in its second column: "or the first DHCP OFFER or ACK was not QEMU's own network's, which is `not checked`, never passed (Amendment 5)".
 
-**Performance cost (ADR-0018 V3).** A few comparisons once a boot, and nothing per operation: cost row CL72.
+**Performance cost (ADR-0018 V3).** Unmeasured, owed: a few comparisons once a boot, and nothing per operation, in cost row CL72.
 
 **Migration consequences.** `virtionet::Network` gains a variant; `framekernel::bootproof`'s tally and `cargo xtask`'s list of failures gain `not checked`; the alpha's page shows it (item 497). The paragraph "A machine on another network counts as failed, for now" in Amendment 4 is replaced by this amendment once TASKS item 288 lands. No ABI or format changes.

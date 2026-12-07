@@ -203,7 +203,6 @@ Every answered item of `docs/engineering/OWNER_DECISIONS.md` is named in the "De
 | 493 | none | FAT16 from ECMA-107 for the first system partition on QEMU's disk: the Founder session's decision under item 440. Accepting Microsoft's FAT32 agreement stays the owner's, after an attorney. Its rows come with the storage ADR. |
 | 494 | none | The installer onto a virtual disk under QEMU, and its name: the Founder session's decision under item 440. Its rows come with the storage ADR. |
 | 495 | none | The key-input ADR draft is the one piece that starts now: the Founder session's decision under item 440. A decision of order, which no row carries. |
-| 496 | A13-Am5 | ADR-0013 Amendment 5, "not checked" for a network that is not QEMU's own, with conditions N1 to N3: the Founder session's decision under item 440. Accepted and not built: TASKS item 288 builds it. |
 | 497 | none | How the tester's pages hold TASKS items 269, 282 and 288 in their rows: the Founder session's decision under item 440. Words and layout of a development snapshot's pages, which no row carries. |
 | 498 | none | TASKS item 270's roadmap links the page after the alpha and drops "the diagnostics interface first": the Founder session's decision under item 440. It changes no accepted text, so no row moves. |
 | 499 | none | Three exact lines of TASKS item 269's start files may hold "wrong", with a control: the Founder session's decision under item 440. An exception to a test of a development snapshot's words, which no row carries. |
