@@ -1458,6 +1458,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 286. **What the barriers on the kernel's paths cost, VERW among them (ADR-0017 Amendment 3, point 7; cost row CL71; CLAUDE.md §24, §53). Numbered by the coordinating session on 2026-12-07 for the R&D Lead's item 3; the R&D Lead, at the Founder session's start.**
     - **What.** One VERW at the return to ring 3, at the NMI and machine-check exits and before HLT, with the other barriers ADR-0017 runs on those paths, timed on the processors CI's KVM hosts give. QEMU's software processor's figures do not count.
     - **How.** On the R&D Lead's own branch, never merged: the hypothesis, the method, p50, p95 and p99 with the processor and the environment named, the cost and the risk. The figures reach CL71 through the coordinating session's records pull request; any production change that follows takes a number of its own.
+    - **Done** (the R&D Lead's report of 2026-12-07, accepted by the Founder session): every figure is `virt` (GitHub's runner, nested under Azure, one host per processor, the host's microcode unknown), and no person reviewed it. On the EPYC 7763 (family 19h, outside the declared hardware scope), VERW at the return to ring 3 adds 234 ns a return; on the EPYC 9V45 (family 1Ah) the guest reported no VERW_CLEAR, so the mitigation's cost there when active is not measured. The figures are in CL71. The report proposes no design change: moving where VERW runs would take its own number and an ADR-0017 amendment. The 9V45's missing VERW_CLEAR goes to the Chief Researcher's TSA fact check after the 2026-12-09 reset.
 287. **The whole repository read by the project's own AI sessions (owner item 487; CLAUDE.md §1, "Review sensitive boundaries independently"). Numbered by the coordinating session on 2026-12-07. The Founder session approved its contract the same day under item 440, with area E and condition C1: area B's findings on either ONBF parser or the N-version corpus are kept outside the repository until every clean-room task has ended. It starts the review sessions after 2026-12-09 16:00 UTC.**
     - **Why.** One ultrareview run reads at most 500 files and 8,000 changed lines, and `main` holds about 535,000. Item 487 gives the one run to the root of trust, through draft PR 287, which is never merged. The rest goes to the project's sessions.
     - **Areas.**
@@ -1672,6 +1673,7 @@ One row for each backlog item whose work is finished, added by whoever lands the
 | 278 | completed | PR 274 |
 | 280 | completed | PR 282 |
 | 281 | completed | PR 282 |
+| 286 | completed | the records pull request after PR 297 |
 
 ## Task contracts (CLAUDE.md §78; decision item 122)
 
