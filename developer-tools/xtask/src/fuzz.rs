@@ -49,7 +49,10 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::thread;
+use std::time::{Duration, Instant};
 
+use crate::process_tree::Running;
 use crate::{Result, cargo, repo_root, run_step, target_dir};
 
 mod audit;
@@ -222,9 +225,33 @@ fn parse(args: &[&str], in_ci: bool) -> Result<Request> {
 /// hidden log.
 struct Sealing {
     openssl: seal::OpenSsl,
-    recipient: Option<PathBuf>,
+    recipient: Option<seal::Recipient>,
     hidden: PathBuf,
 }
+
+/// The sealing of a run of `target`. The recipient is held to `pin` first, so that a file that
+/// is not exactly one certificate, or a certificate that is not the pinned one, stops the run
+/// before OpenSSL is looked for or started and before anything is fetched or built (FS4, R1 (a),
+/// R13). Then OpenSSL is found by `find`, and the hidden log is emptied.
+fn sealing_for(
+    root: &Path,
+    pin: Option<&str>,
+    target: &str,
+    find: impl FnOnce() -> Result<seal::OpenSsl>,
+) -> Result<Sealing> {
+    let recipient = seal::recipient_with(root, pin)?;
+    Ok(Sealing {
+        openssl: find()?,
+        recipient,
+        hidden: hidden_log(target)?,
+    })
+}
+
+/// What the error of a run that found something says after the finding itself, in CI and on a
+/// machine alike (R5).
+const FINDING_NOTE: &str = "Only the files named above as sealed are uploaded; the input itself \
+                            stays on the machine that ran it, and a CI runner is discarded with \
+                            its job. A parser's finding is a security finding.";
 
 /// `cargo xtask fuzz …`, in a turn on the machine (the caller takes it).
 pub(crate) fn run(args: &[&str]) -> Result {
@@ -236,10 +263,25 @@ pub(crate) fn run(args: &[&str]) -> Result {
             }
             return Ok(());
         }
-        Request::Audit { output } => return audit::audit(output, &target_dir().join("fuzz")),
+        Request::Audit { output } => {
+            return audit::audit(
+                output,
+                &target_dir().join("fuzz"),
+                &repo_root().join(FUZZ_DIR).join("artifacts"),
+            );
+        }
         _ => {}
     }
     let root = repo_root();
+    let sealing = match &request {
+        Request::Run { target, .. } => Some(sealing_for(
+            &root,
+            seal::RECIPIENT_FINGERPRINT,
+            target.name,
+            seal::find_openssl,
+        )?),
+        _ => None,
+    };
     check_isolation(
         &fs::read_to_string(root.join("Cargo.lock"))
             .map_err(|e| format!("fuzz: Cargo.lock: {e}"))?,
@@ -252,22 +294,16 @@ pub(crate) fn run(args: &[&str]) -> Result {
             .args(["fetch", "--locked", "--manifest-path"])
             .arg(&fuzz_manifest),
     )?;
+    // The harness's tests, their own output kept by the test runner: a test that expects a panic
+    // prints none of it, and the audit fails on any panic that does reach the job's output (R4).
     run_step(offline(cargo()).args([
         "test",
         "--locked",
         "--manifest-path",
         HARNESS_MANIFEST,
-        "--",
-        "--nocapture",
     ]))?;
-    match request {
-        Request::Run { target, seconds } => {
-            // The certificate is held to its pin before anything runs, so before any seal (FS4).
-            let sealing = Sealing {
-                openssl: seal::find_openssl()?,
-                recipient: seal::recipient(&root)?,
-                hidden: hidden_log(target.name)?,
-            };
+    match (request, sealing) {
+        (Request::Run { target, seconds }, Some(sealing)) => {
             match &sealing.recipient {
                 Some(_) => println!(
                     "xtask: fuzz: a finding's input is sealed to {} with {}",
@@ -296,7 +332,7 @@ pub(crate) fn run(args: &[&str]) -> Result {
             }
             fuzz(&root, target, seconds, &sealing)
         }
-        Request::Replay { target, input } => {
+        (Request::Replay { target, input }, _) => {
             let status = libfuzzer(&root, target.name)
                 .arg(&input)
                 .status()
@@ -316,7 +352,10 @@ pub(crate) fn run(args: &[&str]) -> Result {
                 ))
             }
         }
-        Request::List | Request::Audit { .. } => Ok(()),
+        (Request::Run { .. }, None) => {
+            Err("fuzz: a run's recipient was not checked before it started".to_string())
+        }
+        (Request::List | Request::Audit { .. }, _) => Ok(()),
     }
 }
 
@@ -531,12 +570,15 @@ fn target_control(root: &Path, target: Target, control: &str, sealing: &Sealing)
     let crash = match control_crash(!status.success(), &found) {
         Ok(crash) => crash.to_path_buf(),
         Err(ControlMiss::NotACrash) => {
+            // A timeout, a lack of memory or a leak in the harness the control shares with the
+            // target: a finding of its own, sealed and reported as one (R5).
+            let kept = kept_as_target_s(target, &found)?;
             return Err(format!(
-                "fuzz: the control {control} stopped (exit {status}) on a {}, not on a crash, so \
-                 not on its plant: an input of {}'s harness, kept on the runner and not uploaded, \
-                 that goes to the coordinating session",
+                "fuzz: FINDING in {}'s harness: its control {control} stopped (exit {status}) on \
+                 a {}, not on a crash, so not on its plant. {FINDING_NOTE}\n{}",
+                target.name,
                 found.first().and_then(|p| kind(p)).unwrap_or("finding"),
-                target.name
+                report(root, target, &kept, sealing)
             ));
         }
         Err(ControlMiss::NotReached) => {
@@ -579,23 +621,34 @@ fn target_control(root: &Path, target: Target, control: &str, sealing: &Sealing)
             target.name
         )),
         ControlOutcome::Finding => {
-            // Kept where the target's own findings are, and sealed with them.
-            let kept_dir = target_dir()
-                .join("fuzz")
-                .join(target.name)
-                .join("artifacts");
-            fresh(&kept_dir)?;
-            let kept = kept_dir.join(crash.file_name().unwrap_or_default());
-            fs::copy(&crash, &kept).map_err(|e| format!("fuzz: {}: {e}", kept.display()))?;
+            let kept = kept_as_target_s(target, &[crash])?;
             Err(format!(
                 "fuzz: FINDING in {} (exit {replay}): the crash its control {control} found fails \
-                 the target too, or the target did not build. It goes to the coordinating session \
-                 before any fix; a parser's is a security finding.\n{}",
+                 the target too, or the target did not build. {FINDING_NOTE}\n{}",
                 target.name,
-                report(root, target, &[kept], sealing)
+                report(root, target, &kept, sealing)
             ))
         }
     }
+}
+
+/// Copies `found`, a target's control's findings, to where the target's own are kept and the
+/// audit searches, both that folder and the target's sealed folder emptied first (R9); the
+/// copies, to be reported and sealed with the target's.
+fn kept_as_target_s(target: Target, found: &[PathBuf]) -> Result<Vec<PathBuf>> {
+    let work = target_dir().join("fuzz").join(target.name);
+    let kept_dir = work.join("artifacts");
+    fresh(&kept_dir)?;
+    fresh(&work.join(SEALED))?;
+    found
+        .iter()
+        .map(|from| {
+            let to = kept_dir.join(from.file_name().unwrap_or_default());
+            fs::copy(from, &to)
+                .map(|_| to.clone())
+                .map_err(|e| format!("fuzz: {}: {e}", to.display()))
+        })
+        .collect()
 }
 
 /// Why a target's control run showed no crash of its plant.
@@ -675,8 +728,7 @@ fn fuzz(root: &Path, target: Target, seconds: u64, sealing: &Sealing) -> Result 
         return Ok(());
     }
     Err(format!(
-        "fuzz: FINDING in {} (exit {status}{ran}). It goes to the coordinating session before \
-         any fix; a parser's is a security finding.\n{}",
+        "fuzz: FINDING in {} (exit {status}{ran}). {FINDING_NOTE}\n{}",
         target.name,
         report(root, target, &found, sealing)
     ))
@@ -697,90 +749,119 @@ fn executions(hidden: &str) -> Option<u64> {
         .next_back()
 }
 
-/// Minimizes each of `inputs`, seals the smallest form of each to the recipient, and describes
-/// them by kind, length and the sealed file's name and SHA-256: never a byte of the input, its
-/// hash or libFuzzer's name for it (FZ1, FS3). Without a recipient, or if a seal fails, the input
-/// is uploaded nowhere (FS4).
+/// Reports `inputs`, a run's findings, and leaves only sealed files to upload (FZ1, FS3, FS4).
+/// Each input is first sealed as it was found, so that its sealed file exists before `tmin`
+/// starts on any of them; then each is minimized with the run's own limits and a bound on the
+/// clock, and its smallest form is sealed too if it is smaller (R2). Each line is printed as it
+/// is made, so a job that ends during `tmin` still shows what it had sealed, and the step that
+/// uploads them runs on a cancelled job too. The line returned closes the report.
 fn report(root: &Path, target: Target, inputs: &[PathBuf], sealing: &Sealing) -> String {
     let sealed_dir = target_dir().join("fuzz").join(target.name).join(SEALED);
-    let lines: Vec<String> = inputs
-        .iter()
-        .enumerate()
-        .map(|(n, input)| {
-            let smallest = minimize(root, target, input, &sealing.hidden);
-            sealed_line(
-                n + 1,
-                kind(input).unwrap_or("finding"),
-                &smallest,
-                &sealed_dir,
-                target.name,
-                sealing,
-            )
-        })
-        .collect();
+    report_with(target.name, inputs, &sealed_dir, sealing, &|input| {
+        minimize(root, target, input, &sealing.hidden)
+    });
     format!(
-        "  {} input(s) in all; only what is named as sealed below leaves the runner, in {}\n{}",
+        "  {} input(s) in all, each in the lines above; only what they name as sealed leaves \
+         the machine, from {}",
         inputs.len(),
-        sealed_dir.display(),
-        lines.join("\n")
+        sealed_dir.display()
     )
 }
 
-/// Finding `n`'s line, of kind `what`, with its input `smallest` sealed into `sealed_dir` as
-/// `<target>-<n>.p7m` when a recipient is committed. The line holds the kind, the length and the
-/// sealed file's SHA-256, and no byte of the input (FZ1). Nothing else is ever written into
-/// `sealed_dir`: with no recipient, or a seal that fails, the input is uploaded nowhere (FS4,
-/// P6).
-fn sealed_line(
-    n: usize,
-    what: &str,
-    smallest: &Path,
-    sealed_dir: &Path,
+/// [`report`]'s lines, sealed into `sealed_dir`, with `minimize` giving an input's smallest
+/// form.
+fn report_with(
     target: &str,
+    inputs: &[PathBuf],
+    sealed_dir: &Path,
+    sealing: &Sealing,
+    minimize: &dyn Fn(&Path) -> PathBuf,
+) -> Vec<String> {
+    let shown = |line: String| {
+        println!("{line}");
+        line
+    };
+    let mut lines: Vec<String> = inputs
+        .iter()
+        .enumerate()
+        .map(|(n, input)| {
+            let what = kind(input).unwrap_or("finding");
+            shown(sealed_line(
+                &format!("{}: a {what}", n + 1),
+                input,
+                sealed_dir,
+                &format!("{target}-{}.p7m", n + 1),
+                sealing,
+            ))
+        })
+        .collect();
+    let length = |p: &Path| fs::metadata(p).map(|m| m.len()).ok();
+    for (n, input) in inputs.iter().enumerate() {
+        let smallest = minimize(input);
+        let line = match (length(&smallest), length(input)) {
+            (Some(small), Some(found)) if small < found => sealed_line(
+                &format!("{}: its smallest form", n + 1),
+                &smallest,
+                sealed_dir,
+                &format!("{target}-{}-smallest.p7m", n + 1),
+                sealing,
+            ),
+            _ => format!("  {}: tmin found no smaller form", n + 1),
+        };
+        lines.push(shown(line));
+    }
+    lines
+}
+
+/// The line `label` (`1: a crash`) for `input`, sealed into `sealed_dir` as `name` when a
+/// recipient is committed. The line holds the label, the length and the sealed file's SHA-256,
+/// and no byte of the input (FZ1). Nothing else is ever written into `sealed_dir`: with no
+/// recipient, or a seal that fails, the input is uploaded nowhere (FS4, P6).
+fn sealed_line(
+    label: &str,
+    input: &Path,
+    sealed_dir: &Path,
+    name: &str,
     sealing: &Sealing,
 ) -> String {
-    let Ok(bytes) = fs::read(smallest) else {
-        return format!("  {n}: a {what} whose input could not be read; nothing is uploaded");
+    let Ok(bytes) = fs::read(input) else {
+        return format!("  {label} whose input could not be read; nothing is uploaded");
     };
     let len = bytes.len();
     let Some(recipient) = &sealing.recipient else {
         return format!(
-            "  {n}: a {what}, {len} bytes; not uploaded: no recipient certificate is committed"
+            "  {label}, {len} bytes; not uploaded: no recipient certificate is committed"
         );
     };
-    let name = format!("{target}-{n}.p7m");
-    let sealed = sealed_dir.join(&name);
+    let sealed = sealed_dir.join(name);
     let done = fs::create_dir_all(sealed_dir)
         .map_err(|e| format!("fuzz: {}: {e}", sealed_dir.display()))
-        .and_then(|()| {
-            seal::seal(
-                &sealing.openssl,
-                recipient,
-                smallest,
-                &sealed,
-                &sealing.hidden,
-            )
-        })
+        .and_then(|()| seal::seal(&sealing.openssl, recipient, input, &sealed, &sealing.hidden))
         .and_then(|()| fs::read(&sealed).map_err(|e| format!("fuzz: {}: {e}", sealed.display())));
     match done {
         Ok(sealed_bytes) => format!(
-            "  {n}: a {what}, {len} bytes, sealed as {name}, SHA-256 {}",
+            "  {label}, {len} bytes, sealed as {name}, SHA-256 {}",
             crate::reproducible::hex(&origin_crypto::Sha256::digest(&sealed_bytes), "")
         ),
         Err(e) => {
             let _ = fs::remove_file(&sealed);
-            format!("  {n}: a {what}, {len} bytes; not uploaded: {e}")
+            format!("  {label}, {len} bytes; not uploaded: {e}")
         }
     }
 }
 
-/// Minimizes a failing input with `cargo fuzz tmin`, its output hidden, and returns the smallest
-/// form found (the ruling on Q8), or the input itself. `tmin` starts the fuzz target: the other
-/// place `host_tools::FUZZ_RUNS` lists (decision item 365).
+/// How long `tmin` may minimize one input, by the clock. It is stopped there, with everything
+/// beneath it, and the forms it made by then are taken: the job keeps time to upload (R2).
+const TMIN_SECONDS: u64 = 120;
+
+/// Minimizes a failing input with `cargo fuzz tmin`, its output hidden, with the run's own
+/// `-timeout` and `-rss_limit_mb` and within [`TMIN_SECONDS`] (R2), and returns the smallest form
+/// found (the ruling on Q8), or the input itself. `tmin` starts the fuzz target: the other place
+/// `host_tools::FUZZ_RUNS` lists (decision item 365).
 ///
 /// cargo-fuzz writes each smaller form into the fuzz folder's own `artifacts/<target>`, whatever
 /// folder the input is in. The forms this call made, and only those, are moved beside the input
-/// ([`smallest_made`]), where the audit searches for them.
+/// ([`smallest_made`]); the audit searches both places (R8).
 fn minimize(root: &Path, target: Target, input: &Path, hidden_log: &Path) -> PathBuf {
     let made_in = root.join(FUZZ_DIR).join("artifacts").join(target.name);
     let before = minimized_in(&made_in);
@@ -788,11 +869,43 @@ fn minimize(root: &Path, target: Target, input: &Path, hidden_log: &Path) -> Pat
     c.args(["fuzz", "tmin", "--fuzz-dir"])
         .arg(root.join(FUZZ_DIR))
         .args(["--sanitizer", "none", "--runs", "2000", target.name])
-        .arg(input);
+        .arg(input)
+        .arg("--")
+        .arg(format!("-timeout={TIMEOUT_SECONDS}"))
+        .arg(format!("-rss_limit_mb={RSS_LIMIT_MB}"));
     if let Ok(c) = hidden(&mut c, hidden_log) {
-        let _ = c.status();
+        bounded(
+            c,
+            &format!("cargo fuzz tmin {}", target.name),
+            Duration::from_secs(TMIN_SECONDS),
+        );
     }
     smallest_made(&made_in, &before, input)
+}
+
+/// Runs `command` until it ends or `bound` has passed, when it is stopped with everything beneath
+/// it; whether it ended by itself. `shown` names it in what is printed, and holds no input.
+fn bounded(command: &mut Command, shown: &str, bound: Duration) -> bool {
+    let Ok(child) = command.spawn() else {
+        println!("xtask: fuzz: `{shown}` could not be started");
+        return false;
+    };
+    let mut running = Running::new(child, shown);
+    let start = Instant::now();
+    loop {
+        match running.child().try_wait() {
+            Ok(Some(_)) => return running.wait().is_ok(),
+            Ok(None) if start.elapsed() < bound => thread::sleep(Duration::from_millis(100)),
+            _ => {
+                let said = running.stop_after(format!(
+                    "`{shown}` ran past its bound of {} s",
+                    bound.as_secs()
+                ));
+                println!("xtask: fuzz: {said}");
+                return false;
+            }
+        }
+    }
 }
 
 /// The smallest of `input` and the forms `tmin` made in `made_in` that `before` did not list,
@@ -805,10 +918,7 @@ fn smallest_made(made_in: &Path, before: &[PathBuf], input: &Path) -> PathBuf {
     minimized_in(made_in)
         .into_iter()
         .filter(|p| !before.contains(p))
-        .filter_map(|p| {
-            let to = dir.join(p.file_name()?);
-            moved(&p, &to).then_some(to)
-        })
+        .filter_map(|p| moved_into(&p, dir))
         .chain(std::iter::once(input.to_path_buf()))
         .filter_map(|p| fs::metadata(&p).ok().map(|m| (m.len(), p)))
         .min_by_key(|(len, _)| *len)
@@ -830,16 +940,23 @@ fn minimized_in(dir: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Moves `from` to `to`, by a copy and a removal if a rename cannot; whether `to` now holds it.
-fn moved(from: &Path, to: &Path) -> bool {
-    if fs::rename(from, to).is_ok() {
-        return true;
+/// Moves `from` into `dir` under its own name, or under that name with `.1`, `.2`, … after it if
+/// a file has it: a move never overwrites (R8). It moves by a copy and a removal if a rename
+/// cannot. Where it went, if it moved.
+fn moved_into(from: &Path, dir: &Path) -> Option<PathBuf> {
+    let name = from.file_name()?.to_str()?;
+    let to = (0u32..)
+        .map(|n| match n {
+            0 => dir.join(name),
+            n => dir.join(format!("{name}.{n}")),
+        })
+        .find(|p| fs::symlink_metadata(p).is_err())?;
+    if fs::rename(from, &to).is_ok() {
+        return Some(to);
     }
-    let copied = fs::copy(from, to).is_ok();
-    if copied {
-        let _ = fs::remove_file(from);
-    }
-    copied
+    fs::copy(from, &to).ok()?;
+    let _ = fs::remove_file(from);
+    Some(to)
 }
 
 /// Fails if cargo-fuzz is missing or is not the recorded release.
@@ -1284,10 +1401,13 @@ mod tests {
         fs::write(made_in.join("minimized-from-first"), [3u8; 20]).unwrap();
         fs::write(made_in.join("minimized-from-second"), [4u8; 10]).unwrap();
         fs::write(made_in.join("crash-other"), [5u8; 1]).unwrap();
+        // A file beside the input with the name of one of them: never overwritten (R8).
+        fs::write(beside.join("minimized-from-first"), [6u8; 3]).unwrap();
         let smallest = smallest_made(&made_in, &before, &input);
         assert_eq!(smallest, beside.join("minimized-from-second"));
         assert_eq!(fs::read(&smallest).unwrap(), [4u8; 10]);
-        assert!(beside.join("minimized-from-first").is_file());
+        assert_eq!(fs::read(beside.join("minimized-from-first")).unwrap(), [6u8; 3]);
+        assert_eq!(fs::read(beside.join("minimized-from-first.1")).unwrap(), [3u8; 20]);
         assert!(!made_in.join("minimized-from-first").exists());
         assert!(!made_in.join("minimized-from-second").exists());
         assert!(made_in.join("minimized-from-older").is_file());
@@ -1297,14 +1417,14 @@ mod tests {
 
     #[test]
     fn only_a_sealed_file_is_left_to_upload_and_its_line_shows_no_input() {
-        let (key, cert) = seal::tests::small();
+        let (key, cert) = seal::tests::pair();
         let dir = target_dir().join("xtask").join("fuzz-sealed-line-test");
         fresh(&dir).unwrap();
         let input = dir.join("crash-0123456789abcdef0123456789abcdef01234567");
         let bytes = b"ORGN\x00\x01\x02\x03\xfe\xff smoke input".to_vec();
         fs::write(&input, &bytes).unwrap();
         let sealed_dir = dir.join(SEALED);
-        let sealing = |recipient: Option<PathBuf>| Sealing {
+        let sealing = |recipient: Option<seal::Recipient>| Sealing {
             openssl: seal::find_openssl().unwrap(),
             recipient,
             hidden: dir.join("hidden.log"),
@@ -1316,20 +1436,21 @@ mod tests {
         };
         let left = || fs::read_dir(&sealed_dir).map_or(0, |d| d.count());
         // No recipient: uploaded nowhere.
-        let line = sealed_line(1, "crash", &input, &sealed_dir, "aml", &sealing(None));
+        let line = sealed_line("1: a crash", &input, &sealed_dir, "aml-1.p7m", &sealing(None));
         assert!(
             line.contains("not uploaded") && !shows_input(&line),
             "{line}"
         );
         assert_eq!(left(), 0);
         // A seal that fails leaves nothing behind, and never the input in the clear (P6).
+        let mut missing = seal::recipient_of(cert);
+        missing.path = dir.join("no-such-recipient.pem");
         let line = sealed_line(
-            1,
-            "crash",
+            "1: a crash",
             &input,
             &sealed_dir,
-            "aml",
-            &sealing(Some(dir.join("no-such-recipient.pem"))),
+            "aml-1.p7m",
+            &sealing(Some(missing)),
         );
         assert!(
             line.contains("not uploaded") && !shows_input(&line),
@@ -1338,27 +1459,183 @@ mod tests {
         assert_eq!(left(), 0, "a failed seal left a file to upload");
         // Sealed: one file, which opens to the input and is not it.
         let line = sealed_line(
-            2,
-            "crash",
+            "2: a crash",
             &input,
             &sealed_dir,
-            "aml",
-            &sealing(Some(cert.clone())),
+            "aml-2.p7m",
+            &sealing(Some(seal::recipient_of(cert))),
         );
         assert!(
-            line.contains("sealed as aml-2.p7m") && !shows_input(&line),
+            line.contains("2: a crash, 22 bytes, sealed as aml-2.p7m") && !shows_input(&line),
             "{line}"
         );
         assert_eq!(left(), 1);
         let sealed = fs::read(sealed_dir.join("aml-2.p7m")).unwrap();
         assert!(!sealed.windows(bytes.len()).any(|w| w == bytes.as_slice()));
-        let opened = seal::tests::open(
-            &sealed_dir.join("aml-2.p7m"),
-            key,
-            cert,
-            &dir.join("opened"),
-        );
+        let opened = seal::tests::open(&sealed_dir.join("aml-2.p7m"), key, cert, &dir.join("opened"));
         assert_eq!(opened.as_deref(), Ok(bytes.as_slice()));
+    }
+
+    #[test]
+    fn each_input_is_sealed_as_found_before_tmin_starts() {
+        // R2: every input's sealed file exists before `tmin` starts on any of them; then the
+        // smallest form is sealed too, when it is smaller.
+        let (key, cert) = seal::tests::pair();
+        let dir = target_dir().join("xtask").join("fuzz-report-order");
+        fresh(&dir).unwrap();
+        let (artifacts, sealed_dir) = (dir.join("artifacts"), dir.join(SEALED));
+        fs::create_dir_all(&artifacts).unwrap();
+        let inputs = [
+            artifacts.join("crash-1111111111111111111111111111111111111111"),
+            artifacts.join("timeout-2222222222222222222222222222222222222222"),
+        ];
+        fs::write(&inputs[0], b"ORGN the first input, as found").unwrap();
+        fs::write(&inputs[1], b"the second input, as it was found").unwrap();
+        let smallest = artifacts.join("minimized-from-1111111111111111111111111111111111111111");
+        let sealing = Sealing {
+            openssl: seal::find_openssl().unwrap(),
+            recipient: Some(seal::recipient_of(cert)),
+            hidden: dir.join("hidden.log"),
+        };
+        let minimized = std::cell::RefCell::new(Vec::new());
+        let lines = report_with("aml", &inputs, &sealed_dir, &sealing, &|input| {
+            assert!(
+                sealed_dir.join("aml-1.p7m").is_file() && sealed_dir.join("aml-2.p7m").is_file(),
+                "tmin started before every input was sealed as found"
+            );
+            minimized.borrow_mut().push(input.to_path_buf());
+            if input == inputs[0] {
+                fs::write(&smallest, b"ORGN").unwrap();
+                smallest.clone()
+            } else {
+                input.to_path_buf()
+            }
+        });
+        assert_eq!(*minimized.borrow(), inputs);
+        let expected = [
+            "  1: a crash, 30 bytes, sealed as aml-1.p7m, SHA-256 ",
+            "  2: a timeout, 33 bytes, sealed as aml-2.p7m, SHA-256 ",
+            "  1: its smallest form, 4 bytes, sealed as aml-1-smallest.p7m, SHA-256 ",
+            "  2: tmin found no smaller form",
+        ];
+        assert_eq!(lines.len(), expected.len(), "{lines:?}");
+        for (line, start) in lines.iter().zip(expected) {
+            assert!(line.starts_with(start), "{line}");
+        }
+        let opened = |name: &str| {
+            seal::tests::open(&sealed_dir.join(name), key, cert, &dir.join("opened"))
+        };
+        assert_eq!(opened("aml-1.p7m"), Ok(fs::read(&inputs[0]).unwrap()));
+        assert_eq!(opened("aml-2.p7m"), Ok(fs::read(&inputs[1]).unwrap()));
+        assert_eq!(opened("aml-1-smallest.p7m"), Ok(b"ORGN".to_vec()));
+        assert_eq!(fs::read_dir(&sealed_dir).unwrap().count(), 3);
+    }
+
+    #[test]
+    fn a_control_s_findings_are_kept_as_the_target_s_and_its_sealed_folder_emptied() {
+        // R9: what is sealed with a control's finding is that finding's alone.
+        let target = target("t290-keep-test", 16);
+        let work = target_dir().join("fuzz").join(target.name);
+        let _ = fs::remove_dir_all(&work);
+        for dir in ["artifacts", SEALED, "found"] {
+            fs::create_dir_all(work.join(dir)).unwrap();
+        }
+        fs::write(work.join(SEALED).join("t290-keep-test-1.p7m"), b"stale").unwrap();
+        fs::write(work.join("artifacts").join("crash-old"), b"old").unwrap();
+        let found = work.join("found").join("timeout-5555555555555555555555555555555555555555");
+        fs::write(&found, b"found").unwrap();
+        let kept = kept_as_target_s(target, std::slice::from_ref(&found)).unwrap();
+        assert_eq!(
+            kept,
+            [work.join("artifacts").join("timeout-5555555555555555555555555555555555555555")]
+        );
+        assert_eq!(fs::read(&kept[0]).unwrap(), b"found");
+        assert_eq!(fs::read_dir(work.join(SEALED)).unwrap().count(), 0);
+        assert_eq!(fs::read_dir(work.join("artifacts")).unwrap().count(), 1);
+        let _ = fs::remove_dir_all(&work);
+    }
+
+    #[test]
+    fn a_wrong_pin_stops_the_run_before_openssl_is_looked_for() {
+        // R13, FS4's order: the recipient is checked before OpenSSL is found or started.
+        let (_, cert) = seal::tests::pair();
+        let root = target_dir().join("xtask").join("fuzz-sealing-order");
+        fresh(&root.join(FUZZ_DIR)).unwrap();
+        let looked = std::cell::Cell::new(0);
+        let find = || {
+            looked.set(looked.get() + 1);
+            seal::find_openssl()
+        };
+        // Neither a certificate nor a pin: OpenSSL is found, and nothing will be sealed.
+        let none = sealing_for(&root, None, "sealing-order-test", find).unwrap();
+        assert!(none.recipient.is_none());
+        assert_eq!(looked.get(), 1);
+        // A certificate with no pin, or with another pin: stopped before OpenSSL is looked for.
+        fs::copy(cert, root.join(seal::RECIPIENT)).unwrap();
+        let wrong = "0".repeat(64);
+        for pin in [None, Some(wrong.as_str())] {
+            assert!(sealing_for(&root, pin, "sealing-order-test", find).is_err());
+        }
+        assert_eq!(looked.get(), 1, "OpenSSL was looked for before the pin was checked");
+    }
+
+    #[test]
+    fn tmin_is_stopped_at_its_bound_with_what_it_started() {
+        // R2: a `tmin` that does not end is stopped at its bound, with its children.
+        let start = Instant::now();
+        let mut slow = Command::new("/bin/sh");
+        slow.args(["-c", "sleep 60 & sleep 60; wait"]);
+        assert!(!bounded(&mut slow, "a slow child", Duration::from_secs(1)));
+        assert!(start.elapsed() < Duration::from_secs(30), "{:?}", start.elapsed());
+        let mut quick = Command::new("/bin/sh");
+        quick.args(["-c", "exit 0"]);
+        assert!(bounded(&mut quick, "a quick child", Duration::from_secs(30)));
+    }
+
+    #[test]
+    fn a_panic_that_reaches_the_job_s_output_fails_the_audit() {
+        // R4: a child that panics with its input in a `Debug` form no list of forms covers, as a
+        // harness's assertion does. Through the hidden log the job's output holds nothing; with
+        // the redirect taken away, the audit fails on the panic's own words.
+        let dir = target_dir().join("xtask").join("fuzz-panic-audit");
+        fresh(&dir).unwrap();
+        let work = dir.join("work");
+        let artifacts = work.join(CONTROL).join("artifacts");
+        fs::create_dir_all(&artifacts).unwrap();
+        let name = "crash-3333333333333333333333333333333333333333";
+        let input = b"ORGN\x00\x01 a planted input";
+        fs::write(artifacts.join(name), input).unwrap();
+        let panic = dir.join("panic.txt");
+        fs::write(
+            &panic,
+            format!(
+                "thread 'main' panicked at harness/src/lib.rs:10:5:\nassertion `left == right` \
+                 failed\n  left: Header {{ magic: {:?}, rest: 2 }}\n right: Err(DeviceFault)\n",
+                &input[..6]
+            ),
+        )
+        .unwrap();
+        let log = dir.join("hidden.log");
+        fs::write(&log, b"").unwrap();
+        let audited = |redirected: bool| {
+            let mut child = Command::new("/bin/cat");
+            child.arg(&panic);
+            let out = if redirected {
+                hidden(&mut child, &log).unwrap().output().unwrap()
+            } else {
+                child.output().unwrap()
+            };
+            let job = dir.join("job-output.txt");
+            fs::write(&job, [out.stdout, out.stderr].concat()).unwrap();
+            audit::audit(&job, &work, &dir.join("made"))
+        };
+        assert_eq!(audited(true), Ok(()));
+        let refused = audited(false).unwrap_err();
+        assert!(
+            refused.contains("panicked at") && refused.contains("assertion `left"),
+            "{refused}"
+        );
+        assert!(!refused.contains("ORGN"), "{refused}");
     }
 
     /// The fuzz job of `ci`, up to the next job.
@@ -1374,43 +1651,212 @@ mod tests {
         &job[..end]
     }
 
-    /// What in `ci`'s fuzz job would let an input out in the clear (FZ3 (c), FS4, FS5 (c)).
-    fn fuzz_job_problems(ci: &str) -> Vec<String> {
-        let job = fuzz_job(ci);
-        let mut problems = Vec::new();
-        let uploads: Vec<&str> = job
-            .split("uses: actions/upload-artifact@")
-            .skip(1)
-            .collect();
-        if uploads.len() != 1 {
-            problems.push(format!("{} uploads, not one", uploads.len()));
-        }
-        for upload in &uploads {
-            let path = upload.lines().find_map(|l| l.trim().strip_prefix("path: "));
-            if path != Some("target/fuzz/${{ matrix.target }}/sealed") {
-                problems.push(format!("an upload of {path:?}, not the sealed folder"));
+    /// The actions the fuzz job may use, pinned, and no others (R3).
+    const FUZZ_JOB_USES: [&str; 2] = [
+        "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+        "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+    ];
+
+    /// The fuzz job's commands, in order, and no others (R3).
+    const FUZZ_JOB_RUNS: [&str; 5] = [
+        "bash .github/ci/install-rust.sh",
+        "cargo install --locked cargo-fuzz --version 0.13.2",
+        "set -o pipefail\ncargo --locked xtask fuzz \"$TARGET\" --seconds 180 2>&1 | tee \
+         \"$RUNNER_TEMP/fuzz-job-output.txt\"",
+        "cargo --locked xtask fuzz audit \"$RUNNER_TEMP/fuzz-job-output.txt\"",
+        "bash .github/ci/checkout-unchanged.sh",
+    ];
+
+    /// The fuzz job's one upload, exactly: the sealed folder alone, on a job that failed or was
+    /// cancelled (R2, R3).
+    const FUZZ_JOB_UPLOAD: &str = "      - name: Keep the sealed findings
+        if: failure() || cancelled()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-findings-${{ matrix.target }}
+          path: target/fuzz/${{ matrix.target }}/sealed
+          if-no-files-found: ignore
+          retention-days: 14
+          overwrite: true
+";
+
+    /// Programs that send files elsewhere, none of which the fuzz job may name (R3).
+    const SENDERS: [&str; 19] = [
+        "gh", "curl", "wget", "scp", "sftp", "ftp", "rsync", "ssh", "nc", "ncat", "netcat",
+        "socat", "telnet", "aws", "gsutil", "gcloud", "az", "azcopy", "rclone",
+    ];
+
+    /// `text`'s lines without its comments and blank lines.
+    fn lines_run(text: &str) -> Vec<&str> {
+        text.lines()
+            .filter(|l| !l.trim_start().starts_with('#') && !l.trim().is_empty())
+            .collect()
+    }
+
+    /// The steps of a job, each from its `- ` line to the next, comments taken out.
+    fn steps(job: &str) -> Vec<String> {
+        let mut steps: Vec<String> = Vec::new();
+        let mut in_steps = false;
+        for line in lines_run(job) {
+            if line == "    steps:" {
+                in_steps = true;
+            } else if in_steps {
+                if line.starts_with("      - ") {
+                    steps.push(String::new());
+                }
+                if let Some(step) = steps.last_mut() {
+                    step.push_str(line);
+                    step.push('\n');
+                }
             }
         }
+        steps
+    }
+
+    /// The value of `key` on one of `step`'s lines, its own or after the step's `- `.
+    fn value<'a>(line: &'a str, key: &str) -> Option<&'a str> {
+        let line = line.trim_start();
+        let line = line.strip_prefix("- ").unwrap_or(line);
+        line.strip_prefix(key)?.strip_prefix(':').map(str::trim)
+    }
+
+    /// The command a step runs, a block's lines joined, if it runs one.
+    fn command(step: &str) -> Option<String> {
+        let lines: Vec<&str> = step.lines().collect();
+        let at = lines.iter().position(|l| value(l, "run").is_some())?;
+        let first = value(lines[at], "run")?;
+        if first != "|" {
+            return Some(first.to_string());
+        }
+        let indent = |l: &str| l.len() - l.trim_start().len();
+        let key = indent(lines[at]);
+        Some(
+            lines[at + 1..]
+                .iter()
+                .take_while(|l| indent(l) > key)
+                .map(|l| l.trim())
+                .collect::<Vec<_>>()
+                .join("\n"),
+        )
+    }
+
+    /// What in `ci`'s fuzz job would let an input out in the clear, as an allow-list (FZ3 (c),
+    /// FS4, FS5 (c), R3): the pinned actions alone, the one upload exactly, the job's commands
+    /// alone and in order, only `bash` as a shell, no program that sends files, and no cache.
+    fn fuzz_job_problems(ci: &str) -> Vec<String> {
+        let job = fuzz_job(ci);
+        let steps = steps(job);
+        let mut problems = Vec::new();
+        let mut uses: Vec<&str> = lines_run(job)
+            .into_iter()
+            .filter_map(|l| value(l, "uses"))
+            .map(|u| u.split(" #").next().unwrap_or(u).trim())
+            .collect();
+        uses.sort_unstable();
+        if uses != FUZZ_JOB_USES {
+            problems.push(format!("the job uses {uses:?}, not exactly {FUZZ_JOB_USES:?}"));
+        }
+        let uploads: Vec<&str> = steps
+            .iter()
+            .filter(|s| s.contains("upload-artifact"))
+            .map(String::as_str)
+            .collect();
+        if uploads != [FUZZ_JOB_UPLOAD] {
+            problems.push(format!("its uploads are {uploads:?}, not the sealed folder's alone"));
+        }
+        let runs: Vec<String> = steps.iter().filter_map(|s| command(s)).collect();
+        if runs != FUZZ_JOB_RUNS {
+            problems.push(format!("its commands are {runs:?}, not {FUZZ_JOB_RUNS:?}"));
+        }
+        for line in lines_run(job) {
+            if value(line, "shell").is_some_and(|s| s != "bash") {
+                problems.push(format!("a shell that is not bash: `{}`", line.trim()));
+            }
+            let words = line.split(|c: char| !(c.is_ascii_alphanumeric() || "-_.".contains(c)));
+            for word in words.filter(|w| SENDERS.contains(w)) {
+                problems.push(format!("`{word}`, which sends files, in `{}`", line.trim()));
+            }
+        }
+        let text = lines_run(job).join("\n");
         for refused in [
             "actions/cache",
             "cache:",
             "/artifacts",
             "/corpus",
             "fuzz-hidden",
+            "container:",
+            "services:",
         ] {
-            if job.contains(refused) {
+            if text.contains(refused) {
                 problems.push(format!("`{refused}` in the job"));
             }
         }
-        for needed in [
-            "set -o pipefail\n",
-            "cargo --locked xtask fuzz \"$TARGET\" --seconds 180 2>&1 | tee \
-             \"$RUNNER_TEMP/fuzz-job-output.txt\"\n",
+        if !job.contains(
             "if: always()\n        run: cargo --locked xtask fuzz audit \
              \"$RUNNER_TEMP/fuzz-job-output.txt\"\n",
-        ] {
-            if !job.contains(needed) {
-                problems.push(format!("no `{}`", needed.trim()));
+        ) {
+            problems.push("the audit does not run whatever the fuzz step did".to_string());
+        }
+        problems
+    }
+
+    /// What in `ci`'s frame would let a run reach more than it should (FR3): its triggers other
+    /// than a pull request and a push to `main`, permissions beyond reading, and a checkout that
+    /// keeps its credentials.
+    fn frame_problems(ci: &str) -> Vec<String> {
+        let lines = lines_run(ci);
+        let mut problems = Vec::new();
+        let block = |key: &str| -> Vec<&str> {
+            lines
+                .iter()
+                .skip_while(|l| **l != key)
+                .skip(1)
+                .take_while(|l| l.starts_with(' '))
+                .copied()
+                .collect()
+        };
+        if block("on:") != ["  pull_request:", "  push:", "    branches: [main]"] {
+            problems.push(format!("its triggers are {:?}", block("on:")));
+        }
+        if block("permissions:") != ["  contents: read"] {
+            problems.push(format!("its permissions are {:?}", block("permissions:")));
+        }
+        let text = lines.join("\n");
+        for refused in ["pull_request_target", "workflow_run", "write-all", "read-all"] {
+            if text.contains(refused) {
+                problems.push(format!("`{refused}` in the workflow"));
+            }
+        }
+        let indent = |l: &str| l.len() - l.trim_start().len();
+        for (at, line) in lines.iter().enumerate() {
+            if let Some(inline) = value(line, "permissions") {
+                if !inline.is_empty() && inline != "{}" {
+                    problems.push(format!("`{}`", line.trim()));
+                }
+                for scope in lines[at + 1..]
+                    .iter()
+                    .take_while(|l| indent(l) > indent(line))
+                {
+                    if !scope.trim().ends_with(": read") {
+                        problems.push(format!("a permission beyond reading: `{}`", scope.trim()));
+                    }
+                }
+            }
+            if value(line, "uses").is_some_and(|u| u.starts_with("actions/checkout@")) {
+                // The column of the step's `- `: the uses line's own, or two before its key's.
+                let dash = if line.trim_start().starts_with("- ") {
+                    indent(line)
+                } else {
+                    indent(line).saturating_sub(2)
+                };
+                let kept = lines[at + 1..]
+                    .iter()
+                    .take_while(|l| indent(l) > dash)
+                    .any(|l| l.trim() == "persist-credentials: false");
+                if !kept {
+                    problems.push(format!("a checkout that keeps its credentials, line {at}"));
+                }
             }
         }
         problems
@@ -1425,14 +1871,7 @@ mod tests {
             text.to_string()
         };
         // What runs, not what the comments say about the fuzz job.
-        let rest: Vec<&str> = rest
-            .lines()
-            .filter(|line| !line.trim_start().starts_with('#'))
-            .collect();
-        let rest = rest.join(
-            "
-",
-        );
+        let rest = lines_run(&rest).join("\n");
         [
             "xtask fuzz",
             "cargo fuzz",
@@ -1476,27 +1915,63 @@ mod tests {
         let ci = fs::read_to_string(repo_root().join(".github/workflows/ci.yml")).unwrap();
         assert_eq!(fuzz_job_problems(&ci), Vec::<String>::new());
         let sealed = "path: target/fuzz/${{ matrix.target }}/sealed";
-        // Planted: an upload in the clear, a second upload, a cache, and no audit or pipefail.
-        let clear = ci.replace(sealed, "path: target/fuzz/${{ matrix.target }}/artifacts");
-        assert!(!fuzz_job_problems(&clear).is_empty());
-        let second = ci.replace(
-            "      - name: Keep the sealed findings\n",
-            "      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9\n        \
-             with:\n          path: target/fuzz\n      - name: Keep the sealed findings\n",
-        );
-        assert!(!fuzz_job_problems(&second).is_empty());
-        let cache = ci.replace(
-            "      - name: Keep the sealed findings\n",
-            "      - uses: actions/cache@v4\n        with:\n          path: target\n          \
-             key: fuzz\n      - name: Keep the sealed findings\n",
-        );
-        assert!(!fuzz_job_problems(&cache).is_empty());
-        let no_audit = ci.replace("xtask fuzz audit", "xtask fuzz list");
-        assert!(!fuzz_job_problems(&no_audit).is_empty());
-        let no_pipefail = ci.replace("          set -o pipefail\n", "");
-        assert!(!fuzz_job_problems(&no_pipefail).is_empty());
-        for planted in [&clear, &second, &cache] {
-            assert_ne!(planted, &ci, "a plant did not change the file");
+        let upload = "      - name: Keep the sealed findings\n";
+        let before_upload = |step: &str| ci.replace(upload, &format!("{step}{upload}"));
+        let planted = [
+            // An upload in the clear, and a quoted upload of the whole work folder (R3).
+            ci.replace(sealed, "path: target/fuzz/${{ matrix.target }}/artifacts"),
+            ci.replace(sealed, "path: \"target/fuzz/${{ matrix.target }}\""),
+            // A second upload, and a cache: under its own name, and under another (R3).
+            before_upload(
+                "      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9\n        \
+                 with:\n          path: target/fuzz\n",
+            ),
+            before_upload(
+                "      - uses: actions/cache@v4\n        with:\n          path: target\n          \
+                 key: fuzz\n",
+            ),
+            before_upload(
+                "      - uses: someone/keep-files@0123456789abcdef0123456789abcdef01234567\n        \
+                 with:\n          keep: target\n",
+            ),
+            // A command that sends a file elsewhere, and another shell (R3).
+            before_upload(
+                "      - run: gh release upload v0 \"$RUNNER_TEMP/fuzz-job-output.txt\"\n",
+            ),
+            before_upload("      - shell: python\n        run: print(1)\n"),
+            // No audit, the audit only on success, no pipefail, and the upload only on failure.
+            ci.replace("xtask fuzz audit", "xtask fuzz list"),
+            ci.replace(
+                "if: always()\n        run: cargo --locked xtask fuzz audit",
+                "run: cargo --locked xtask fuzz audit",
+            ),
+            ci.replace("          set -o pipefail\n", ""),
+            ci.replace("if: failure() || cancelled()", "if: failure()"),
+        ];
+        for (n, planted) in planted.iter().enumerate() {
+            assert_ne!(planted, &ci, "plant {n} did not change the file");
+            assert!(!fuzz_job_problems(planted).is_empty(), "plant {n} was not seen");
+        }
+    }
+
+    #[test]
+    fn ci_runs_on_pull_requests_and_main_alone_and_reads_only() {
+        let ci = fs::read_to_string(repo_root().join(".github/workflows/ci.yml")).unwrap();
+        assert_eq!(frame_problems(&ci), Vec::<String>::new());
+        let planted = [
+            // FR3's controls: a `pull_request_target` trigger, and a job with `write-all`.
+            ci.replace("  pull_request:\n", "  pull_request_target:\n"),
+            ci.replace("\n  fuzz:\n", "\n  fuzz:\n    permissions: write-all\n"),
+            // Another trigger, a wider permission at the top or in a job, and a checkout that
+            // keeps its credentials.
+            ci.replace("    branches: [main]\n", "    branches: [main]\n  workflow_run:\n"),
+            ci.replace("permissions:\n  contents: read\n", "permissions:\n  contents: write\n"),
+            ci.replace("      actions: read\n", "      actions: write\n"),
+            ci.replacen("          persist-credentials: false\n", "", 1),
+        ];
+        for (n, planted) in planted.iter().enumerate() {
+            assert_ne!(planted, &ci, "plant {n} did not change the file");
+            assert!(!frame_problems(planted).is_empty(), "plant {n} was not seen");
         }
     }
 }

@@ -427,11 +427,15 @@ jobs:
   # A finding's input never reaches this public log or a public artifact in the clear (TASKS
   # item 290; the Chief Security Architect's FZ1 to FZ6 and FS1 to FS8). libFuzzer's, tmin's, the
   # targets' and OpenSSL's own output goes to a hidden log under $RUNNER_TEMP, which no step
-  # uploads; xtask prints a finding's kind, its length and its sealed file's SHA-256. The minimized
-  # input leaves the runner only sealed to the owner's key, in target/fuzz/<target>/sealed, kept
-  # for 14 days; that folder is the only upload, and nothing is cached. The fuzz step's output is
-  # kept with tee, and the next step searches it for every input the run kept, the controls'
-  # among them, in every form (`cargo xtask fuzz audit`). fuzz.rs's tests hold this job to that.
+  # uploads; xtask prints a finding's kind, its length and its sealed file's SHA-256. The input
+  # as found, and then its smallest form if tmin makes a smaller one within its bound, leave the
+  # runner only sealed to the owner's key, in target/fuzz/<target>/sealed, kept for 14 days and
+  # uploaded when the job fails or is cancelled. OpenSSL writes beside that folder, and a file
+  # moves into it only once checked. That folder is the only upload, and nothing is cached. The
+  # fuzz step's output is kept with tee, and the next step searches it for every input the run
+  # kept, the controls' among them, in every form, and for any panic (`cargo xtask fuzz audit`).
+  # fuzz.rs's tests hold this job, and this workflow's triggers and permissions, to an
+  # allow-list.
   #
   # cargo-fuzz is installed at the recorded release with `--locked` in every job, with no cache
   # action, so the workflow still uses only the two actions it pins. Four jobs at most run at
@@ -483,7 +487,7 @@ jobs:
         if: always()
         run: cargo --locked xtask fuzz audit "$RUNNER_TEMP/fuzz-job-output.txt"
       - name: Keep the sealed findings
-        if: failure()
+        if: failure() || cancelled()
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

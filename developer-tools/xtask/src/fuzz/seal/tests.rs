@@ -1,6 +1,7 @@
 //! The seal's tests (TASKS item 290; FZ3 (b); FS5 (b), FS8). Every key here is a throwaway, made
-//! by OpenSSL in a folder of the target directory for these tests alone, and never the owner's.
-//! A missing OpenSSL fails them; none is skipped.
+//! by OpenSSL under `target/xtask/fuzz-seal-tests/` for these tests alone and left there until
+//! the next run makes it again; none is the owner's. One 4096-bit key serves every certificate of
+//! that size (R11). A missing OpenSSL fails them; none is skipped.
 
 use std::path::PathBuf;
 use std::process::Output;
@@ -37,17 +38,19 @@ fn throwaway(name: &str, bits: u32, subject: &str) -> (PathBuf, PathBuf) {
     throwaway_with(name, bits, subject, &OWNERS_EXTENSIONS)
 }
 
-/// [`throwaway`] with the `-addext` values `extensions` in place of the owner's.
-fn throwaway_with(name: &str, bits: u32, subject: &str, extensions: &[&str]) -> (PathBuf, PathBuf) {
+/// A fresh folder of the tests' own, `name`.
+fn folder(name: &str) -> PathBuf {
     let dir = target_dir()
         .join("xtask")
         .join("fuzz-seal-tests")
         .join(name);
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
-    let key = dir.join("throwaway-key.pem");
-    let cert = dir.join("throwaway-cert.pem");
-    let (k, c) = (key.to_str().unwrap(), cert.to_str().unwrap());
+    dir
+}
+
+/// A throwaway RSA key of `bits` at `key`.
+fn make_key(key: &Path, bits: u32) {
     run(&[
         "genpkey",
         "-algorithm",
@@ -55,8 +58,33 @@ fn throwaway_with(name: &str, bits: u32, subject: &str, extensions: &[&str]) -> 
         "-pkeyopt",
         &format!("rsa_keygen_bits:{bits}"),
         "-out",
-        k,
+        key.to_str().unwrap(),
     ]);
+}
+
+/// The one 4096-bit throwaway key of this test run, made once (R11).
+fn shared_key() -> &'static PathBuf {
+    static KEY: OnceLock<PathBuf> = OnceLock::new();
+    KEY.get_or_init(|| {
+        let key = folder("shared-key").join("throwaway-key.pem");
+        make_key(&key, 4096);
+        key
+    })
+}
+
+/// [`throwaway`] with the `-addext` values `extensions` in place of the owner's. A certificate
+/// of 4096 bits takes [`shared_key`]; any other size gets a key of its own.
+fn throwaway_with(name: &str, bits: u32, subject: &str, extensions: &[&str]) -> (PathBuf, PathBuf) {
+    let dir = folder(name);
+    let key = if bits == 4096 {
+        shared_key().clone()
+    } else {
+        let key = dir.join("throwaway-key.pem");
+        make_key(&key, bits);
+        key
+    };
+    let cert = dir.join("throwaway-cert.pem");
+    let (k, c) = (key.to_str().unwrap(), cert.to_str().unwrap());
     let mut req = vec![
         "req", "-new", "-x509", "-key", k, "-sha256", "-days", "1095", "-subj", subject,
     ];
@@ -68,10 +96,18 @@ fn throwaway_with(name: &str, bits: u32, subject: &str, extensions: &[&str]) -> 
     (key, cert)
 }
 
-/// The 2048-bit throwaway the round trips use (P2), made once.
-pub(crate) fn small() -> &'static (PathBuf, PathBuf) {
-    static KEY: OnceLock<(PathBuf, PathBuf)> = OnceLock::new();
-    KEY.get_or_init(|| throwaway("small", 2048, "/CN=fuzz findings recipient"))
+/// The throwaway key and certificate the round trips use (P2), made as the owner's are, once.
+pub(crate) fn pair() -> &'static (PathBuf, PathBuf) {
+    static PAIR: OnceLock<(PathBuf, PathBuf)> = OnceLock::new();
+    PAIR.get_or_init(|| throwaway("pair", 4096, "/CN=fuzz findings recipient"))
+}
+
+/// The SHA-256 pin of the certificate in `pem`.
+fn pin_of(pem: &str) -> String {
+    crate::reproducible::hex(
+        &origin_crypto::Sha256::digest(&pem_certificate(pem).unwrap()),
+        "",
+    )
 }
 
 /// Opens `sealed` with the throwaway key, as the owner's steps do, or says why it would not.
@@ -117,8 +153,9 @@ fn openssl_is_found_and_only_3_or_later_is_taken() {
 
 #[test]
 fn a_sealed_input_opens_with_its_key_as_it_was_and_not_once_changed() {
-    let (key, cert) = small();
-    let dir = key.parent().unwrap().join("round-trips");
+    let (key, cert) = pair();
+    let recipient = recipient_of(cert);
+    let dir = cert.parent().unwrap().join("round-trips");
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let hidden = dir.join("hidden.log");
@@ -135,9 +172,9 @@ fn a_sealed_input_opens_with_its_key_as_it_was_and_not_once_changed() {
         let input = dir.join(format!("{name}.input"));
         let sealed = dir.join(format!("{name}.p7m"));
         fs::write(&input, bytes).unwrap();
-        seal(&openssl(), cert, &input, &sealed, &hidden).unwrap();
+        seal(&openssl(), &recipient, &input, &sealed, &hidden).unwrap();
         let der = fs::read(&sealed).unwrap();
-        assert_eq!(check_sealed(&der), Ok(()), "{name}");
+        assert_eq!(check_sealed(&der, &recipient.id), Ok(()), "{name}");
         if bytes.len() >= 8 {
             assert!(
                 !der.windows(bytes.len()).any(|w| w == bytes),
@@ -150,8 +187,12 @@ fn a_sealed_input_opens_with_its_key_as_it_was_and_not_once_changed() {
             Ok(bytes),
             "{name}"
         );
-        // One changed byte, in the content or in the tag: GCM refuses it.
-        for at in [der.len() / 2, der.len() - 1] {
+        // One changed byte, in the encrypted content itself, short inputs too (R10), or in the
+        // tag: GCM refuses it. Only the empty input has no content to change.
+        let content = encrypted_content(&der).filter(|c| !c.is_empty());
+        assert_eq!(content.is_none(), bytes.is_empty(), "{name}: its content");
+        let content_at = content.map(|c| c.as_ptr().addr() - der.as_ptr().addr());
+        for at in content_at.into_iter().chain([der.len() - 1]) {
             let mut changed = der.clone();
             changed[at] ^= 0x01;
             let bad = dir.join(format!("{name}-changed.p7m"));
@@ -168,7 +209,7 @@ fn a_sealed_input_opens_with_its_key_as_it_was_and_not_once_changed() {
 
 #[test]
 fn a_seal_that_fails_leaves_nothing_to_upload() {
-    let (_, cert) = small();
+    let (_, cert) = pair();
     let dir = cert.parent().unwrap().join("failures");
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
@@ -179,16 +220,19 @@ fn a_seal_that_fails_leaves_nothing_to_upload() {
     // A stale file where the seal goes, and a recipient OpenSSL cannot read: the seal fails, and
     // the stale file is gone with it.
     fs::write(&sealed, b"a secret input, never in the clear").unwrap();
-    let missing = dir.join("no-such-recipient.pem");
+    let mut missing = recipient_of(cert);
+    missing.path = dir.join("no-such-recipient.pem");
     assert!(seal(&openssl(), &missing, &input, &sealed, &hidden).is_err());
     assert!(!sealed.exists(), "a failed seal left a file to upload");
+    assert!(!staged(&sealed).unwrap().exists(), "a failed seal left a file");
     // The words OpenSSL said went to the hidden log.
     assert!(!fs::read(&hidden).unwrap().is_empty());
 }
 
 #[test]
 fn only_the_ruled_structure_counts_as_sealed() {
-    let (_, cert) = small();
+    let (_, cert) = pair();
+    let id = recipient_of(cert).id;
     let dir = cert.parent().unwrap().join("shapes");
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
@@ -214,17 +258,18 @@ fn only_the_ruled_structure_counts_as_sealed() {
     ];
     let mut ruled = vec!["-aes-256-gcm", "-recip", c];
     ruled.extend_from_slice(&oaep);
-    assert_eq!(check_sealed(&made("ruled.p7m", &ruled)), Ok(()));
+    assert_eq!(check_sealed(&made("ruled.p7m", &ruled), &id), Ok(()));
     // AES-256-CBC: EnvelopedData, not AuthEnvelopedData.
     let mut cbc = vec!["-aes-256-cbc", "-recip", c];
     cbc.extend_from_slice(&oaep);
-    assert!(check_sealed(&made("cbc.p7m", &cbc)).is_err());
+    assert!(check_sealed(&made("cbc.p7m", &cbc), &id).is_err());
     // PKCS #1 v1.5 key transport, without OAEP.
-    assert!(check_sealed(&made("pkcs1.p7m", &["-aes-256-gcm", "-recip", c])).is_err());
+    assert!(check_sealed(&made("pkcs1.p7m", &["-aes-256-gcm", "-recip", c]), &id).is_err());
     // OAEP with SHA-1, OpenSSL's default hash for it.
     assert!(
-        check_sealed(&made(
-            "oaep-sha1.p7m",
+        check_sealed(
+            &made(
+                "oaep-sha1.p7m",
             &[
                 "-aes-256-gcm",
                 "-recip",
@@ -232,26 +277,23 @@ fn only_the_ruled_structure_counts_as_sealed() {
                 "-keyopt",
                 "rsa_padding_mode:oaep"
             ]
-        ))
+            ),
+            &id
+        )
         .is_err()
     );
     // The input itself, and the ruled file cut short.
-    assert!(check_sealed(b"an input of some length").is_err());
+    assert!(check_sealed(b"an input of some length", &id).is_err());
     let whole = made("whole.p7m", &ruled);
-    assert!(check_sealed(&whole[..whole.len() - 1]).is_err());
-    assert!(check_sealed(&[]).is_err());
+    assert!(check_sealed(&whole[..whole.len() - 1], &id).is_err());
+    assert!(check_sealed(&[], &id).is_err());
 }
 
 #[test]
 fn the_recipient_is_held_to_its_pin_its_subject_and_its_size() {
     let (_, good) = throwaway("recipient", 4096, "/CN=fuzz findings recipient");
     let pem = fs::read_to_string(&good).unwrap();
-    let pin = |pem: &str| {
-        crate::reproducible::hex(
-            &origin_crypto::Sha256::digest(&pem_certificate(pem).unwrap()),
-            "",
-        )
-    };
+    let pin = pin_of;
     assert_eq!(check_recipient(&pem, &pin(&pem)), Ok(()));
     // The pin agrees with OpenSSL's own fingerprint.
     let shown = run(&[
@@ -284,8 +326,8 @@ fn the_recipient_is_held_to_its_pin_its_subject_and_its_size() {
             .contains("subject")
     );
     // Too small a key.
-    let (_, small_cert) = small();
-    let small_pem = fs::read_to_string(small_cert).unwrap();
+    let (_, small_cert) = throwaway("small", 2048, "/CN=fuzz findings recipient");
+    let small_pem = fs::read_to_string(&small_cert).unwrap();
     assert!(
         check_recipient(&small_pem, &pin(&small_pem))
             .unwrap_err()
@@ -478,7 +520,7 @@ fn a_recipient_past_its_end_date_still_seals_and_opens() {
     )
     .unwrap();
     let (key, cert, csr) = (
-        dir.join("throwaway-key.pem"),
+        shared_key().clone(),
         dir.join("throwaway-cert.pem"),
         dir.join("throwaway.csr"),
     );
@@ -487,15 +529,6 @@ fn a_recipient_past_its_end_date_still_seals_and_opens() {
         cert.to_str().unwrap(),
         csr.to_str().unwrap(),
     );
-    run(&[
-        "genpkey",
-        "-algorithm",
-        "RSA",
-        "-pkeyopt",
-        "rsa_keygen_bits:4096",
-        "-out",
-        k,
-    ]);
     run(&[
         "req",
         "-new",
@@ -541,7 +574,7 @@ fn a_recipient_past_its_end_date_still_seals_and_opens() {
     let sealed = dir.join("input.p7m");
     let (hidden, out) = (dir.join("hidden.log"), dir.join("opened"));
     assert_eq!(
-        seal(&openssl(), &cert, &input, &sealed, &hidden),
+        seal(&openssl(), &recipient_of(&cert), &input, &sealed, &hidden),
         Ok(()),
         "{} would not seal to a certificate past its end date",
         openssl().version
@@ -555,7 +588,7 @@ fn a_recipient_past_its_end_date_still_seals_and_opens() {
 #[test]
 fn the_committed_recipient_and_its_pin_agree() {
     // Until the owner's certificate is committed, neither it nor a pin is (owner item 512).
-    let committed = recipient(&repo_root());
+    let committed = recipient_with(&repo_root(), RECIPIENT_FINGERPRINT);
     match RECIPIENT_FINGERPRINT {
         None => assert_eq!(committed, Ok(None)),
         Some(_) => assert!(matches!(committed, Ok(Some(_))), "{committed:?}"),
@@ -568,14 +601,157 @@ fn the_committed_recipient_and_its_pin_agree() {
             .join("unpinned");
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(root.join("tests/fuzz")).unwrap();
-        let (_, cert) = small();
+        let (_, cert) = pair();
         fs::copy(cert, root.join(RECIPIENT)).unwrap();
         assert!(
-            recipient(&root)
+            recipient_with(&root, RECIPIENT_FINGERPRINT)
                 .unwrap_err()
                 .contains("no fingerprint is pinned")
         );
     }
+}
+
+#[test]
+fn the_pem_is_one_certificate_and_whitespace_alone() {
+    let (key, cert) = pair();
+    let pem = fs::read_to_string(cert).unwrap();
+    let key_pem = fs::read_to_string(key).unwrap();
+    let (_, other) = throwaway("another", 2048, "/CN=fuzz findings recipient");
+    let other = fs::read_to_string(other).unwrap();
+    assert!(pem_certificate(&pem).is_ok());
+    assert!(pem_certificate(&format!("\n  \r\n{pem}\n\n")).is_ok());
+    // R1 (a): a block before the certificate, of a key or of another certificate, and any text
+    // before or after it.
+    for (case, text) in [
+        ("a key block first", format!("{key_pem}{pem}")),
+        ("another certificate first", format!("{other}{pem}")),
+        ("another certificate after", format!("{pem}{other}")),
+        ("text before", format!("Certificate:\n{pem}")),
+        ("text after", format!("{pem}trailer\n")),
+    ] {
+        assert!(
+            pem_certificate(&text)
+                .unwrap_err()
+                .contains("exactly one PEM certificate"),
+            "{case}"
+        );
+        assert!(check_recipient(&text, &pin_of(&pem)).is_err(), "{case}");
+    }
+}
+
+#[test]
+fn a_seal_to_another_certificate_is_refused_and_removed() {
+    // R1 (b): a file sealed to any key but the pinned certificate's is refused, and the seal
+    // leaves nothing (R13).
+    let (_, cert) = pair();
+    let pinned = recipient_of(cert);
+    let (_, second) = throwaway("second", 2048, "/CN=fuzz findings recipient");
+    let second = recipient_of(&second);
+    assert_ne!(pinned.id, second.id);
+    let dir = folder("other-recipient");
+    let (input, hidden) = (dir.join("input"), dir.join("hidden.log"));
+    fs::write(&input, b"an input sealed to the wrong key").unwrap();
+    let to_second = dir.join("to-second.p7m");
+    seal(&openssl(), &second, &input, &to_second, &hidden).unwrap();
+    let der = fs::read(&to_second).unwrap();
+    assert_eq!(check_sealed(&der, &second.id), Ok(()));
+    assert!(check_sealed(&der, &pinned.id).is_err());
+    // OpenSSL handed the second certificate while the pinned one is checked for.
+    let swapped = Recipient {
+        path: second.path.clone(),
+        id: pinned.id.clone(),
+    };
+    let sealed = dir.join("sealed").join("swapped.p7m");
+    fs::create_dir_all(dir.join("sealed")).unwrap();
+    assert!(
+        seal(&openssl(), &swapped, &input, &sealed, &hidden)
+            .unwrap_err()
+            .contains("pinned certificate")
+    );
+    assert!(!sealed.exists(), "a refused seal left a file to upload");
+    assert!(!staged(&sealed).unwrap().exists(), "a refused seal left a file");
+}
+
+#[test]
+fn the_checked_certificate_is_what_openssl_is_given() {
+    // R1 (c): the run seals to a copy written from the DER that was checked.
+    let (_, cert) = pair();
+    let pem = fs::read_to_string(cert).unwrap();
+    let root = folder("checked-copy");
+    fs::create_dir_all(root.join("tests/fuzz")).unwrap();
+    fs::write(root.join(RECIPIENT), format!("\n{pem}\n")).unwrap();
+    let pin = pin_of(&pem);
+    let recipient = recipient_with(&root, Some(&pin)).unwrap().unwrap();
+    assert_eq!(recipient.path, target_dir().join(CHECKED_COPY));
+    // FR1: the file OpenSSL is given is the checked DER written out again, which hashes to the
+    // pin; not the committed file, whose whitespace differs.
+    let copy = fs::read_to_string(&recipient.path).unwrap();
+    let der = pem_certificate(&copy).unwrap();
+    assert_eq!(
+        crate::reproducible::hex(&origin_crypto::Sha256::digest(&der), ""),
+        pin
+    );
+    assert_eq!(copy, pem_of(&der));
+    assert_ne!(copy, fs::read_to_string(root.join(RECIPIENT)).unwrap());
+    assert_eq!(recipient.id, recipient_of(cert).id);
+    // Another pin, or a key block before the certificate, is refused before anything is written.
+    let _ = fs::remove_file(&recipient.path);
+    assert!(recipient_with(&root, Some(&"0".repeat(64))).is_err());
+    let key_pem = fs::read_to_string(shared_key()).unwrap();
+    fs::write(root.join(RECIPIENT), format!("{key_pem}{pem}")).unwrap();
+    assert!(recipient_with(&root, Some(&pin_of(&pem))).is_err());
+    assert!(!recipient.path.exists());
+}
+
+#[test]
+fn openssl_writes_beside_the_uploaded_folder_and_the_file_moves_in_once_checked() {
+    // FR2: what OpenSSL writes is never in the folder that is uploaded until `check_sealed` has
+    // passed it. OpenSSL runs behind a script that notes its arguments and what that folder holds
+    // as OpenSSL starts.
+    let (key, cert) = pair();
+    let recipient = recipient_of(cert);
+    let dir = folder("staging");
+    let uploaded = dir.join("sealed");
+    fs::create_dir_all(&uploaded).unwrap();
+    let (input, hidden) = (dir.join("input"), dir.join("hidden.log"));
+    let bytes = b"an input sealed beside the uploaded folder";
+    fs::write(&input, bytes).unwrap();
+    let (noted, listed) = (dir.join("arguments"), dir.join("listing"));
+    let real = openssl();
+    let script = dir.join("openssl");
+    fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$@\" > '{}'\nls -A '{}' > '{}'\nexec '{}' \"$@\"\n",
+            noted.display(),
+            uploaded.display(),
+            listed.display(),
+            real.path.display()
+        ),
+    )
+    .unwrap();
+    let mut permissions = fs::metadata(&script).unwrap().permissions();
+    std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
+    fs::set_permissions(&script, permissions).unwrap();
+    let noting = OpenSsl {
+        path: script,
+        version: real.version,
+    };
+    let sealed = uploaded.join("x.p7m");
+    seal(&noting, &recipient, &input, &sealed, &hidden).unwrap();
+    let noted = fs::read_to_string(&noted).unwrap();
+    let out = noted.lines().skip_while(|a| *a != "-out").nth(1).map(PathBuf::from);
+    assert_eq!(out, Some(dir.join(STAGING).join("x.p7m")), "{noted}");
+    assert_eq!(
+        fs::read_to_string(&listed).unwrap(),
+        "",
+        "the uploaded folder held a file while OpenSSL ran"
+    );
+    assert!(!dir.join(STAGING).join("x.p7m").exists());
+    assert_eq!(
+        open(&sealed, key, cert, &dir.join("opened")).as_deref(),
+        Ok(&bytes[..])
+    );
 }
 
 #[test]

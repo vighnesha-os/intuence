@@ -125,21 +125,49 @@ pub(crate) fn openssl_3_or_later(version: &str) -> bool {
         .is_some_and(|major| major >= 3)
 }
 
-/// The committed recipient, held to its pinned fingerprint, its subject and its key's size
-/// before anything is sealed (FS4): `None` while neither the certificate nor its fingerprint is
-/// committed, and an error if only one of them is, or if they do not agree.
-pub(crate) fn recipient(root: &Path) -> Result<Option<PathBuf>> {
+/// The recipient a run seals to: a copy written from the checked certificate's DER, which is
+/// what OpenSSL reads, so the check and the seal read the same bytes (R1 (c)), and the
+/// certificate's issuer and serial number, which every sealed file must name (R1 (b)).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Recipient {
+    pub(crate) path: PathBuf,
+    id: RecipientId,
+}
+
+/// A certificate as CMS names its recipient: IssuerAndSerialNumber (RFC 5652 §10.2.4), each part
+/// as the certificate's DER holds it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct RecipientId {
+    issuer: Vec<u8>,
+    serial: Vec<u8>,
+}
+
+/// Where a run writes the checked copy, under the target directory: never uploaded.
+const CHECKED_COPY: &str = "fuzz/checked-recipient.pem";
+
+/// The recipient at `root`'s [`RECIPIENT`], held to `pin` ([`RECIPIENT_FINGERPRINT`] in a run),
+/// its subject and its key's size before anything is built or sealed (FS4), and written out
+/// again from its checked DER, which is the file OpenSSL is given (R1 (c), FR1): `None` while
+/// neither the certificate nor a pin is committed, and an error if only one of them is, or if
+/// they do not agree. It starts no program.
+pub(crate) fn recipient_with(root: &Path, pin: Option<&str>) -> Result<Option<Recipient>> {
     let path = root.join(RECIPIENT);
     let pem = match fs::read_to_string(&path) {
         Ok(pem) => Some(pem),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
         Err(e) => return Err(format!("fuzz: {RECIPIENT}: {e}")),
     };
-    match (pem, RECIPIENT_FINGERPRINT) {
+    match (pem, pin) {
         (None, None) => Ok(None),
         (Some(pem), Some(pin)) => {
-            check_recipient(&pem, pin)?;
-            Ok(Some(path))
+            let (der, id) = checked_recipient(&pem, pin)?;
+            let copy = crate::target_dir().join(CHECKED_COPY);
+            let written = copy
+                .parent()
+                .map_or(Ok(()), fs::create_dir_all)
+                .and_then(|()| fs::write(&copy, pem_of(&der)));
+            written.map_err(|e| format!("fuzz: {}: {e}", copy.display()))?;
+            Ok(Some(Recipient { path: copy, id }))
         }
         (Some(_), None) => Err(format!(
             "fuzz: {RECIPIENT} is committed and no fingerprint is pinned for it in \
@@ -151,12 +179,31 @@ pub(crate) fn recipient(root: &Path) -> Result<Option<PathBuf>> {
     }
 }
 
-/// Fails unless `pem` holds one certificate whose SHA-256 is `pin`, whose subject is exactly
-/// `CN=`[`RECIPIENT_NAME`] and its issuer the same (every sealed file names the issuer), whose key is RSA of at least [`RECIPIENT_BITS`] bits, and which is
-/// an end entity whose key only enciphers keys: basicConstraints `CA:FALSE` and keyUsage
-/// `keyEncipherment` alone, both critical, as the owner's command makes it (FZ2: the key signs
-/// nothing but its own certificate), with no other extension but the key identifiers.
+/// `der` as PEM, in lines of 64 characters.
+fn pem_of(der: &[u8]) -> String {
+    let text = base64(der);
+    let mut pem = String::from("-----BEGIN CERTIFICATE-----\n");
+    for line in text.as_bytes().chunks(64) {
+        pem.push_str(&String::from_utf8_lossy(line));
+        pem.push('\n');
+    }
+    pem.push_str("-----END CERTIFICATE-----\n");
+    pem
+}
+
+/// [`checked_recipient`] alone, for the tests.
+#[cfg(test)]
 pub(crate) fn check_recipient(pem: &str, pin: &str) -> Result {
+    checked_recipient(pem, pin).map(drop)
+}
+
+/// The DER and the [`RecipientId`] of the certificate `pem`, which must be one certificate whose
+/// SHA-256 is `pin`, whose subject is exactly `CN=`[`RECIPIENT_NAME`] and its issuer the same
+/// (every sealed file names the issuer), whose key is RSA of at least [`RECIPIENT_BITS`] bits,
+/// and which is an end entity whose key only enciphers keys: basicConstraints `CA:FALSE` and
+/// keyUsage `keyEncipherment` alone, both critical, as the owner's command makes it (FZ2: the key
+/// signs nothing but its own certificate), with no other extension but the key identifiers.
+fn checked_recipient(pem: &str, pin: &str) -> Result<(Vec<u8>, RecipientId)> {
     let der = pem_certificate(pem)?;
     let fingerprint = crate::reproducible::hex(&origin_crypto::Sha256::digest(&der), "");
     if fingerprint != pin {
@@ -192,10 +239,11 @@ pub(crate) fn check_recipient(pem: &str, pin: &str) -> Result {
              extension but the key identifiers): nothing is sealed"
         ));
     }
-    Ok(())
+    let id = certificate.id();
+    Ok((der, id))
 }
 
-/// What [`check_recipient`] reads of a certificate.
+/// What [`checked_recipient`] reads of a certificate.
 struct Certificate<'a> {
     /// The subject's common names; any other attribute is `?`.
     names: Vec<String>,
@@ -205,9 +253,20 @@ struct Certificate<'a> {
     bits: usize,
     /// Each extension: its OID's bytes, whether it is critical, and its value's bytes.
     extensions: Vec<(&'a [u8], bool, &'a [u8])>,
+    /// The issuer Name's contents and the serial number's, as the DER holds them.
+    issuer_der: &'a [u8],
+    serial: &'a [u8],
 }
 
 impl Certificate<'_> {
+    /// How a sealed file names this certificate.
+    fn id(&self) -> RecipientId {
+        RecipientId {
+            issuer: self.issuer_der.to_vec(),
+            serial: self.serial.to_vec(),
+        }
+    }
+
     /// basicConstraints `CA:FALSE` (DER leaves the default out, so its value is an empty
     /// SEQUENCE) and keyUsage with `keyEncipherment` (bit 2) alone, both critical; each once;
     /// nothing else but the key identifiers.
@@ -232,16 +291,23 @@ impl Certificate<'_> {
     }
 }
 
-/// The DER of the one certificate in `pem`.
+/// The DER of the one certificate in `pem`, which must be exactly one `CERTIFICATE` block and
+/// whitespace (R1 (a)): anything before or after it, a key block or another certificate
+/// included, refuses the run.
 fn pem_certificate(pem: &str) -> Result<Vec<u8>> {
     const BEGIN: &str = "-----BEGIN CERTIFICATE-----";
     const END: &str = "-----END CERTIFICATE-----";
     let body = pem
-        .split_once(BEGIN)
-        .and_then(|(_, rest)| rest.split_once(END))
-        .filter(|(_, after)| !after.contains(BEGIN))
-        .map(|(body, _)| body)
-        .ok_or_else(|| format!("fuzz: {RECIPIENT} does not hold exactly one PEM certificate"))?;
+        .trim()
+        .strip_prefix(BEGIN)
+        .and_then(|rest| rest.strip_suffix(END))
+        .filter(|body| !body.contains("-----"))
+        .ok_or_else(|| {
+            format!(
+                "fuzz: {RECIPIENT} is not exactly one PEM certificate and whitespace: nothing is \
+                 sealed"
+            )
+        })?;
     let text: String = body.split_whitespace().collect();
     from_base64(&text).ok_or_else(|| format!("fuzz: {RECIPIENT}'s PEM is not Base64"))
 }
@@ -258,12 +324,16 @@ fn read_certificate(der: &[u8]) -> Option<Certificate<'_>> {
     let fields = elements(tbs)?;
     // version [0], serial, signature, issuer, validity, subject, subjectPublicKeyInfo.
     let skip = usize::from(fields.first()?.0 == 0xa0);
+    let (0x02, serial) = *fields.get(skip)? else {
+        return None;
+    };
     let (0x30, issuer) = *fields.get(skip + 2)? else {
         return None;
     };
     let (0x30, subject) = *fields.get(skip + 4)? else {
         return None;
     };
+    let issuer_der = issuer;
     let (issuer, names) = (common_names(issuer)?, common_names(subject)?);
     let (0x30, key_info) = *fields.get(skip + 5)? else {
         return None;
@@ -319,6 +389,8 @@ fn read_certificate(der: &[u8]) -> Option<Certificate<'_>> {
         issuer,
         bits,
         extensions,
+        issuer_der,
+        serial,
     })
 }
 
@@ -346,18 +418,29 @@ fn common_names(name: &[u8]) -> Option<Vec<String>> {
     Some(names)
 }
 
+/// The folder beside a sealed file's own folder that OpenSSL writes into first: on the same file
+/// system, and never uploaded (FR2).
+pub(crate) const STAGING: &str = "sealing";
+
 /// Seals `input` to `recipient` as `sealed` with `openssl`, OpenSSL's own words going to the
-/// hidden log `hidden` (FS3). On any failure `sealed` is removed, so nothing is left to upload in
-/// the clear or otherwise (FS4).
+/// hidden log `hidden` (FS3). OpenSSL writes into [`STAGING`] beside `sealed`'s folder, and the
+/// file is renamed to `sealed` only once [`check_sealed`] has passed it: the folder that is
+/// uploaded never holds a file half written or unchecked, even if the job ends meanwhile (FR2).
+/// On any failure neither file is left, so nothing is left to upload in the clear or otherwise
+/// (FS4).
 pub(crate) fn seal(
     openssl: &OpenSsl,
-    recipient: &Path,
+    recipient: &Recipient,
     input: &Path,
     sealed: &Path,
     hidden: &Path,
 ) -> Result {
+    let staged = staged(sealed)?;
     let outcome = (|| {
-        let mut command = seal_command(openssl, recipient, input, sealed);
+        if let Some(dir) = staged.parent() {
+            fs::create_dir_all(dir).map_err(|e| format!("fuzz: {}: {e}", dir.display()))?;
+        }
+        let mut command = seal_command(openssl, &recipient.path, input, &staged);
         let status = super::hidden(&mut command, hidden)?
             .status()
             .map_err(|e| format!("fuzz: cannot start {}: {e}", openssl.path.display()))?;
@@ -367,13 +450,32 @@ pub(crate) fn seal(
                  hidden log, and nothing is uploaded"
             ));
         }
-        let bytes = fs::read(sealed).map_err(|e| format!("fuzz: {}: {e}", sealed.display()))?;
-        check_sealed(&bytes)
+        let bytes = fs::read(&staged).map_err(|e| format!("fuzz: {}: {e}", staged.display()))?;
+        check_sealed(&bytes, &recipient.id)?;
+        fs::rename(&staged, sealed).map_err(|e| format!("fuzz: {}: {e}", sealed.display()))
     })();
     if outcome.is_err() {
+        let _ = fs::remove_file(&staged);
         let _ = fs::remove_file(sealed);
     }
     outcome
+}
+
+/// Where OpenSSL writes `sealed` first: [`STAGING`] beside `sealed`'s folder, under the same
+/// name, and never that folder itself.
+pub(crate) fn staged(sealed: &Path) -> Result<PathBuf> {
+    sealed
+        .parent()
+        .and_then(Path::parent)
+        .zip(sealed.file_name())
+        .map(|(above, name)| above.join(STAGING).join(name))
+        .filter(|staged| staged.parent() != sealed.parent())
+        .ok_or_else(|| {
+            format!(
+                "fuzz: {} has no folder beside its own to be sealed in",
+                sealed.display()
+            )
+        })
 }
 
 /// The seal as OpenSSL takes it: [`SEAL`], then the recipient with [`KEY_TRANSPORT`] after it,
@@ -393,18 +495,19 @@ fn seal_command(openssl: &OpenSsl, recipient: &Path, input: &Path, sealed: &Path
     command
 }
 
-/// Fails unless `der` is one CMS AuthEnvelopedData for one recipient, its key carried by
-/// RSAES-OAEP with SHA-256 and MGF1-SHA-256 and its content under AES-256-GCM with a tag (S6,
-/// FS1): what is uploaded is that, and nothing else.
-pub(crate) fn check_sealed(der: &[u8]) -> Result {
-    sealed_shape(der).ok_or_else(|| {
-        "fuzz: a sealed file is not CMS AuthEnvelopedData with RSAES-OAEP (SHA-256, MGF1-SHA-256) \
-         and AES-256-GCM: it is removed, and nothing is uploaded"
+/// Fails unless `der` is one CMS AuthEnvelopedData for one recipient, the certificate `id`
+/// names (R1 (b)), its key carried by RSAES-OAEP with SHA-256 and MGF1-SHA-256 and its content
+/// under AES-256-GCM with a tag (S6, FS1): what is uploaded is that, and nothing else.
+pub(crate) fn check_sealed(der: &[u8], id: &RecipientId) -> Result {
+    sealed_shape(der, id).ok_or_else(|| {
+        "fuzz: a sealed file is not CMS AuthEnvelopedData for the pinned certificate with \
+         RSAES-OAEP (SHA-256, MGF1-SHA-256) and AES-256-GCM: it is removed, and nothing is \
+         uploaded"
             .to_string()
     })
 }
 
-fn sealed_shape(der: &[u8]) -> Option<()> {
+fn sealed_shape(der: &[u8], id: &RecipientId) -> Option<()> {
     let [(0x30, info)] = elements(der)?[..] else {
         return None;
     };
@@ -432,9 +535,17 @@ fn sealed_shape(der: &[u8]) -> Option<()> {
     let [(0x30, transport)] = elements(recipients)?[..] else {
         return None;
     };
-    let [(0x02, _), _, (0x30, algorithm), (0x04, _)] = elements(transport)?[..] else {
+    // KeyTransRecipientInfo: version, rid, keyEncryptionAlgorithm, encryptedKey. The rid must
+    // be IssuerAndSerialNumber naming the pinned certificate (RFC 5652 §6.2.1).
+    let [(0x02, _), (0x30, rid), (0x30, algorithm), (0x04, _)] = elements(transport)?[..] else {
         return None;
     };
+    let [(0x30, issuer), (0x02, serial)] = elements(rid)?[..] else {
+        return None;
+    };
+    if issuer != id.issuer.as_slice() || serial != id.serial.as_slice() {
+        return None;
+    }
     let [(0x06, oaep), (0x30, parameters)] = elements(algorithm)?[..] else {
         return None;
     };
@@ -468,6 +579,38 @@ fn sealed_shape(der: &[u8]) -> Option<()> {
         && elements(cipher)?.first()? == &(0x06, AES256_GCM)
         && encrypted_ok)
         .then_some(())
+}
+
+/// A recipient for the certificate at `cert` as it is, unchecked, for the tests.
+#[cfg(test)]
+pub(crate) fn recipient_of(cert: &Path) -> Recipient {
+    let der = pem_certificate(&fs::read_to_string(cert).unwrap()).unwrap();
+    let id = read_certificate(&der).unwrap().id();
+    Recipient {
+        path: cert.to_path_buf(),
+        id,
+    }
+}
+
+/// The encrypted content's bytes in a sealed file, for the tests that change them.
+#[cfg(test)]
+fn encrypted_content(der: &[u8]) -> Option<&[u8]> {
+    let [(0x30, info)] = elements(der)?[..] else {
+        return None;
+    };
+    let [_, (0xa0, explicit)] = elements(info)?[..] else {
+        return None;
+    };
+    let [(0x30, data)] = elements(explicit)?[..] else {
+        return None;
+    };
+    let (0x30, content) = *elements(data)?.get(2)? else {
+        return None;
+    };
+    match elements(content)?.get(2)? {
+        (0x80, bytes) => Some(bytes),
+        _ => None,
+    }
 }
 
 /// The object identifier first in the algorithm identifier `field` holds.
