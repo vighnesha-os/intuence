@@ -15235,7 +15235,7 @@ Built by lane B on `claude/b21-lane-b-t273` on 2026-12-07, cut from `main` at `b
 
 ### 290. A fuzz finding leaves no copy of its input in a public place (owner item 512; CLAUDE.md §60, §72)
 
-Numbered by the coordinating session on 2026-12-07, on the Chief Security Architect's ruling of the same day (conditions FZ1 to FZ6). Lane C's scheme (S1 to S10) was approved by that session with conditions FS1 to FS8. Built by lane C on `claude/lane-c-t290`, cut from `main` at `be35127b`. An AI review commissioned by the coordinating session read it at `dde0f467`; its rulings R1 to R13 and the Chief Security Architect's conditions FR1 to FR4 (`t290-review-1.md` in that session's notes folder) are met in the commits after. **No person has reviewed it.**
+Numbered by the coordinating session on 2026-12-07, on the Chief Security Architect's ruling of the same day (conditions FZ1 to FZ6). Lane C's scheme (S1 to S10) was approved by that session with conditions FS1 to FS8. Built by lane C on `claude/lane-c-t290`, cut from `main` at `be35127b`. An AI review commissioned by the coordinating session read it at `dde0f467`; its rulings R1 to R13 and the Chief Security Architect's conditions FR1 to FR4 (`t290-review-1.md` in that session's notes folder) are met in the commits after. An AI re-read of those fixes at `adfde695` gave rulings RR1 to RR8, which the Founder agreed with conditions C1 and C2 and the Chief Security Architect with an addition to C1's search (`t290-handover-2.md`); they are met in the commits after `adfde695`. **No person has reviewed it.**
 
 **Why.** The repository, CI's logs and CI's artifacts are public. Until this change, a finding printed its input: libFuzzer writes a failing input as a list of bytes and as Base64, the harnesses' assertions print what they compared, and the fuzz job uploaded `artifacts/` as it was. An input that crashes one of the kernel's parsers is the start of an exploit, so it must not be public before its fix. That a finding exists stays public (FZ6).
 
@@ -15244,23 +15244,25 @@ Numbered by the coordinating session on 2026-12-07, on the Chief Security Archit
   - Only lines that xtask writes reach the job's log: the target, a finding's kind and length, the sealed file's name and SHA-256, and the run count, read from libFuzzer's numbered field `stat::number_of_executed_units` and nothing else.
   - `cargo fuzz build` still prints, since it compiles and runs nothing.
   - In CI, `replay` is refused.
+  - **No message names a finding's file (RR1, C1).** A message, an error or a printed line names a folder or a sealed name (`<target>-<n>.p7m`), never a path made from a finding's file name, its hash or its bytes. A copy of a finding that fails names the folder it was copying into. The whole tool was searched for such a path in a `format!`, a print, a `.display()` or `{:?}`, and an `unwrap` or `expect`: three were found and fixed, the failed copy's, the replay request's and a committed seed's.
 - **Sealing (FZ2; owner item 512; FS1, FS2, FS4; R1, R2, FR1, FR2).** Each finding is sealed to the recipient certificate `tests/fuzz/findings-recipient.pem`, the public half of a key the owner makes and holds: first as it was found, then in its smallest form.
-  - **The order (R2).** Every input of a run is sealed as found before `tmin` starts on any of them. Then each is minimized with the run's own `-timeout` and `-rss_limit_mb`, within 120 s by the clock, after which `tmin` is stopped with everything beneath it. Its smallest form is sealed too, as `<target>-<n>-smallest.p7m`, if it is smaller. Each line is printed as it is made, so a job that ends meanwhile still shows what it sealed.
+  - **The order (R2).** Every input of a run is sealed as found before `tmin` starts on any of them. Then each is minimized with the run's own `-timeout` and `-rss_limit_mb`, within 120 s by the clock, after which `tmin` is stopped with everything beneath it. A host test holds `tmin`'s command to both limits and to that bound, and another that nothing `tmin` started is left running once it is stopped (RR4). Its smallest form is sealed too, as `<target>-<n>-smallest.p7m`, if it is smaller. Each line is printed as it is made, so a job that ends meanwhile still shows what it sealed.
   - **Minimizing.** `cargo fuzz tmin` writes its smaller forms into `tests/fuzz/artifacts/<target>/`, whatever folder the input is in. On `main`, xtask looked for them beside the input, never found them, and reported the input as found. Now the forms that one call of `tmin` made, and only those, are moved beside the input, and the audit searches both places (R8). A form another input left is never taken for this one's, and a move never overwrites a file: it takes a free name (R8).
   - The seal is `openssl cms -encrypt -binary -outform DER -aes-256-gcm -recip <certificate>`, with the key carried by RSAES-OAEP with SHA-256 and MGF1-SHA-256. The `-keyopt` options follow `-recip`, as OpenSSL 4.1.0 requires, and a host test holds the order. The input goes by path.
-  - **OpenSSL writes beside the uploaded folder (FR2).** It writes into `target/fuzz/<target>/sealing/`, on the same file system as `sealed/`. The file is renamed into `sealed/` only once its check has passed, so that folder never holds a file half written or unchecked.
+  - **OpenSSL writes beside the uploaded folder (FR2).** It writes into `target/fuzz/<target>/sealing/`, on the same file system as `sealed/`. The file is renamed into `sealed/` only once its check has passed, so that folder never holds a file half written or unchecked. A test holds that the file checked is the one in `sealing/` (RR5).
   - **The certificate is checked first.** That happens before OpenSSL is looked for and before anything is fetched or built (R13). The file must be exactly one `CERTIFICATE` block and whitespace; anything else, a key block included, stops the run (R1 (a)). Then the certificate is checked against the SHA-256 pinned in `fuzz/seal.rs`; its subject, one common name, `fuzz findings recipient`; its issuer, the same name; its key, RSA of at least 4096 bits; and its extensions. These must be basicConstraints `CA:FALSE` and keyUsage `keyEncipherment`, both critical, as the owner's command makes them, with only the key identifiers beside them. A certificate that fails any of these stops the run.
   - **OpenSSL is given what was checked (R1 (c), FR1).** The run seals to a copy written from the checked DER, `target/fuzz/checked-recipient.pem`, not to the committed file.
   - A certificate past its end date still seals and opens, on the OpenSSL that runs xtask's tests. The end date is a reminder to review the key; the key changes only by the owner's steps.
   - **Each seal is checked (R1 (b)).** After each seal, xtask reads the file's DER. It refuses anything but one AuthEnvelopedData of that shape for one recipient, whose `rid` names the pinned certificate's issuer and serial number. Those two are public, so this check alone would pass another key under the same pair; R1 (c) is what closes that.
   - A seal that fails or is refused leaves no file in either folder. Nothing falls back to the input as it is.
   - Until the owner's certificate is committed with its pin, a finding is reported by its kind and length and is uploaded nowhere.
-- **A control's other failures (R5, R9).** A target's control that stops on a timeout, a lack of memory or a leak, not on a crash, has found something in the harness it shares with the target. That input is kept with the target's findings, sealed and reported as one. The target's sealed folder is emptied before a control's finding is sealed into it. No message says that an input "goes to" anyone: only what is named as sealed leaves the machine, and a CI runner is discarded with its job.
-- **The audit (FZ3 (a), FS5 (a), R4, R6, R7, R8).** `cargo xtask fuzz audit <job output>` searches what `tee` kept of the fuzz step for three things:
+- **A control's other failures (R5, R9).** A target's control that stops on a timeout, a lack of memory or a leak, not on a crash, has found something in the harness it shares with the target. That input is kept with the target's findings, sealed and reported as one. The target's sealed folder is emptied before a control's finding is sealed into it. Both replays of a control's crash, on the control and on the target, carry the run's `-timeout` and `-rss_limit_mb` and are stopped at 120 s by the clock; a replay stopped there is a finding of the harness, sealed and reported as these are (RR3). No message says that an input "goes to" anyone: only what is named as sealed leaves the machine, and a CI runner is discarded with its job.
+- **The audit (FZ3 (a), FS5 (a), R4, R6, R7, R8).** `cargo xtask fuzz audit <job output>` searches what `tee` kept of the fuzz step for four things:
   - libFuzzer's own words, `ERROR: libFuzzer` among them, matched without the process number libFuzzer prints before it (R6);
   - the words of a Rust panic or assertion (`panicked at`, `assertion failed`, `` assertion `left ``, and the `left:` and `right:` lines), since a harness's assertion prints its input in its own `Debug` form, which no list of forms covers (R4);
+  - libFuzzer's name for an input's file, whatever the input: `crash-`, `leak-`, `timeout-`, `oom-`, `slow-unit-` or `minimized-from-` followed by 40 hex digits (RR1);
   - every input the run kept, in each of these forms: the bytes themselves; hex in either case; the two lines libFuzzer prints for the unit it stopped on, its `0x4f,0x0,` list and its ASCII line (a backslash or a double quote with a backslash before it, any other unprintable byte as three octal digits), each held by a test to the lines a local run printed for a made-up input; Base64 with and without its padding; Rust's `escape_ascii`; the decimal list that `Debug` prints; the input's SHA-256; and the SHA-1 in libFuzzer's name for its file, read from that name whatever follows it (R7, R8). Four earlier forms followed no printer and are gone: `\xNN` escapes alone, and `\xNN`, `\xN` or octal escapes beside printable text.
-  - The inputs are the control `smoke_finds`'s crash, which every run keeps, `mldsa65_finds`'s in the `mldsa65` job, and each finding with its minimized forms, in the work folders and in `tests/fuzz/artifacts/<target>/` (R8).
+  - The inputs are the control `smoke_finds`'s crash, which every run keeps, `mldsa65_finds`'s in the `mldsa65` job, and each finding with its minimized forms, a `slow-unit-` file among them, in the work folders and in `tests/fuzz/artifacts/<target>/` (R8).
   - The harness's own tests run without `--nocapture`, their output kept by the test runner, so a passing run prints no panic (R4).
   - CI runs the audit after the fuzz step, whether that step passed or failed.
   - A run whose control kept no input fails the audit, since then nothing would show that the redirect held.
@@ -15268,15 +15270,16 @@ Numbered by the coordinating session on 2026-12-07, on the Chief Security Archit
   - runs xtask under `bash` with `pipefail`, into `tee`;
   - runs the audit with `if: always()`;
   - uploads only `target/fuzz/<target>/sealed`, when the job fails or is cancelled (R2), and caches nothing.
-  - **The allow-list (R3).** A host test holds the job to it:
+  - **The allow-list (R3, RR2).** A host test holds the job to it. The job ends at the next line indented two spaces that starts a key; a comment line, a blank line or a line of spaces does not end it.
     - its `uses:` are exactly the pinned checkout and the pinned upload-artifact;
     - its one upload step is exactly as committed;
     - its commands are exactly its five, in order, and its only shell is `bash`;
     - no line names `gh`, `curl`, `wget` or another program that sends files;
-    - nothing names a cache, a container or a service.
+    - nothing names a cache, a container or a service;
+    - its own keys are exactly the eight it holds: `name`, `needs`, `if`, `runs-on`, `timeout-minutes`, `strategy`, `env` and `steps`; its `env` is `TARGET` alone; and a step's keys are only `name`, `if`, `continue-on-error`, `uses`, `with`, `run` and `shell`. So `defaults:`, a step's `working-directory:` and any other `env` are refused (RR2).
   - **The frame (FR3).** Another host test holds the workflow's frame:
     - its triggers are exactly `pull_request` and `push` to `main`, with no `pull_request_target` or `workflow_run`;
-    - its top-level permissions are `contents: read` alone, and no job's permission goes beyond reading. Three jobs add `actions: read`, to look up the last passing run.
+    - its top-level permissions are `contents: read` alone. Only `changes`, `processors` and `merge-rule` hold a `permissions` key, each exactly `contents: read` and `actions: read`, to look up the last passing run. Any other job's is refused, the fuzz job's among them (RR7; FR3 (a), the Chief Security Architect's ruling).
     - every checkout has `persist-credentials: false`.
   - A third holds that no other workflow, and no other job of `ci.yml`, runs a fuzzer or reaches what one leaves. The session read every workflow.
 - **Records.**
@@ -15354,14 +15357,29 @@ Numbered by the coordinating session on 2026-12-07, on the Chief Security Archit
 | C290-32 | A `pull_request_target` trigger (FR3) | `ci_runs_on_pull_requests_and_main_alone_and_reads_only` |
 | C290-33 | A job with `permissions: write-all` (FR3) | the same |
 | C290-34 | libFuzzer's ASCII line without the backslash before a double quote (R7) | `libfuzzer_s_forms_are_the_ones_it_prints` |
+| C290-35 | A failed copy of a finding names the file it was copying to, as before the re-read (RR1, C1) | `a_failed_copy_of_a_finding_names_no_file_of_it`: the audit's own leak search fails on its output |
+| C290-36 | libFuzzer's name for a file not searched in the job's log (RR1) | `a_name_libfuzzer_gives_an_input_s_file_is_found` |
+| C290-37 | The fuzz job ended at any line not indented past two spaces, as before (RR2, C2) | `ci_uploads_only_sealed_inputs_caches_nothing_and_audits_its_log` |
+| C290-38 | The job's own keys not held to its eight (RR2) | the same |
+| C290-39 | A step's keys not held to the list (RR2) | the same |
+| C290-40 | A replay of a control's crash without `-rss_limit_mb` (RR3) | `a_control_s_replays_carry_the_run_s_limits` |
+| C290-41 | `tmin` without `-timeout` (RR4) | `tmin_runs_with_the_run_s_limits_through_bounded` |
+| C290-42 | `tmin`'s bound 7200 s (RR4) | the same |
+| C290-43 | `bounded` stopping its child alone, leaving the child's own children running (RR4) | `tmin_is_stopped_at_its_bound_with_what_it_started` |
+| C290-44 | The file renamed into `sealed/` first and checked there (RR5) | `openssl_writes_beside_the_uploaded_folder_and_the_file_moves_in_once_checked` |
+| C290-45 | The checked copy written to the run's own file whatever path the caller gives (RR6) | `the_checked_certificate_is_what_openssl_is_given` |
+| C290-46 | Any job allowed a `permissions` key (RR7) | `ci_runs_on_pull_requests_and_main_alone_and_reads_only` |
+| C290-47 | The three jobs allowed any scope that reads (RR7) | the same |
+| C290-48 | A second upload of `target` after an indented comment at the fuzz job's end, in `ci.yml` (C2) | `ci_uploads_only_sealed_inputs_caches_nothing_and_audits_its_log` |
 
 **Limits.**
 - **No certificate is committed yet.** Until the owner's is, nothing is sealed or uploaded. CI has sealed nothing, and the round trips here used throwaway keys.
 - **The audit's search.** It does not search for a form under 8 bytes, which would be found by chance, or for a form it does not know.
-- **What the audit sees.** It sees only the fuzz step's output, as `tee` kept it. A failing harness test prints its panic there and fails the audit too, though it runs committed inputs, not found ones.
-- **R5 is shown by a run.** No host test reaches a target's control: D5 shows a control's timeout sealed and reported.
+- **What the audit sees.** It sees only the fuzz step's output, as `tee` kept it. A failing harness test prints its panic there and fails the audit too, though it runs committed inputs, not found ones. The step after it, `checkout-unchanged.sh`, prints `git status` and `git diff` when it fails; nothing the run writes lands outside the folders `.gitignore` names (`target/`, `tests/fuzz/artifacts/`, `tests/fuzz/corpus/`) or the runner's temporary folder, so neither names an input (RR8).
+- **R5 is held by D5 alone.** No host test reaches a target's control: D5, a run, shows a control's timeout sealed and reported (RR8).
+- **`minimize`'s bound is held partly by reading.** The test runs `minimize_with` with the command `minimize` builds; that `minimize` passes `bounded` to it is one line, read, not tested.
 - **`verify.sh`'s fuzz section** runs the smoke targets and keeps some of libFuzzer's output in its report, on a machine with cargo-fuzz. CI's `toolchain` job installs no cargo-fuzz, so there it records only that it is missing. The FZ4 test fails if any job but the fuzz job names cargo-fuzz.
-- **CI has not run this branch.** Whether the runner's OpenSSL 3.0.13 seals to a certificate past its end date is shown only when CI's `check` job runs xtask's tests there.
+- **CI has not run this branch.** OpenSSL 3.0.13's output first meets `sealed_shape` in batch 22's CI `check` job, which runs xtask's tests on the runner; that job also shows whether it seals to a certificate past its end date. The batch's merge request names the seal tests as passing there, not skipped (RR8).
 - **`VERIFICATION.md` is the Mac's (R12).** It records OpenSSL 4.1.0 at `/opt/homebrew/bin/openssl`. The runner's 3.0.13 at `/usr/bin/openssl` is stated only in `verify.sh`'s comments until CI runs.
 - **FZ5.** Item 455's check is the coordinating session's.
 

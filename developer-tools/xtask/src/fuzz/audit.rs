@@ -40,6 +40,18 @@ const LIBFUZZER_WORDS: [&str; 6] = [
     "stat::number_of_executed_units",
 ];
 
+/// The names libFuzzer and `tmin` give an input's file, each before its SHA-1's 40 hex digits:
+/// [`FINDINGS`]' four, a slow unit's, and `tmin`'s smaller forms'. One in the job's output is
+/// refused whatever input it names, kept here or not (RR1).
+const NAMES: [&str; 6] = [
+    FINDINGS[0],
+    FINDINGS[1],
+    FINDINGS[2],
+    FINDINGS[3],
+    "slow-unit-",
+    "minimized-from-",
+];
+
 /// Words of Rust's own panic and assertion messages (R4): `panicked at`, and the assertion lines
 /// `assert!` and `assert_eq!` print, the latter with the two sides' `Debug` forms after `left:` and
 /// `right:`.
@@ -84,6 +96,9 @@ pub(crate) fn audit(output: &Path, work: &Path, made: &Path) -> Result {
                 word.trim()
             ));
         }
+    }
+    if holds_a_name(&log) {
+        seen.push("a name libFuzzer gives an input's file, a kind and 40 hex digits".to_string());
     }
     let mut searched = 0;
     for k in &kept {
@@ -131,8 +146,7 @@ fn kept_inputs(work: &Path, made: &Path) -> Vec<Kept> {
     {
         for file in fs::read_dir(folder).into_iter().flatten().flatten() {
             let name = file.file_name().to_string_lossy().into_owned();
-            let ours =
-                FINDINGS.iter().any(|f| name.starts_with(f)) || name.starts_with("minimized-from-");
+            let ours = NAMES.iter().any(|f| name.starts_with(f));
             if let (true, Ok(bytes)) = (ours, fs::read(file.path())) {
                 kept.push(Kept {
                     owner: owner.clone(),
@@ -221,6 +235,15 @@ fn libfuzzer_ascii(bytes: &[u8]) -> String {
         .collect()
 }
 
+/// Whether `log` holds one of [`NAMES`] followed by 40 hex digits (RR1).
+fn holds_a_name(log: &[u8]) -> bool {
+    NAMES.iter().any(|name| {
+        log.windows(name.len() + 40).any(|w| {
+            w.starts_with(name.as_bytes()) && w[name.len()..].iter().all(u8::is_ascii_hexdigit)
+        })
+    })
+}
+
 /// Whether `haystack` holds `needle`.
 fn contains(haystack: &[u8], needle: &[u8]) -> bool {
     !needle.is_empty() && haystack.windows(needle.len()).any(|w| w == needle)
@@ -281,6 +304,33 @@ mod tests {
                 "the audit's own words name no form's text: {refused}"
             );
         }
+    }
+
+    #[test]
+    fn a_name_libfuzzer_gives_an_input_s_file_is_found() {
+        // RR1: libFuzzer's name for a file, a kind and its SHA-1, even of an input not kept here.
+        let work = work("names");
+        let log = work.join("job-output.txt");
+        for name in NAMES {
+            fs::write(
+                &log,
+                format!("before\nartifacts/{name}{}\nafter\n", "9a".repeat(20)),
+            )
+            .unwrap();
+            let refused = audit(&log, &work, &work.join("made")).unwrap_err();
+            assert!(
+                refused.contains("a name libFuzzer gives"),
+                "{name}: {refused}"
+            );
+            assert!(!refused.contains("9a9a"), "{refused}");
+        }
+        // 39 digits after a kind, or 40 after a word that is not one, is not such a name.
+        fs::write(
+            &log,
+            format!("crash-{}9\nsealed-{}\n", "9a".repeat(19), "9a".repeat(20)),
+        )
+        .unwrap();
+        assert_eq!(audit(&log, &work, &work.join("made")), Ok(()));
     }
 
     #[test]

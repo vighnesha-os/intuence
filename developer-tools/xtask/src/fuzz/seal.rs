@@ -142,15 +142,20 @@ pub(crate) struct RecipientId {
     serial: Vec<u8>,
 }
 
-/// Where a run writes the checked copy, under the target directory: never uploaded.
-const CHECKED_COPY: &str = "fuzz/checked-recipient.pem";
+/// Where a run writes the checked copy, under the target directory: never uploaded. A test writes
+/// its own elsewhere (RR6).
+pub(crate) const CHECKED_COPY: &str = "fuzz/checked-recipient.pem";
 
 /// The recipient at `root`'s [`RECIPIENT`], held to `pin` ([`RECIPIENT_FINGERPRINT`] in a run),
 /// its subject and its key's size before anything is built or sealed (FS4), and written out
-/// again from its checked DER, which is the file OpenSSL is given (R1 (c), FR1): `None` while
-/// neither the certificate nor a pin is committed, and an error if only one of them is, or if
-/// they do not agree. It starts no program.
-pub(crate) fn recipient_with(root: &Path, pin: Option<&str>) -> Result<Option<Recipient>> {
+/// again from its checked DER to `checked_copy`, which is the file OpenSSL is given (R1 (c),
+/// FR1): `None` while neither the certificate nor a pin is committed, and an error if only one of
+/// them is, or if they do not agree. It starts no program.
+pub(crate) fn recipient_with(
+    root: &Path,
+    pin: Option<&str>,
+    checked_copy: &Path,
+) -> Result<Option<Recipient>> {
     let path = root.join(RECIPIENT);
     let pem = match fs::read_to_string(&path) {
         Ok(pem) => Some(pem),
@@ -161,7 +166,7 @@ pub(crate) fn recipient_with(root: &Path, pin: Option<&str>) -> Result<Option<Re
         (None, None) => Ok(None),
         (Some(pem), Some(pin)) => {
             let (der, id) = checked_recipient(&pem, pin)?;
-            let copy = crate::target_dir().join(CHECKED_COPY);
+            let copy = checked_copy.to_path_buf();
             let written = copy
                 .parent()
                 .map_or(Ok(()), fs::create_dir_all)
@@ -450,8 +455,7 @@ pub(crate) fn seal(
                  hidden log, and nothing is uploaded"
             ));
         }
-        let bytes = fs::read(&staged).map_err(|e| format!("fuzz: {}: {e}", staged.display()))?;
-        check_sealed(&bytes, &recipient.id)?;
+        check_staged(&staged, &recipient.id)?;
         fs::rename(&staged, sealed).map_err(|e| format!("fuzz: {}: {e}", sealed.display()))
     })();
     if outcome.is_err() {
@@ -459,6 +463,22 @@ pub(crate) fn seal(
         let _ = fs::remove_file(sealed);
     }
     outcome
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Each file [`check_staged`] read on this thread, for the test that holds FR2's order (RR5).
+    pub(crate) static CHECKED: std::cell::RefCell<Vec<PathBuf>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Reads `staged`, OpenSSL's output in [`STAGING`], and passes it to [`check_sealed`]: the file
+/// is checked where OpenSSL wrote it, before it is renamed into the folder that is uploaded (FR2).
+fn check_staged(staged: &Path, id: &RecipientId) -> Result {
+    #[cfg(test)]
+    CHECKED.with(|checked| checked.borrow_mut().push(staged.to_path_buf()));
+    let bytes = fs::read(staged).map_err(|e| format!("fuzz: {}: {e}", staged.display()))?;
+    check_sealed(&bytes, id)
 }
 
 /// Where OpenSSL writes `sealed` first: [`STAGING`] beside `sealed`'s folder, under the same

@@ -591,7 +591,8 @@ fn a_recipient_past_its_end_date_still_seals_and_opens() {
 #[test]
 fn the_committed_recipient_and_its_pin_agree() {
     // Until the owner's certificate is committed, neither it nor a pin is (owner item 512).
-    let committed = recipient_with(&repo_root(), RECIPIENT_FINGERPRINT);
+    let copy = folder("committed").join("checked.pem");
+    let committed = recipient_with(&repo_root(), RECIPIENT_FINGERPRINT, &copy);
     match RECIPIENT_FINGERPRINT {
         None => assert_eq!(committed, Ok(None)),
         Some(_) => assert!(matches!(committed, Ok(Some(_))), "{committed:?}"),
@@ -607,7 +608,7 @@ fn the_committed_recipient_and_its_pin_agree() {
         let (_, cert) = pair();
         fs::copy(cert, root.join(RECIPIENT)).unwrap();
         assert!(
-            recipient_with(&root, RECIPIENT_FINGERPRINT)
+            recipient_with(&root, RECIPIENT_FINGERPRINT, &copy)
                 .unwrap_err()
                 .contains("no fingerprint is pinned")
         );
@@ -687,25 +688,35 @@ fn the_checked_certificate_is_what_openssl_is_given() {
     fs::create_dir_all(root.join("tests/fuzz")).unwrap();
     fs::write(root.join(RECIPIENT), format!("\n{pem}\n")).unwrap();
     let pin = pin_of(&pem);
-    let recipient = recipient_with(&root, Some(&pin)).unwrap().unwrap();
-    assert_eq!(recipient.path, target_dir().join(CHECKED_COPY));
+    // RR6: the copy is written where the caller says, here under the test's own folder, and never
+    // at the real run's `target/fuzz/checked-recipient.pem`.
+    let real = target_dir().join(CHECKED_COPY);
+    let before = fs::read(&real).ok();
+    let copy = root.join("checked.pem");
+    let recipient = recipient_with(&root, Some(&pin), &copy).unwrap().unwrap();
+    assert_eq!(recipient.path, copy);
+    assert_eq!(
+        fs::read(&real).ok(),
+        before,
+        "the run's own checked copy was written"
+    );
     // FR1: the file OpenSSL is given is the checked DER written out again, which hashes to the
     // pin; not the committed file, whose whitespace differs.
-    let copy = fs::read_to_string(&recipient.path).unwrap();
-    let der = pem_certificate(&copy).unwrap();
+    let written = fs::read_to_string(&recipient.path).unwrap();
+    let der = pem_certificate(&written).unwrap();
     assert_eq!(
         crate::reproducible::hex(&origin_crypto::Sha256::digest(&der), ""),
         pin
     );
-    assert_eq!(copy, pem_of(&der));
-    assert_ne!(copy, fs::read_to_string(root.join(RECIPIENT)).unwrap());
+    assert_eq!(written, pem_of(&der));
+    assert_ne!(written, fs::read_to_string(root.join(RECIPIENT)).unwrap());
     assert_eq!(recipient.id, recipient_of(cert).id);
     // Another pin, or a key block before the certificate, is refused before anything is written.
     let _ = fs::remove_file(&recipient.path);
-    assert!(recipient_with(&root, Some(&"0".repeat(64))).is_err());
+    assert!(recipient_with(&root, Some(&"0".repeat(64)), &copy).is_err());
     let key_pem = fs::read_to_string(shared_key()).unwrap();
     fs::write(root.join(RECIPIENT), format!("{key_pem}{pem}")).unwrap();
-    assert!(recipient_with(&root, Some(&pin_of(&pem))).is_err());
+    assert!(recipient_with(&root, Some(&pin_of(&pem)), &copy).is_err());
     assert!(!recipient.path.exists());
 }
 
@@ -744,7 +755,14 @@ fn openssl_writes_beside_the_uploaded_folder_and_the_file_moves_in_once_checked(
         version: real.version,
     };
     let sealed = uploaded.join("x.p7m");
+    CHECKED.with(|checked| checked.borrow_mut().clear());
     seal(&noting, &recipient, &input, &sealed, &hidden).unwrap();
+    // RR5: the one file `check_staged` read is OpenSSL's output in the staging folder, so the
+    // check came before the rename into the uploaded folder, and not after it.
+    assert_eq!(
+        CHECKED.with(|checked| checked.take()),
+        [dir.join(STAGING).join("x.p7m")]
+    );
     let noted = fs::read_to_string(&noted).unwrap();
     let out = noted
         .lines()
