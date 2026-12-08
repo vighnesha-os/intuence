@@ -746,26 +746,35 @@ fn the_proposal_notes_each_exemption_once() {
     assert_eq!(found, ["a 1.0.0", "b 2.0.0", "c 3.0.0"]);
 }
 
+/// Every crates.io package of a lock must be in the vetted graph. cargo-vet vets them whether or
+/// not they are built, so item 212's `NEVER_BUILT` excuses none: one it lists, left unvetted, is
+/// refused like any other.
 #[test]
-fn a_vetted_graph_must_hold_every_locked_package_that_is_built() {
+fn a_vetted_graph_must_hold_every_locked_package_from_crates_io() {
     let never: Vec<&str> = NEVER_BUILT
         .iter()
         .filter(|(workspace, _)| *workspace == Workspace::Loom)
         .map(|(_, package)| *package)
         .collect();
+    assert!(!never.is_empty());
     let mut locked = vec![("loom", "0.7.2"), ("matchers", "0.2.0")];
     locked.extend(never.iter().map(|package| package.split_once(' ').unwrap()));
     let lock = cargo_lock(&locked);
-    let vetted: BTreeSet<String> = ["loom 0.7.2", "matchers 0.2.0"].map(String::from).into();
+    let mut all: BTreeSet<String> = ["loom 0.7.2", "matchers 0.2.0"].map(String::from).into();
+    all.extend(never.iter().map(|package| package.to_string()));
+    assert_eq!(unread(&lock, &all), Vec::<String>::new());
+    let mut built_left_out = all.clone();
+    built_left_out.remove("matchers 0.2.0");
     assert_eq!(
-        unread(Workspace::Loom, &lock, &vetted),
-        Vec::<String>::new()
+        unread(&lock, &built_left_out),
+        ["matchers 0.2.0 is in the lock and was not vetted"]
     );
-    let fewer: BTreeSet<String> = ["loom 0.7.2"].map(String::from).into();
-    assert_eq!(unread(Workspace::Loom, &lock, &fewer).len(), 1);
-    let mut more = vetted.clone();
-    more.insert(never[0].to_string());
-    assert_eq!(unread(Workspace::Loom, &lock, &more).len(), 1);
+    let mut never_built_left_out = all.clone();
+    never_built_left_out.remove(never[0]);
+    assert_eq!(
+        unread(&lock, &never_built_left_out),
+        [format!("{} is in the lock and was not vetted", never[0])]
+    );
 }
 
 #[test]

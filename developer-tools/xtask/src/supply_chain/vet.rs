@@ -26,7 +26,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use super::{Line, MEMBER, MEMBER_LINE, NEVER_BUILT, Workspace, markdown, planted, succeed};
+use super::{Line, MEMBER, MEMBER_LINE, Workspace, markdown, planted, succeed};
 use crate::json::Json;
 use crate::{Result, cargo, locked_packages, loom, repo_root, scratch, target_dir};
 
@@ -222,26 +222,19 @@ pub(crate) fn read_report(stdout: &str) -> Verdict {
     read().unwrap_or_else(|e| Verdict::Error(format!("cargo-vet's report: {e}")))
 }
 
-/// The lock's packages from crates.io that a vetted graph left out, each as `name version`, apart
-/// from what is never built ([`NEVER_BUILT`]); and what [`NEVER_BUILT`] lists that was read.
-fn unread(workspace: Workspace, lock: &str, vetted: &BTreeSet<String>) -> Vec<String> {
-    let never: BTreeSet<&str> = NEVER_BUILT
-        .iter()
-        .filter(|(w, _)| *w == workspace)
-        .map(|(_, package)| *package)
-        .collect();
+/// The lock's packages from crates.io that a vetted graph left out, each as `name version`.
+/// cargo-vet vets every package of a lock, whether or not it is built, so item 212's
+/// `NEVER_BUILT`, which is cargo-deny's, excuses nothing here. Run 48027768249's report vetted all
+/// three packages it lists for Loom.
+fn unread(lock: &str, vetted: &BTreeSet<String>) -> Vec<String> {
     let mut problems = Vec::new();
     for package in locked_packages(lock) {
         if package.source.as_deref() != Some(CRATES_IO) {
             continue;
         }
         let named = format!("{} {}", package.name, package.version);
-        match (vetted.contains(&named), never.contains(named.as_str())) {
-            (false, false) => problems.push(format!("{named} is in the lock and was not vetted")),
-            (true, true) => problems.push(format!(
-                "{named} was vetted, and supply_chain.rs's NEVER_BUILT says it is never built"
-            )),
-            _ => {}
+        if !vetted.contains(&named) {
+            problems.push(format!("{named} is in the lock and was not vetted"));
         }
     }
     problems
@@ -517,7 +510,7 @@ fn check_workspace(workspace: Workspace, root: &Path, places: &Places) -> Result
     let what = format!("{} ({}): {CRITERIA}", workspace.name(), workspace.lock());
     let (problems, detail) = match read_report(&printed) {
         Verdict::Vetted(all) => (
-            unread(workspace, &lock, &all),
+            unread(&lock, &all),
             format!("{} third-party packages vetted", all.len()),
         ),
         Verdict::Unvetted(failed) => (

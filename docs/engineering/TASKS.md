@@ -15252,7 +15252,7 @@ Assigned by the coordinating session to lane C under its contract (`t214-contrac
 - **`advisories.yml`:** the job `audit-proposals`, named "audits proposed (cargo-vet)". It runs on the schedule and by hand, never on a pull request. It only reports: a difference does not fail it (Q10).
 
 **How a run is judged.** The judge reads cargo-vet's JSON report, never its exit code. cargo-vet 0.10.3 exits with 255 both when a crate is not vetted and on an error, and writes both to standard output, so anything but one JSON value is an error.
-- **A success** lists the crates vetted fully, partially and with exemptions. Together they must name every third-party package of the lock that is built.
+- **A success** lists the crates vetted fully, partially and with exemptions. Together they must name every package of the lock from crates.io. cargo-vet vets each one whether or not it is built, so item 212's `NEVER_BUILT`, which is cargo-deny's, excuses none (since 2026-12-08, below).
 - **A failure** names each package and the criteria it lacks.
 
 These formats were read from cargo-vet's source at its tag `v0.10.3`. That is a host tool's file format, not operating-system code, so CLAUDE.md §3 does not apply. Nothing of it is copied.
@@ -15321,6 +15321,9 @@ It has 21 planted changes of its own, each named. Seven of them change the commi
   - ChromiumOS's states none.
 
   The fallback is recorded there and below.
+- **Found before the fourth push.** On these stores, KV0's line for Loom would have failed on xtask's own rule, not cargo-vet's. `unread()` refused a vetted package that item 212's `NEVER_BUILT` lists as never built, and cargo-vet vets all three it lists for Loom: `aho-corasick` 1.1.5, `memchr` 2.8.3 and `valuable` 0.1.1. They are in run 48027768249's report, and two of them are exempted in the store. `--propose` judges the report's conclusion alone, so it did not show this.
+  - With the Founder session's approval, `unread()` no longer reads `NEVER_BUILT`, and every package of a lock from crates.io must be vetted.
+  - `NEVER_BUILT` is unchanged, for cargo-deny (item 212).
 
 **Evidence on the development Mac,** which has no cargo-vet:
 - **Turn 1c, at `4651983c`'s tree** (2026-12-07, 18:53 to 18:54 UTC, under `exclusive`, every step bounded):
@@ -15358,7 +15361,7 @@ It has 21 planted changes of its own, each named. Seven of them change the commi
 | C214-1 | The judge: cargo-vet's error not read as one | `an_error_gives_its_messages_and_the_related_ones` |
 | C214-2 | The judge: a success read from two of its three lists (Clippy refuses a loop over one) | `a_success_names_every_package_of_its_three_lists` |
 | C214-3 | The judge: a conclusion it does not know taken as a success | `anything_but_one_report_is_an_error` |
-| C214-4 | A vetted graph that leaves a locked package out passes | `a_vetted_graph_must_hold_every_locked_package_that_is_built` |
+| C214-4 | A vetted graph that leaves a locked package out passes | `a_vetted_graph_must_hold_every_locked_package_from_crates_io` |
 | C214-5 | A control caught by any failure, not the one it expects | `each_control_is_caught_only_by_what_it_expects` |
 | C214-6 | The guard lets any value of GITHUB_ACTIONS through | `the_run_refuses_outside_github_actions` |
 | C214-7 | An exemption's keys compared by count alone (other criteria pass) | `a_store_s_configuration_otherwise_is_refused` |
@@ -15391,6 +15394,7 @@ It has 21 planted changes of its own, each named. Seven of them change the commi
 | C214-34 | `aggregated-from`'s value not checked | `aggregated_from_is_an_https_address_and_nothing_else` |
 | C214-35 | `aggregated-from`: a host without a dot allowed | `aggregated_from_is_an_https_address_and_nothing_else` |
 | C214-36 | `aggregated-from`: a space allowed | `aggregated_from_is_an_https_address_and_nothing_else` |
+| C214-37 | A package item 212's `NEVER_BUILT` lists, left unvetted, passes | `a_vetted_graph_must_hold_every_locked_package_from_crates_io` |
 
 **Still to come, in this order:**
 1. `audits` on these stores, KV0 to KV5 among it. `ci.yml` runs on a pull request and on a push to `main`, so the control branch needs one of those, or a dispatch, for it to run. That is the coordinating session's call.
