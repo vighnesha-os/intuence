@@ -12882,7 +12882,7 @@ origin-kernel: virtio-net initramfs: the fetched image extracted into a fresh VF
 | C253-9 | `start.cmd`'s lines end as on other systems | `the_windows_file_is_whole` |
 | C253-10 | A command of `for` in `start.cmd` has no caret before its outer quotation marks | `the_windows_file_is_whole` |
 | C253-11 | QEMU is given `zoom-to-fit=on`, with which its window opens too small | `a_start_with_a_window_takes_the_one_qemu_has` |
-| C253-12 | `package.yml` runs a script that its pull requests are not looked at for | `the_package_is_started_for_the_same_files_on_main` |
+| C253-12 | `package.yml` runs a script that its pull requests are not looked at for, or a pull request is looked at for other files than a push to `main` (since TASKS item 293) | `the_package_is_started_for_the_same_files_on_main` |
 | C253-13 | Windows' list of processes gives others than those asked for | `both_lists_are_read_by_the_processes_numbers` |
 | C253-14 | A Mac's window is given the words for the other windows | `a_start_with_a_window_takes_the_one_qemu_has` |
 | C253-15 | Files that cannot be read are called damaged | `files_that_cannot_be_read_are_not_called_damaged` |
@@ -15940,3 +15940,31 @@ No boot can catch either plant: the window needs the stop to fall between the th
 | Performance constraints | Within CL72: once a boot, in the proof alone |
 | Required tests | The three host tests; C291-1, C291-2, C291-3a and C291-3b, each Clippy-clean and reaching its own path; the gates above |
 | Acceptance | Each control fails without its fix; `boot-test`, `boot-other-network` and `package-test` pass; the gates pass. Met at `b122ee34`, and at `894c488f` after the review's ruling, under QEMU only. No person has reviewed it |
+
+### 293. The package is started on every host for a pull request that changes the kernel or the loader (TASKS item 253; CLAUDE.md §72, §75)
+
+Assigned by the coordinating session to lane C on 2026-12-08 (`t293-contract.md` in the coordination notes). Ruled by the Founder session the same day: option (a), the test's change, and the control's shape. Built on `claude/lane-c-t293`, from `main` at `bb01af54`.
+
+**Why.** `package.yml` started its jobs for a pull request only when the package's own files changed, and for a push to `main` also when `framekernel/**` or `boot/**` did. Its comment said that any other change of the kernel was booted on the package's machine by `boot-alpha`, part of `boot-matrix`. That holds on Linux alone. `boot-matrix` runs on ci.yml's Linux runners, so a kernel change was first started with macOS's, Windows' and Ubuntu's QEMU, and its package's bytes compared between hosts, after its merge. Batch 22d (TASKS item 291) needed the control branch `ci-control/t291` for the macOS host's timing (the Founder session's R3). No ruling had chosen the narrow list: item 253's rulings of 2026-12-03 are about the boot partition and the package's name.
+
+**What changed.**
+- **`package.yml`:** the pull request's list gains `framekernel/**` and `boot/**`, so the two lists are the same 21 paths. Both comments say why. The jobs stay out of the merge rule: a slow macOS runner delays their result, and the merge waits only on the keeper's reading.
+- **`package_test.rs`:** `the_package_is_started_for_the_same_files_on_main` holds the two lists equal, in the same order, and its failure names what only one list has. Row C253-12 says so. Its other two checks are unchanged: every file named exists, and every script the workflow runs is named.
+
+**The cost** (runs 48067056459, 48047299768 and 47856958624): about 20 runner-minutes a run, of which about 4.5 are on macOS, and 6 to 10 minutes from start to end when runners are free. GitHub's standard runners are free for this public repository (§80). A kernel pull request now runs the package once more than before, and once more for each push to it; a newer push cancels the older run.
+
+**The control** (the Founder session's condition): a draft pull request, never merged, whose diff touches `framekernel/` alone, must start `package.yml`.
+- `ci-control/t293-base`: this item's commit, and one commit that only takes ci.yml's `pull_request` trigger away, so that the control's pull request starts this workflow and not every job of ci.yml.
+- `ci-control/t293`: that, and one comment line in a file under `framekernel/`.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 293 |
+| Objective | A pull request that changes the kernel or the loader starts the package on every host before its merge |
+| Source ownership | `.github/workflows/package.yml`; the one test in `developer-tools/xtask/src/package_test.rs`; row C253-12 |
+| Architecture contract | `t293-contract.md`, ruled on 2026-12-08 |
+| Required dependencies | TASKS item 253's workflow and test |
+| Security invariants | The workflow keeps `contents: read`, no secret, no upload and no cache; nothing is published |
+| Performance constraints | None in what ships: CI only (ADR-0018 V3) |
+| Required tests | The changed test and its planted faults; the 31 quick gates; `xtask`'s tests; Clippy both ways; `cargo xtask check`; the control's pull request on GitHub |
+| Acceptance | The two lists are equal and the test holds them so; the control's pull request starts `package.yml` |

@@ -11,9 +11,12 @@ name: Test the package
 
 on:
   pull_request:
-    # What is in the package besides the kernel and the loader, what makes and starts it, and what
-    # this file uses. Any other change of the kernel is booted on the package's machine by
-    # `boot-alpha`, which is part of boot-matrix.
+    # What is in the package, what makes and starts it, and what this file uses, the whole kernel
+    # and loader among them: a change of the kernel or the loader is started on every host, the Mac
+    # included, before it is merged (TASKS item 293). `boot-alpha` in boot-matrix boots the kernel
+    # on the package's machine on Linux alone, and not with macOS's, Windows' or Ubuntu's QEMU, nor
+    # does it compare the package's bytes between hosts. These jobs are still not among the ones a
+    # merge needs.
     paths:
       - .github/ci/checkout-unchanged.sh
       - .github/ci/enable-kvm.sh
@@ -34,10 +37,12 @@ on:
       - framekernel/src/alpha*
       - origin-version.toml
       - rust-toolchain.toml
+      - framekernel/**
+      - boot/**
   push:
     branches: [main]
-    # The same, and the whole kernel and loader: a merged batch is started here on every system, and
-    # a change of records alone is not.
+    # The same files: a merged batch is started here on every system, and a change of records alone
+    # is not. A host test holds the two lists equal.
     paths:
       - .github/ci/checkout-unchanged.sh
       - .github/ci/enable-kvm.sh
