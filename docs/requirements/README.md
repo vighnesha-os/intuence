@@ -207,6 +207,9 @@ Every answered item of `docs/engineering/OWNER_DECISIONS.md` is named in the "De
 | 498 | none | TASKS item 270's roadmap links the page after the alpha and drops "the diagnostics interface first": the Founder session's decision under item 440. It changes no accepted text, so no row moves. |
 | 499 | none | Three exact lines of TASKS item 269's start files may hold "wrong", with a control: the Founder session's decision under item 440. An exception to a test of a development snapshot's words, which no row carries. |
 | 500 | none | Two exact mark forms, "(expected here)" and "(N of them expected here)", in TASKS item 282's results, with a control: the Founder session's decision under item 440. An exception to the same test, which no row carries. |
+| 512 | none | The private key that CI's fuzz findings are sealed to is the owner's alone, with three conditions on making it, keeping a decrypted input and replacing a lost key: the Founder session's decision under item 440. A rule of keys and of process, which TASKS item 290 carries and no row does. |
+| 513 | none | Page 1's note "One X is expected in this row." goes from every row once a check has ended not checked: the Founder session's decision under item 440. Words of a development snapshot's page, as item 497's. |
+| 514 | none | `supply-chain/*/imports.lock` keeps the imported audit sets' reviewer and publisher fields as cargo-vet writes them, under seven conditions: the Founder session's decision under item 440. A rule of records, which CONTEXT_PROTOCOL §4 and TASKS item 214 carry and no row does. |
 
 ## Scope changes
 
