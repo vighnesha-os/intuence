@@ -1,13 +1,16 @@
 use std::collections::BTreeSet;
+use std::path::Path;
+use std::process::Command;
 
 use super::super::NEVER_BUILT;
 use super::identifiers::{
     ENTRIES, Entry, LIST, excepted_lines, list_problems, matches, published, read_list, scan,
 };
 use super::{
-    CONTROLS, CRITERIA, EXEMPTION_NOTE, Expect, IMPORTS, Tree, Verdict, Workspace, audits_problems,
-    config_problems, exemptions, fits, guard, header_matches, lock_problems, missed, noted,
-    problems, read_report, removed, tables, unread,
+    CHECK, CHECK_OPTIONS, CONTROLS, CRITERIA, EXEMPTION_NOTE, Expect, FMT, IMPORTS, REGENERATE,
+    Tree, Verdict, Workspace, audits_problems, config_problems, exemptions, fits, guard,
+    header_matches, lock_problems, missed, noted, problems, read_report, removed, tables, unread,
+    vet,
 };
 
 /// A made-up address, put together at run time so that no address stands in this file: the
@@ -678,6 +681,54 @@ fn each_control_is_caught_only_by_what_it_expects() {
         ] {
             assert!(missed(control, &blind).is_some(), "{}", control.name);
         }
+    }
+}
+
+/// Each call of cargo-vet, as xtask builds it: the subcommand, a nested one included, before every
+/// option. cargo-vet 0.10.3 refuses an option before a subcommand (`args_conflicts_with_subcommands`
+/// in its `src/cli.rs`, line 21), as CI run 48026109140 showed. cargo-vet is never installed on the
+/// development Mac (item 422 (2)), so this holds the lists; CI runs them.
+#[test]
+fn each_cargo_vet_call_names_its_subcommand_before_any_option() {
+    let (manifest, store) = (Path::new("w/Cargo.toml"), Path::new("s"));
+    let args = |command: Command| -> Vec<String> {
+        command
+            .get_args()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect()
+    };
+    let places = ["--manifest-path", "w/Cargo.toml", "--store-path", "s"];
+    let calls = [
+        (
+            args(vet(manifest, store, CHECK, CHECK_OPTIONS)),
+            [
+                &["vet", "check"][..],
+                &places,
+                &[
+                    "--locked",
+                    "--frozen",
+                    "--no-minimize-exemptions",
+                    "--output-format",
+                    "json",
+                ],
+            ]
+            .concat(),
+        ),
+        (
+            args(vet(manifest, store, REGENERATE[0], &[])),
+            [&["vet", "regenerate", "imports"][..], &places].concat(),
+        ),
+        (
+            args(vet(manifest, store, REGENERATE[1], &[])),
+            [&["vet", "regenerate", "exemptions"][..], &places].concat(),
+        ),
+        (
+            args(vet(manifest, store, FMT, &[])),
+            [&["vet", "fmt"][..], &places].concat(),
+        ),
+    ];
+    for (built, want) in calls {
+        assert_eq!(built, want);
     }
 }
 

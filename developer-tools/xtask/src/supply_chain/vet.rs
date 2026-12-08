@@ -21,7 +21,6 @@
 //!   a copy, and reported. It never writes the tree; a change is a reviewed pull request.
 
 use std::collections::BTreeSet;
-use std::ffi::OsString;
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -426,18 +425,40 @@ fn copy_store(from: &Path, to: &Path) -> Result {
     Ok(())
 }
 
-/// `cargo vet` with the arguments every run gives, then `rest`.
-fn vet(manifest: &Path, store: &Path, rest: &[&str]) -> Command {
+/// `cargo vet <subcommand> --manifest-path <manifest> --store-path <store> <options>`, the
+/// subcommand first. cargo-vet 0.10.3's `Cli` sets clap's `args_conflicts_with_subcommands`
+/// (`src/cli.rs` line 21, tag `v0.10.3`), so an option written before a subcommand is refused
+/// with it: "the subcommand 'regenerate' cannot be used with: --manifest-path <PATH> --store-path
+/// <STORE_PATH>" (CI run 48026109140). Each option used here is declared there with
+/// `global = true`, so it is read after the subcommand, a nested one included.
+fn vet(manifest: &Path, store: &Path, subcommand: &[&str], options: &[&str]) -> Command {
     let mut command = cargo();
     command
         .arg("vet")
+        .args(subcommand)
         .arg("--manifest-path")
         .arg(manifest)
         .arg("--store-path")
         .arg(store)
-        .args(rest);
+        .args(options);
     command
 }
+
+/// The check's subcommand.
+const CHECK: &[&str] = &["check"];
+/// The check's options: no import fetched and no network reached by cargo-vet, and its report in
+/// JSON.
+const CHECK_OPTIONS: &[&str] = &[
+    "--locked",
+    "--frozen",
+    "--no-minimize-exemptions",
+    "--output-format",
+    "json",
+];
+/// The proposal's subcommands before the exemptions are noted, in order.
+const REGENERATE: [&[&str]; 2] = [&["regenerate", "imports"], &["regenerate", "exemptions"]];
+/// The proposal's subcommand after they are noted.
+const FMT: &[&str] = &["fmt"];
 
 /// cargo-vet's check of the workspace at `manifest` against `store`, with nothing fetched by it.
 /// Returns what it wrote to standard output, which is kept among the reports as `label`'s, with
@@ -449,18 +470,7 @@ fn check(manifest: &Path, store: &Path, reports: &Path, label: &str) -> Result<S
         .args(["fetch", "--locked", "--manifest-path"])
         .arg(manifest);
     succeed(&mut fetch, &format!("vet: {label}: cargo fetch"))?;
-    let args: Vec<OsString> = [
-        "--locked",
-        "--frozen",
-        "--no-minimize-exemptions",
-        "--output-format",
-        "json",
-        "check",
-    ]
-    .map(OsString::from)
-    .into();
-    let output = vet(manifest, store, &[])
-        .args(args)
+    let output = vet(manifest, store, CHECK, CHECK_OPTIONS)
         .output()
         .map_err(|e| format!("vet: cannot start cargo: {e}"))?;
     let stdout = String::from_utf8(output.stdout)
@@ -736,19 +746,16 @@ fn proposals(root: &Path, places: &Places) -> Result<Vec<Line>> {
             .top(root, workspace, false)
             .join(workspace.directory())
             .join("Cargo.toml");
-        for step in [
-            &["regenerate", "imports"][..],
-            &["regenerate", "exemptions"],
-        ] {
+        for step in REGENERATE {
             succeed(
-                &mut vet(&manifest, &proposed, step),
+                &mut vet(&manifest, &proposed, step, &[]),
                 &format!("vet: {}: cargo vet {}", workspace.name(), step.join(" ")),
             )?;
         }
         let config = proposed.join("config.toml");
         write(&config, &noted(&read(&config)?))?;
         succeed(
-            &mut vet(&manifest, &proposed, &["fmt"]),
+            &mut vet(&manifest, &proposed, FMT, &[]),
             &format!("vet: {}: cargo vet fmt", workspace.name()),
         )?;
         let label = format!("proposed-{}", workspace.name());
