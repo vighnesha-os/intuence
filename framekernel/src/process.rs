@@ -67,7 +67,7 @@ use crate::quota::{
     Costs, Count, Element, ObjectCounts, Payment, Purse, eight_a_page, footprint, growing,
 };
 pub(crate) use crate::quota::{Limits, MemoryLimits, ObjectLimits};
-use crate::runqueue::{AboveCeiling, Class, QueueError};
+use crate::runqueue::{AboveCeiling, Charge, Class, CpuSums, QueueError};
 use crate::sealed::Damaged;
 use origin_abi::{Error, Handle, signals};
 use origin_frame::objref::ObjectRef;
@@ -546,6 +546,12 @@ pub(crate) struct Process {
     blocked: AtomicU64,
     /// Its threads currently in `wait_one`, for the boot proofs' ordering.
     pub(crate) waiting: AtomicU32,
+    /// Its threads' run time and scaled run time, summed at their switch-outs (ADR-0020 S14; TASKS
+    /// item 103): [`Process::charge_cpu`]. Nothing reads them yet: their reader is ADR-0011's
+    /// accounting interface, under S14's rights, and until then their check is the run queue's
+    /// host tests, which add through the same [`CpuSums`] (the coordinating session's ruling on
+    /// TASKS item 103's Q3, and the review's R-F3).
+    cpu: CpuSums,
 }
 
 impl Process {
@@ -632,6 +638,7 @@ impl Process {
             }),
             ending: SpinLock::new(None),
             blocked: AtomicU64::new(0),
+            cpu: CpuSums::new(),
             waiting: AtomicU32::new(0),
         })
     }
@@ -867,6 +874,15 @@ impl Process {
     /// How often this process's threads blocked in `wait_one`.
     pub(crate) fn blocked(&self) -> u64 {
         self.blocked.load(Ordering::Relaxed)
+    }
+
+    /// Adds what a switch away from one of its threads charged that thread
+    /// ([`crate::runqueue::Account::charge`]; ADR-0020 S14), on the switch's path: under the
+    /// switching processor's queue lock and the thread's record lock, and at an exit under that
+    /// processor's threads table lock as well. [`CpuSums::add`] says how, and where the sums
+    /// saturate: about 124 days of 768 processors at 2.25 GHz, never a wrap.
+    pub(crate) fn charge_cpu(&self, charge: Charge) {
+        self.cpu.add(charge);
     }
 
     /// Starts a thread of this process on processor `cpu`, at the user address `rip` with
