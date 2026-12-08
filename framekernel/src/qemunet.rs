@@ -195,6 +195,73 @@ pub struct Stop {
     pub bus_mastering: BusMastering,
 }
 
+/// A DHCP message the card is given, counted with its frame (TASKS item 291, S3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Dhcp {
+    Discover,
+    Request,
+}
+
+/// What the transmit ring has queued: its frames, and how many of them were DHCP DISCOVERs and REQUESTs. It lives in
+/// the ring, under the ring's lock, and each frame is counted with its kind in the step that queues it (TASKS item
+/// 291, S3). So the stop, which takes the ring, reads the three together, and no DHCP message is counted that is not
+/// among the frames.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Sent {
+    pub frames: u64,
+    pub discovers: u64,
+    pub requests: u64,
+}
+
+impl Sent {
+    /// Counts one frame queued, as a DHCP message of kind `dhcp` if it is one. Saturating: a boot's frames cannot
+    /// come near it.
+    pub fn queued(&mut self, dhcp: Option<Dhcp>) {
+        self.frames = self.frames.saturating_add(1);
+        match dhcp {
+            Some(Dhcp::Discover) => self.discovers = self.discovers.saturating_add(1),
+            Some(Dhcp::Request) => self.requests = self.requests.saturating_add(1),
+            None => {}
+        }
+    }
+}
+
+/// The steps of the card's stop (R2; TASKS item 291, S1), which [`stop_in_order`] runs in their one order.
+pub trait StopSteps {
+    /// Marks the card stopped: a receive that reads the mark, on entry or after its wait, takes no frame.
+    fn mark_stopped(&mut self);
+    /// Takes the rings out of every sender's reach and out of the receive side's re-post, and returns what the
+    /// transmit ring had queued, read in the same hold of its lock as the take.
+    fn take_rings(&mut self) -> Sent;
+    /// Writes device status 0 and reads the reset back: whether it read back 0.
+    fn reset(&mut self) -> bool;
+    /// Masks both MSI-X entries: whether both read back masked.
+    fn mask(&mut self) -> bool;
+}
+
+/// What [`stop_in_order`] found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Stopping {
+    pub sent: Sent,
+    pub reset: bool,
+    pub masked: bool,
+}
+
+/// Runs the card's stop in its one order (TASKS item 291, S1): the card is marked stopped, then its rings are taken,
+/// so that nothing more can be queued or posted to it; only then is it reset and are its interrupts masked. The card
+/// is told nothing after the take.
+pub fn stop_in_order(steps: &mut impl StopSteps) -> Stopping {
+    steps.mark_stopped();
+    let sent = steps.take_rings();
+    let reset = steps.reset();
+    let masked = steps.mask();
+    Stopping {
+        sent,
+        reset,
+        masked,
+    }
+}
+
 impl Stop {
     /// Whether the card was given nothing but DHCP messages.
     pub fn only_dhcp(&self) -> bool {
@@ -307,6 +374,74 @@ mod tests {
 
     const CARD: Mac = Mac([0x52, 0x54, 0x00, 0xAA, 0xBB, 0xCC]);
     const SLIRP: Mac = Mac([0x52, 0x55, 0x0A, 0x00, 0x02, 0x02]);
+
+    /// TASKS item 291, S1: the stop takes the rings after it marks the card stopped and before it resets the card.
+    #[test]
+    fn the_stop_takes_the_rings_before_it_resets_the_card() {
+        struct Card {
+            steps: Vec<&'static str>,
+            sent: Sent,
+        }
+        impl StopSteps for Card {
+            fn mark_stopped(&mut self) {
+                self.steps.push("mark");
+            }
+            fn take_rings(&mut self) -> Sent {
+                self.steps.push("take");
+                core::mem::take(&mut self.sent)
+            }
+            fn reset(&mut self) -> bool {
+                self.steps.push("reset");
+                true
+            }
+            fn mask(&mut self) -> bool {
+                self.steps.push("mask");
+                true
+            }
+        }
+        let mut sent = Sent::default();
+        sent.queued(Some(Dhcp::Discover));
+        let mut card = Card {
+            steps: Vec::new(),
+            sent,
+        };
+        let stopping = stop_in_order(&mut card);
+        assert_eq!(card.steps, ["mark", "take", "reset", "mask"]);
+        assert_eq!(
+            (stopping.sent.frames, stopping.reset, stopping.masked),
+            (1, true, true)
+        );
+        assert_eq!(card.sent, Sent::default(), "taken");
+    }
+
+    /// TASKS item 291, S3: each frame is counted with its kind in one step, so every reading of a ring's counts has
+    /// each DHCP message it counts among its frames, and counts each one queued.
+    #[test]
+    fn a_dhcp_message_is_counted_with_its_frame() {
+        let kinds = [
+            None,
+            Some(Dhcp::Discover),
+            None,
+            Some(Dhcp::Request),
+            Some(Dhcp::Discover),
+        ];
+        let mut sent = Sent::default();
+        for (n, kind) in kinds.into_iter().enumerate() {
+            sent.queued(kind);
+            let so_far = &kinds[..=n];
+            let dhcp = so_far.iter().filter(|kind| kind.is_some()).count();
+            assert_eq!(sent.frames, u64::try_from(so_far.len()).unwrap());
+            assert_eq!(sent.discovers + sent.requests, u64::try_from(dhcp).unwrap());
+        }
+        assert_eq!(
+            sent,
+            Sent {
+                frames: 5,
+                discovers: 2,
+                requests: 1
+            }
+        );
+    }
 
     fn plan() -> Lease {
         Lease {

@@ -34,7 +34,7 @@ use origin_frame::sync::SpinLock;
 
 use crate::console::Console;
 use crate::dma::DeviceDma;
-use crate::qemunet::{self, BusMastering, Stop, Stopped, WhileRequesting};
+use crate::qemunet::{self, BusMastering, Dhcp, Sent, Stop, StopSteps, Stopped, WhileRequesting};
 use crate::txproof::{self, Transmit};
 use crate::wait::WaitQueue;
 
@@ -238,7 +238,8 @@ struct TxRing {
     fault: bool,
     /// Frames are queued that the device was not told of yet.
     unkicked: bool,
-    sent: u64,
+    /// Its frames queued, each DHCP message counted with its frame, under [`TX`]'s lock (TASKS item 291, S3).
+    sent: Sent,
     reclaimed: u64,
 }
 /// The NIC's transmit ring, shared by the boot flow and the receive thread. Locked with
@@ -263,9 +264,11 @@ static TX_TRIES: AtomicU64 = AtomicU64::new(0);
 static TX_WAIT_SHOWN: AtomicBool = AtomicBool::new(false);
 /// How often the device claimed more completions than a ring holds.
 static DEVICE_FAULTS: AtomicU64 = AtomicU64::new(0);
-/// Set by the stop ([`stop_card`]) before it resets the card: the receive thread reads nothing
-/// more from the card's rings and tells it of no buffer, as its sends find no ring (TASKS item 288,
-/// the review's ruling 4).
+/// Set by the stop ([`stop_card`]) before it takes the rings and resets the card (TASKS item 288, the
+/// review's ruling 4; TASKS item 291). What holds, exactly: a receive that reads it after its wait
+/// takes no frame, and one whose read came just before the store may take one frame more, completed
+/// by the card before the stop began; no buffer is posted after the take, which the re-post shares
+/// [`TX`]'s lock with; and the sends find no ring.
 static CARD_STOPPED: AtomicBool = AtomicBool::new(false);
 
 /// The NIC's TX-completion vector (`cpu::NET_TX_VECTOR`), registered at bring-up: counts it
@@ -484,7 +487,7 @@ impl TxRing {
             last_used: 0,
             fault: false,
             unkicked: false,
-            sent: 0,
+            sent: Sent::default(),
             reclaimed: 0,
         })
     }
@@ -538,8 +541,9 @@ impl TxRing {
 
     /// Copies `frame` behind a virtio-net header into a free descriptor's buffer and makes
     /// it available to the device, kicking the device when `kick` (a batch kicks once, at
-    /// its end or when the ring is full). `false` when every descriptor is in flight.
-    fn enqueue(&mut self, frame: &[u8], kick: bool) -> bool {
+    /// its end or when the ring is full). `false` when every descriptor is in flight. A frame queued
+    /// is counted in [`TxRing::sent`], as the DHCP message `dhcp` if it is one, in the same step.
+    fn enqueue(&mut self, frame: &[u8], kick: bool, dhcp: Option<Dhcp>) -> bool {
         let Some(id) = self.free.alloc() else {
             return false;
         };
@@ -566,7 +570,7 @@ impl TxRing {
             *busy = true;
         }
         virtqueue::avail_push(&mut self.q.avail, self.q.size, id);
-        self.sent += 1;
+        self.sent.queued(dhcp);
         if kick {
             self.kick();
         } else {
@@ -618,6 +622,12 @@ fn tx_sleep_for_completion(deadline: u64) -> bool {
 /// the NIC's TX-completion interrupt reports one done (a kernel thread sleeps; the boot flow
 /// yields), for at most [`REPLY_TIMEOUT_NS`]. Returns whether the frame was queued.
 fn transmit_with(frame: &[u8], kick: bool) -> bool {
+    transmit_counted(frame, kick, None)
+}
+
+/// [`transmit_with`], counting the frame as the DHCP message `dhcp` if it is one, in the same hold of
+/// [`TX`]'s lock that queues it (TASKS item 291, S3).
+fn transmit_counted(frame: &[u8], kick: bool, dhcp: Option<Dhcp>) -> bool {
     if virtio::NET_HDR_LEN + frame.len() > DMA_PAGE {
         return false;
     }
@@ -627,7 +637,7 @@ fn transmit_with(frame: &[u8], kick: bool) -> bool {
             let mut ring = TX.lock();
             let ring = ring.as_mut()?;
             ring.reclaim();
-            (!ring.fault).then(|| ring.enqueue(frame, kick))
+            (!ring.fault).then(|| ring.enqueue(frame, kick, dhcp))
         });
         match queued {
             None => return false,
@@ -785,12 +795,26 @@ impl RxRing {
             return None;
         }
         if let Some(id) = self.held.take() {
-            // Its descriptor still describes the same page, so publishing the id is enough.
-            if let Some(posted) = self.posted.get_mut(usize::from(id)) {
-                *posted = true;
+            // Its descriptor still describes the same page, so publishing the id is enough. Posted
+            // only while [`TX`] still holds a ring, in one hold of its lock: the stop takes the ring
+            // under that lock after it sets [`CARD_STOPPED`], so a buffer is posted before the take,
+            // and so before the card is reset, or not at all (TASKS item 291, S1).
+            let reposted = crate::cpu::without_interrupts(|| {
+                let ring = TX.lock();
+                if ring.is_none() {
+                    return false;
+                }
+                if let Some(posted) = self.posted.get_mut(usize::from(id)) {
+                    *posted = true;
+                }
+                virtqueue::avail_push(&mut self.q.avail, self.q.size, id);
+                notify(self.notify_base, self.q.notify_off, self.mul, Q_RX);
+                true
+            });
+            if !reposted {
+                self.held = Some(id);
+                return None;
             }
-            virtqueue::avail_push(&mut self.q.avail, self.q.size, id);
-            notify(self.notify_base, self.q.notify_off, self.mul, Q_RX);
             self.recycled += 1;
         }
         // Checked first as well as inside the wait: otherwise a device whose index always
@@ -809,6 +833,12 @@ impl RxRing {
             .wait_until_deadline(arrived_or_kick, deadline)
             .ok()?;
         RX_BLOCKED.fetch_add(blocked, Ordering::Relaxed);
+        // Read again after the wait (TASKS item 291, S2): a receive that wakes after the stop takes
+        // no frame. One whose read came just before the stop's store may still take one frame, which
+        // the card completed before the stop began; its buffer is then held, never posted again.
+        if CARD_STOPPED.load(Ordering::Acquire) {
+            return None;
+        }
         // The index moved, so a conforming device is now between 1 and a ring's worth ahead.
         if !matches!(
             virtqueue::used_advance(virtqueue::used_idx(&used), last, self.q.size),
@@ -869,8 +899,9 @@ fn build_frame(
 }
 
 /// Queues a DHCP message (broadcast), wrapped in UDP (68 → 67), IPv4 and Ethernet, without a kick:
-/// the wait for its reply sends it ([`RxRing::recv`]). Counts it in `queued` once it is queued.
-fn transmit_dhcp(our_mac: Mac, dhcp: &[u8], damage: bool, queued: &AtomicU64) -> bool {
+/// the wait for its reply sends it ([`RxRing::recv`]). Counted as `kind` with its frame, under the ring's lock
+/// (TASKS item 291, S3).
+fn transmit_dhcp(our_mac: Mac, dhcp: &[u8], damage: bool, kind: Dhcp) -> bool {
     let any = Ipv4([0, 0, 0, 0]);
     let bcast = Ipv4([255, 255, 255, 255]);
     let mut udp = [0u8; 640];
@@ -904,11 +935,7 @@ fn transmit_dhcp(our_mac: Mac, dhcp: &[u8], damage: bool, queued: &AtomicU64) ->
     ) else {
         return false;
     };
-    let done = transmit_with(&frame[..fl], false);
-    if done {
-        queued.fetch_add(1, Ordering::Relaxed);
-    }
-    done
+    transmit_counted(&frame[..fl], false, Some(kind))
 }
 
 /// QEMU's user-networking gateway, the address the datapath resolves by ARP once the lease is
@@ -1118,9 +1145,6 @@ const DHCP_ATTEMPTS: u32 = 4;
 const DHCP_INJECT_LOST_DISCOVER: bool = true;
 /// DHCP messages retransmitted after a timeout.
 static DHCP_RETRANSMITS: AtomicU64 = AtomicU64::new(0);
-/// The DISCOVERs and REQUESTs the card was given, retransmissions included (TASKS item 288, R2).
-static DHCP_DISCOVERS: AtomicU64 = AtomicU64::new(0);
-static DHCP_REQUESTS: AtomicU64 = AtomicU64::new(0);
 /// How the DHCP exchange ended ([`Exchange::code`]), stored by the receive thread before `RX_DONE`.
 static RX_EXCHANGE: AtomicU64 = AtomicU64::new(0);
 
@@ -1408,7 +1432,7 @@ fn dhcp_lease(rx: &mut RxRing, our_mac: Mac) -> Exchange {
     // retransmitted when no reply comes within an attempt. `offered` holds the OFFER's lease
     // while the last message is the REQUEST.
     let mut last = client.start(xid);
-    let mut counted = &DHCP_DISCOVERS;
+    let mut counted = Dhcp::Discover;
     let mut offered: Option<dhcp::Lease> = None;
     transmit_dhcp(our_mac, &last, DHCP_INJECT_LOST_DISCOVER, counted);
     let attempt = || crate::time::monotonic_nanos().saturating_add(DHCP_ATTEMPT_NS);
@@ -1450,7 +1474,7 @@ fn dhcp_lease(rx: &mut RxRing, our_mac: Mac) -> Exchange {
                 else {
                     return Exchange::Stopped(Stopped::NotQemus);
                 };
-                (counted, offered) = (&DHCP_REQUESTS, Some(offer));
+                (counted, offered) = (Dhcp::Request, Some(offer));
                 transmit_dhcp(our_mac, &request, false, counted);
                 last = request;
                 (deadline, misses) = (attempt(), 0);
@@ -1472,7 +1496,7 @@ fn dhcp_lease(rx: &mut RxRing, our_mac: Mac) -> Exchange {
                     return Exchange::Failed;
                 };
                 xid = next;
-                (counted, offered) = (&DHCP_DISCOVERS, None);
+                (counted, offered) = (Dhcp::Discover, None);
                 transmit_dhcp(our_mac, &discover, false, counted);
                 last = discover;
                 (deadline, misses) = (attempt(), 0);
@@ -1547,11 +1571,13 @@ extern "sysv64" fn net_thread(_: u64) -> ! {
     crate::sched::finish(|| RX_DONE.store(1, Ordering::Release))
 }
 
-/// R2's stop (TASKS item 288): resets the card and reads the reset back, then masks both of its
-/// MSI-X entries, before the rings it was given are taken out of [`TX`] and [`SETUP`], so that
-/// nothing can send through them again: every send path finds no ring and returns false at once,
-/// and a sender already asleep for a full ring finds none at its deadline. [`CARD_STOPPED`] is set
-/// first, so the receive thread reads nothing more from the card and tells it of no buffer.
+/// R2's stop (TASKS item 288), in the order of TASKS item 291's S1 ([`qemunet::stop_in_order`]):
+/// [`CARD_STOPPED`] is set; the rings the card was given are taken out of [`TX`] and [`SETUP`], with
+/// the ring's counts read in the same hold of its lock (S3), so that nothing more is queued or posted
+/// to the card: every send path finds no ring and returns false at once, a sender already asleep
+/// for a full ring finds none at its deadline, and the receive thread posts no buffer; only then is
+/// the card reset, the reset read back, and both of its MSI-X entries masked. The card is told
+/// nothing after the take.
 ///
 /// Bus mastering stays on when the reset read back 0 and the device broke no ring's rules (the
 /// coordinating session's ruling on question 3): the bus-mastering proof after the drivers holds
@@ -1565,17 +1591,9 @@ extern "sysv64" fn net_thread(_: u64) -> ! {
 ///   `DeviceDma::page` keeps each page for ever (dma.rs:61-64), and a frame has no `Drop`. That
 ///   rests on QEMU being trusted (AC1); the system model names the missing domain (SF-9, T6).
 fn stop_card(common: MmioRegion, at: Address, why: Stopped) -> Stop {
-    CARD_STOPPED.store(true, Ordering::Release);
-    common.write8(reg::DEVICE_STATUS, 0);
-    let reset = reset_completed(common);
-    let masked = mask_msix();
-    let queued = crate::cpu::without_interrupts(|| {
-        let queued = TX.lock().take().map_or(0, |ring| ring.sent);
-        *SETUP.lock() = None;
-        queued
-    });
+    let stopping = qemunet::stop_in_order(&mut CardStop { common });
     let faulted = DEVICE_FAULTS.load(Ordering::Relaxed) != 0;
-    let bus_mastering = if reset && !faulted {
+    let bus_mastering = if stopping.reset && !faulted {
         BusMastering::LeftOn
     } else if crate::pcie::clear_bus_master(at).is_ok() {
         BusMastering::Cleared
@@ -1584,15 +1602,46 @@ fn stop_card(common: MmioRegion, at: Address, why: Stopped) -> Stop {
     };
     Stop {
         why,
-        queued,
-        discovers: DHCP_DISCOVERS.load(Ordering::Relaxed),
-        requests: DHCP_REQUESTS.load(Ordering::Relaxed),
+        queued: stopping.sent.frames,
+        discovers: stopping.sent.discovers,
+        requests: stopping.sent.requests,
         interrupts: NET_IRQS.load(Ordering::Relaxed),
         wakes: NET_WAKES.load(Ordering::Relaxed),
         faulted,
-        reset,
-        masked,
+        reset: stopping.reset,
+        masked: stopping.masked,
         bus_mastering,
+    }
+}
+
+/// The card's stop, step by step, which [`qemunet::stop_in_order`] runs in its one order (TASKS item
+/// 291, S1).
+struct CardStop {
+    common: MmioRegion,
+}
+
+impl StopSteps for CardStop {
+    fn mark_stopped(&mut self) {
+        CARD_STOPPED.store(true, Ordering::Release);
+    }
+
+    /// Takes [`TX`] and [`SETUP`] with interrupts disabled, reading the ring's counts in the same
+    /// hold of its lock: after this no sender finds a ring, and no buffer is posted ([`RxRing::recv`]).
+    fn take_rings(&mut self) -> Sent {
+        crate::cpu::without_interrupts(|| {
+            let sent = TX.lock().take().map_or(Sent::default(), |ring| ring.sent);
+            *SETUP.lock() = None;
+            sent
+        })
+    }
+
+    fn reset(&mut self) -> bool {
+        self.common.write8(reg::DEVICE_STATUS, 0);
+        reset_completed(self.common)
+    }
+
+    fn mask(&mut self) -> bool {
+        mask_msix()
     }
 }
 
@@ -1964,7 +2013,12 @@ pub(crate) fn prove(
     // sender was left waiting, and whether a batch showed a sender wait for a full ring.
     let (sent, reclaimed, free, ring_fault) = crate::cpu::without_interrupts(|| {
         TX.lock().as_ref().map_or((0, 0, 0, false), |ring| {
-            (ring.sent, ring.reclaimed, ring.free.available(), ring.fault)
+            (
+                ring.sent.frames,
+                ring.reclaimed,
+                ring.free.available(),
+                ring.fault,
+            )
         })
     });
     let transmit = Transmit {
