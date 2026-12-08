@@ -1100,7 +1100,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - no audit recorded in ORIGINS' name until a person performs one (item 422 (4));
       - cargo-audit is not added (item 422 (1)).
     - **First:** a contract. It settles the version, which audit sets are imported and why each is trusted, how many of the 40 crates they cover, how the Loom workspace's lock is given to the tool (as for item 212), and the negative controls: a crate with no audit, and an exemption removed.
-    - **State:** the contract was ruled on 2026-12-07, with owner item 514 on the reviewers' names. Its code is built by lane C on `claude/lane-c-t214`, and its entry is under "Task contracts". The first stores with imports were committed on 2026-12-08, from CI's `--propose` run. `audits`, with KV0 to KV5, waits for a run of `ci.yml` on them.
+    - **State:** the contract was ruled on 2026-12-07, with owner item 514 on the reviewers' names. Its code is built by lane C on `claude/lane-c-t214`, and its entry is under "Task contracts". The first stores with imports were committed on 2026-12-08, from CI's `--propose` run. `audits` ran on them the same day, on the control branch (run 48047486005): KV0 passed on all three stores, and KV1 to KV5 were each caught. The item lands at `08a3f7b9` with its merge of `main`, without the control commit.
 
 213. **Whether the kick case's verdict sees the phase (TASKS item 207's controls C207-1 and C207-2; ADR-0013). Numbered by the coordinating session on 2026-11-30; lane A, batch 13.**
     - **Why:**
@@ -15355,6 +15355,15 @@ It has 21 planted changes of its own, each named. Seven of them change the commi
   - C214-8, changed with the rule, and C214-27 to C214-36 each made their test fail;
   - the 31 quick gates passed.
   - A first try, at the same change, failed one test: its expected key list lacked the fixture's new `aggregated-from`. The list was fixed.
+- **Turn 8, at the fix `08a3f7b9`** (2026-12-08, 10:07 to 10:08 UTC, the same way):
+  - `xtask`'s 944 tests pass, and Clippy is clean both ways;
+  - C214-4, changed with the rule, and C214-37 each made their test fail;
+  - the 31 quick gates passed.
+- **Turns 7 and 9, at the control commits** `e220b8ce` and `5dafa3b1`, which never land (2026-12-08, 10:00 to 10:01 and 11:10 to 11:11 UTC; failures recorded without stopping). Both gave the same counts:
+  - 28 of the 31 quick gates and 930 of `xtask`'s 944 tests pass;
+  - `gate-kani`, `gate-deny`, `gate-merge-rule` and 14 tests fail, each reading a job or text of `ci.yml` that the control removes;
+  - `e220b8ce` sat on the stores' commit, before the fix, and was not pushed. A first try of turn 9 was cut by its own time limit as the machine came free, and left nothing running.
+- **The quick gates ran again on the commit with these records.**
 
 | Fault | What it plants | The test it fails |
 |---|---|---|
@@ -15396,9 +15405,29 @@ It has 21 planted changes of its own, each named. Seven of them change the commi
 | C214-36 | `aggregated-from`: a space allowed | `aggregated_from_is_an_https_address_and_nothing_else` |
 | C214-37 | A package item 212's `NEVER_BUILT` lists, left unvetted, passes | `a_vetted_graph_must_hold_every_locked_package_from_crates_io` |
 
-**Still to come, in this order:**
-1. `audits` on these stores, KV0 to KV5 among it. `ci.yml` runs on a pull request and on a push to `main`, so the control branch needs one of those, or a dispatch, for it to run. That is the coordinating session's call.
-2. Then the records gain each control's verdict, a line in the provenance for each set with the date of its import (2026-12-08), and row S60-04's next state.
+**KV0 to KV5 on CI (2026-12-08).** `ci.yml` runs on a pull request and on a push to `main` alone. A pull request from the branch would not have run it, since the branch conflicted with `main` and GitHub made no merge ref. So, by the Founder session's ruling (option 1), a control commit that never lands, `5dafa3b1`, keeps `ci.yml`'s job `audits` alone and runs it on a push to `ci-control/t214`:
+- It sits on `08a3f7b9`, the fix of `unread()` above.
+- The job's steps are its own. Its `needs:` and `if:` are dropped, since they read a job that is not in that file.
+- **Run 48047486005,** job "audits (cargo-vet)": success, each of its 8 lines as it must be, as read by the coordinating session.
+
+| Control | Expected | Run 48047486005 |
+|---|---|---|
+| KV0, repository | passes | passed: no third-party package |
+| KV0, fuzz | passes | passed: 10 third-party packages vetted |
+| KV0, loom | passes | passed: 30 third-party packages vetted |
+| KV1 | a failure naming `libfuzzer-sys` 0.4.13 | caught |
+| KV2 | a failure naming `loom` 0.7.2 | caught |
+| KV3 | a failure naming `smallvec` 0.6.13 | caught |
+| KV4 | a failure naming `matchers` 0.2.0 | caught |
+| KV5 | an error: `imports.lock` no longer matches the imports | caught: "imports.lock is out-of-date" |
+
+- The coordinating session cleared the item's KV acceptance at `08a3f7b9` on 2026-12-08.
+- KV3's relock is the run's only fetch beyond the locks, on CI alone, as ruled on 2026-12-07 (`smallvec` 0.6.13, with `maybe-uninit` 2.0.0 allowed). Neither is built.
+- **The records:**
+  - the provenance names each imported set with the date of its import, 2026-12-08, under cargo-vet's entry;
+  - row S60-04 (dependency inventory) gains the stores and `vet-gate`. Its state stays `built`, since this records who reviewed each host-only crate, and no one inventory yet lists every dependency of every shipped artifact, tool and firmware.
+
+**Still to come:** the merge of `main` into the branch, and the gates at its head, `cargo xtask check` among them. The item lands at `08a3f7b9` with that merge. The control commit never lands.
 
 `NOTICE.md` links the LLVM exception's text, in wasmtime's `LICENSE` at a fixed commit, rather than copying it. The Apache License 2.0's text is in the repository's `LICENSE-APACHE`.
 
