@@ -344,3 +344,4 @@ pub use kernel::kernel_main;
 pub(crate) use kernel::{COM1_BASE, INITRAMFS_IMAGE, check_initramfs};
 #[cfg(target_os = "none")]
 pub(crate) use origin_frame::{cpu, firmware, iommu, memory, phys, smp, timer, vm};
+// TASKS 293: the control of a pull request whose diff touches framekernel/ alone. Never merged.
