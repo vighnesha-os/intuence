@@ -1104,6 +1104,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - cargo-audit is not added (item 422 (1)).
     - **First:** a contract. It settles the version, which audit sets are imported and why each is trusted, how many of the 40 crates they cover, how the Loom workspace's lock is given to the tool (as for item 212), and the negative controls: a crate with no audit, and an exemption removed.
     - **The names in its locks** (owner item 514, decided by the Founder session under item 440 on 2026-12-07): `supply-chain/*/imports.lock` keeps the imported sets' reviewer fields and crates.io publisher entries exactly as cargo-vet writes them, and they are copied nowhere else, under seven conditions, Q14-1 to Q14-7, on the decision sheet. The identifier scan and the keeper's pre-push scan share one exception list, with a control (Q14-6), and the coordinating session reads the first lock in full before it is committed (Q14-7).
+    - **State:** the contract was ruled on 2026-12-07, with owner item 514 on the reviewers' names. Its code is built by lane C on `claude/lane-c-t214`, and its entry is under "Task contracts". The first stores with imports were committed on 2026-12-08, from CI's `--propose` run. `audits` ran on them the same day, on the control branch (run 48047486005): KV0 passed on all three stores, and KV1 to KV5 were each caught. The item lands at `08a3f7b9` with its merge of `main`, without the control commit.
 
 213. **Whether the kick case's verdict sees the phase (TASKS item 207's controls C207-1 and C207-2; ADR-0013). Numbered by the coordinating session on 2026-11-30; lane A, batch 13.**
     - **Why:**
@@ -15257,6 +15258,231 @@ Built by lane B on `claude/b21-lane-b-t273` on 2026-12-07, cut from `main` at `b
 | Performance constraints | None |
 | Required tests | The name tests; the test that refuses each old name, with its control; the AMD IOMMU boot that checks the marker; `package-test`; the 31 quick gates |
 | Acceptance | No old name printed or quoted; the control found; the AMD IOMMU boot, `package-test` and the gates pass |
+
+### 214. cargo-vet on CI, in imports-only mode (owner items 422 and 514; CLAUDE.md §4, §5 and §60; row S60-04)
+
+Assigned by the coordinating session to lane C under its contract (`t214-contract.md` in the coordination notes). Ruled on 2026-12-07 (`t214-ruling.md`): Q1 to Q13, with R1 to R5. Q14, the reviewers' names, is owner item 514, decided by the Founder session under item 440, with Q14-1 to Q14-7. Built on `claude/lane-c-t214`, on `main` at `2d356288`, 2026-12-07.
+
+**What was built.**
+- **`.github/ci/install-cargo-vet.sh`:** cargo-vet 0.10.3 from crates.io. Its crate is checked against a pinned SHA-256 before it is unpacked, and the tool is built from the lock it carries. It is installed on CI alone (item 422 (2)).
+- **`developer-tools/xtask/src/supply_chain/vet.rs`,** beside item 212's cargo-deny in `supply_chain.rs`:
+  - `cargo xtask vet` checks each of the three lock files against its own store, `supply-chain/repository/`, `supply-chain/fuzz/` and `supply-chain/loom/`, with `--locked --frozen`. So no audit is fetched and no network is reached. Then it runs the controls. It refuses outside GitHub Actions.
+  - `cargo xtask vet --propose` regenerates each store in a copy from the imports as they stand that day, notes each exemption, checks the copy as a pull request would, and reports the difference. It never writes the tree.
+  - `cargo xtask vet-gate`, in `check`, needs no cargo-vet. It is below.
+- **`supply_chain/vet/identifiers.rs`:** the one list of where a third party's name, e-mail address or crates.io account may stand (Q14-6), and the rule that reads it. Both `vet-gate` and the keeper's scan before a push use them.
+- **The stores:** for each of the three workspaces, `config.toml`, an `audits.toml` with no audit, and an `imports.lock`. Each crate is held to `safe-to-run`, since none ships. The fuzzers' and Loom's stores import the five sets ruled in Q3. The repository's has no third-party crate and imports none.
+- **`supply-chain/NOTICE.md`** (R1): each set, its address and its licence, Bytecode Alliance's LLVM exception among them. It also says where the reviewers' fields may stand and how a person named there may ask to be removed (Q14-3, Q14-4).
+- **`supply-chain/IDENTIFIER_EXCEPTIONS`:** four lines, each with the path pattern `supply-chain/*/imports.lock` and one key: `who`, `user-id`, `user-login` or `user-name`.
+- **`ci.yml`:** the job `audits`, named "audits (cargo-vet)". Its path rule is `supply-chain`'s: skipped for a change of documents only (R3). It is in `merge_rule.rs` and in `merge-rule`'s `needs:`.
+- **`advisories.yml`:** the job `audit-proposals`, named "audits proposed (cargo-vet)". It runs on the schedule and by hand, never on a pull request. It only reports: a difference does not fail it (Q10).
+
+**How a run is judged.** The judge reads cargo-vet's JSON report, never its exit code. cargo-vet 0.10.3 exits with 255 both when a crate is not vetted and on an error, and writes both to standard output, so anything but one JSON value is an error.
+- **A success** lists the crates vetted fully, partially and with exemptions. Together they must name every package of the lock from crates.io. cargo-vet vets each one whether or not it is built, so item 212's `NEVER_BUILT`, which is cargo-deny's, excuses none (since 2026-12-08, below).
+- **A failure** names each package and the criteria it lacks.
+
+These formats were read from cargo-vet's source at its tag `v0.10.3`. That is a host tool's file format, not operating-system code, so CLAUDE.md §3 does not apply. Nothing of it is copied.
+
+**The controls.** Each plants one fault in a copy, never in the tree, and is caught only when the report names what it expects. A control not caught fails the job.
+
+| Control | Fault | Expected |
+|---|---|---|
+| KV0 | none: the real check of all three stores | passes |
+| KV1 | `libfuzzer-sys`'s exemption taken out of the fuzzers' store | a failure naming `libfuzzer-sys` 0.4.13 |
+| KV2 | `loom`'s exemption taken out of Loom's store | a failure naming `loom` 0.7.2 |
+| KV3 | `smallvec` 0.6.13 added to `developer-tools/onbf-sign` in the repository's copy, relocked as item 212's K4 is | a failure naming `smallvec` 0.6.13 |
+| KV4 | the imported audits of `matchers` taken out of Loom's `imports.lock` | a failure naming `matchers` 0.2.0 |
+| KV5 | the `zcash` import taken out of the fuzzers' `config.toml` | an error: `imports.lock` no longer matches the imports |
+
+KV3 is not a Git crate, as the contract first proposed (Q12, ruled 2026-12-07 14:17Z). cargo-vet 0.10.3 counts a crate as third-party only if it comes from crates.io or its policy says so, so a Git dependency is never vetted. Git sources stay refused by `deny.toml` (`unknown-git = "deny"`, `allow-git = []`) and by item 212's own K3.
+
+**The gate.** `vet-gate` holds:
+- the version and digest in the installer and the provenance;
+- one store for each lock file, and no file in `supply-chain/` but the stores', the notice and the list;
+- each store's imports, by name and address, since `--locked` compares names alone;
+- no audit, wildcard audit or trust entry in any `audits.toml`;
+- each exemption at `safe-to-run`, with Q5's note, for a package in its lock, or for a crate in its lock at the version where an imported delta of that crate starts (below);
+- in each `imports.lock`, only the tables and fields Q14-7 allows, and `aggregated-from` only in the form cleared on 2026-12-08 (below);
+- `NOTICE.md`'s rows naming exactly the imported sets (R1);
+- the reviewers' fields only where `IDENTIFIER_EXCEPTIONS` allows them, judged over each listed file whole; an e-mail address anywhere else in `supply-chain/` is refused (Q14-6);
+- no path that list matches on the site's list, `developer-tools/public-index/files.json` (R5);
+- both jobs' texts, and the texts that KV3 and KV5 plant.
+
+It has 21 planted changes of its own, each named. Seven of them change the committed stores: an address in an imported note of one line and in one of several, an address in an `aggregated-from`, one that is not https, one with another query, an unknown key in an imported audit, and an exemption moved to a version no imported delta starts at. The identifier list has controls a to h, with a2 and g2 (Q14-6's agreed form).
+
+**What the job counts become (R3).** `main`'s CI run 47856958718, at `2d356288`, ran 43 jobs, so a full run now runs 44. A run for documents alone shows `audits` among its skipped jobs, as it shows `supply-chain`. The ruling's figures, 36 and 37, were older than batch 21.
+
+**The rename (R2).** The fuzzers' store names `origin-fuzz` and `origin-fuzz-harness` in its policies. The contract of the later rename (TASKS item 215's successor) must list `supply-chain/` among the files it renames, beside `deny.toml`. A policy for a crate not in the graph is refused by cargo-vet, so a miss shows.
+
+**The first stores (2026-12-08).**
+- **The control branch.** `ci-control/t214` was pushed at `c0bf25e6` with the Founder session's word. Advisories run 48026109140 failed before cargo-vet read anything: xtask wrote the options before the subcommand, which cargo-vet 0.10.3 refuses (`args_conflicts_with_subcommands`, its `src/cli.rs` line 21). `213fc206` writes every call as `cargo vet <subcommand> <options>`, and a host test holds each argument list.
+- **Run 48027768249,** at `213fc206`: both jobs passed. The proposal kept the repository's store as it was (no exemption, `imports.lock` unchanged), and proposed 9 exemptions for the fuzzers' store and 21 for Loom's. Its last step checked each proposed store with `--locked --frozen`, and each passed, so `--frozen` works.
+- **Its artifact,** `cargo-vet-proposed` (16153266634, 7,063 bytes), was downloaded on the owner's own word and read in full by the coordinating session (Q14-7).
+  - Every crate version its reports name is in the three locks. KV3's `smallvec` 0.6.13 and `maybe-uninit` 2.0.0 were not fetched: they come with `audits`.
+  - Its nine files are committed byte for byte. No one edited them.
+- **The counts:**
+
+| Store | Exemptions | Imported entries | Reviewers | Vetted fully, partly, by exemption |
+|---|---|---|---|---|
+| repository | 0 | 0 | 0 | no third-party crate |
+| fuzz | 9 | 10: bytecode-alliance 3, google 1, mozilla 6 | 5 | 1, 3, 6 |
+| loom | 21 | 27: bytecode-alliance 11, embark-studios 1, google 2, mozilla 12, zcash 1 | 13 | 9, 1, 20 |
+
+  One imported note names a person.
+- **Item 514, clarified 2026-12-08 by the Founder session:** imported notes included. Item 514 covers the imported audits' text exactly as cargo-vet writes it into `supply-chain/*/imports.lock`: `notes` as well as `who` and the publisher entries. Q14-1 (never edited), Q14-2 (copied nowhere) and Q14-6 (an e-mail address in `notes` still refused) stand. `NOTICE.md` says so (Q14-3).
+- **`aggregated-from`, cleared by the Founder session on 2026-12-08** under item 514's terms. It is allowed exactly as cargo-vet writes it, as one string holding an https address:
+  - no `@` anywhere;
+  - no fragment;
+  - no query but exactly `format=TEXT`, the form googlesource.com serves a file's text in.
+
+  Anything else in it, and any other key, is refused. `vet-gate` holds this, with its own test and with controls on the committed stores.
+- **Exemptions at older versions (the narrowed rule, accepted 2026-12-08).** cargo-vet's regeneration exempts some crates at an older base version, from which imported delta audits chain to the version the lock holds:
+  - fuzz: `find-msvc-tools` 0.1.0, `getrandom` 0.4.1, `r-efi` 5.2.0;
+  - loom: `find-msvc-tools` 0.1.0.
+
+  `vet-gate` lets an exemption stand at a version the lock does not hold only if the lock holds that crate from crates.io, and an imported delta of it in the same store's `imports.lock` starts at that version.
+- **The licences (G2, ruled (A) by the Founder session).** Each set's own audits file is under Apache-2.0, as `NOTICE.md`'s table says. Three sets are aggregates, and `NOTICE.md` lists each upstream file their entries come from, with its own licence as found:
+  - glean's is MPL-2.0;
+  - firefox's is not identified (NOASSERTION; the repository's default is MPL-2.0);
+  - ChromiumOS's states none.
+
+  The fallback is recorded there and below.
+- **Found before the fourth push.** On these stores, KV0's line for Loom would have failed on xtask's own rule, not cargo-vet's. `unread()` refused a vetted package that item 212's `NEVER_BUILT` lists as never built, and cargo-vet vets all three it lists for Loom: `aho-corasick` 1.1.5, `memchr` 2.8.3 and `valuable` 0.1.1. They are in run 48027768249's report, and two of them are exempted in the store. `--propose` judges the report's conclusion alone, so it did not show this.
+  - With the Founder session's approval, `unread()` no longer reads `NEVER_BUILT`, and every package of a lock from crates.io must be vetted.
+  - `NEVER_BUILT` is unchanged, for cargo-deny (item 212).
+
+**Evidence on the development Mac,** which has no cargo-vet:
+- **Turn 1c, at `4651983c`'s tree** (2026-12-07, 18:53 to 18:54 UTC, under `exclusive`, every step bounded):
+  - `xtask`'s 941 tests pass, 32 of them this module's;
+  - Clippy is clean on the binary and on all targets;
+  - `vet-gate`, `deny-gate`, `merge-rule-gate` and `provenance-gate` pass;
+  - `cargo xtask vet` refuses outside GitHub Actions and starts nothing.
+- **Three fixes before it,** from earlier tries of the same turn:
+  - one of item 212's tests planted a line at the end of `advisories.yml`, where `audit-proposals` now stands; it now plants it inside the cargo-deny job;
+  - two of Clippy's findings.
+- **Turn 2, at `543d273e`** (2026-12-07, after a wait for the machine, 19:56 to 19:59 UTC, the same way):
+  - `xtask`'s 941 tests pass, and Clippy is clean both ways;
+  - **24 planted faults in the module's own code,** C214-1 to C214-24, each in turn and then taken back. 22 built, passed Clippy and made the test their row names fail. C214-2 and C214-5 were refused by Clippy as first written (a loop over one element, and a binding left unused), so they did not run.
+- **Turn 2b, at `543d273e`** (19:59 to 20:22 UTC):
+  - C214-2 and C214-5, planted again so that Clippy accepts them, each made its test fail;
+  - the keeper's 31 quick gates passed, all at rc 0;
+  - `cargo xtask check` passed in 1,264 s.
+- **Three test cases came from writing the faults** (`543d273e`), each a fault the tests would have missed:
+  - the list with as many lines as it must hold, one key swapped;
+  - a `who` string with a backslash and no quote;
+  - a lock among the site list's images (R5).
+- **The quick gates ran again on the commit with these records.**
+- **Turn 4, at `213fc206`** (2026-12-08, 09:14 to 09:16 UTC):
+  - `xtask`'s 942 tests pass, and Clippy is clean both ways;
+  - C214-25 and C214-26 each made their test fail;
+  - the 31 quick gates passed.
+- **Turn 5, at the stores' commit** (2026-12-08, 09:46 to 09:48 UTC, the same way):
+  - `xtask`'s 944 tests pass, and Clippy is clean both ways;
+  - C214-8, changed with the rule, and C214-27 to C214-36 each made their test fail;
+  - the 31 quick gates passed.
+  - A first try, at the same change, failed one test: its expected key list lacked the fixture's new `aggregated-from`. The list was fixed.
+- **Turn 8, at the fix `08a3f7b9`** (2026-12-08, 10:07 to 10:08 UTC, the same way):
+  - `xtask`'s 944 tests pass, and Clippy is clean both ways;
+  - C214-4, changed with the rule, and C214-37 each made their test fail;
+  - the 31 quick gates passed.
+- **Turns 7 and 9, at the control commits** `e220b8ce` and `5dafa3b1`, which never land (2026-12-08, 10:00 to 10:01 and 11:10 to 11:11 UTC; failures recorded without stopping). Both gave the same counts:
+  - 28 of the 31 quick gates and 930 of `xtask`'s 944 tests pass;
+  - `gate-kani`, `gate-deny`, `gate-merge-rule` and 14 tests fail, each reading a job or text of `ci.yml` that the control removes;
+  - `e220b8ce` sat on the stores' commit, before the fix, and was not pushed. A first try of turn 9 was cut by its own time limit as the machine came free, and left nothing running.
+- **The quick gates ran again on the commit with these records.**
+
+| Fault | What it plants | The test it fails |
+|---|---|---|
+| C214-1 | The judge: cargo-vet's error not read as one | `an_error_gives_its_messages_and_the_related_ones` |
+| C214-2 | The judge: a success read from two of its three lists (Clippy refuses a loop over one) | `a_success_names_every_package_of_its_three_lists` |
+| C214-3 | The judge: a conclusion it does not know taken as a success | `anything_but_one_report_is_an_error` |
+| C214-4 | A vetted graph that leaves a locked package out passes | `a_vetted_graph_must_hold_every_locked_package_from_crates_io` |
+| C214-5 | A control caught by any failure, not the one it expects | `each_control_is_caught_only_by_what_it_expects` |
+| C214-6 | The guard lets any value of GITHUB_ACTIONS through | `the_run_refuses_outside_github_actions` |
+| C214-7 | An exemption's keys compared by count alone (other criteria pass) | `a_store_s_configuration_otherwise_is_refused` |
+| C214-8 | An exemption of a version the lock does not hold passes (since 2026-12-08: and that no imported delta starts at) | `a_store_s_configuration_otherwise_is_refused` |
+| C214-9 | The imports compared by name alone, as `--locked` does | `a_store_s_configuration_otherwise_is_refused` |
+| C214-10 | An audit after the empty `[audits]` passes | `a_store_s_audits_are_its_empty_table_and_nothing_else` |
+| C214-11 | A key Q14-7 does not allow, in a table it does, passes | `a_lock_of_imports_with_anything_else_is_refused` |
+| C214-12 | Audits of a set the store does not import pass | `a_lock_of_imports_with_anything_else_is_refused` |
+| C214-13 | A header's `*` stands for a dotted name too | `a_star_in_a_header_is_one_name_without_a_dot` |
+| C214-14 | A plant takes out only the first table its header matches (KV4 would keep the others) | `a_plant_takes_out_every_table_its_header_matches` |
+| C214-15 | The gate: a file in supply-chain/ that is no store's, the notice or the list passes | `the_vet_gate_catches_each_change` |
+| C214-16 | The gate: the identifier scan's refusals dropped | `the_vet_gate_catches_each_change` |
+| C214-17 | The gate: a lock on the site's list passes (R5) | `the_vet_gate_catches_each_change` |
+| C214-18 | The list's `*` matches an empty folder name | `a_pattern_s_star_is_one_folder_name_and_nothing_else` |
+| C214-19 | A one-line array of one string excepted | `a_one_line_array_holds_two_strings_or_more` |
+| C214-20 | A backslash allowed in an excepted string | `control_g_other_shapes_of_who_are_refused` |
+| C214-21 | The elements of an array that never closes excepted | `control_g_other_shapes_of_who_are_refused` |
+| C214-22 | Every path judged as if the list named it | `control_c_a_who_in_a_path_not_listed_is_refused` |
+| C214-23 | The list held to the entries' count, not the entries | `control_e_the_list_widened_or_malformed_is_refused` |
+| C214-24 | The site's images not read (R5) | `control_h_a_lock_on_the_site_s_list_is_refused` |
+| C214-25 | An option written before the subcommand, as at `c0bf25e6` | `each_cargo_vet_call_names_its_subcommand_before_any_option` |
+| C214-26 | The check's `--frozen` dropped | `each_cargo_vet_call_names_its_subcommand_before_any_option` |
+| C214-27 | A delta's end taken as its base | `an_exemption_at_an_older_version_stands_only_where_an_imported_delta_starts` |
+| C214-28 | A base of a crate the lock does not hold | `an_exemption_at_an_older_version_stands_only_where_an_imported_delta_starts` |
+| C214-29 | A base read from any table under `audits`, a wildcard audit's among them | `an_exemption_at_an_older_version_stands_only_where_an_imported_delta_starts` |
+| C214-30 | `aggregated-from`: an `@` allowed | `aggregated_from_is_an_https_address_and_nothing_else` |
+| C214-31 | `aggregated-from`: http allowed | `aggregated_from_is_an_https_address_and_nothing_else` |
+| C214-32 | `aggregated-from`: a fragment allowed | `aggregated_from_is_an_https_address_and_nothing_else` |
+| C214-33 | `aggregated-from`: a query that only starts with `format=TEXT` allowed | `aggregated_from_is_an_https_address_and_nothing_else` |
+| C214-34 | `aggregated-from`'s value not checked | `aggregated_from_is_an_https_address_and_nothing_else` |
+| C214-35 | `aggregated-from`: a host without a dot allowed | `aggregated_from_is_an_https_address_and_nothing_else` |
+| C214-36 | `aggregated-from`: a space allowed | `aggregated_from_is_an_https_address_and_nothing_else` |
+| C214-37 | A package item 212's `NEVER_BUILT` lists, left unvetted, passes | `a_vetted_graph_must_hold_every_locked_package_from_crates_io` |
+
+**KV0 to KV5 on CI (2026-12-08).** `ci.yml` runs on a pull request and on a push to `main` alone. A pull request from the branch would not have run it, since the branch conflicted with `main` and GitHub made no merge ref. So, by the Founder session's ruling (option 1), a control commit that never lands, `5dafa3b1`, keeps `ci.yml`'s job `audits` alone and runs it on a push to `ci-control/t214`:
+- It sits on `08a3f7b9`, the fix of `unread()` above.
+- The job's steps are its own. Its `needs:` and `if:` are dropped, since they read a job that is not in that file.
+- **Run 48047486005,** job "audits (cargo-vet)": success, each of its 8 lines as it must be, as read by the coordinating session.
+
+| Control | Expected | Run 48047486005 |
+|---|---|---|
+| KV0, repository | passes | passed: no third-party package |
+| KV0, fuzz | passes | passed: 10 third-party packages vetted |
+| KV0, loom | passes | passed: 30 third-party packages vetted |
+| KV1 | a failure naming `libfuzzer-sys` 0.4.13 | caught |
+| KV2 | a failure naming `loom` 0.7.2 | caught |
+| KV3 | a failure naming `smallvec` 0.6.13 | caught |
+| KV4 | a failure naming `matchers` 0.2.0 | caught |
+| KV5 | an error: `imports.lock` no longer matches the imports | caught: "imports.lock is out-of-date" |
+
+- The coordinating session cleared the item's KV acceptance at `08a3f7b9` on 2026-12-08.
+- KV3's relock is the run's only fetch beyond the locks, on CI alone, as ruled on 2026-12-07 (`smallvec` 0.6.13, with `maybe-uninit` 2.0.0 allowed). Neither is built.
+- **The records:**
+  - the provenance names each imported set with the date of its import, 2026-12-08, under cargo-vet's entry;
+  - row S60-04 (dependency inventory) gains the stores and `vet-gate`. Its state stays `built`, since this records who reviewed each host-only crate, and no one inventory yet lists every dependency of every shipped artifact, tool and firmware.
+
+**Still to come:** the merge of `main` into the branch, and the gates at its head, `cargo xtask check` among them. The item lands at `08a3f7b9` with that merge. The control commit never lands.
+
+`NOTICE.md` links the LLVM exception's text, in wasmtime's `LICENSE` at a fixed commit, rather than copying it. The Apache License 2.0's text is in the repository's `LICENSE-APACHE`.
+
+**Limits.**
+- **An exemption at an older base version trusts a version ORIGINS never builds.** That base is unaudited. The version built rests on it, plus the imported delta audits from it. That is more review than exempting the version built outright, but it is not an audit of the whole crate.
+- **The aggregated licences (L2).** Some entries in the `mozilla` and `google` aggregates come from upstream files under MPL-2.0 or with no stated licence. Entries that people outside those organisations wrote under MPL-2.0 may not have been the aggregator's to relicense. The Founder session accepted that risk on 2026-12-08, for data that only CI reads and nothing of which ships.
+- **The fallback (L3).** If a rights holder objects, or the owner or the attorney rules otherwise, the `mozilla` and `google` imports are dropped. That takes:
+  - a regeneration, by a new `--propose` run;
+  - the owner's word on its download;
+  - another reading before the commit.
+
+  `NOTICE.md`'s private route also takes licence objections.
+- **cargo-vet 0.10.3 is not the newest tag.** `v0.10.4` is on GitHub alone, with no crates.io checksum to pin (Q1).
+- **`--no-minimize-exemptions` is passed but unread** in 0.10.3, and `check` never prunes exemptions. `checkout-unchanged.sh` holds the stores as committed.
+- **cargo-vet's own dependencies were not read crate by crate.** They are pinned through the one digest.
+- **No audit is in ORIGINS' name** (item 422 (4)). A person's audit is a later decision, and each would remove an exemption.
+- **A daily run that fails opens no issue.** GitHub stops a schedule after 60 days without activity in a public repository.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 214 |
+| Objective | cargo-vet on CI over every lock file, with imported audits only and every uncovered crate a listed exemption |
+| Source ownership | `developer-tools/xtask/src/supply_chain/vet.rs`, `vet/identifiers.rs`, `vet/tests.rs`; `supply-chain/`; `.github/ci/install-cargo-vet.sh`; the `audits` job in `ci.yml` and `audit-proposals` in `advisories.yml`; one line each in `supply_chain.rs`, `main.rs`, `merge_rule.rs` and `issues.rs` |
+| Architecture contract | `t214-contract.md`, as ruled on 2026-12-07; owner items 422 and 514 |
+| Specifications | cargo-vet 0.10.3's formats, from its source at its tag and its book |
+| Required dependencies | TASKS item 212, whose module and workspaces it uses |
+| Security invariants | Nothing fetched on a pull request; no audit in ORIGINS' name; no third party's name outside the listed fields of `imports.lock`; cargo-vet never on the development Mac |
+| Performance constraints | None: CI jobs only, and nothing that ships changes (ADR-0018 V3) |
+| Required tests | The module's host tests; `vet-gate` and its plants; KV0 to KV5 on CI; the 31 quick gates; `cargo xtask check` |
+| Acceptance | The host tests and gates pass; on the control branch, KV0 passes and KV1 to KV5 are each caught |
 
 ### 290. A fuzz finding leaves no copy of its input in a public place (owner item 512; CLAUDE.md §60, §72)
 

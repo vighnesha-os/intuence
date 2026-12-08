@@ -1273,5 +1273,7 @@ pub(crate) fn gate() -> Result {
     Ok(())
 }
 
+pub(crate) mod vet;
+
 #[cfg(test)]
 mod tests;
