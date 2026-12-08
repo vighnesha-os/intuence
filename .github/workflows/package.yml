@@ -35,7 +35,7 @@ on:
       - origin-version.toml
       - rust-toolchain.toml
   push:
-    branches: [main]
+    branches: [main, ci-control/t291]
     # The same, and the whole kernel and loader: a merged batch is started here on every system, and
     # a change of records alone is not.
     paths:
