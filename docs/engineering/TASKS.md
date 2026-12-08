@@ -1506,6 +1506,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **Not needed before the alpha:** on QEMU's network the windows are microseconds, and every line the proof prints stays true.
     - **Review.** The stop orders device access before memory (IOMMU and DMA), so its batch is sensitive under item 485: one independent AI review, commissioned by the coordinating session. No person.
     - **2026-12-08: built** by lane A on `claude/lane-a-t291`, from `main` at `cbce8655`: S1 to S3 as above, with controls C291-1 and C291-2. The entry under "Task contracts" holds the order, the controls and the gates. Not on `main`. **No person has reviewed it.**
+    - **2026-12-08: reviewed, and the first post gated.** One independent AI review under item 485, with a second reader, found no memory-safety or DMA-safety bug. Its finding 1, the receive thread's first post made without the transmit ring's lock, was ruled R291-1 to R291-6 by the coordinating session and closed at `894c488f`. Not on `main`.
 
 ## Waiting on the owner
 
@@ -15634,20 +15635,21 @@ Each plant built and passed both Clippy runs before it was judged.
 
 ### 291. The network card's stop, in order and counted together (the Founder session's condition M1 on TASKS item 288; ADR-0013 R3 and Amendment 5; CLAUDE.md §1's driver contract, §31, §58, §72)
 
-Built by lane A on `claude/lane-a-t291` on 2026-12-08, cut from `main` at `cbce8655`, under the coordinating session's contract (`t291-contract.md`, S1 to S3) and the Founder session's usage rule for the week. Its commits: `b122ee34`, the code with TASKS item 288's R2 bullet; then these records. **No person has reviewed it.** Its review under item 485 (one independent AI review, and a second reader that tries to refute each finding) is the coordinating session's to commission.
+Built by lane A on `claude/lane-a-t291` on 2026-12-08, cut from `main` at `cbce8655`, under the coordinating session's contract (`t291-contract.md`, S1 to S3) and the Founder session's usage rule for the week. Its commits: `b122ee34`, the code with TASKS item 288's R2 bullet; `4d977085`, the first records; `894c488f`, the review's ruling R291-1 to R291-4 (below); then these records. One independent AI review under item 485, with a second reader that tried to refute each finding, read it at `b122ee34` and `4d977085` (below). **No person has reviewed it.**
 
 **What it does.**
 - **S1, the order.** `stop_card` runs its steps through `qemunet::stop_in_order`, which has one order. It marks the card stopped (`CARD_STOPPED`). It then takes the transmit ring and the setup out of their statics, reading the ring's counts in the same hold of its lock. Only then does it write status 0 and read the reset back, and mask both MSI-X entries and read them back. Before, the reset and the masks came first and the take last, so a receive thread still running at the boot flow's 10 s wait could queue and kick frames until the take.
-  - The receive side re-posts its held buffer in one hold of `TX`'s lock, and only while the ring is there. So a buffer is posted before the take, and so before the reset, or not at all. A receive that finds the ring gone keeps the buffer held and returns no frame.
+  - Both of the receive side's posts go through `qemunet::post_while_ring`: its first, of the eight buffers (`post_first`), and each re-post of a buffer it has read. In one hold of `TX`'s lock, and only while the ring is there, it makes the buffers available and notifies the card once (since `894c488f`, R291-1; before it, the first post took no lock). So a buffer is posted before the take, and so before the reset, or not at all. A thread whose first post finds the ring gone posts nothing, frees nothing, leaves `RX_ARMED` 0 and ends as one that found no setup does; a receive whose re-post finds it gone keeps the buffer held and returns no frame.
   - The card is told nothing after the take: no send finds a ring, and no buffer is posted. The reset, its read-back, the MSI-X masks and the bus-mastering rule are as before (R2; TASKS item 288's ruling 2).
-- **S2, the receive reads the stop again.** `RxRing::recv` reads `CARD_STOPPED` on entry, as before, and again after its wait. A receive that reads it set takes no frame. One whose read after its wait came just before the stop's store may still take one frame, which the card completed before the stop began; that frame's buffer is then held, never posted again. The comments at `CARD_STOPPED` and on `stop_card`, and TASKS item 288's R2 bullet, now say exactly that.
+- **S2, the receive reads the stop again.** `RxRing::recv` reads `CARD_STOPPED` on entry, as before, and again after its wait. A receive that reads it set takes no frame. One whose read after its wait came just before the stop's store may still take one frame, which the card completed before the stop began; that frame's buffer is then held, never posted after the take. The comments at `CARD_STOPPED` and on `stop_card`, and TASKS item 288's R2 bullet, now say exactly that.
 - **S3, the counts together.** The transmit ring counts its frames, and among them the DHCP DISCOVERs and REQUESTs, in one `qemunet::Sent`. Each message is counted with its frame in the hold of the lock that queues it (`TxRing::enqueue`, through `transmit_counted`; `transmit_dhcp` passes its kind). The stop reads the three counts in the hold that takes the ring, so "only DHCP" compares counts of one moment. The statics `DHCP_DISCOVERS` and `DHCP_REQUESTS` are gone. The stop's line is unchanged.
 
-**Tests.** Two host tests in `qemunet.rs`:
+**Tests.** Three host tests in `qemunet.rs`:
 - `the_stop_takes_the_rings_before_it_resets_the_card`: a stand-in card records the steps, which must be mark, take, reset, mask; the take empties it.
 - `a_dhcp_message_is_counted_with_its_frame`: after each frame queued, the frames counted are the frames queued, and the DHCP counts are the DHCP messages among them.
+- `a_post_after_the_take_publishes_nothing` (R291-2): a stand-in lock records whether it is held, and a stand-in available ring checks that each push and the notify come inside the hold. The first post and a re-post publish while the ring is there; after the take neither publishes or notifies anything.
 
-The re-post under the lock and the second read are not host-tested: `virtionet.rs` is built for the kernel's target alone, and on QEMU their windows are microseconds. They rest on reading the code: the building session's, and the review's to come.
+The two call sites of `post_while_ring` in `virtionet.rs`, and the second read, are not host-tested: `virtionet.rs` is built for the kernel's target alone, and on QEMU their windows are microseconds. They rest on reading the code: the building session's and the review's.
 
 **The controls,** at `b122ee34`, 13:18 to 13:20 UTC, in a fresh export under W's `cargo xtask exclusive`. Each plant passed Clippy with `-D warnings` on the host (`--lib --tests`) and on the kernel's target before it was judged. The export without a plant passed qemunet's 14 tests.
 
@@ -15657,6 +15659,15 @@ The re-post under the lock and the second read are not host-tested: `virtionet.r
 | C291-2 (S3) | `Sent::queued` counts the frame and not its DHCP kind, as the counters lagged the frame before | 13 passed and 1 failed, exactly `a_dhcp_message_is_counted_with_its_frame`. `boot-other-network` with it failed on the kernel's own path: "2 frames queued, 0 DISCOVERs and 0 REQUESTs, only DHCP false; the card stopped: status 0 read back true, both MSI-X entries masked true, bus mastering left on; the stop did not hold, as the card was given more than DHCP: virtio-net failed" |
 
 S2 has no control: its window cannot be opened on QEMU without a plant inside the wait, and the contract asks for controls of S1 and S3.
+
+**The controls of the review's ruling** (R291-3), at `894c488f`, 14:00 to 14:01 UTC, in a fresh export under W's `cargo xtask exclusive`. Each plant is in the shared gate `qemunet::post_while_ring`, the code both posts run, and passed Clippy with `-D warnings` on the host (`--lib --tests`) and on the kernel's target. The export without a plant passed both Clippy runs and qemunet's 15 tests.
+
+| Control | Planted | Result |
+|---|---|---|
+| C291-3a | The old first post: the buffers pushed and the card notified with no lock and no check of the ring | 14 passed and 1 failed, exactly `a_post_after_the_take_publishes_nothing`, at its first post: "pushed outside the lock" |
+| C291-3b | Under the lock, but without the check that the ring is still there | 14 passed and 1 failed, exactly `a_post_after_the_take_publishes_nothing`, at the first post after the take |
+
+No boot can catch either plant: the window needs the stop to fall between the thread's copy of the setup and its first post, and a reset card ignores a post.
 
 **The gates,** at `b122ee34`, on the development Mac (QEMU 11.1.3's software processor, AC power, rustc 1.100.0), in one turn of the lock from 13:20 UTC, each step under a time limit that stops its process group, the tree clean throughout:
 - the 31 quick gates (the keeper's script): all passed, in 47 s;
@@ -15668,13 +15679,29 @@ S2 has no control: its window cannot be opened on QEMU without a plant inside th
 
 `boot-matrix` was not run: this item changes the network card's proof alone, which every machine of `boot-test` and `boot-other-network` runs; the batch head's CI runs the matrix.
 
-**Performance cost (ADR-0018 V3):** within CL72, whose row now names the two additions: one lock of the transmit ring for each buffer the receive thread re-posts, and one more test of the stop's flag after each wait. The proof alone runs them, once a boot.
+**The gates after the ruling,** at `894c488f`, on the same Mac under the same conditions, in one turn of the lock from 14:01 to 14:26 UTC:
+- the 31 quick gates: all passed, in 40 s;
+- `cargo xtask build`; the kernel's host tests, 768 passed and 1 ignored, and its doc tests, 3; xtask's host tests, 947 passed and 2 ignored;
+- `cargo xtask check`: passed in 1155 s, 3874 passed and 34 ignored;
+- `boot-test`: passed, 19 of 19 scenarios, the kernel boot's verdict as before ("85 of 86 proofs passed; failed: speculation controls");
+- `boot-other-network`: passed in 54 s, with the same stop line and the verdict "84 of 86 proofs passed; not checked: network card; failed: speculation controls";
+- `package-test`: passed in 85 s.
+
+**Performance cost (ADR-0018 V3):** within CL72, whose row now names the two additions: one lock of the transmit ring for each post of the receive thread, its first and each re-post, and one more test of the stop's flag after each wait. The proof alone runs them, once a boot.
+
+**Review.** One independent AI review under item 485, commissioned by the coordinating session, given the code and the contract and not lane A's conclusions; then a second reader that tried to refute each finding. Both read the repository at `b122ee34` and `4d977085` with git only, and built and ran nothing.
+- **No memory-safety or DMA-safety bug.** Found sound: the lock order, the re-post against the take, no send after the take, S3's counts, and the reset, MSI-X and bus-mastering rules.
+- **Finding 1 (low), closed:** the receive thread's first post made its eight buffers available and notified the card without the transmit ring's lock, so a stop at the boot flow's 10 s deadline could fall between the thread's copy of the setup and that post, against the contract's "nothing more is sent after the ring is taken". Six texts claimed otherwise. Ruled R291-1 to R291-6 by the coordinating session and built in `894c488f`: the gate above, its host test, its controls, and the six texts naming both posts.
+- **Finding 2:** the one frame taken after the store was refuted as a defect, as it is disclosed; "never posted again" was too strong and now reads "never posted after the take", in its three places.
+- **Finding 3 (a nit, disclosed):** the S1 test shows the order of calls on a stand-in; R291-2's test now drives the posts' gate, and the second read stays unexercised.
+- No second round (R291-6): the fix did not grow past the first post's gate. The coordinating session reads its diff.
 
 **Limits.**
 - **Under QEMU's software processor only,** on this Mac; CI's KVM guests once a batch carries it. No physical machine (§74).
 - **The windows S1 and S2 close are microseconds on QEMU,** and nothing measured shows them, before or after. The order rests on the host test of `stop_in_order` and on reading the code.
 - **One frame may still be taken after the stop began** (S2): by a receive whose read after its wait came just before the store. The card completed it before the stop began, and it is parsed as any frame is. That is the window left, written as it is.
 - **The DMA pages stay allocated,** as all of this driver's are (`DeviceDma::page`).
+- **The first post was ungated until the review** (its finding 1). R291-1 closed it at `894c488f`. Its controls plant in the shared gate, `post_while_ring`; a call site in `virtionet.rs` that went around it would not be caught on the host, as that file is built for the kernel's target alone, and no boot can open the window, as the stop must fall between the thread's copy of the setup and its post, and a reset card ignores a post. The two call sites rest on reading the code.
 
 | Field | |
 |---|---|
@@ -15685,5 +15712,5 @@ S2 has no control: its window cannot be opened on QEMU without a plant inside th
 | Relevant specifications | virtio 1.1 §2.1.2 through `reset_completed`, unchanged. None newly read |
 | Security invariants | No new `unsafe`. Nothing more is sent after the ring is taken. No line claims more than happened. The DMA pages stay allocated as today |
 | Performance constraints | Within CL72: once a boot, in the proof alone |
-| Required tests | The two host tests; C291-1 and C291-2, each Clippy-clean and reaching its own path; the gates above |
-| Acceptance | Each control fails without its fix; `boot-test`, `boot-other-network` and `package-test` pass; the gates pass. Met at `b122ee34`, under QEMU only. No person has reviewed it |
+| Required tests | The three host tests; C291-1, C291-2, C291-3a and C291-3b, each Clippy-clean and reaching its own path; the gates above |
+| Acceptance | Each control fails without its fix; `boot-test`, `boot-other-network` and `package-test` pass; the gates pass. Met at `b122ee34`, and at `894c488f` after the review's ruling, under QEMU only. No person has reviewed it |
