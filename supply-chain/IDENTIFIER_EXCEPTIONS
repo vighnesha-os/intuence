@@ -1,0 +1,12 @@
+# The one list of the places where a third party's name, e-mail address or crates.io account may
+# stand in this repository (owner item 514, Q14-6). cargo-vet writes them into each store's
+# imports.lock, as the audit sets it imports publish them (supply-chain/NOTICE.md).
+#
+# `cargo xtask vet-gate` and the identifier scan before each push read this file by one rule,
+# developer-tools/xtask/src/supply_chain/vet/identifiers.rs, and judge each listed file whole.
+# Each line below is a path pattern (`*` is exactly one folder name), a tab and a TOML key.
+# A change to this file needs a new ruling (owner item 514, Q14-1).
+supply-chain/*/imports.lock	who
+supply-chain/*/imports.lock	user-id
+supply-chain/*/imports.lock	user-login
+supply-chain/*/imports.lock	user-name

@@ -749,8 +749,13 @@ fn a_job_that_no_longer_checks_is_named() {
         },
         "sets `continue-on-error: true` after its steps",
     );
+    // After the job's own last step: another job (TASKS item 214's) may follow it in the file.
     named(
-        |tree| tree.advisories.push_str("    continue-on-error: true\n"),
+        |tree| {
+            let (before, job) = tree.advisories.split_once(ADVISORIES_JOB).unwrap();
+            let job = job.replacen(last, &format!("{last}    continue-on-error: true\n"), 1);
+            tree.advisories = format!("{before}{ADVISORIES_JOB}{job}");
+        },
         "advisories.yml's job for cargo-deny sets `continue-on-error: true`",
     );
     named(

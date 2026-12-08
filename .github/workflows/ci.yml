@@ -630,6 +630,47 @@ jobs:
       - name: The job left the checkout as committed
         run: bash .github/ci/checkout-unchanged.sh
 
+  # TASKS item 214 (owner item 422): cargo-vet over every lock file in the tree, each against its
+  # store under supply-chain/: every crate vetted by an audit imported from five organisations, or
+  # listed as an exemption, with nothing audited in ORIGINS' name. `--locked --frozen` fetches no
+  # audit and reaches no network. Then a planted fault for each way the check could go blind,
+  # which must be caught. cargo-vet is a host-only tool, built here from its pinned crate and
+  # never installed on the development Mac.
+  audits:
+    name: audits (cargo-vet)
+    needs: changes
+    if: ${{ needs.changes.outputs.documents != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain
+        run: bash .github/ci/install-rust.sh
+      - name: Install the pinned cargo-vet
+        run: bash .github/ci/install-cargo-vet.sh
+      - name: Check that every crate is vetted by an imported audit or an exemption, and that each control is caught
+        run: cargo --locked xtask vet
+      - name: The report
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -f target/xtask/vet/summary.md ]; then
+            cat target/xtask/vet/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Keep what cargo-vet printed
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cargo-vet
+          path: target/xtask/vet
+          if-no-files-found: warn
+          retention-days: 14
+          overwrite: true
+      - name: The job left the checkout as committed
+        run: bash .github/ci/checkout-unchanged.sh
+
   # TASKS item 162 (owner item 378; ADR-0019, row A19-A3): ACPICA's acpiexec as an oracle for the
   # AML interpreter. The job writes the oracle's blocks with origin-aml's results, downloads
   # ACPICA's release 20260930, checks it against the digest GitHub publishes for it (the
@@ -763,6 +804,7 @@ jobs:
       - onbf-nversion
       - coverage
       - supply-chain
+      - audits
       - aml-oracle
     if: ${{ always() }}
     runs-on: ubuntu-24.04
