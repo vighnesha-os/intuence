@@ -210,6 +210,7 @@ Every answered item of `docs/engineering/OWNER_DECISIONS.md` is named in the "De
 | 512 | none | The private key that CI's fuzz findings are sealed to is the owner's alone, with three conditions on making it, keeping a decrypted input and replacing a lost key: the Founder session's decision under item 440. A rule of keys and of process, which TASKS item 290 carries and no row does. |
 | 513 | none | Page 1's note "One X is expected in this row." goes from every row once a check has ended not checked: the Founder session's decision under item 440. Words of a development snapshot's page, as item 497's. |
 | 514 | none | `supply-chain/*/imports.lock` keeps the imported audit sets' reviewer and publisher fields as cargo-vet writes them, under seven conditions: the Founder session's decision under item 440. A rule of records, which CONTEXT_PROTOCOL §4 and TASKS item 214 carry and no row does. |
+| 515 | none | The name's application has not moved forward with the attorney, who was asked to wait, and a second name, kept out of the repository, goes to the attorney's search in classes 9 and 42: the owner's words. A decision of naming, as items 470, 475 and 483. |
 
 ## Scope changes
 

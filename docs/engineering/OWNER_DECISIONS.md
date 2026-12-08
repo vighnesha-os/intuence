@@ -3209,3 +3209,17 @@ The Founder session decided all three under item 440. You were told at the end o
 - **Performance cost** (ADR-0018 V3): none, by construction. Items 512 and 514 touch only CI and records; item 513 is one condition on the first page, once a boot.
 - **Checked against:** `CLAUDE.md` 7.10 §1 ("Protect diagnostic data"; "Discover and report capabilities truthfully"), §4, §5, §6, §60 and §61; items 19, 422, 440, 472, 485 and 496; CONTEXT_PROTOCOL §4; SECURITY.md; the Chief Security Architect's rulings FS1 to FS8 and FR1 to FR4 on TASKS item 290. The coordinating session wrote this entry from the Founder session's messages and notes of 2026-12-07. No person has reviewed it.
 - **Where it is written:** this sheet; TASKS items 214, 282 and 290; CONTEXT_PROTOCOL §4 (item 514); `supply-chain/NOTICE.md` when TASKS item 214 lands; `docs/design/ALPHA_SCREENS.md` (item 513); and the list of items without rows in `docs/requirements/README.md`.
+
+### The name's application waits, and a second name goes to the attorney's search (item 515): your words, 2026-12-08
+
+You told the Founder session in person on 2026-12-08: "Arnava not completed or moved forward with attorney I asked him to wait, I am thinking of using [a second name]". The Founder session asked: "Will you ask the attorney to search [the second name] in classes 9 and 42?"
+
+| # | Question | Answer |
+|---|---|---|
+| 515, answered | Will you ask the attorney to search the second name in classes 9 and 42? | **"Yes, I'll ask him"** |
+
+- **What it records:** ARNAVA has not been completed or moved forward with the attorney, and you asked the attorney to wait. A second name is to be searched in classes 9 and 42. The Founder session asked that the search cover operating-system software in class 9 and software design and development in class 42. The second name stays out of the repository until you say otherwise, as Arnava did until item 449.
+- **What it does not change:** item 475 stands as written. What its ₹4,700 covered is open with you. Items 431, 435 and 449 stand until you choose. Nothing is renamed: TASKS item 263, item 432's renaming of files and identifiers, and TASKS item 215's tool stay held, and item 483's wait now covers whichever name the attorney's result supports. No new public text names either name. What is already public stays as it is: README's banner and the site from PR 131. No mark is called cleared, filed or registered, and no ® is used.
+- **Performance cost** (ADR-0018 V3): none, by construction. It is a decision of naming.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions") and §76; items 431, 432, 435, 436, 440, 449, 470, 475 and 483. The coordinating session wrote this entry from the Founder session's report of your words, quoted word for word in it, with the second name left out. No person other than you has reviewed it.
+- **Where it is written:** this sheet, and the list of items without rows in `docs/requirements/README.md`.
