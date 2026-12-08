@@ -1506,7 +1506,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **Not needed before the alpha:** on QEMU's network the windows are microseconds, and every line the proof prints stays true.
     - **Review.** The stop orders device access before memory (IOMMU and DMA), so its batch is sensitive under item 485: one independent AI review, commissioned by the coordinating session. No person.
     - **2026-12-08: built** by lane A on `claude/lane-a-t291`, from `main` at `cbce8655`: S1 to S3 as above, with controls C291-1 and C291-2. The entry under "Task contracts" holds the order, the controls and the gates. Not on `main`. **No person has reviewed it.**
-    - **2026-12-08: reviewed, and the first post gated.** One independent AI review under item 485, with a second reader, found no memory-safety or DMA-safety bug. Its finding 1, the receive thread's first post made without the transmit ring's lock, was ruled R291-1 to R291-6 by the coordinating session and closed at `894c488f`. Not on `main`.
+    - **2026-12-08: an AI review, and the first post gated.** One independent AI review under item 485, with a second reader, found no memory-safety or DMA-safety bug. Its finding 1, the receive thread's first post made without the transmit ring's lock, was ruled R291-1 to R291-6 by the coordinating session and closed at `894c488f`. Not on `main`.
 
 ## Waiting on the owner
 
