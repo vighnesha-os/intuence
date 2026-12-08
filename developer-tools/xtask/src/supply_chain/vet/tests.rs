@@ -426,14 +426,14 @@ fn a_store_s_configuration_as_ruled_passes() {
     let lock = cargo_lock(&[("libfuzzer-sys", "0.4.13")]);
     for workspace in Workspace::ALL {
         assert_eq!(
-            config_problems(workspace, &config(workspace, &[]), &lock),
+            config_problems(workspace, &config(workspace, &[]), &lock, ""),
             Vec::<String>::new(),
             "{workspace:?}"
         );
     }
     let exempted = config(Workspace::Fuzz, &[("libfuzzer-sys", "0.4.13")]);
     assert_eq!(
-        config_problems(Workspace::Fuzz, &exempted, &lock),
+        config_problems(Workspace::Fuzz, &exempted, &lock, ""),
         Vec::<String>::new()
     );
 }
@@ -480,7 +480,7 @@ fn a_store_s_configuration_otherwise_is_refused() {
     for (at, text) in changes.iter().enumerate() {
         assert_ne!(text, &good, "change {at} changed nothing");
         assert!(
-            !config_problems(Workspace::Fuzz, text, &lock).is_empty(),
+            !config_problems(Workspace::Fuzz, text, &lock, "").is_empty(),
             "change {at}:\n{text}"
         );
     }
@@ -489,7 +489,54 @@ fn a_store_s_configuration_otherwise_is_refused() {
         !config_problems(
             Workspace::Repository,
             &config(Workspace::Loom, &[]),
-            &cargo_lock(&[])
+            &cargo_lock(&[]),
+            ""
+        )
+        .is_empty()
+    );
+}
+
+/// An exemption at a version the lock does not hold stands only as the base of an imported delta
+/// of a crate the lock holds from crates.io (the Founder session's ruling of 2026-12-08).
+#[test]
+fn an_exemption_at_an_older_version_stands_only_where_an_imported_delta_starts() {
+    let lock = cargo_lock(&[("libfuzzer-sys", "0.4.13"), ("r-efi", "6.0.0")]);
+    let delta = |set: &str, krate: &str, delta: &str| {
+        format!(
+            "\n[[audits.{set}.audits.{krate}]]\nwho = \"Planted Person\"\ncriteria = \"safe-to-run\"\ndelta = \"{delta}\"\n"
+        )
+    };
+    let config = config(
+        Workspace::Fuzz,
+        &[("libfuzzer-sys", "0.4.13"), ("r-efi", "5.2.0")],
+    );
+    let good = delta("mozilla", "r-efi", "5.2.0 -> 6.0.0");
+    assert_eq!(
+        config_problems(Workspace::Fuzz, &config, &lock, &good),
+        Vec::<String>::new()
+    );
+    let refused = [
+        // No delta at all, one that ends at the version, one of another crate, and one in a
+        // table that is not an imported audit.
+        String::new(),
+        delta("mozilla", "r-efi", "4.0.0 -> 5.2.0"),
+        delta("mozilla", "other", "5.2.0 -> 6.0.0"),
+        good.replace(".audits.r-efi]]", ".wildcard-audits.r-efi]]"),
+        good.replace("delta = \"5.2.0 -> 6.0.0\"", "delta = 5.2.0"),
+    ];
+    for imports in &refused {
+        assert!(
+            !config_problems(Workspace::Fuzz, &config, &lock, imports).is_empty(),
+            "{imports}"
+        );
+    }
+    // A crate the lock does not hold, though a delta starts at the version.
+    assert!(
+        !config_problems(
+            Workspace::Fuzz,
+            &config,
+            &cargo_lock(&[("libfuzzer-sys", "0.4.13")]),
+            &good
         )
         .is_empty()
     );
@@ -517,7 +564,7 @@ fn a_store_s_audits_are_its_empty_table_and_nothing_else() {
 }
 
 /// An `imports.lock` in cargo-vet's shape, with what Q14-7 lets stand in it.
-const IMPORTS_LOCK: &str = "\n# cargo-vet imports lock\n\n[[publisher.loom]]\nversion = \"0.7.2\"\nwhen = \"2024-01-01\"\nuser-id = 1234\nuser-login = \"planted-login\"\nuser-name = \"Planted Name\"\n\n[audits.google.audits]\n\n[[audits.mozilla.audits.matchers]]\nwho = [\n    \"Planted Person\",\n    \"Another Person\",\n]\ncriteria = \"safe-to-deploy\"\ndelta = \"0.1.0 -> 0.2.0\"\nnotes = \"\"\"\nTwo lines\nof notes.\n\"\"\"\n";
+const IMPORTS_LOCK: &str = "\n# cargo-vet imports lock\n\n[[publisher.loom]]\nversion = \"0.7.2\"\nwhen = \"2024-01-01\"\nuser-id = 1234\nuser-login = \"planted-login\"\nuser-name = \"Planted Name\"\n\n[audits.google.audits]\n\n[[audits.mozilla.audits.matchers]]\nwho = [\n    \"Planted Person\",\n    \"Another Person\",\n]\ncriteria = \"safe-to-deploy\"\ndelta = \"0.1.0 -> 0.2.0\"\nnotes = \"\"\"\nTwo lines\nof notes.\n\"\"\"\naggregated-from = \"https://example.invalid/supply-chain/audits.toml\"\n";
 
 #[test]
 fn a_lock_of_imports_with_what_q14_7_allows_passes() {
@@ -538,7 +585,7 @@ fn a_lock_of_imports_with_anything_else_is_refused() {
     let changes = [
         "\n[[audits.google.wildcard-audits.loom]]\nwho = \"Planted Person\"\ncriteria = \"safe-to-run\"\nuser-id = 1234\nstart = \"2020-01-01\"\nend = \"2030-01-01\"\n",
         "\n[[unpublished.loom]]\nversion = \"0.7.3\"\naudited_as = \"0.7.2\"\n",
-        "\n[[audits.google.audits.loom]]\nwho = \"Planted Person\"\ncriteria = \"safe-to-run\"\nversion = \"0.7.2\"\naggregated-from = \"https://example.invalid\"\n",
+        "\n[[audits.google.audits.loom]]\nwho = \"Planted Person\"\ncriteria = \"safe-to-run\"\nversion = \"0.7.2\"\nimported-from = \"https://example.invalid/audits.toml\"\n",
         "\n[[audits.google.audits.loom]]\ncriteria = \"safe-to-run\"\nviolation = \"=0.7.2\"\n",
         "\n[[audits.other.audits.loom]]\ncriteria = \"safe-to-run\"\nversion = \"0.7.2\"\n",
         "\n[[publisher.loom]]\nversion = \"0.7.2\"\nrenew = true\n",
@@ -555,6 +602,61 @@ fn a_lock_of_imports_with_anything_else_is_refused() {
     assert!(!lock_problems(Workspace::Loom, &commented).is_empty());
     // The repository's store imports nothing, so no set may stand in its lock.
     assert!(!lock_problems(Workspace::Repository, IMPORTS_LOCK).is_empty());
+}
+
+/// `aggregated-from` as the Founder session cleared it on 2026-12-08: one string, an https address
+/// with no `@`, no fragment, and no query but exactly `format=TEXT`.
+#[test]
+fn aggregated_from_is_an_https_address_and_nothing_else() {
+    let planted = "aggregated-from = \"https://example.invalid/supply-chain/audits.toml\"";
+    assert_eq!(IMPORTS_LOCK.matches(planted).count(), 1);
+    let with = |value: &str| IMPORTS_LOCK.replace(planted, &format!("aggregated-from = {value}"));
+    for allowed in [
+        "\"https://raw.githubusercontent.com/mozilla/cargo-vet/main/supply-chain/audits.toml\"",
+        "\"https://chromium.googlesource.com/chromiumos/third_party/rust_crates/+/refs/heads/main/cargo-vet/audits.toml?format=TEXT\"",
+    ] {
+        assert_eq!(
+            lock_problems(Workspace::Loom, &with(allowed)),
+            Vec::<String>::new(),
+            "{allowed}"
+        );
+    }
+    let mut refused: Vec<String> = [
+        // Not an https address.
+        "\"not an address\"",
+        "\"http://example.invalid/audits.toml\"",
+        "\"https://\"",
+        "\"https:///audits.toml\"",
+        "\"https://localhost/audits.toml\"",
+        "\"https://example.invalid/a b.toml\"",
+        "\"https://example.invalid/a\\\\b.toml\"",
+        "https://example.invalid/audits.toml",
+        "\"\"",
+        "[\n    \"https://example.invalid/audits.toml\",\n]",
+        "1",
+        // A fragment, or a query other than exactly `format=TEXT`.
+        "\"https://example.invalid/audits.toml#x\"",
+        "\"https://example.invalid/audits.toml?format=JSON\"",
+        "\"https://example.invalid/audits.toml?format=TEXT&x=1\"",
+        "\"https://example.invalid/audits.toml?x=1&format=TEXT\"",
+        "\"https://example.invalid/audits.toml?format=TEXT?x\"",
+        "\"https://example.invalid/audits.toml?format=text\"",
+        "\"https://example.invalid/audits.toml?\"",
+    ]
+    .map(String::from)
+    .into();
+    // An `@` anywhere: an e-mail address in the path, or a user before the host.
+    refused.push(format!(
+        "\"https://example.invalid/{}/audits.toml\"",
+        address()
+    ));
+    refused.push(format!("\"https://{}/audits.toml\"", address()));
+    for value in &refused {
+        assert!(
+            !lock_problems(Workspace::Loom, &with(value)).is_empty(),
+            "{value}"
+        );
+    }
 }
 
 #[test]
@@ -615,7 +717,10 @@ fn a_value_over_several_lines_is_one_value() {
         .find(|(header, _)| header == "[[audits.mozilla.audits.matchers]]")
         .unwrap();
     let keys: Vec<&str> = audit.1.iter().map(|(key, _)| key.as_str()).collect();
-    assert_eq!(keys, ["who", "criteria", "delta", "notes"]);
+    assert_eq!(
+        keys,
+        ["who", "criteria", "delta", "notes", "aggregated-from"]
+    );
     assert_eq!(
         audit.1[0].1,
         "[\n    \"Planted Person\",\n    \"Another Person\",\n]"
@@ -766,6 +871,11 @@ fn the_vet_gate_catches_each_change() {
     };
     let list = config_at(LIST);
     let fuzz_config = config_at("supply-chain/fuzz/config.toml");
+    let loom_imports = config_at("supply-chain/loom/imports.lock");
+    let loom = Workspace::ALL
+        .iter()
+        .position(|workspace| *workspace == Workspace::Loom)
+        .unwrap();
     let changes: Vec<(&str, Change)> = vec![
         (
             "the installer's version",
@@ -865,10 +975,100 @@ fn the_vet_gate_catches_each_change() {
                 )
             }),
         ),
+        // Item 514 as clarified on 2026-12-08: an address in an imported note is still refused
+        // (Q14-6), in a note of one line and in one of several.
+        (
+            "an address in an imported note of one line",
+            Box::new(move |t: &mut Tree| {
+                let lock = &mut t.store_folder[loom_imports].1;
+                *lock = planted_in_note(lock, false, &address());
+            }),
+        ),
+        (
+            "an address in an imported note of several lines",
+            Box::new(move |t: &mut Tree| {
+                let lock = &mut t.store_folder[loom_imports].1;
+                *lock = planted_in_note(lock, true, &address());
+            }),
+        ),
+        // `aggregated-from` as cleared on 2026-12-08.
+        (
+            "an address in an aggregated-from",
+            Box::new(move |t: &mut Tree| {
+                t.stores[loom].2[2] = t.stores[loom].2[2].replacen(
+                    "aggregated-from = \"https://",
+                    &format!("aggregated-from = \"https://{}/", address()),
+                    1,
+                )
+            }),
+        ),
+        (
+            "an aggregated-from that is not https",
+            Box::new(move |t: &mut Tree| {
+                t.stores[loom].2[2] = t.stores[loom].2[2].replacen(
+                    "aggregated-from = \"https://",
+                    "aggregated-from = \"http://",
+                    1,
+                )
+            }),
+        ),
+        (
+            "an aggregated-from with another query",
+            Box::new(move |t: &mut Tree| {
+                t.stores[loom].2[2] =
+                    t.stores[loom].2[2].replacen("?format=TEXT\"", "?format=TEXT&x=1\"", 1)
+            }),
+        ),
+        (
+            "an unknown key in an imported audit",
+            Box::new(move |t: &mut Tree| {
+                t.stores[loom].2[2] = t.stores[loom].2[2].replacen(
+                    "\ncriteria = ",
+                    "\nviolation = \"=0.1.0\"\ncriteria = ",
+                    1,
+                )
+            }),
+        ),
+        // The base-version rule: an exemption moved to a version no imported delta starts at.
+        (
+            "an exemption at an older version no delta starts at",
+            Box::new(move |t: &mut Tree| {
+                t.stores[fuzz].2[0] = t.stores[fuzz].2[0].replace(
+                    "[[exemptions.r-efi]]\nversion = \"5.2.0\"",
+                    "[[exemptions.r-efi]]\nversion = \"5.1.0\"",
+                )
+            }),
+        ),
     ];
     for (what, change) in changes {
         let mut changed = tree.clone();
         change(&mut changed);
         assert!(!problems(&changed).is_empty(), "{what}");
     }
+}
+
+/// `lock` with `planted` put at the start of its first note of several lines, or of one line.
+fn planted_in_note(lock: &str, several: bool, planted: &str) -> String {
+    let mut done = false;
+    let mut out = String::new();
+    for line in lock.split_inclusive('\n') {
+        let opens_several = line == "notes = \"\"\"\n";
+        let one_line = line.starts_with("notes = \"") && !line.starts_with("notes = \"\"\"");
+        if !done && several && opens_several {
+            out.push_str(line);
+            out.push_str(planted);
+            out.push('\n');
+            done = true;
+        } else if !done && !several && one_line {
+            out.push_str("notes = \"");
+            out.push_str(planted);
+            out.push(' ');
+            out.push_str(&line["notes = \"".len()..]);
+            done = true;
+        } else {
+            out.push_str(line);
+        }
+    }
+    assert!(done, "no note to plant in");
+    out
 }

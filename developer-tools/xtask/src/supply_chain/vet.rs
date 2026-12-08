@@ -850,13 +850,26 @@ fn quoted(text: &str) -> String {
 }
 
 /// What is wrong with a store's `config.toml`.
-fn config_problems(workspace: Workspace, config: &str, lock: &str) -> Vec<String> {
+fn config_problems(
+    workspace: Workspace,
+    config: &str,
+    lock: &str,
+    imports_lock: &str,
+) -> Vec<String> {
     let place = format!("{}/config.toml", store(workspace));
-    let locked: BTreeSet<String> = locked_packages(lock)
+    let from_crates_io: Vec<_> = locked_packages(lock)
         .into_iter()
         .filter(|package| package.source.as_deref() == Some(CRATES_IO))
+        .collect();
+    let locked: BTreeSet<String> = from_crates_io
+        .iter()
         .map(|package| format!("{} {}", package.name, package.version))
         .collect();
+    let locked_names: BTreeSet<&str> = from_crates_io
+        .iter()
+        .map(|package| package.name.as_str())
+        .collect();
+    let bases = delta_bases(imports_lock);
     let mut problems = Vec::new();
     let mut imported = Vec::new();
     let mut policies_held = Vec::new();
@@ -914,9 +927,12 @@ fn config_problems(workspace: Workspace, config: &str, lock: &str) -> Vec<String
                      and Q5's note, in that order"
                 ));
             }
-            if !locked.contains(&format!("{name} {version}")) {
+            let base = locked_names.contains(name)
+                && bases.contains(&(name.to_string(), version.to_string()));
+            if !locked.contains(&format!("{name} {version}")) && !base {
                 problems.push(format!(
-                    "{place} exempts {name} {version}, which {} does not hold from crates.io",
+                    "{place} exempts {name} {version}, which {} does not hold from crates.io, and \
+                     at which no imported delta of {name} in its imports.lock starts",
                     workspace.lock()
                 ));
             }
@@ -949,6 +965,35 @@ fn config_problems(workspace: Workspace, config: &str, lock: &str) -> Vec<String
     problems
 }
 
+/// Each `(crate, version)` at which an imported delta audit in an `imports.lock` starts. An
+/// exemption may stand at such a version of a crate the lock holds, though the lock holds a newer
+/// one: cargo-vet's regeneration exempts the base, and the imported deltas chain from it to the
+/// version built (the Founder session's ruling of 2026-12-08, with its stated limit).
+fn delta_bases(imports_lock: &str) -> BTreeSet<(String, String)> {
+    let mut bases = BTreeSet::new();
+    for (header, keys) in tables(imports_lock) {
+        if !fits("[[audits.*.audits.*]]", &header) {
+            continue;
+        }
+        let Some(krate) = header.strip_suffix("]]").and_then(|h| h.rsplit('.').next()) else {
+            continue;
+        };
+        for (key, value) in &keys {
+            if key != "delta" {
+                continue;
+            }
+            if let Some((from, _)) = value
+                .strip_prefix('"')
+                .and_then(|v| v.strip_suffix('"'))
+                .and_then(|delta| delta.split_once(" -> "))
+            {
+                bases.insert((krate.to_string(), from.to_string()));
+            }
+        }
+    }
+    bases
+}
+
 /// What is wrong with a store's `audits.toml`: anything but its empty `[audits]` table. No audit,
 /// wildcard audit, trust entry or criterion stands in ORIGINS' name (item 422 (4), Q5).
 fn audits_problems(workspace: Workspace, audits: &str) -> Vec<String> {
@@ -978,9 +1023,49 @@ const LOCK_TABLES: &[(&str, &[&str])] = &[
     ("[audits.*.audits]", &[]),
     (
         "[[audits.*.audits.*]]",
-        &["who", "criteria", "version", "delta", "notes"],
+        &[
+            "who",
+            "criteria",
+            "version",
+            "delta",
+            "notes",
+            "aggregated-from",
+        ],
     ),
 ];
+
+/// What is wrong with an `aggregated-from` value, which names the upstream audits file an
+/// aggregated set took an audit from. The Founder session cleared the key on 2026-12-08 under item
+/// 514's terms, as cargo-vet writes it and never edited, and only as one string holding an https
+/// address with no `@` anywhere, no fragment, and no query but exactly `format=TEXT` (the form
+/// googlesource.com serves a file's text in).
+fn aggregated_from_problem(value: &str) -> Option<&'static str> {
+    let Some(address) = value.strip_prefix('"').and_then(|v| v.strip_suffix('"')) else {
+        return Some("is not one string");
+    };
+    let Some(rest) = address.strip_prefix("https://") else {
+        return Some("is not an https address");
+    };
+    let host = rest.split(['/', '?']).next().unwrap_or_default();
+    if host.is_empty() || !host.contains('.') {
+        return Some("names no host");
+    }
+    if address.contains(|c: char| c.is_whitespace() || c.is_control() || matches!(c, '"' | '\\')) {
+        return Some("holds a space, a quote or a backslash");
+    }
+    if address.contains('@') {
+        return Some("holds an `@`");
+    }
+    if address.contains('#') {
+        return Some("holds a fragment");
+    }
+    match address.split_once('?') {
+        Some((_, query)) if query != "format=TEXT" => {
+            Some("holds a query other than `format=TEXT`")
+        }
+        _ => None,
+    }
+}
 
 /// Whether `header` fits `pattern`, in which each `*` stands for one name with no dot in it.
 fn fits(pattern: &str, header: &str) -> bool {
@@ -1038,11 +1123,15 @@ fn lock_problems(workspace: Workspace, lock: &str) -> Vec<String> {
                 "{place} holds audits of `{set}`, which the store does not import"
             ));
         }
-        for (key, _) in &keys {
+        for (key, value) in &keys {
             if !allowed.contains(&key.as_str()) {
                 problems.push(format!(
                     "{place}: `{header}` holds `{key}`, which Q14-7 does not allow"
                 ));
+            } else if key == "aggregated-from"
+                && let Some(why) = aggregated_from_problem(value)
+            {
+                problems.push(format!("{place}: `{header}`'s `aggregated-from` {why}"));
             }
         }
     }
@@ -1117,7 +1206,7 @@ const JOB_NEXT: &str = "      - name: The report\n";
 fn problems(tree: &Tree) -> Vec<String> {
     let mut problems = Vec::new();
     for (workspace, lock, [config, audits, imports_lock]) in &tree.stores {
-        problems.extend(config_problems(*workspace, config, lock));
+        problems.extend(config_problems(*workspace, config, lock, imports_lock));
         problems.extend(audits_problems(*workspace, audits));
         problems.extend(lock_problems(*workspace, imports_lock));
     }

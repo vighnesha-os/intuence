@@ -1100,7 +1100,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - no audit recorded in ORIGINS' name until a person performs one (item 422 (4));
       - cargo-audit is not added (item 422 (1)).
     - **First:** a contract. It settles the version, which audit sets are imported and why each is trusted, how many of the 40 crates they cover, how the Loom workspace's lock is given to the tool (as for item 212), and the negative controls: a crate with no audit, and an exemption removed.
-    - **State:** the contract was ruled on 2026-12-07, with owner item 514 on the reviewers' names. Its code is built by lane C on `claude/lane-c-t214`, and its entry is under "Task contracts". The first stores with imports, and the evidence from CI, wait for the control branch.
+    - **State:** the contract was ruled on 2026-12-07, with owner item 514 on the reviewers' names. Its code is built by lane C on `claude/lane-c-t214`, and its entry is under "Task contracts". The first stores with imports were committed on 2026-12-08, from CI's `--propose` run. `audits`, with KV0 to KV5, waits for a run of `ci.yml` on them.
 
 213. **Whether the kick case's verdict sees the phase (TASKS item 207's controls C207-1 and C207-2; ADR-0013). Numbered by the coordinating session on 2026-11-30; lane A, batch 13.**
     - **Why:**
@@ -15275,18 +15275,52 @@ KV3 is not a Git crate, as the contract first proposed (Q12, ruled 2026-12-07 14
 - one store for each lock file, and no file in `supply-chain/` but the stores', the notice and the list;
 - each store's imports, by name and address, since `--locked` compares names alone;
 - no audit, wildcard audit or trust entry in any `audits.toml`;
-- each exemption at `safe-to-run`, with Q5's note, for a package in its lock;
-- in each `imports.lock`, only the tables and fields Q14-7 allows;
+- each exemption at `safe-to-run`, with Q5's note, for a package in its lock, or for a crate in its lock at the version where an imported delta of that crate starts (below);
+- in each `imports.lock`, only the tables and fields Q14-7 allows, and `aggregated-from` only in the form cleared on 2026-12-08 (below);
 - `NOTICE.md`'s rows naming exactly the imported sets (R1);
 - the reviewers' fields only where `IDENTIFIER_EXCEPTIONS` allows them, judged over each listed file whole; an e-mail address anywhere else in `supply-chain/` is refused (Q14-6);
 - no path that list matches on the site's list, `developer-tools/public-index/files.json` (R5);
 - both jobs' texts, and the texts that KV3 and KV5 plant.
 
-It has 14 planted changes of its own, each named. The identifier list has controls a to h, with a2 and g2 (Q14-6's agreed form).
+It has 21 planted changes of its own, each named. Seven of them change the committed stores: an address in an imported note of one line and in one of several, an address in an `aggregated-from`, one that is not https, one with another query, an unknown key in an imported audit, and an exemption moved to a version no imported delta starts at. The identifier list has controls a to h, with a2 and g2 (Q14-6's agreed form).
 
 **What the job counts become (R3).** `main`'s CI run 47856958718, at `2d356288`, ran 43 jobs, so a full run now runs 44. A run for documents alone shows `audits` among its skipped jobs, as it shows `supply-chain`. The ruling's figures, 36 and 37, were older than batch 21.
 
 **The rename (R2).** The fuzzers' store names `origin-fuzz` and `origin-fuzz-harness` in its policies. The contract of the later rename (TASKS item 215's successor) must list `supply-chain/` among the files it renames, beside `deny.toml`. A policy for a crate not in the graph is refused by cargo-vet, so a miss shows.
+
+**The first stores (2026-12-08).**
+- **The control branch.** `ci-control/t214` was pushed at `c0bf25e6` with the Founder session's word. Advisories run 48026109140 failed before cargo-vet read anything: xtask wrote the options before the subcommand, which cargo-vet 0.10.3 refuses (`args_conflicts_with_subcommands`, its `src/cli.rs` line 21). `213fc206` writes every call as `cargo vet <subcommand> <options>`, and a host test holds each argument list.
+- **Run 48027768249,** at `213fc206`: both jobs passed. The proposal kept the repository's store as it was (no exemption, `imports.lock` unchanged), and proposed 9 exemptions for the fuzzers' store and 21 for Loom's. Its last step checked each proposed store with `--locked --frozen`, and each passed, so `--frozen` works.
+- **Its artifact,** `cargo-vet-proposed` (16153266634, 7,063 bytes), was downloaded on the owner's own word and read in full by the coordinating session (Q14-7).
+  - Every crate version its reports name is in the three locks. KV3's `smallvec` 0.6.13 and `maybe-uninit` 2.0.0 were not fetched: they come with `audits`.
+  - Its nine files are committed byte for byte. No one edited them.
+- **The counts:**
+
+| Store | Exemptions | Imported entries | Reviewers | Vetted fully, partly, by exemption |
+|---|---|---|---|---|
+| repository | 0 | 0 | 0 | no third-party crate |
+| fuzz | 9 | 10: bytecode-alliance 3, google 1, mozilla 6 | 5 | 1, 3, 6 |
+| loom | 21 | 27: bytecode-alliance 11, embark-studios 1, google 2, mozilla 12, zcash 1 | 13 | 9, 1, 20 |
+
+  One imported note names a person.
+- **Item 514, clarified 2026-12-08 by the Founder session:** imported notes included. Item 514 covers the imported audits' text exactly as cargo-vet writes it into `supply-chain/*/imports.lock`: `notes` as well as `who` and the publisher entries. Q14-1 (never edited), Q14-2 (copied nowhere) and Q14-6 (an e-mail address in `notes` still refused) stand. `NOTICE.md` says so (Q14-3).
+- **`aggregated-from`, cleared by the Founder session on 2026-12-08** under item 514's terms. It is allowed exactly as cargo-vet writes it, as one string holding an https address:
+  - no `@` anywhere;
+  - no fragment;
+  - no query but exactly `format=TEXT`, the form googlesource.com serves a file's text in.
+
+  Anything else in it, and any other key, is refused. `vet-gate` holds this, with its own test and with controls on the committed stores.
+- **Exemptions at older versions (the narrowed rule, accepted 2026-12-08).** cargo-vet's regeneration exempts some crates at an older base version, from which imported delta audits chain to the version the lock holds:
+  - fuzz: `find-msvc-tools` 0.1.0, `getrandom` 0.4.1, `r-efi` 5.2.0;
+  - loom: `find-msvc-tools` 0.1.0.
+
+  `vet-gate` lets an exemption stand at a version the lock does not hold only if the lock holds that crate from crates.io, and an imported delta of it in the same store's `imports.lock` starts at that version.
+- **The licences (G2, ruled (A) by the Founder session).** Each set's own audits file is under Apache-2.0, as `NOTICE.md`'s table says. Three sets are aggregates, and `NOTICE.md` lists each upstream file their entries come from, with its own licence as found:
+  - glean's is MPL-2.0;
+  - firefox's is not identified (NOASSERTION; the repository's default is MPL-2.0);
+  - ChromiumOS's states none.
+
+  The fallback is recorded there and below.
 
 **Evidence on the development Mac,** which has no cargo-vet:
 - **Turn 1c, at `4651983c`'s tree** (2026-12-07, 18:53 to 18:54 UTC, under `exclusive`, every step bounded):
@@ -15309,6 +15343,15 @@ It has 14 planted changes of its own, each named. The identifier list has contro
   - a `who` string with a backslash and no quote;
   - a lock among the site list's images (R5).
 - **The quick gates ran again on the commit with these records.**
+- **Turn 4, at `213fc206`** (2026-12-08, 09:14 to 09:16 UTC):
+  - `xtask`'s 942 tests pass, and Clippy is clean both ways;
+  - C214-25 and C214-26 each made their test fail;
+  - the 31 quick gates passed.
+- **Turn 5, at the stores' commit** (2026-12-08, 09:46 to 09:48 UTC, the same way):
+  - `xtask`'s 944 tests pass, and Clippy is clean both ways;
+  - C214-8, changed with the rule, and C214-27 to C214-36 each made their test fail;
+  - the 31 quick gates passed.
+  - A first try, at the same change, failed one test: its expected key list lacked the fixture's new `aggregated-from`. The list was fixed.
 
 | Fault | What it plants | The test it fails |
 |---|---|---|
@@ -15319,7 +15362,7 @@ It has 14 planted changes of its own, each named. The identifier list has contro
 | C214-5 | A control caught by any failure, not the one it expects | `each_control_is_caught_only_by_what_it_expects` |
 | C214-6 | The guard lets any value of GITHUB_ACTIONS through | `the_run_refuses_outside_github_actions` |
 | C214-7 | An exemption's keys compared by count alone (other criteria pass) | `a_store_s_configuration_otherwise_is_refused` |
-| C214-8 | An exemption of a version the lock does not hold passes | `a_store_s_configuration_otherwise_is_refused` |
+| C214-8 | An exemption of a version the lock does not hold passes (since 2026-12-08: and that no imported delta starts at) | `a_store_s_configuration_otherwise_is_refused` |
 | C214-9 | The imports compared by name alone, as `--locked` does | `a_store_s_configuration_otherwise_is_refused` |
 | C214-10 | An audit after the empty `[audits]` passes | `a_store_s_audits_are_its_empty_table_and_nothing_else` |
 | C214-11 | A key Q14-7 does not allow, in a table it does, passes | `a_lock_of_imports_with_anything_else_is_refused` |
@@ -15336,19 +15379,36 @@ It has 14 planted changes of its own, each named. The identifier list has contro
 | C214-22 | Every path judged as if the list named it | `control_c_a_who_in_a_path_not_listed_is_refused` |
 | C214-23 | The list held to the entries' count, not the entries | `control_e_the_list_widened_or_malformed_is_refused` |
 | C214-24 | The site's images not read (R5) | `control_h_a_lock_on_the_site_s_list_is_refused` |
+| C214-25 | An option written before the subcommand, as at `c0bf25e6` | `each_cargo_vet_call_names_its_subcommand_before_any_option` |
+| C214-26 | The check's `--frozen` dropped | `each_cargo_vet_call_names_its_subcommand_before_any_option` |
+| C214-27 | A delta's end taken as its base | `an_exemption_at_an_older_version_stands_only_where_an_imported_delta_starts` |
+| C214-28 | A base of a crate the lock does not hold | `an_exemption_at_an_older_version_stands_only_where_an_imported_delta_starts` |
+| C214-29 | A base read from any table under `audits`, a wildcard audit's among them | `an_exemption_at_an_older_version_stands_only_where_an_imported_delta_starts` |
+| C214-30 | `aggregated-from`: an `@` allowed | `aggregated_from_is_an_https_address_and_nothing_else` |
+| C214-31 | `aggregated-from`: http allowed | `aggregated_from_is_an_https_address_and_nothing_else` |
+| C214-32 | `aggregated-from`: a fragment allowed | `aggregated_from_is_an_https_address_and_nothing_else` |
+| C214-33 | `aggregated-from`: a query that only starts with `format=TEXT` allowed | `aggregated_from_is_an_https_address_and_nothing_else` |
+| C214-34 | `aggregated-from`'s value not checked | `aggregated_from_is_an_https_address_and_nothing_else` |
+| C214-35 | `aggregated-from`: a host without a dot allowed | `aggregated_from_is_an_https_address_and_nothing_else` |
+| C214-36 | `aggregated-from`: a space allowed | `aggregated_from_is_an_https_address_and_nothing_else` |
 
 **Still to come, in this order:**
-1. The control branch, pushed once by the coordinating session with the Founder session's word. The `--propose` run is dispatched on it.
-2. Its artifact, downloaded with the owner's own word (R4), into an empty folder of its own, and read in full.
-3. The first stores with imports, read by the coordinating session before they are committed (Q14-7).
-4. `audits` on the control branch with those stores, KV0 to KV5 among it.
-5. Then the records gain cargo-vet's own counts, the runs' ids, each control's verdict, a line in the provenance for each set with the date of its import, the LLVM exception's text in `NOTICE.md`, and row S60-04's next state.
+1. `audits` on these stores, KV0 to KV5 among it. `ci.yml` runs on a pull request and on a push to `main`, so the control branch needs one of those, or a dispatch, for it to run. That is the coordinating session's call.
+2. Then the records gain each control's verdict, a line in the provenance for each set with the date of its import (2026-12-08), and row S60-04's next state.
+
+`NOTICE.md` links the LLVM exception's text, in wasmtime's `LICENSE` at a fixed commit, rather than copying it. The Apache License 2.0's text is in the repository's `LICENSE-APACHE`.
 
 **Limits.**
-- **`audits` fails until the first stores land,** since every crate is still unvetted. This branch cannot land before them.
+- **An exemption at an older base version trusts a version ORIGINS never builds.** That base is unaudited. The version built rests on it, plus the imported delta audits from it. That is more review than exempting the version built outright, but it is not an audit of the whole crate.
+- **The aggregated licences (L2).** Some entries in the `mozilla` and `google` aggregates come from upstream files under MPL-2.0 or with no stated licence. Entries that people outside those organisations wrote under MPL-2.0 may not have been the aggregator's to relicense. The Founder session accepted that risk on 2026-12-08, for data that only CI reads and nothing of which ships.
+- **The fallback (L3).** If a rights holder objects, or the owner or the attorney rules otherwise, the `mozilla` and `google` imports are dropped. That takes:
+  - a regeneration, by a new `--propose` run;
+  - the owner's word on its download;
+  - another reading before the commit.
+
+  `NOTICE.md`'s private route also takes licence objections.
 - **cargo-vet 0.10.3 is not the newest tag.** `v0.10.4` is on GitHub alone, with no crates.io checksum to pin (Q1).
 - **`--no-minimize-exemptions` is passed but unread** in 0.10.3, and `check` never prunes exemptions. `checkout-unchanged.sh` holds the stores as committed.
-- **If `--frozen` cannot work** on the first run, the job uses `--locked` alone, as Q4 allows. That would be recorded here, with the run.
 - **cargo-vet's own dependencies were not read crate by crate.** They are pinned through the one digest.
 - **No audit is in ORIGINS' name** (item 422 (4)). A person's audit is a later decision, and each would remove an exemption.
 - **A daily run that fails opens no issue.** GitHub stops a schedule after 60 days without activity in a public repository.
