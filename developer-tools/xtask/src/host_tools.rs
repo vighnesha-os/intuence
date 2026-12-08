@@ -7,7 +7,7 @@
 //!
 //! **G1: `xtask` starts no first-party program.** It calls `onbf-pack`'s and `oidl`'s libraries
 //! (and `onbf-sign`'s through `onbf_pack::sign`); the programs it starts are outside ones:
-//! Cargo, `rustc`, Git, `llvm-objdump`, `nm`, QEMU. Over every `.rs` file of
+//! Cargo, `rustc`, Git, `llvm-objdump`, `nm`, QEMU, OpenSSL. Over every `.rs` file of
 //! `developer-tools/xtask/`, its tests included, the gate refuses:
 //!
 //! - **Cargo's `run`, and the aliases of the repository root's Cargo configuration that run a
@@ -231,7 +231,7 @@ const FUZZ_WORDS: &[&str] = &["run", "tmin", "cmin"];
 /// stale allowance, refused too.
 pub(crate) const FUZZ_RUNS: &[(&str, &str, &str)] = &[
     ("src/fuzz.rs", "libfuzzer", ITEM_365_FUZZ),
-    ("src/fuzz.rs", "minimize", ITEM_365_FUZZ),
+    ("src/fuzz.rs", "tmin_command", ITEM_365_FUZZ),
 ];
 
 /// Whether `function` of `file` is a place [`FUZZ_RUNS`] lists.
