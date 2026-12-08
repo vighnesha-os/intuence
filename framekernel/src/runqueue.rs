@@ -700,6 +700,15 @@ pub struct Owed {
     pub moves: u64,
 }
 
+/// A thread's parts still open at its queue's clock (ADR-0020 S14): the stretch it has run since it
+/// switched in, if it runs, and its wait since its stamp, if it is ready, stamped and not running.
+/// Neither is in its account or what it owes until the switch that closes it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Open {
+    pub ran: u64,
+    pub waited: u64,
+}
+
 impl Account {
     /// Nothing charged: a record's account before its thread's first switch.
     pub const ZERO: Self = Self {
@@ -735,6 +744,17 @@ impl Account {
     pub fn settle(&mut self, owed: Owed) {
         self.waited = self.waited.saturating_add(owed.waited);
         self.moves = self.moves.saturating_add(owed.moves);
+    }
+
+    /// This account as its queue's processor would hold it had it closed `open` at its clock: the
+    /// open stretch in its run, and in its scaled run by `capacity`; the open wait in its wait; no
+    /// switch counted. For a reading ([`RunQueue::account_at_clock`]); nothing is charged.
+    #[must_use]
+    pub fn with_open(mut self, open: Open, capacity: u16) -> Self {
+        self.run = self.run.saturating_add(open.ran);
+        self.scaled = self.scaled.saturating_add(scaled_time(open.ran, capacity));
+        self.waited = self.waited.saturating_add(open.waited);
+        self
     }
 }
 
@@ -1190,6 +1210,46 @@ impl<R: Copy> RunQueue<R> {
         self.acct.owed.get(slot).copied().unwrap_or_default()
     }
 
+    /// What `slot`'s thread has open at the clock, read only ([`Open`]): its stretch since it
+    /// switched in, if it runs; its wait since its stamp, if it is ready, stamped and not running.
+    /// Slot 0 has no record: nothing. A slot made ready elsewhere and not yet stamped has no open
+    /// wait, as [`RunQueue::close_wait`] would close none.
+    pub fn open(&self, slot: usize) -> Open {
+        // Each is two readings of this processor's clock, which is never lowered: never below 0,
+        // and saturating all the same.
+        if slot == 0 {
+            Open::default()
+        } else if slot == self.current {
+            Open {
+                ran: self.acct.clock.saturating_sub(self.acct.ran_since),
+                waited: 0,
+            }
+        } else {
+            let stamped = self.acct.unstamped & bit(slot) == 0;
+            match (self.state.get(slot), self.acct.ready_since.get(slot)) {
+                (Some(State::Ready), Some(&since)) if stamped => Open {
+                    ran: 0,
+                    waited: self.acct.clock.saturating_sub(since),
+                },
+                _ => Open::default(),
+            }
+        }
+    }
+
+    /// The account of `slot`'s thread at the clock, read only, from `recorded`, its record's
+    /// account: with what it owes from its slot, and with its open parts closed at the clock
+    /// ([`RunQueue::open`]). So every thread's run and wait end at one moment, the clock, as the
+    /// processor's times at the clock do ([`RunQueue::times_at_clock`]): a waiting thread's wait
+    /// counts the other's stretch the last switch closed, and the running thread's run counts the
+    /// stretch the other's wait counts. Without the open parts, a reading taken while the boot flow
+    /// runs on one processor left out of the longest waiter's wait the other's last stretch (TASKS
+    /// item 103, the coordinating session's finding of 2026-12-07).
+    pub fn account_at_clock(&self, slot: usize, recorded: Account) -> Account {
+        let mut account = recorded;
+        account.settle(self.owed(slot));
+        account.with_open(self.open(slot), self.acct.capacity)
+    }
+
     /// This queue's clock: its processor's TSC at its last scheduling event or stamp.
     pub const fn clock(&self) -> u64 {
         self.acct.clock
@@ -1204,6 +1264,23 @@ impl<R: Copy> RunQueue<R> {
     /// This processor's capacity as its last tick noted it ([`FULL_CAPACITY`] before the first).
     pub const fn capacity(&self) -> u16 {
         self.acct.capacity
+    }
+
+    /// This processor's times at the clock, read only: the running context's open stretch closed
+    /// into busy or idle time, as [`RunQueue::account_switch`] would close it, so nothing is left
+    /// open. The times a reading of [`RunQueue::account_at_clock`] compares its runs with. `None`
+    /// before the first scheduling event.
+    pub fn times_at_clock(&self) -> Option<Times> {
+        let mut times = self.times()?;
+        // Two readings of this processor's clock, which is never lowered, saturating all the same.
+        let open = times.clock.saturating_sub(times.ran_since);
+        if self.idle && self.current == 0 {
+            times.idle = times.idle.saturating_add(open);
+        } else {
+            times.busy = times.busy.saturating_add(open);
+        }
+        times.ran_since = times.clock;
+        Some(times)
     }
 
     /// This processor's times, from its first scheduling event; `None` before it.
@@ -4883,6 +4960,108 @@ mod tests {
             let first = q.times().unwrap().idle;
             assert_eq!(a.waited, first + b.run);
             assert_eq!(b.waited, first + a.run);
+        }
+
+        /// A reading at the clock (`RunQueue::account_at_clock`, `RunQueue::times_at_clock`) sees
+        /// every stretch closed at one moment: at every tick, with three threads taking turns on
+        /// one processor, each one's wait is the idle flow's first stretch and the others' runs,
+        /// each one's run and wait come to the clock less the start, and the processor's busy time
+        /// is the three runs.
+        #[test]
+        fn a_reading_at_the_clock_closes_every_open_part() {
+            let start = 1_000;
+            let mut q = idle_queue(3, start);
+            let mut kernel = Kernel::new();
+            let mut now = start;
+            for step in 1..=60u64 {
+                now += 5 + step * step % 17;
+                kernel.tick(&mut q, now);
+                let at = [1, 2, 3].map(|slot| q.account_at_clock(slot, kernel.accounts[slot]));
+                let times = q.times_at_clock().unwrap();
+                assert!(times.whole() && times.ran_since == times.clock);
+                assert_eq!(times.busy, at.iter().map(|a| a.run).sum::<u64>());
+                for k in 0..3 {
+                    let others: u64 = (0..3).filter(|&o| o != k).map(|o| at[o].run).sum();
+                    assert_eq!(
+                        at[k].waited,
+                        times.idle + others,
+                        "slot {} at step {step}",
+                        k + 1
+                    );
+                    assert_eq!(at[k].run + at[k].waited, now - start);
+                }
+            }
+        }
+
+        /// The coordinating session's finding of 2026-12-07 (TASKS item 103): a reading taken just
+        /// as a third context switches in, as the boot flow does on one processor, right after one
+        /// thread's long stretch. Read at the clock, the thread that waited longest has that
+        /// stretch in its wait; read as its closed parts and what it owes alone, as before, its
+        /// wait falls short of the other's run by the whole stretch.
+        #[test]
+        fn a_reading_after_a_long_stretch_counts_it_in_the_waiter_s_wait() {
+            let start = 1_000;
+            let mut q = idle_queue(3, start);
+            let mut kernel = Kernel::new();
+            // The idle flow runs 10, thread 1 runs 10, thread 2 runs 500, and thread 3 switches
+            // in: the reading falls at the clock of that switch.
+            for now in [start + 10, start + 20, start + 520] {
+                kernel.tick(&mut q, now);
+            }
+            assert_eq!(q.current(), 3);
+            let at = [1, 2, 3].map(|slot| q.account_at_clock(slot, kernel.accounts[slot]));
+            assert_eq!(
+                q.open(1),
+                Open {
+                    ran: 0,
+                    waited: 500
+                }
+            );
+            assert_eq!((at[0].waited, at[1].run, at[2].run), (510, 500, 0));
+            let mut closed = kernel.accounts[1];
+            closed.settle(q.owed(1));
+            assert_eq!(
+                closed.waited, 10,
+                "the closed parts alone miss thread 2's 500"
+            );
+        }
+
+        /// A reading while a thread runs closes its open stretch into its run, its scaled run at
+        /// its processor's capacity, and the processor's busy time; and the waiter's open wait is
+        /// that same stretch, so neither side of check 2's first clause has it alone.
+        #[test]
+        fn a_reading_mid_slice_counts_the_open_stretch_on_both_sides() {
+            let start = 1_000;
+            let mut q = idle_queue(2, start);
+            q.note_capacity(FULL_CAPACITY / 2);
+            let mut kernel = Kernel::new();
+            kernel.tick(&mut q, start + 40);
+            assert_eq!(q.current(), 1);
+            // Thread 1 has run 300 by a stamp that switches nothing.
+            q.begin(start + 340);
+            assert_eq!(
+                q.open(1),
+                Open {
+                    ran: 300,
+                    waited: 0
+                }
+            );
+            assert_eq!(
+                q.open(2),
+                Open {
+                    ran: 0,
+                    waited: 340
+                }
+            );
+            let (a, b) = (
+                q.account_at_clock(1, kernel.accounts[1]),
+                q.account_at_clock(2, kernel.accounts[2]),
+            );
+            assert_eq!((a.run, a.scaled, a.waited), (300, 150, 40));
+            assert_eq!(b.waited, 40 + a.run);
+            let times = q.times_at_clock().unwrap();
+            assert_eq!((times.idle, times.busy), (40, 300));
+            assert!(times.whole());
         }
 
         /// A thread made ready by another processor waits from its owner's next event or own

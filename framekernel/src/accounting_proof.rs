@@ -12,7 +12,11 @@
 //! 2. **Each one's wait is the other's run.** Two equal threads that never yield share one
 //!    processor `T` (another than the boot processor where there is one), for a window of
 //!    [`SECONDS`] that the proof measures as the difference of two readings, each made in one hold
-//!    of `T`'s queue lock:
+//!    of `T`'s queue lock with every part still open closed at `T`'s clock: the running thread's
+//!    stretch in its run and in `T`'s busy time, and a waiting thread's wait since its stamp. A
+//!    reading of the closed parts alone, taken while the boot flow ran on one processor, left out
+//!    of the longest waiter's wait the other's last stretch, which a slow host can make far longer
+//!    than a tick (TASKS item 103, the coordinating session's finding of 2026-12-07):
 //!    - Each one's ready-wait comes to the other's run time within 1% of their runs and one tick,
 //!      over their whole lives. Both sides are stretches of `T`'s own TSC, so a slow host stretches
 //!      both alike: a descheduled virtual processor's time is charged to the thread it ran and to
@@ -200,9 +204,9 @@ fn millis(ticks: u64, tsc_hz: u64) -> u64 {
     u64::try_from(u128::from(ticks) * 1000 / u128::from(tsc_hz.max(1))).unwrap_or(u64::MAX)
 }
 
-/// Check 2's two threads and their processor at one moment: their accounts and `T`'s busy time,
-/// read in one hold of `T`'s queue lock, and just after it their own measures and the steps they
-/// left out.
+/// Check 2's two threads and their processor at one moment, `T`'s clock: their accounts and `T`'s
+/// busy time, read in one hold of `T`'s queue lock with every part still open closed at the clock
+/// (`sched::accounts_on`), and just after it their own measures and the steps they left out.
 #[derive(Clone, Copy)]
 struct Reading {
     accounts: [Account; 2],

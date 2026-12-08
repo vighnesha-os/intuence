@@ -1741,9 +1741,13 @@ pub(crate) fn weight_on(thread: ThreadRef, cpu: CpuIndex) -> Option<u32> {
 
 /// The accounts of the threads `threads` names, all of them on processor `cpu`'s run queue, and
 /// that processor's times, read in one hold of that queue's lock (ADR-0020 S14; TASKS item 103):
-/// each its record's account and what it owes from its slot. Every switch on `cpu` is made under
-/// that lock, so the accounts and the times are of one moment: a stretch a switch closed is in the
-/// processor's busy time and in its thread's run, or in neither. `None` if the queue does not
+/// each its record's account with what it owes from its slot and its parts open at the queue's
+/// clock, and the times with the running context's stretch closed at the clock
+/// (`RunQueue::account_at_clock`, `RunQueue::times_at_clock`). Every switch on `cpu` is made under
+/// that lock, so the accounts and the times are of one moment, the clock: every stretch is in the
+/// processor's busy time and in its thread's run, or in neither, and a thread's wait runs to the
+/// clock as the other's run does (TASKS item 103, the coordinating session's finding of
+/// 2026-12-07). `None` if the queue does not
 /// hold every one of them, or before `cpu`'s first scheduling event. For the CPU accounting
 /// proof; read only, no scheduler path calls it. The record lock is taken under the queue's, the
 /// order a switch takes them in.
@@ -1754,7 +1758,7 @@ pub(crate) fn accounts_on<const N: usize>(
     let queue = QUEUES.get(cpu.get())?;
     without_interrupts(|| {
         let queue = queue.lock();
-        let times = queue.times()?;
+        let times = queue.times_at_clock()?;
         let mut accounts = [Account::ZERO; N];
         for (thread, account) in threads.iter().zip(accounts.iter_mut()) {
             let record = threads::record(thread.record)?;
@@ -1766,8 +1770,7 @@ pub(crate) fn accounts_on<const N: usize>(
             if !here {
                 return None;
             }
-            *account = record.state().lock().account;
-            account.settle(queue.owed(slot));
+            *account = queue.account_at_clock(slot, record.state().lock().account);
         }
         Some((accounts, times))
     })
