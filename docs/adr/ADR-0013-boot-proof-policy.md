@@ -1581,6 +1581,14 @@ C276-5 to C276-7 came with the second round (TASKS item 276's entry): C276-5 wit
 | h8 | A process's sum wraps where it should saturate (`CpuSums::add`) | Exactly `a_process_sums_each_charge_and_saturates` failed, "8 passed; 1 failed" |
 | h9 | A process's sum is read, then written, in two steps, not one compare-and-swap (`CpuSums::add`) | Exactly `a_process_sums_charges_added_on_several_processors_at_once` failed, "8 passed; 1 failed" |
 
+**The controls of check 2's reading at the clock (TASKS item 103, the coordinating session's finding of 2026-12-07).** 2026-12-08, 09:42 to 09:46 UTC, Rust 1.100.0, QEMU 11.1.3 TCG on the development Mac, on AC power, at `a2dfffc5`, in one fresh export, the kernel boot alone on one processor (`ORIGIN_QEMU_SMP=1`), as CI's macOS runner has it. Without a plant the export passed both Clippy runs, the twelve accounting host tests and the boot ("ran 505 and 530 ms, waited 531 and 506 ms"). Each plant is an edit to an export, never to the tree; each built and passed both Clippy runs before it was judged. The reading's control is o1 with and without h10: the old reading fails it and the new one passes.
+
+| Control | Planted | Result |
+|---|---|---|
+| h10 | The old reading: a thread's closed parts and what it owes, without its open parts (`RunQueue::account_at_clock`) | Exactly the three new tests failed, "9 passed; 3 failed". On one processor the boot passed with it ("ran 511 and 523 ms, waited 513 and 512 ms"): on this host a slice is about a tick, and the wait it leaves open is inside the tolerance. On CI's slower macOS runner it was 52 ms once |
+| o1 | Check 2's threads hold their processor with interrupts off for six ticks (60 ms) at a time, measuring their own run throughout (`spinner`). Every slice is that long, so at the boot flow's reading on one processor the thread that ran first has a whole slice of the other's open in its wait | With the new reading the boot passed: "ran 600 and 600 ms, waited 600 and 600 ms", measured in window 1, time run unseen 0 and 0 ms |
+| o1 and h10 | Both | The first clause was false: "ran 600 and 600 ms, waited 540 and 600 ms", one thread's wait 60 ms short, a slice. The line ended ": scheduler failed", and `boot-test` failed |
+
 ## Alternatives
 
 | Alternative | For | Against |

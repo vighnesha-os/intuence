@@ -8160,8 +8160,8 @@ Written by batch 13's lane D session on 2026-11-30: the session that wrote `onbf
 
 - **Modules:**
   - **`framekernel`:**
-    - `runqueue.rs`: each queue's own clock from `begin`. At every switch, `account_switch` charges the stretch to busy or idle time and keeps it as the last stretch. Ready-wait is stamped and closed in parts, and a move carries its part in `Departed`. `Times::whole`. `CpuSums`, a process's two sums, which `process.rs` holds (the review's R-F3). Nine host tests in `runqueue::tests::accounting`.
-    - `sched.rs`: one RDTSC at the start of every scheduling event in `with_queue`; the charge under the queue's lock and the outgoing record's; (d1)'s stamp on a local wake-up; the capacity noted at each tick; the readers `accounts_on` (with the processor's times, in the same hold) and `times_on`.
+    - `runqueue.rs`: each queue's own clock from `begin`. At every switch, `account_switch` charges the stretch to busy or idle time and keeps it as the last stretch. Ready-wait is stamped and closed in parts, and a move carries its part in `Departed`. `Times::whole`. `CpuSums`, a process's two sums, which `process.rs` holds (the review's R-F3). `open`, `account_at_clock`, `Account::with_open` and `times_at_clock`, which close every part still open at the queue's clock (the coordinating session's finding of 2026-12-07). Twelve host tests in `runqueue::tests::accounting`.
+    - `sched.rs`: one RDTSC at the start of every scheduling event in `with_queue`; the charge under the queue's lock and the outgoing record's; (d1)'s stamp on a local wake-up; the capacity noted at each tick; the readers `accounts_on` (with the processor's times, in the same hold, every part still open closed at the clock since the finding of 2026-12-07) and `times_on`.
     - `threads.rs`: `State.account`, and the record's assert at 192 bytes with its history (the ruling Q4).
     - `process.rs`: the sums, a `CpuSums`, and `charge_cpu`.
     - `accounting_proof.rs`: the proof "CPU accounting", with check 2's windows, its time unseen and its busy-time clause since the review (R-F1, R-F3). `bootproof.rs`, `lib.rs` and `alpha_page/tests.rs` run and count it; `sched.rs` records it not measured where it says so.
@@ -8174,6 +8174,6 @@ Written by batch 13's lane D session on 2026-11-30: the session that wrote `onbf
 - **`unsafe`:** none added. `accounting_proof.rs` forbids it.
 - **Dependencies:** none added.
 - **Licensing:** MIT OR Apache-2.0 (the workspace's `license`). **Firmware and data:** none.
-- **Test evidence:** the nine host tests; the proof on every machine of `boot-test` and `boot-matrix`; `cargo xtask loom` (no model changed; the control's text followed `wake`); controls C103-1, g1, s1, m1 and l1 and the host-test plants h1 to h9 (ADR-0013). Gates: TASKS item 103's entry.
-- **Review:** one independent AI review of the code, with a second reader that tried to refute each finding; its six findings (R-F1 to R-F6) were ruled by the coordinating session and fixed (TASKS item 103's entry). **No person has reviewed it.**
+- **Test evidence:** the twelve host tests; the proof on every machine of `boot-test` and `boot-matrix`; `cargo xtask loom` (no model changed; the control's text followed `wake`); controls C103-1, g1, s1, m1, l1, and o1 with and without h10, and the host-test plants h1 to h10 (ADR-0013). Gates: TASKS item 103's entry.
+- **Review:** one independent AI review of the code, with a second reader that tried to refute each finding; its six findings (R-F1 to R-F6) were ruled by the coordinating session and fixed (TASKS item 103's entry). The fix of check 2's reading, at `a2dfffc5`, has had no review. **No person has reviewed it.**
 - **Known limits:** in TASKS item 103's entry and ADR-0020's note under S14.
