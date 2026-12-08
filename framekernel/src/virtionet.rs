@@ -267,8 +267,9 @@ static DEVICE_FAULTS: AtomicU64 = AtomicU64::new(0);
 /// Set by the stop ([`stop_card`]) before it takes the rings and resets the card (TASKS item 288, the
 /// review's ruling 4; TASKS item 291). What holds, exactly: a receive that reads it after its wait
 /// takes no frame, and one whose read came just before the store may take one frame more, completed
-/// by the card before the stop began; no buffer is posted after the take, which the re-post shares
-/// [`TX`]'s lock with; and the sends find no ring.
+/// by the card before the stop began; no buffer is posted after the take, as both of the receive
+/// side's posts, its first and each re-post, publish only while the ring is there, in one hold of
+/// [`TX`]'s lock ([`qemunet::post_while_ring`]); and the sends find no ring.
 static CARD_STOPPED: AtomicBool = AtomicBool::new(false);
 
 /// The NIC's TX-completion vector (`cpu::NET_TX_VECTOR`), registered at bring-up: counts it
@@ -283,7 +284,10 @@ fn on_tx_interrupt(_: origin_frame::trap::Here<'_>) -> origin_frame::irq::Action
 }
 
 /// Set by the receive thread once its buffers are posted, just before it sends the first
-/// DISCOVER.
+/// DISCOVER. A thread whose first post found the ring already taken (the stop came first; TASKS item
+/// 291, R291-1) posts nothing and leaves it 0, and ends as one that found no setup does. Nothing
+/// reads it then: the boot flow read the thread's state before it stopped the card, and returned with
+/// the stop's line.
 static RX_ARMED: AtomicU64 = AtomicU64::new(0);
 /// The receive thread's results. `RX_DONE` is stored last (Release), after the others.
 static RX_DONE: AtomicU64 = AtomicU64::new(0);
@@ -435,20 +439,16 @@ const N_RX: usize = 8;
 /// The size of each receive buffer (a virtio-net header plus a full frame).
 const RX_BUF: usize = 2048;
 
-/// Posts [`N_RX`] device-writable receive buffers on the RX queue (descriptor `i` → buffer
-/// `i`), returning those buffers, then notifies the device.
-fn post_rx(
-    rx: &Queue,
-    notify_base: MmioRegion,
-    mul: u32,
-    dma: DeviceDma,
-) -> Option<[DeviceMem; N_RX]> {
+/// Allocates [`N_RX`] device-writable receive buffers and writes their descriptors on the RX queue
+/// (descriptor `i` → buffer `i`), returning those buffers. Nothing is made available to the device
+/// here: [`post_first`] does that, under [`TX`]'s lock (TASKS item 291, R291-1).
+fn prepare_rx(rx: &Queue, dma: DeviceDma) -> Option<[DeviceMem; N_RX]> {
     // The queue's size is the device's: a shorter ring has no descriptor `i` for every buffer.
     if rx.size < N_RX {
         return None;
     }
     let mut pages = [DeviceMem::EMPTY; N_RX];
-    let (mut desc, mut avail) = (rx.desc, rx.avail);
+    let mut desc = rx.desc;
     for (i, slot) in pages.iter_mut().enumerate() {
         let page = dma.page()?;
         *slot = DeviceMem::of(page);
@@ -459,10 +459,57 @@ fn post_rx(
             next: 0,
         }
         .write(&mut desc, i);
-        virtqueue::avail_push(&mut avail, rx.size, i as u16);
     }
-    notify(notify_base, rx.notify_off, mul, Q_RX);
     Some(pages)
+}
+
+/// The receive thread's first post: makes every buffer [`prepare_rx`] wrote available to the device
+/// and notifies it, in one hold of [`TX`]'s lock and only while the ring is there (TASKS item 291,
+/// R291-1). False when the stop took the ring first: then nothing is made available and the device
+/// is not notified; the pages stay allocated, as all of this driver's do.
+fn post_first(s: &Setup) -> bool {
+    let mut avail = s.rx.avail;
+    let mut post = RxPost {
+        avail: &mut avail,
+        size: s.rx.size,
+        notify_base: s.notify_base,
+        notify_off: s.rx.notify_off,
+        mul: s.mul,
+    };
+    qemunet::post_while_ring(&TxLock, &mut post, (0..N_RX).map(|i| i as u16))
+}
+
+/// [`TX`]'s lock as the receive side's posts take it: held with interrupts disabled, as every holder
+/// of [`TX`] holds it (TASKS item 291, R291-1).
+struct TxLock;
+
+impl qemunet::RingLock for TxLock {
+    fn hold<R>(&self, f: impl FnOnce(bool) -> R) -> R {
+        crate::cpu::without_interrupts(|| {
+            let ring = TX.lock();
+            f(ring.is_some())
+        })
+    }
+}
+
+/// The receive queue's available ring and its notification, as [`qemunet::post_while_ring`] uses
+/// them.
+struct RxPost<'a> {
+    avail: &'a mut DeviceMem,
+    size: usize,
+    notify_base: MmioRegion,
+    notify_off: u16,
+    mul: u32,
+}
+
+impl qemunet::RxAvail for RxPost<'_> {
+    fn push(&mut self, id: u16) {
+        virtqueue::avail_push(self.avail, self.size, id);
+    }
+
+    fn notify(&mut self) {
+        notify(self.notify_base, self.notify_off, self.mul, Q_RX);
+    }
 }
 
 impl TxRing {
@@ -707,9 +754,9 @@ fn announce(mac: Mac, ip: Ipv4) {
     }
 }
 
-/// The receive ring: buffers `0..N_RX` (kept DMA pages, posted once by [`post_rx`]) that
-/// the device fills, recycled one at a time — the buffer holding the frame [`RxRing::recv`]
-/// returned goes back to the device at the next `recv`, so the ring never runs dry.
+/// The receive ring: buffers `0..N_RX` (kept DMA pages, written by [`prepare_rx`] and posted once
+/// by [`post_first`]) that the device fills, recycled one at a time — the buffer holding the frame
+/// [`RxRing::recv`] returned goes back to the device at the next `recv`, so the ring never runs dry.
 struct RxRing {
     q: Queue,
     pages: [DeviceMem; N_RX],
@@ -739,7 +786,8 @@ struct RxRing {
 }
 
 impl RxRing {
-    /// The ring over `q` whose buffers `post_rx` posted at `pages`, for the card whose MAC is `mac`.
+    /// The ring over `q` whose buffers `prepare_rx` wrote at `pages` and `post_first` posted, for the
+    /// card whose MAC is `mac`.
     fn new(
         q: Queue,
         pages: [DeviceMem; N_RX],
@@ -796,24 +844,23 @@ impl RxRing {
         }
         if let Some(id) = self.held.take() {
             // Its descriptor still describes the same page, so publishing the id is enough. Posted
-            // only while [`TX`] still holds a ring, in one hold of its lock: the stop takes the ring
-            // under that lock after it sets [`CARD_STOPPED`], so a buffer is posted before the take,
-            // and so before the card is reset, or not at all (TASKS item 291, S1).
-            let reposted = crate::cpu::without_interrupts(|| {
-                let ring = TX.lock();
-                if ring.is_none() {
-                    return false;
-                }
-                if let Some(posted) = self.posted.get_mut(usize::from(id)) {
-                    *posted = true;
-                }
-                virtqueue::avail_push(&mut self.q.avail, self.q.size, id);
-                notify(self.notify_base, self.q.notify_off, self.mul, Q_RX);
-                true
-            });
-            if !reposted {
+            // only while [`TX`] still holds a ring, in one hold of its lock, as the first post is
+            // ([`qemunet::post_while_ring`]): the stop takes the ring under that lock after it sets
+            // [`CARD_STOPPED`], so a buffer is posted before the take, and so before the card is
+            // reset, or not at all (TASKS item 291, S1 and R291-1). `posted` is this thread's own.
+            let mut post = RxPost {
+                avail: &mut self.q.avail,
+                size: self.q.size,
+                notify_base: self.notify_base,
+                notify_off: self.q.notify_off,
+                mul: self.mul,
+            };
+            if !qemunet::post_while_ring(&TxLock, &mut post, [id]) {
                 self.held = Some(id);
                 return None;
+            }
+            if let Some(posted) = self.posted.get_mut(usize::from(id)) {
+                *posted = true;
             }
             self.recycled += 1;
         }
@@ -835,7 +882,8 @@ impl RxRing {
         RX_BLOCKED.fetch_add(blocked, Ordering::Relaxed);
         // Read again after the wait (TASKS item 291, S2): a receive that wakes after the stop takes
         // no frame. One whose read came just before the stop's store may still take one frame, which
-        // the card completed before the stop began; its buffer is then held, never posted again.
+        // the card completed before the stop began; its buffer is then held, never posted after the
+        // take.
         if CARD_STOPPED.load(Ordering::Acquire) {
             return None;
         }
@@ -1517,7 +1565,8 @@ fn resolve_gateway(rx: &mut RxRing, our_mac: Mac, ours: Ipv4) -> Option<Mac> {
 
 /// The receive thread: runs the live datapath over the queues the bring-up handed over,
 /// sleeping on [`NET_WAIT`] for every frame until the NIC's used-buffer interrupt wakes it.
-/// It posts its receive buffers and says so (`RX_ARMED`), then takes a DHCP lease, sending each
+/// It posts its receive buffers, only while the transmit ring is there (TASKS item 291, R291-1), and
+/// says so (`RX_ARMED`), then takes a DHCP lease, sending each
 /// message from inside the wait for its reply, so that the first OFFER's interrupt is what wakes
 /// it ([`RxRing::recv`]). Only on a lease that is QEMU's plan does it go on (TASKS item 288):
 /// it resolves the gateway by ARP, announces the lease, pings the gateway and fetches a file by
@@ -1525,7 +1574,8 @@ fn resolve_gateway(rx: &mut RxRing, our_mac: Mac, ours: Ipv4) -> Option<Mac> {
 extern "sysv64" fn net_thread(_: u64) -> ! {
     let setup = crate::cpu::without_interrupts(|| *SETUP.lock());
     if let Some(s) = setup
-        && let Some(rx_pages) = post_rx(&s.rx, s.notify_base, s.mul, s.dma)
+        && let Some(rx_pages) = prepare_rx(&s.rx, s.dma)
+        && post_first(&s)
     {
         let mac = Mac(s.mac);
         let mut rx = RxRing::new(s.rx, rx_pages, s.notify_base, s.mul, mac);
@@ -1575,7 +1625,8 @@ extern "sysv64" fn net_thread(_: u64) -> ! {
 /// [`CARD_STOPPED`] is set; the rings the card was given are taken out of [`TX`] and [`SETUP`], with
 /// the ring's counts read in the same hold of its lock (S3), so that nothing more is queued or posted
 /// to the card: every send path finds no ring and returns false at once, a sender already asleep
-/// for a full ring finds none at its deadline, and the receive thread posts no buffer; only then is
+/// for a full ring finds none at its deadline, and the receive thread posts no buffer, neither its
+/// first post nor a re-post (both under [`TX`]'s lock, only while the ring is there); only then is
 /// the card reset, the reset read back, and both of its MSI-X entries masked. The card is told
 /// nothing after the take.
 ///
@@ -1626,7 +1677,8 @@ impl StopSteps for CardStop {
     }
 
     /// Takes [`TX`] and [`SETUP`] with interrupts disabled, reading the ring's counts in the same
-    /// hold of its lock: after this no sender finds a ring, and no buffer is posted ([`RxRing::recv`]).
+    /// hold of its lock: after this no sender finds a ring, and neither of the receive side's posts
+    /// makes a buffer available ([`post_first`], [`RxRing::recv`]).
     fn take_rings(&mut self) -> Sent {
         crate::cpu::without_interrupts(|| {
             let sent = TX.lock().take().map_or(Sent::default(), |ring| ring.sent);
