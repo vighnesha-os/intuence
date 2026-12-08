@@ -9,9 +9,9 @@ A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of a
 | State | Requirements | Share |
 |---|--:|--:|
 | Done | 58 | 3.4% |
-| Built | 391 | 22.6% |
+| Built | 393 | 22.8% |
 | In progress | 284 | 16.4% |
-| Not started | 994 | 57.6% |
+| Not started | 992 | 57.4% |
 | **Total** | **1,727** | **100.0%** |
 
 ## What the states mean
@@ -28,10 +28,10 @@ A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of a
 | Environment | Requirements |
 |---|--:|
 | The development host | 239 |
-| An emulator (QEMU) | 171 |
-| A virtual machine on a real processor | 283 |
+| An emulator (QEMU) | 172 |
+| A virtual machine on a real processor | 284 |
 | Physical hardware | 0 |
-| No evidence yet | 1,034 |
+| No evidence yet | 1,032 |
 
 ## By milestone
 
@@ -42,7 +42,7 @@ Each milestone counts the requirements that [`docs/ROADMAP.md`](docs/ROADMAP.md)
 | M0. Toolchain and engineering foundation | built | 107 | 38.3% | 33.7% | 11.2% | 16.8% |
 | M1. Bootable Framekernel | built | 55 | 1.8% | 92.7% | 3.7% | 1.8% |
 | M2. CPU and memory | built | 44 | 0.0% | 75.0% | 22.7% | 2.3% |
-| M3. SMP and scheduler | partial | 109 | 0.9% | 45.0% | 30.3% | 23.8% |
+| M3. SMP and scheduler | partial | 109 | 0.9% | 46.8% | 30.3% | 22.0% |
 | M4. Processes and IPC | partial | 141 | 0.7% | 69.5% | 17.0% | 12.8% |
 | M5. Storage | partial | 116 | 0.0% | 42.2% | 17.3% | 40.5% |
 | M6. Native runtime | partial | 141 | 0.0% | 14.2% | 29.8% | 56.0% |
@@ -311,14 +311,14 @@ The requirements of each accepted ADR, one for each of its decisions.
 | ADR-0010: An early console that does not need a 16550 at 0x3F8 | 10 | 0.0% | 100.0% | 0.0% | 0.0% |
 | ADR-0011: The native SDK is the only way to the operating system | 39 | 0.0% | 25.6% | 18.0% | 56.4% |
 | ADR-0012: The monotonic clock never goes backwards, whatever the processors' TSCs say | 6 | 0.0% | 83.3% | 16.7% | 0.0% |
-| ADR-0013: What a failed boot proof means on a real machine | 11 | 0.0% | 90.9% | 0.0% | 9.1% |
+| ADR-0013: What a failed boot proof means on a real machine | 11 | 0.0% | 100.0% | 0.0% | 0.0% |
 | ADR-0014: Origin Server is an edition of the same release, with the same native desktop | 10 | 0.0% | 0.0% | 0.0% | 100.0% |
 | ADR-0015: Every device standard, completely, through the SDK | 9 | 11.1% | 0.0% | 0.0% | 88.9% |
 | ADR-0016: The kernel's random-number generator | 14 | 0.0% | 92.9% | 7.1% | 0.0% |
 | ADR-0017: Speculation and processor hardening | 14 | 0.0% | 64.3% | 0.0% | 35.7% |
 | ADR-0018: Performance cost policy | 9 | 44.4% | 0.0% | 11.1% | 44.5% |
 | ADR-0019: ACPI 6.6, everything it asks of the operating system on x86-64 | 9 | 0.0% | 44.4% | 11.1% | 44.5% |
-| ADR-0020: Scheduling across processors: moving threads, balancing, placement, classes, accounting and quotas (M3) | 24 | 0.0% | 12.5% | 58.3% | 29.2% |
+| ADR-0020: Scheduling across processors: moving threads, balancing, placement, classes, accounting and quotas (M3) | 24 | 0.0% | 16.7% | 58.3% | 25.0% |
 | ADR-0021: The graphics path to the first pixels | 7 | 0.0% | 85.7% | 0.0% | 14.3% |
 | ADR-0022: Typed input from the keyboard | 7 | 0.0% | 0.0% | 0.0% | 100.0% |
 
@@ -1722,7 +1722,7 @@ The milestone, feature-area and specification tables, with the number of require
 | M0. Toolchain and engineering foundation | 107 | 41 | 36 | 12 | 18 |
 | M1. Bootable Framekernel | 55 | 1 | 51 | 2 | 1 |
 | M2. CPU and memory | 44 | 0 | 33 | 10 | 1 |
-| M3. SMP and scheduler | 109 | 1 | 49 | 33 | 26 |
+| M3. SMP and scheduler | 109 | 1 | 51 | 33 | 24 |
 | M4. Processes and IPC | 141 | 1 | 98 | 24 | 18 |
 | M5. Storage | 116 | 0 | 49 | 20 | 47 |
 | M6. Native runtime | 141 | 0 | 20 | 42 | 79 |

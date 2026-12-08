@@ -381,6 +381,16 @@ commands:
               is one it checks, its controls' texts and the crates it lets run code while
               they are built are in the tree, and CI installs the version that was read
               (part of check; quick)
+  vet [--propose]
+              cargo-vet over every lock file in the tree, each against its store under
+              supply-chain/, with audits imported from five organisations and none in
+              ORIGINS' name, and its negative controls (TASKS item 214; owner item 422); with
+              --propose, each store regenerated in a copy from the imports as they stand
+              today. It refuses outside GitHub Actions: cargo-vet is never installed on the
+              development Mac
+  vet-gate    only the gate on that check, without cargo-vet: each lock has its store, which
+              imports the ruled sets and holds no audit, and reviewers' names stand only where
+              supply-chain/IDENTIFIER_EXCEPTIONS allows (owner item 514) (part of check; quick)
   cost-gate   only the gate on the cost ledger in docs/engineering/PERFORMANCE_BUDGETS.md:
               each row's decision and figure, the list of ADR-0001 to ADR-0017, and a
               Performance cost statement in every ADR or amendment accepted after
@@ -3274,6 +3284,8 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
                 "origin-kernel: scheduler: classes: needs two processors taking part (1): not run".into(),
             ]
         })
+        // "CPU accounting" (Report; ADR-0020 S14; TASKS item 103).
+        .chain(accounting_markers(cpus))
         // "display" (Withdraw; ADR-0021 G1 to G3; TASKS item 239).
         .chain(display_markers(cpus > 1))
         // "first frame" (Withdraw; ADR-0021 G2, G4, G5; TASKS item 240).
@@ -5413,6 +5425,47 @@ fn sealed_image_markers(cpus: u32, accel: Accel) -> Vec<String> {
     markers
 }
 
+/// The CPU accounting proof (ADR-0020 S14; TASKS item 103; `accounting_proof::prove`) on a
+/// machine of `cpus` processors: each check's outcome, required true on every machine. Its
+/// processor's number, the times, the threads' own measures, the window they were judged in and
+/// B25's figure are left free: the times are measured, a second window is the proof's own
+/// response to a slow host (the review of TASKS item 103, R-F1), and B25 is a trend that judges
+/// nothing (CL55). Moves need two processors taking part, and the busy-time clause a processor
+/// apart from the boot flow's (R-F3): a machine of one says so of both. A failure also ends its
+/// line ": scheduler failed", and an own measure that could not be judged in either window says
+/// "not measured", which fails every boot of ours (TASKS item 278).
+fn accounting_markers(cpus: u32) -> Vec<String> {
+    let (moves, busy) = if cpus >= 2 {
+        (
+            "moved 4 times, counted 4".to_string(),
+            " ms, at most a twentieth of its run), its processor's busy time in that window their runs within a tick true (".to_string(),
+        )
+    } else {
+        (
+            "moves need two processors taking part (1): not run".to_string(),
+            " ms, at most a twentieth of its run), its processor's busy time against their runs needs a processor apart from the boot flow's: not run, both preempted true; a thread that yielded 20 times gave the processor up ".to_string(),
+        )
+    };
+    let preempted = (cpus >= 2).then(|| {
+        " ms), both preempted true; a thread that yielded 20 times gave the processor up ".into()
+    });
+    [
+        "origin-kernel: scheduler: CPU accounting: two equal threads on CPU ".into(),
+        " for 1 s: each one's wait the other's run within 1% and a tick true (ran ".into(),
+        " ms), each one's run its own measure within 10% true (".into(),
+        busy,
+    ]
+    .into_iter()
+    .chain(preempted)
+    .chain([
+        format!(
+            " times; {moves}; every processor's busy, idle and running stretch its clock since its start on {cpus} of {cpus}; accounting at a switch "
+        ),
+        " ns (B25's 20 ns, a trend, judging nothing); ended true".into(),
+    ])
+    .collect()
+}
+
 /// The display proof (ADR-0021 G1 to G3; ADR-0005 Amendment 12; TASKS item 239;
 /// `ipc_proof::prove_display`): each holder's facts, and before them the console's own line each
 /// time it has the screen again, whatever way the display came back.
@@ -5649,6 +5702,9 @@ fn main() -> ExitCode {
         ["deny"] => supply_chain::run(false),
         ["deny", "--advisories"] => supply_chain::run(true),
         ["deny-gate"] => supply_chain::gate(),
+        ["vet"] => supply_chain::vet::run(false),
+        ["vet", "--propose"] => supply_chain::vet::run(true),
+        ["vet-gate"] => supply_chain::vet::gate(),
         ["aml-alloc-gate"] => amlalloc::gate(),
         ["percpu-gate"] => per_cpu::gate(),
         ["settle-gate"] => settle::gate(),
@@ -7563,6 +7619,9 @@ fn check() -> Result {
     // What `cargo xtask deny` checks on CI: every lock file of Cargo's, with the cargo-deny that
     // was read (TASKS item 212). cargo-deny itself runs on CI alone.
     supply_chain::gate()?;
+    // Each lock's cargo-vet store, and where reviewers' names may stand (TASKS item 214; owner
+    // items 422 and 514). cargo-vet itself runs on CI alone.
+    supply_chain::vet::gate()?;
     costs::gate()?;
     unsafety::gate()?;
     // Which files may name the bench build's flag (TASKS item 112, F1).
@@ -11028,7 +11087,7 @@ mod pit_routed_tests {
     fn every_boot_of_ours_fails_where_the_waits_were_not_measured() {
         use super::{Accel, NOT_MEASURED, boot_failures, qemu_boot_failures, slow_host_shown};
         let wait = "origin-kernel: wait queues: timed waits: ticks lost 7 and 2, boot flow away 0 per mille, run 8 of 8 (after a stalled run): wait timing not measured";
-        let verdict = "origin-kernel: boot verdict: degraded: 83 of 85 proofs passed; not measured: wait timing; failed: speculation controls";
+        let verdict = "origin-kernel: boot verdict: degraded: 84 of 86 proofs passed; not measured: wait timing; failed: speculation controls";
         let marker = "origin-kernel: boot verdict: ";
         let failures = boot_failures();
         for accel in [Accel::Tcg, Accel::Kvm] {
@@ -11170,7 +11229,7 @@ mod pit_routed_tests {
         };
         let card = not_qemus_line(2, 2);
         assert!(card.ends_with(": virtio-net not checked"), "{card}");
-        let verdict = "origin-kernel: boot verdict: degraded: 84 of 85 proofs passed; not checked: network card";
+        let verdict = "origin-kernel: boot verdict: degraded: 85 of 86 proofs passed; not checked: network card";
         let marker = "origin-kernel: boot verdict: ";
         let failures = boot_failures();
         for accel in [Accel::Tcg, Accel::Kvm] {
@@ -11202,7 +11261,7 @@ mod pit_routed_tests {
         }
         assert_eq!(
             network_checked(
-                "origin-kernel: boot verdict: 85 of 85 proofs passed\n",
+                "origin-kernel: boot verdict: 86 of 86 proofs passed\n",
                 &Settings::default()
             ),
             Ok(())
@@ -11345,19 +11404,19 @@ mod pit_routed_tests {
         let log =
             |verdict: &str| format!("before\norigin-kernel: boot verdict: {verdict}\nafter\n");
         for good in [
-            "degraded: 84 of 85 proofs passed; not checked: network card",
-            "degraded: 83 of 85 proofs passed; not checked: network card; failed: speculation controls",
-            "degraded: 82 of 85 proofs passed; not measured: wait timing; not checked: network card; failed: speculation controls",
+            "degraded: 85 of 86 proofs passed; not checked: network card",
+            "degraded: 84 of 86 proofs passed; not checked: network card; failed: speculation controls",
+            "degraded: 83 of 86 proofs passed; not measured: wait timing; not checked: network card; failed: speculation controls",
         ] {
             assert_eq!(other_network_verdict(&log(good)), Ok(()), "{good}");
         }
         for bad in [
-            "85 of 85 proofs passed",
-            "degraded: 84 of 85 proofs passed; failed: network card",
-            "degraded: 83 of 85 proofs passed; not checked: network card; failed: network card",
-            "degraded: 84 of 85 proofs passed; not measured: network card",
-            "degraded: 83 of 85 proofs passed; not checked: network card, wait timing",
-            "degraded: 84 of 85 proofs passed; not checked: wait timing",
+            "86 of 86 proofs passed",
+            "degraded: 85 of 86 proofs passed; failed: network card",
+            "degraded: 84 of 86 proofs passed; not checked: network card; failed: network card",
+            "degraded: 85 of 86 proofs passed; not measured: network card",
+            "degraded: 84 of 86 proofs passed; not checked: network card, wait timing",
+            "degraded: 85 of 86 proofs passed; not checked: wait timing",
         ] {
             let e = other_network_verdict(&log(bad)).unwrap_err();
             assert!(e.contains("192.0.2.0/24") && e.contains(bad), "{e}");

@@ -195,6 +195,111 @@ pub struct Stop {
     pub bus_mastering: BusMastering,
 }
 
+/// A DHCP message the card is given, counted with its frame (TASKS item 291, S3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Dhcp {
+    Discover,
+    Request,
+}
+
+/// What the transmit ring has queued: its frames, and how many of them were DHCP DISCOVERs and REQUESTs. It lives in
+/// the ring, under the ring's lock, and each frame is counted with its kind in the step that queues it (TASKS item
+/// 291, S3). So the stop, which takes the ring, reads the three together, and no DHCP message is counted that is not
+/// among the frames.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Sent {
+    pub frames: u64,
+    pub discovers: u64,
+    pub requests: u64,
+}
+
+impl Sent {
+    /// Counts one frame queued, as a DHCP message of kind `dhcp` if it is one. Saturating: a boot's frames cannot
+    /// come near it.
+    pub fn queued(&mut self, dhcp: Option<Dhcp>) {
+        self.frames = self.frames.saturating_add(1);
+        match dhcp {
+            Some(Dhcp::Discover) => self.discovers = self.discovers.saturating_add(1),
+            Some(Dhcp::Request) => self.requests = self.requests.saturating_add(1),
+            None => {}
+        }
+    }
+}
+
+/// The steps of the card's stop (R2; TASKS item 291, S1), which [`stop_in_order`] runs in their one order.
+pub trait StopSteps {
+    /// Marks the card stopped: a receive that reads the mark, on entry or after its wait, takes no frame.
+    fn mark_stopped(&mut self);
+    /// Takes the rings out of every sender's reach and out of both of the receive side's posts, its first and each
+    /// re-post ([`post_while_ring`]), and returns what the transmit ring had queued, read in the same hold of its lock
+    /// as the take.
+    fn take_rings(&mut self) -> Sent;
+    /// Writes device status 0 and reads the reset back: whether it read back 0.
+    fn reset(&mut self) -> bool;
+    /// Masks both MSI-X entries: whether both read back masked.
+    fn mask(&mut self) -> bool;
+}
+
+/// What [`stop_in_order`] found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Stopping {
+    pub sent: Sent,
+    pub reset: bool,
+    pub masked: bool,
+}
+
+/// Runs the card's stop in its one order (TASKS item 291, S1): the card is marked stopped, then its rings are taken,
+/// so that nothing more can be queued to it and neither of the receive side's posts, its first or a re-post, can
+/// publish a buffer ([`post_while_ring`]); only then is it reset and are its interrupts masked. The card is told
+/// nothing after the take.
+pub fn stop_in_order(steps: &mut impl StopSteps) -> Stopping {
+    steps.mark_stopped();
+    let sent = steps.take_rings();
+    let reset = steps.reset();
+    let masked = steps.mask();
+    Stopping {
+        sent,
+        reset,
+        masked,
+    }
+}
+
+/// The transmit ring's lock, as the receive side's posts take it (TASKS item 291, R291-1).
+pub trait RingLock {
+    /// Runs `f` in one hold of the transmit ring's lock, with interrupts off, and tells it whether the ring is still
+    /// there, not yet taken by the stop.
+    fn hold<R>(&self, f: impl FnOnce(bool) -> R) -> R;
+}
+
+/// Where the receive side gives the card its buffers: the receive queue's available ring, and its notification.
+pub trait RxAvail {
+    /// Makes descriptor `id`, written before, available to the card.
+    fn push(&mut self, id: u16);
+    /// Tells the card that the queue has buffers.
+    fn notify(&mut self);
+}
+
+/// Posts the receive buffers `ids` to the card and notifies it once, in one hold of the transmit ring's lock and only
+/// while the ring is there (TASKS item 291, S1 and R291-1). Both of the receive side's posts come here: its first, of
+/// every buffer, and each re-post of a buffer it has read. The stop takes the ring under that lock before it resets the
+/// card, so a post either completes before the take, and so before the reset, or publishes nothing and notifies
+/// nothing. Whether it posted.
+pub fn post_while_ring(
+    lock: &impl RingLock,
+    avail: &mut impl RxAvail,
+    ids: impl IntoIterator<Item = u16>,
+) -> bool {
+    lock.hold(|present| {
+        if present {
+            for id in ids {
+                avail.push(id);
+            }
+            avail.notify();
+        }
+        present
+    })
+}
+
 impl Stop {
     /// Whether the card was given nothing but DHCP messages.
     pub fn only_dhcp(&self) -> bool {
@@ -307,6 +412,129 @@ mod tests {
 
     const CARD: Mac = Mac([0x52, 0x54, 0x00, 0xAA, 0xBB, 0xCC]);
     const SLIRP: Mac = Mac([0x52, 0x55, 0x0A, 0x00, 0x02, 0x02]);
+
+    /// TASKS item 291, S1: the stop takes the rings after it marks the card stopped and before it resets the card.
+    #[test]
+    fn the_stop_takes_the_rings_before_it_resets_the_card() {
+        struct Card {
+            steps: Vec<&'static str>,
+            sent: Sent,
+        }
+        impl StopSteps for Card {
+            fn mark_stopped(&mut self) {
+                self.steps.push("mark");
+            }
+            fn take_rings(&mut self) -> Sent {
+                self.steps.push("take");
+                core::mem::take(&mut self.sent)
+            }
+            fn reset(&mut self) -> bool {
+                self.steps.push("reset");
+                true
+            }
+            fn mask(&mut self) -> bool {
+                self.steps.push("mask");
+                true
+            }
+        }
+        let mut sent = Sent::default();
+        sent.queued(Some(Dhcp::Discover));
+        let mut card = Card {
+            steps: Vec::new(),
+            sent,
+        };
+        let stopping = stop_in_order(&mut card);
+        assert_eq!(card.steps, ["mark", "take", "reset", "mask"]);
+        assert_eq!(
+            (stopping.sent.frames, stopping.reset, stopping.masked),
+            (1, true, true)
+        );
+        assert_eq!(card.sent, Sent::default(), "taken");
+    }
+
+    /// TASKS item 291, R291-1 and R291-2: a post publishes its buffers and notifies, in one hold of the ring's lock,
+    /// while the ring is there; after the take, neither the first post nor a re-post publishes or notifies anything.
+    #[test]
+    fn a_post_after_the_take_publishes_nothing() {
+        use core::cell::Cell;
+        struct Lock {
+            ring: Cell<bool>,
+            held: Cell<bool>,
+        }
+        impl RingLock for Lock {
+            fn hold<R>(&self, f: impl FnOnce(bool) -> R) -> R {
+                assert!(!self.held.replace(true), "one hold at a time");
+                let r = f(self.ring.get());
+                self.held.set(false);
+                r
+            }
+        }
+        /// Each push as its id, each notify as `None`.
+        struct Avail<'a> {
+            lock: &'a Lock,
+            log: Vec<Option<u16>>,
+        }
+        impl RxAvail for Avail<'_> {
+            fn push(&mut self, id: u16) {
+                assert!(self.lock.held.get(), "pushed outside the lock");
+                self.log.push(Some(id));
+            }
+            fn notify(&mut self) {
+                assert!(self.lock.held.get(), "notified outside the lock");
+                self.log.push(None);
+            }
+        }
+        let lock = Lock {
+            ring: Cell::new(true),
+            held: Cell::new(false),
+        };
+        let mut avail = Avail {
+            lock: &lock,
+            log: Vec::new(),
+        };
+        // The first post, of every buffer, then a re-post, while the ring is there.
+        assert!(post_while_ring(&lock, &mut avail, 0..8));
+        let first: Vec<Option<u16>> = (0..8).map(Some).chain([None]).collect();
+        assert_eq!(avail.log, first);
+        assert!(post_while_ring(&lock, &mut avail, [3]));
+        assert_eq!(avail.log[first.len()..], [Some(3), None]);
+        // The stop takes the ring: after it, neither post publishes or notifies anything.
+        lock.ring.set(false);
+        let before = avail.log.len();
+        assert!(!post_while_ring(&lock, &mut avail, 0..8));
+        assert!(!post_while_ring(&lock, &mut avail, [3]));
+        assert_eq!(avail.log.len(), before, "nothing after the take");
+        assert!(!lock.held.get());
+    }
+
+    /// TASKS item 291, S3: each frame is counted with its kind in one step, so every reading of a ring's counts has
+    /// each DHCP message it counts among its frames, and counts each one queued.
+    #[test]
+    fn a_dhcp_message_is_counted_with_its_frame() {
+        let kinds = [
+            None,
+            Some(Dhcp::Discover),
+            None,
+            Some(Dhcp::Request),
+            Some(Dhcp::Discover),
+        ];
+        let mut sent = Sent::default();
+        for (n, kind) in kinds.into_iter().enumerate() {
+            sent.queued(kind);
+            let so_far = &kinds[..=n];
+            let dhcp = so_far.iter().filter(|kind| kind.is_some()).count();
+            assert_eq!(sent.frames, u64::try_from(so_far.len()).unwrap());
+            assert_eq!(sent.discovers + sent.requests, u64::try_from(dhcp).unwrap());
+        }
+        assert_eq!(
+            sent,
+            Sent {
+                frames: 5,
+                discovers: 2,
+                requests: 1
+            }
+        );
+    }
 
     fn plan() -> Lease {
         Lease {
