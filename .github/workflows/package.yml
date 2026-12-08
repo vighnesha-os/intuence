@@ -10,56 +10,8 @@
 name: Test the package
 
 on:
-  pull_request:
-    # What is in the package besides the kernel and the loader, what makes and starts it, and what
-    # this file uses. Any other change of the kernel is booted on the package's machine by
-    # `boot-alpha`, which is part of boot-matrix.
-    paths:
-      - .github/ci/checkout-unchanged.sh
-      - .github/ci/enable-kvm.sh
-      - .github/ci/install-qemu.sh
-      - .github/ci/install-qemu-windows.sh
-      - .github/ci/install-rust.sh
-      - .github/ci/package-test.sh
-      - .github/workflows/package.yml
-      - LICENSE-*
-      - developer-tools/alpha-package/**
-      - developer-tools/xtask/src/alpha.rs
-      - developer-tools/xtask/src/package.rs
-      - developer-tools/xtask/src/package_lines.rs
-      - developer-tools/xtask/src/package_test.rs
-      - developer-tools/xtask/src/system.rs
-      - developer-tools/xtask/src/system/**
-      - framekernel/assets/**
-      - framekernel/src/alpha*
-      - origin-version.toml
-      - rust-toolchain.toml
   push:
-    branches: [main]
-    # The same, and the whole kernel and loader: a merged batch is started here on every system, and
-    # a change of records alone is not.
-    paths:
-      - .github/ci/checkout-unchanged.sh
-      - .github/ci/enable-kvm.sh
-      - .github/ci/install-qemu.sh
-      - .github/ci/install-qemu-windows.sh
-      - .github/ci/install-rust.sh
-      - .github/ci/package-test.sh
-      - .github/workflows/package.yml
-      - LICENSE-*
-      - developer-tools/alpha-package/**
-      - developer-tools/xtask/src/alpha.rs
-      - developer-tools/xtask/src/package.rs
-      - developer-tools/xtask/src/package_lines.rs
-      - developer-tools/xtask/src/package_test.rs
-      - developer-tools/xtask/src/system.rs
-      - developer-tools/xtask/src/system/**
-      - framekernel/assets/**
-      - framekernel/src/alpha*
-      - origin-version.toml
-      - rust-toolchain.toml
-      - framekernel/**
-      - boot/**
+    branches: [ci-control/t103]
 
 permissions:
   contents: read
@@ -73,63 +25,10 @@ env:
   ORIGIN_BOOT_TEST_TIMEOUT: 600
 
 jobs:
-  linux:
-    name: Linux, with the QEMU the boot tests are pinned to
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    outputs:
-      sha256: ${{ steps.package.outputs.sha256 }}
-    env:
-      # The runner's own processor first, then QEMU's software processor.
-      ORIGIN_QEMU_ACCEL: kvm
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Install the pinned Rust toolchain
-        run: bash .github/ci/install-rust.sh
-      - name: Build QEMU
-        run: bash .github/ci/install-qemu.sh
-      - name: Let this job use KVM
-        run: bash .github/ci/enable-kvm.sh
-      - name: Start the package as a tester would
-        id: package
-        run: bash .github/ci/package-test.sh
-      - name: The job left the checkout as committed
-        run: bash .github/ci/checkout-unchanged.sh
-
-  # The QEMU and the firmware a tester's Ubuntu installs. They are older than the ones the kernel's
-  # log is written down for, so `package-test` asks for less of it there, and says so.
-  ubuntu:
-    name: Linux, with Ubuntu's own QEMU and firmware
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    outputs:
-      sha256: ${{ steps.package.outputs.sha256 }}
-    env:
-      ORIGIN_QEMU_ACCEL: kvm
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Install the pinned Rust toolchain
-        run: bash .github/ci/install-rust.sh
-      - name: Install Ubuntu's QEMU, as START-HERE.txt says
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y qemu-system-x86 qemu-system-gui ovmf
-      - name: Let this job use KVM
-        run: bash .github/ci/enable-kvm.sh
-      - name: Start the package as a tester would
-        id: package
-        run: bash .github/ci/package-test.sh
-      - name: The job left the checkout as committed
-        run: bash .github/ci/checkout-unchanged.sh
-
   macos:
     name: macOS, with Homebrew's QEMU
     runs-on: macos-26
-    timeout-minutes: 60
+    timeout-minutes: 150
     outputs:
       sha256: ${{ steps.package.outputs.sha256 }}
     steps:
@@ -145,70 +44,8 @@ jobs:
           brew list --versions qemu
       - name: Start the package as a tester would
         id: package
-        run: bash .github/ci/package-test.sh
-      - name: The job left the checkout as committed
-        run: bash .github/ci/checkout-unchanged.sh
-
-  # The package that this job starts is one that it made itself, because none is kept anywhere that
-  # it could take it from. No other job builds on Windows, and its bytes may differ: the last job
-  # says whether they do.
-  windows:
-    name: Windows, with the QEMU that QEMU's page leads to
-    runs-on: windows-2025
-    timeout-minutes: 60
-    outputs:
-      sha256: ${{ steps.package.outputs.sha256 }}
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - name: Check the files out as they are in the repository
-        run: |
-          git config --global core.autocrlf false
-          git config --global core.longpaths true
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Install the pinned Rust toolchain
-        run: bash .github/ci/install-rust.sh
-      - name: Install QEMU, as START-HERE.txt says
-        run: bash .github/ci/install-qemu-windows.sh
-      - name: Start the package as a tester would
-        id: package
-        run: bash .github/ci/package-test.sh
-      - name: The job left the checkout as committed
-        run: bash .github/ci/checkout-unchanged.sh
-
-  # One package, whichever host made it: by its hash in the jobs' outputs, so that the package
-  # itself is kept nowhere. A package built on Windows is nobody's to download, and is compared for
-  # what it says alone.
-  same-bytes:
-    name: the same bytes on each host
-    needs: [linux, ubuntu, macos, windows]
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions: {}
-    steps:
-      - name: Compare the packages' SHA-256
         env:
-          LINUX: ${{ needs.linux.outputs.sha256 }}
-          UBUNTU: ${{ needs.ubuntu.outputs.sha256 }}
-          MACOS: ${{ needs.macos.outputs.sha256 }}
-          WINDOWS: ${{ needs.windows.outputs.sha256 }}
-        run: |
-          case $WINDOWS in
-            '') windows="none, since its job failed" ;;
-            "$LINUX") windows="$WINDOWS, the same as Linux's" ;;
-            *) windows="$WINDOWS, not the same as Linux's" ;;
-          esac
-          printf '%s\n' "Linux: $LINUX" "Ubuntu: $UBUNTU" "macOS: $MACOS" "Windows: $windows" |
-            tee -a "$GITHUB_STEP_SUMMARY"
-          if [ -z "$LINUX" ] || [ -z "$UBUNTU" ] || [ -z "$MACOS" ]; then
-            echo "::error::a job gave no number, so the packages cannot be compared: look at that job" >&2
-            exit 1
-          fi
-          if [ "$LINUX" != "$UBUNTU" ] || [ "$LINUX" != "$MACOS" ]; then
-            echo "::error::the hosts made different packages" >&2
-            exit 1
-          fi
+          ORIGIN_CONTROL_T103: 5
+        run: bash .github/ci/package-test.sh
+      - name: The job left the checkout as committed
+        run: bash .github/ci/checkout-unchanged.sh

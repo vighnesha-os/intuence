@@ -138,6 +138,14 @@ struct Tester<'a> {
 
 impl Tester<'_> {
     fn run(&self) -> Result {
+        // TASKS item 103's control on CI, in a commit that never lands: only the start without three parts, as
+        // many times as ORIGIN_CONTROL_T103 says, one after another.
+        if let Some(runs) = std::env::var("ORIGIN_CONTROL_T103")
+            .ok()
+            .and_then(|runs| runs.parse::<u32>().ok())
+        {
+            return self.control_t103(runs);
+        }
         let first = self.finishes(&[])?;
         if self.settings.accel == Accel::Kvm && first.accel != Accel::Kvm {
             return Err("KVM was asked for, and the start file took the software processor".into());
@@ -159,7 +167,7 @@ impl Tester<'_> {
         }
         self.is_stopped(&last)?;
         self.unchanged(&[LOG, LOG_BEFORE])?;
-        self.asks_for_a_report_where_parts_are_missing()?;
+        self.asks_for_a_report_where_parts_are_missing(None)?;
         self.unchanged(&[LOG, LOG_BEFORE])?;
         self.refuses_a_full_screen()?;
         self.unchanged(&[LOG, LOG_BEFORE])?;
@@ -176,6 +184,30 @@ impl Tester<'_> {
             println!("{said}");
         }
         Ok(())
+    }
+
+    /// TASKS item 103's control on CI (never landed): `runs` starts without three parts, one after another, each
+    /// with its kernel's line of CPU accounting, whatever it says, and the start's own judgement.
+    fn control_t103(&self, runs: u32) -> Result {
+        let mut failed = Vec::new();
+        for run in 1..=runs {
+            match self.asks_for_a_report_where_parts_are_missing(Some((run, runs))) {
+                Ok(()) => {
+                    println!("xtask: package-test: control run {run} of {runs}: the start passed")
+                }
+                Err(e) => {
+                    println!(
+                        "xtask: package-test: control run {run} of {runs}: the start failed: {e}"
+                    );
+                    failed.push(run);
+                }
+            }
+        }
+        if failed.is_empty() {
+            Ok(())
+        } else {
+            Err(format!("the control's runs {failed:?} of {runs} failed"))
+        }
     }
 
     /// Notes the checks that the start whose record is `log` could not measure, if it had any ([`unmeasured`]).
@@ -430,7 +462,7 @@ impl Tester<'_> {
 
     /// The machine without three of the parts that the package's always has. The start file is for this one start what
     /// [`with_less`] makes of it, with its number in the manifest.
-    fn asks_for_a_report_where_parts_are_missing(&self) -> Result {
+    fn asks_for_a_report_where_parts_are_missing(&self, control: Option<(u32, u32)>) -> Result {
         let path = self.folder.join(if cfg!(windows) {
             "start.cmd"
         } else {
@@ -445,6 +477,14 @@ impl Tester<'_> {
 
         let mut start = self.start(&[])?;
         let judged = start.ends().and_then(|status| {
+            if let Some((run, runs)) = control {
+                let record = start.log();
+                let accounting = record
+                    .lines()
+                    .find(|line| line.contains("scheduler: CPU accounting"))
+                    .unwrap_or("no line of CPU accounting in the record");
+                println!("xtask: package-test: control run {run} of {runs}: {accounting}");
+            }
             if !status.success() {
                 return Err(format!("the start file ended with {status}"));
             }
@@ -478,9 +518,10 @@ impl Tester<'_> {
             println!("xtask: package-test: without {MISSING}: {result}");
             Ok(())
         });
-        judged.map_err(|e| start.failed(format!("without {MISSING}: {e}")))?;
+        let judged = judged.map_err(|e| start.failed(format!("without {MISSING}: {e}")));
         write(&whole)?;
-        self.renumber(&changed, &whole)
+        self.renumber(&changed, &whole)?;
+        judged
     }
 
     /// Gives a file of the package that was `old` and is `new` its new number in the manifest.
