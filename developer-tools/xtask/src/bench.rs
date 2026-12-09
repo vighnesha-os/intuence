@@ -191,7 +191,10 @@ const FLAGS: [(&str, &[(&str, &str)]); 16] = [
     (crate::late_ap::CFG, crate::late_ap::FILES),
     (crate::late_ap::CONFIG_FN, crate::late_ap::CONFIG_FILES),
     (crate::typed_keys::CFG, crate::typed_keys::FILES),
-    (crate::typed_keys::CONFIG_FN, crate::typed_keys::CONFIG_FILES),
+    (
+        crate::typed_keys::CONFIG_FN,
+        crate::typed_keys::CONFIG_FILES,
+    ),
 ];
 
 /// The extensions of the files F1 reads: code, build configuration and CI.

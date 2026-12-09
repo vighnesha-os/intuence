@@ -132,10 +132,14 @@ fn alone(events: &[[u8; EVENT]]) -> bool {
         (KEYPAD_ENTER, PRESSED, 0),
         (KEYPAD_ENTER, RELEASED, 0),
     ];
-    let (Some(head), Some(shifted), Some(tail)) = (got.get(..6), got.get(6..8), got.get(8..14)) else {
+    let (Some(head), Some(shifted), Some(tail)) = (got.get(..6), got.get(6..8), got.get(8..14))
+    else {
         return false;
     };
-    let mut releases: Vec<_> = shifted.iter().map(|&(usage, kind, _)| (usage, kind)).collect();
+    let mut releases: Vec<_> = shifted
+        .iter()
+        .map(|&(usage, kind, _)| (usage, kind))
+        .collect();
     releases.sort_unstable();
     head == first && releases == [(C, RELEASED), (LEFT_SHIFT, RELEASED)] && tail == after
 }
@@ -163,7 +167,10 @@ pub(super) fn keys(
     others: &Cell<usize>,
     tsc_hz: u64,
 ) -> (bool, Option<u64>) {
-    say(com1, format_args!("{} is ready; type the sequence", TYPED_KEYS.name));
+    say(
+        com1,
+        format_args!("{} is ready; type the sequence", TYPED_KEYS.name),
+    );
     let _ = gather(program, keys, others, tsc_hz, |k| k.len() >= SEQUENCE);
     let count = keys.len() == SEQUENCE;
     let (alone, burst) = (alone(keys), burst(keys));
@@ -226,8 +233,16 @@ pub(super) fn held(
     // holder reads nothing of it, its release included. The chord's clause reads the rest.
     let got: Vec<_> = keys.iter().map(key).collect();
     let no_x = !got.iter().any(|&(usage, _, _)| usage == X);
-    let rest: Vec<_> = got.iter().copied().filter(|&(usage, _, _)| usage != X).collect();
-    let chord = rest == [(LEFT_CONTROL, PRESSED, CONTROL), (LEFT_ALT, PRESSED, CONTROL | ALT)];
+    let rest: Vec<_> = got
+        .iter()
+        .copied()
+        .filter(|&(usage, _, _)| usage != X)
+        .collect();
+    let chord = rest
+        == [
+            (LEFT_CONTROL, PRESSED, CONTROL),
+            (LEFT_ALT, PRESSED, CONTROL | ALT),
+        ];
     sched::yield_until(with_the_console, tsc_hz, 10);
     // The keyboard's thread says the key after it ends the loan: its line first, whole.
     sched::yield_until(|| kbd::ESCAPES_SAID.load(Ordering::Acquire) > 0, tsc_hz, 10);
@@ -275,7 +290,10 @@ pub(super) fn unread(com1: &mut Console, launcher: &Process, cpu: CpuIndex, tsc_
         Err(error) => {
             say(
                 com1,
-                format_args!("a holder that reads nothing more was not launched: {error:?}{}", verdict(false)),
+                format_args!(
+                    "a holder that reads nothing more was not launched: {error:?}{}",
+                    verdict(false)
+                ),
             );
             return false;
         }
@@ -293,7 +311,13 @@ pub(super) fn unread(com1: &mut Console, launcher: &Process, cpu: CpuIndex, tsc_
     let next = match launch(com1, launcher, &lend_keys, &[], cpu) {
         Ok(program) => program,
         Err(error) => {
-            say(com1, format_args!("the holder after it was not launched: {error:?}{}", verdict(false)));
+            say(
+                com1,
+                format_args!(
+                    "the holder after it was not launched: {error:?}{}",
+                    verdict(false)
+                ),
+            );
             return false;
         }
     };
@@ -308,7 +332,8 @@ pub(super) fn unread(com1: &mut Console, launcher: &Process, cpu: CpuIndex, tsc_
     let nothing = keys.is_empty() && others.get() == 0;
     let left = ready && typed && recalled;
     let empty = next_ready && record && nothing;
-    let ok = left && empty && recalled_next && ended && first_gone && next_gone && first_back && back;
+    let ok =
+        left && empty && recalled_next && ended && first_gone && next_gone && first_back && back;
     say(
         com1,
         format_args!(

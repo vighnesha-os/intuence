@@ -184,13 +184,23 @@ mod tests {
     /// The hold xtask types is the one the markers name, and each key typed alone is followed by a pause.
     #[test]
     fn the_typing_holds_x_for_the_hold_and_pauses_between_keys() {
-        let hold = TYPING.iter().flat_map(|(_, keys)| keys.iter()).find(|(k, _)| k.starts_with("sendkey x "));
-        assert_eq!(hold.map(|(k, _)| *k), Some(format!("sendkey x {HOLD}").as_str()));
+        let hold = TYPING
+            .iter()
+            .flat_map(|(_, keys)| keys.iter())
+            .find(|(k, _)| k.starts_with("sendkey x "));
+        assert_eq!(
+            hold.map(|(k, _)| *k),
+            Some(format!("sendkey x {HOLD}").as_str())
+        );
         let (line, keys) = TYPING[0];
         assert_eq!(line, READY_LINE);
         assert!(keys.iter().take(6).all(|&(_, pause)| pause == GAP));
         assert!(keys.iter().skip(6).all(|&(_, pause)| pause == 0));
-        assert!(TYPING.iter().all(|(_, keys)| keys.iter().all(|(k, _)| k.starts_with("sendkey "))));
+        assert!(
+            TYPING
+                .iter()
+                .all(|(_, keys)| keys.iter().all(|(k, _)| k.starts_with("sendkey ")))
+        );
     }
 
     /// The filter chooses the typed boot as `select_scenarios` would choose its scenario.

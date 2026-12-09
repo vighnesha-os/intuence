@@ -140,8 +140,16 @@ fn lent(keyboard: Handle, launcher: Handle, unread: bool) -> Result<(), Step> {
     let mut events = [none; AT_ONCE];
     use origin_kernel_client::oidl_rt::MethodError as _;
     report(status(client::keyboard_read(keyboard, &mut events), |e| e.status()) as u64);
-    report(status(client::handle_duplicate(keyboard, Rights::READ), |e| e.status()) as u64);
-    report(status(client::channel_write(launcher, &[], &[keyboard]), |e| e.status()) as u64);
+    report(
+        status(client::handle_duplicate(keyboard, Rights::READ), |e| {
+            e.status()
+        }) as u64,
+    );
+    report(
+        status(client::channel_write(launcher, &[], &[keyboard]), |e| {
+            e.status()
+        }) as u64,
+    );
     say(launcher, READY, 0)?;
     if unread {
         client::wait_one(launcher, Signals::PEER_CLOSED, NEVER).map_err(|_| Step::Wait)?;

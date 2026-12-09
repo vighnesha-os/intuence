@@ -34,7 +34,10 @@ fn a_break_lost_inside_a_sequence_leaves_no_control_down() {
     let loan = k.begin_loan(7, false).expect("the lend");
     bytes(&mut d, &mut k, &[&LEFT_ALT, &RIGHT_CTRL, &[0xE0]]);
     assert_eq!(bytes(&mut d, &mut k, &[&GREY_DELETE]), Some(Write::Queued));
-    assert_eq!(bytes(&mut d, &mut k, &[&GREY_DELETE_UP]), Some(Write::Queued));
+    assert_eq!(
+        bytes(&mut d, &mut k, &[&GREY_DELETE_UP]),
+        Some(Write::Queued)
+    );
     assert_eq!(k.present(), Some(loan));
     // Alt and Control pressed again make the chord.
     assert_eq!(
@@ -61,7 +64,18 @@ fn the_grey_keys_extra_bytes_do_not_clear() {
 fn only_a_prefix_inside_a_key_clears() {
     let (mut d, mut k) = (Decoder::new(), Kernel::new());
     let loan = k.begin_loan(7, false).expect("the lend");
-    bytes(&mut d, &mut k, &[&LEFT_CTRL, &LEFT_ALT, &A, &A_UP, &RIGHT_CTRL, &RIGHT_CTRL_UP]);
+    bytes(
+        &mut d,
+        &mut k,
+        &[
+            &LEFT_CTRL,
+            &LEFT_ALT,
+            &A,
+            &A_UP,
+            &RIGHT_CTRL,
+            &RIGHT_CTRL_UP,
+        ],
+    );
     assert_eq!(
         bytes(&mut d, &mut k, &[&GREY_DELETE]),
         Some(Write::Chord(Some(loan))),

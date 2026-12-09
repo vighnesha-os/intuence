@@ -289,15 +289,15 @@ mod i8042;
 #[cfg(target_os = "none")]
 mod ipc;
 #[cfg(target_os = "none")]
-mod kbd;
-#[cfg(target_os = "none")]
-mod keyboard_proof;
-#[cfg(target_os = "none")]
 mod ipc_proof;
 #[cfg(target_os = "none")]
 mod irq;
 #[cfg(target_os = "none")]
+mod kbd;
+#[cfg(target_os = "none")]
 mod kernel;
+#[cfg(target_os = "none")]
+mod keyboard_proof;
 #[cfg(target_os = "none")]
 mod last_report;
 #[cfg(target_os = "none")]

@@ -72,8 +72,8 @@ mod system;
 mod targetcfg;
 mod toolchain;
 mod tsa;
-mod typed_keys;
 mod turns;
+mod typed_keys;
 mod unsafety;
 
 use std::borrow::Cow;
@@ -2892,7 +2892,9 @@ fn amd_iommu_markers(scenario: &mut Scenario, machine: &Machine, settings: &Sett
     // proof says so (TASKS item 289, K3).
     swap_keyboard(
         scenario,
-        &["origin-kernel: keyboard: not supported: IRQ 1 is not routed: I/O APIC pins are not routed through AMD-Vi interrupt tables yet"],
+        &[
+            "origin-kernel: keyboard: not supported: IRQ 1 is not routed: I/O APIC pins are not routed through AMD-Vi interrupt tables yet",
+        ],
     );
 }
 

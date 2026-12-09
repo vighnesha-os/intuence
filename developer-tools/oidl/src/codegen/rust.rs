@@ -1908,7 +1908,11 @@ fn sys_client_result_value(g: &Gen<'_>, returned: &[&Param], r: &Param, checked:
         }
         Type::Vector(elem, _) if record_size(elem).is_some() => format!("oidl_{}_count", r.name),
         Type::Vector(..) | Type::String(_) => {
-            format!("{}.min({name}.len())", result_count(g, returned, r), name = r.name)
+            format!(
+                "{}.min({name}.len())",
+                result_count(g, returned, r),
+                name = r.name
+            )
         }
         Type::Bool => finish(format!(
             "rt::decode_bool({local}).ok_or(rt::WireError::Bool)"

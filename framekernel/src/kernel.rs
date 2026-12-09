@@ -504,7 +504,8 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
         // display and the keys and reads them, while this processor still runs threads.
         proofs.record(Proof::I8042, i8042::init(&mut com1, info.acpi_rsdp));
         let here = cpu::this_cpu(flow.here());
-        let apic = timer::X2Apic::here(here).map_or(u32::MAX, |l| l.read(timer::ApicRead::Id) as u32);
+        let apic =
+            timer::X2Apic::here(here).map_or(u32::MAX, |l| l.read(timer::ApicRead::Id) as u32);
         proofs.record(
             Proof::Keyboard,
             crate::keyboard_proof::prove(

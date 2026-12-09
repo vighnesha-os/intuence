@@ -178,8 +178,7 @@ pub(crate) fn route_keyboard(apic: u32) -> Result<KeyboardRoute, &'static str> {
         if !crate::iommu::routes_ioapic_pins() {
             return Err("I/O APIC pins are not routed through AMD-Vi interrupt tables yet");
         }
-        let route =
-            crate::iommu::route_ioapic_pin(pin.id, apic, cpu::KEYBOARD_VECTOR, pin.level)?;
+        let route = crate::iommu::route_ioapic_pin(pin.id, apic, cpu::KEYBOARD_VECTOR, pin.level)?;
         let rte = RemappableEntry {
             index: route.index,
             vector: cpu::KEYBOARD_VECTOR,

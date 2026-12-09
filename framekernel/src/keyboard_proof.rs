@@ -65,7 +65,14 @@ mod typed {
         (keys.is_empty(), None)
     }
 
-    pub(super) const fn held(_: &mut Console, _: &Process, _: CpuIndex, _: u64, _: Option<u64>, _: u32) -> bool {
+    pub(super) const fn held(
+        _: &mut Console,
+        _: &Process,
+        _: CpuIndex,
+        _: u64,
+        _: Option<u64>,
+        _: u32,
+    ) -> bool {
         true
     }
 
@@ -183,7 +190,13 @@ impl Launched<'_> {
     }
 
     /// Waits until it says `tag`, or ends, collecting the events it sends meanwhile: the tag's value.
-    fn until(&self, tag: u32, keys: &mut Vec<[u8; EVENT]>, others: &Cell<usize>, tsc_hz: u64) -> Option<u32> {
+    fn until(
+        &self,
+        tag: u32,
+        keys: &mut Vec<[u8; EVENT]>,
+        others: &Cell<usize>,
+        tsc_hz: u64,
+    ) -> Option<u32> {
         let found = Cell::new(None);
         let keys = RefCell::new(keys);
         let done = || {
@@ -333,13 +346,20 @@ fn refused(com1: &mut Console, launcher: &Process, cpu: CpuIndex, tsc_hz: u64) -
             ipc::reap_closed();
             let settled = sched::settle(tsc_hz).is_ok();
             let quiet = kbd::quiet();
-            (failed, quiet, settled && ObjectRef::get_mut(&mut event).is_some())
+            (
+                failed,
+                quiet,
+                settled && ObjectRef::get_mut(&mut event).is_some(),
+            )
         }
         Err(error) => (Some(error), kbd::quiet(), false),
     };
     let wrong_type = failed == Some(Error::WrongType);
     if !wrong_type {
-        let _ = writeln!(com1, "origin-kernel: keyboard: the launch ended with {failed:?}");
+        let _ = writeln!(
+            com1,
+            "origin-kernel: keyboard: the launch ended with {failed:?}"
+        );
     }
     let console = with_the_console();
     let same = || {
@@ -396,7 +416,8 @@ fn lent(com1: &mut Console, launcher: &Process, cpu: CpuIndex, tsc_hz: u64) -> b
     let (ending, back) = program.let_go(tsc_hz);
     let gone = ending == Some(Ending::Exited(LET_GO));
     let waits = ended.unwrap_or(0);
-    let ok = ready && record && typed && held && recalled && ended.is_some() && silent && gone && back;
+    let ok =
+        ready && record && typed && held && recalled && ended.is_some() && silent && gone && back;
     let _ = writeln!(
         com1,
         "origin-kernel: keyboard: {} was lent the display and the keyboard, with read and wait alone, and its first read was told to wait and its copy and its send of the handle refused: {}; taken back with the display, its read answered loan_ended after {} waits through wait_one and {} through a port: {}; it ended with its own code: {gone}; the console had the screen again: {back}{}",
@@ -429,7 +450,10 @@ pub(crate) fn prove(
         return false;
     }
     let nothing = |com1: &mut Console, why: fmt::Arguments<'_>| {
-        let _ = writeln!(com1, "origin-kernel: keyboard: {why}; there is nothing to prove");
+        let _ = writeln!(
+            com1,
+            "origin-kernel: keyboard: {why}; there is nothing to prove"
+        );
         true
     };
     // Its start said why: no controller, or IRQ 1 not routed.
@@ -437,10 +461,16 @@ pub(crate) fn prove(
         return true;
     }
     if !random {
-        return nothing(com1, format_args!("randomness is withheld, so nothing is launched"));
+        return nothing(
+            com1,
+            format_args!("randomness is withheld, so nothing is launched"),
+        );
     }
     if let Err(why) = display::memory() {
-        return nothing(com1, format_args!("the display cannot be lent ({why}), and the keys follow it"));
+        return nothing(
+            com1,
+            format_args!("the display cannot be lent ({why}), and the keys follow it"),
+        );
     }
     // Settled first, so that only this proof moves the counts (TASKS item 67).
     let settled_before = sched::settle(tsc_hz);

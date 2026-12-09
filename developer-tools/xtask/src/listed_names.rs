@@ -266,7 +266,10 @@ const IDENTIFIERS: &[Identifier] = &[
         name: "from_controller",
         does: "writes a byte into the keyboard's core as if it were typed (ADR-0022 I5)",
         files: &[
-            ("framekernel/src/kbd.rs", "defines it, under the core's lock"),
+            (
+                "framekernel/src/kbd.rs",
+                "defines it, under the core's lock",
+            ),
             (
                 "framekernel/src/i8042.rs",
                 "IRQ 1's handler, with the byte the controller gave",
@@ -278,10 +281,7 @@ const IDENTIFIERS: &[Identifier] = &[
         does: "writes a key into the keyboard's core (ADR-0022 I5, I7)",
         files: &[
             ("framekernel/src/keyboard.rs", "defines it"),
-            (
-                "framekernel/src/keyboard/tests.rs",
-                "the core's host tests",
-            ),
+            ("framekernel/src/keyboard/tests.rs", "the core's host tests"),
             (
                 "framekernel/src/keystroke.rs",
                 "the step from a byte to a key, which only `kbd::from_controller` takes",

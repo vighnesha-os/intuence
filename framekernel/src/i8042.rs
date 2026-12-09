@@ -167,7 +167,8 @@ pub(crate) fn init(com1: &mut Console, rsdp: u64) -> bool {
     c.command_arg(WRITE_CONFIG, new_config);
     c.command(READ_CONFIG);
     let back = c.read();
-    let as_set = back.is_some_and(|b| b & (CONFIG_PORT1_IRQ | CONFIG_PORT1_TRANSLATE) == CONFIG_PORT1_TRANSLATE);
+    let as_set = back
+        .is_some_and(|b| b & (CONFIG_PORT1_IRQ | CONFIG_PORT1_TRANSLATE) == CONFIG_PORT1_TRANSLATE);
     c.command(ENABLE_PORT1);
 
     let ok = self_test == Some(0x55) && port_test == Some(0x00) && as_set;

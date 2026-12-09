@@ -219,7 +219,10 @@ fn serve() {
 pub(crate) static ESCAPES_SAID: AtomicU32 = AtomicU32::new(0);
 
 fn say(line: core::fmt::Arguments<'_>) {
-    let _ = writeln!(crate::sched::here_console(), "origin-kernel: keyboard: {line}");
+    let _ = writeln!(
+        crate::sched::here_console(),
+        "origin-kernel: keyboard: {line}"
+    );
 }
 
 /// Why the keyboard was not lent.
@@ -351,7 +354,12 @@ pub(crate) fn display_closed() {
 
 /// `keyboard_read`'s core (I1): up to `out.len()` events of the handle's loan, taken under the
 /// lock, with the object's `readable` set from what is left. The caller copies them out after.
-pub(crate) fn read(caller: &Process, handle: Handle, need: Need, out: &mut [Event]) -> Result<usize, Error> {
+pub(crate) fn read(
+    caller: &Process,
+    handle: Handle,
+    need: Need,
+    out: &mut [Event],
+) -> Result<usize, Error> {
     let object = object_of(caller, handle, need)?;
     let read = without_interrupts(|| {
         let core = &mut *CORE.lock();
@@ -378,18 +386,27 @@ pub(crate) fn start(com1: &mut crate::console::Console, apic: u32) -> bool {
         return true;
     }
     if origin_frame::irq::register(cpu::KEYBOARD_VECTOR, crate::i8042::on_interrupt).is_err() {
-        let _ = writeln!(com1, "origin-kernel: keyboard: its vector is taken: keyboard failed");
+        let _ = writeln!(
+            com1,
+            "origin-kernel: keyboard: its vector is taken: keyboard failed"
+        );
         return false;
     }
     let route = match crate::irq::route_keyboard(apic) {
         Ok(route) => route,
         Err(why) => {
-            let _ = writeln!(com1, "origin-kernel: keyboard: not supported: IRQ 1 is not routed: {why}");
+            let _ = writeln!(
+                com1,
+                "origin-kernel: keyboard: not supported: IRQ 1 is not routed: {why}"
+            );
             return true;
         }
     };
     if crate::sched::spawn(CpuIndex::BOOT, thread, 0).is_err() {
-        let _ = writeln!(com1, "origin-kernel: keyboard: its thread did not start: keyboard failed");
+        let _ = writeln!(
+            com1,
+            "origin-kernel: keyboard: its thread did not start: keyboard failed"
+        );
         return false;
     }
     let enabled = crate::i8042::enable_interrupt();

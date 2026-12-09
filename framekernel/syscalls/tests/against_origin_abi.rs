@@ -427,7 +427,10 @@ fn the_keyboard_is_the_same() {
         generated::ObjectType::Keyboard.raw(),
         origin_abi::ObjectType::Keyboard as u32
     );
-    assert_eq!(generated::StartRole::Keyboard.raw(), origin_abi::start::role::KEYBOARD);
+    assert_eq!(
+        generated::StartRole::Keyboard.raw(),
+        origin_abi::start::role::KEYBOARD
+    );
     assert_eq!(generated::KEYBOARD_READ_MAX, 64);
     assert_eq!(<generated::KeyEvent as rt::Fixed>::SIZE, 16);
 }

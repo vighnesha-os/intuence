@@ -593,7 +593,11 @@ fn a_chord_after_a_resync_needs_control_and_alt_again() {
     press(&mut k, LEFT_CTRL);
     press(&mut k, LEFT_ALT);
     k.forget_down();
-    assert_eq!(press(&mut k, DELETE), Write::Queued, "no chord: Control and Alt are forgotten");
+    assert_eq!(
+        press(&mut k, DELETE),
+        Write::Queued,
+        "no chord: Control and Alt are forgotten"
+    );
     assert_eq!(release(&mut k, DELETE), Write::Queued);
     // Pressed again: each is a press to its holder, and the chord is made.
     assert_eq!(press(&mut k, LEFT_CTRL), Write::Queued);
