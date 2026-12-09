@@ -218,8 +218,12 @@ pub(super) fn held(
     let released = kbd::bytes() > bytes;
     say(com1, format_args!("the secure attention key"));
     let ended = program.until(ENDED, &mut keys, &others, tsc_hz).is_some();
+    // Each clause reads its own keys. x was down when this loan began, so it goes to nobody (I6): the new
+    // holder reads nothing of it, its release included. The chord's clause reads the rest.
     let got: Vec<_> = keys.iter().map(key).collect();
-    let chord = got == [(LEFT_CONTROL, PRESSED, CONTROL), (LEFT_ALT, PRESSED, CONTROL | ALT)];
+    let no_x = !got.iter().any(|&(usage, _, _)| usage == X);
+    let rest: Vec<_> = got.iter().copied().filter(|&(usage, _, _)| usage != X).collect();
+    let chord = rest == [(LEFT_CONTROL, PRESSED, CONTROL), (LEFT_ALT, PRESSED, CONTROL | ALT)];
     sched::yield_until(with_the_console, tsc_hz, 10);
     // The keyboard's thread says the key after it ends the loan: its line first, whole.
     sched::yield_until(|| kbd::ESCAPES_SAID.load(Ordering::Acquire) > 0, tsc_hz, 10);
@@ -235,6 +239,7 @@ pub(super) fn held(
         && record
         && within
         && released
+        && no_x
         && ended
         && chord
         && said
@@ -247,7 +252,7 @@ pub(super) fn held(
         format_args!(
             "the first holder waited through wait_one and through a port: {both}; x, held from its loan into the next one's, which began {took} ms after the press, within the hold of {HOLD_MS} ms: {}; the new holder's first read was told to wait, and it read no release of x: {}; at the secure attention key it read left control and left alt pressed, and nothing of delete, then loan_ended: {}; it is lent neither the display nor the keyboard again: {refused}; it ended with its own code: {gone}; the console had the screen again: {back}{}",
             pressed.is_some() && within,
-            ready && record && released,
+            ready && record && released && no_x,
             chord && ended && silent,
             verdict(ok)
         ),
