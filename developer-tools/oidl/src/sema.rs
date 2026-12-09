@@ -1356,9 +1356,13 @@ fn build_method(scope: &mut Scope<'_>, decl: &MethodDecl) -> Result<Method, Diag
             let Some(found) = returns.iter().find(|r| &r.name == target) else {
                 return fail(file, decl.name.pos, Code::BadCount, target.clone());
             };
-            // A later field may be absent, and could not say how much was filled.
+            // A later field may be absent, and could not say how much was filled. Nor may the field be
+            // newer than its method, which a definition at major 0 could otherwise name (`refuse_newer`
+            // refuses that only from major 1): the method's oldest callers would read a count their
+            // version does not have (TASKS item 289, K3; the coordinating session's ruling of 2026-12-08).
             let is_u32 = matches!(&found.ty, Type::Struct(s) if s.fields.iter()
-                .any(|f| &f.name == field && f.ty == Type::Int(Int::U32) && f.since == s.since));
+                .any(|f| &f.name == field && f.ty == Type::Int(Int::U32) && f.since == s.since
+                    && f.since <= since));
             if !is_u32 {
                 return fail(file, decl.name.pos, Code::BadCount, field.clone());
             }

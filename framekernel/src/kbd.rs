@@ -424,6 +424,16 @@ pub(crate) fn withhold() {
     }
 }
 
+/// No loan is open or recorded, and the mark names no process: as before the first lend, or after a loan
+/// ended without the secure attention key (the coordinating session's ruling on Q12).
+pub(crate) fn quiet() -> bool {
+    without_interrupts(|| {
+        let record = RECORD.lock();
+        let core = CORE.lock();
+        record.is_none() && core.keyboard.present().is_none() && core.keyboard.mark().is_none()
+    })
+}
+
 /// Bytes the handler took (counts only, KB9).
 pub(crate) fn bytes() -> u64 {
     IRQS.load(Ordering::Relaxed)

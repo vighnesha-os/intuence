@@ -291,8 +291,15 @@ fn refused(com1: &mut Console, launcher: &Process, cpu: CpuIndex, tsc_hz: u64) -
     // A process granted the keyboard that does not hold the display.
     let undisplayed =
         holder(true).is_some_and(|p| kbd::lend_keyboard(&p) == Err(NotLent::NoDisplay));
-    // A launch whose keyboard entry is an event's handle, not a keyboard's loan (S13).
-    let unloaned = crate::event::Event::create(&launcher.account).is_ok_and(|event| {
+    // A launch whose keyboard entry is an event's handle, not a keyboard's loan (S13). It is typed-keys' own
+    // image through the same `start_program` path, with a real start record: Q12's reason for a second
+    // program, that the script interpreter takes no start record, is met by a Rust image (the coordinating
+    // session's ruling on Q12). It fails with wrong_type before the child's first instruction. No loan is
+    // made and the mark does not move. The child's handles are gone (the event is ours alone again), as are
+    // its memory and the launcher's end of its channel.
+    let handles = launcher.handle_count();
+    let before = memory::stats();
+    let refused_launch = crate::event::Event::create(&launcher.account).is_ok_and(|mut event| {
         let not_a_loan = |child: &ObjectRef<Process>| {
             child.grant(Object::Event(event.clone()), rights::EVENT)
         };
@@ -300,12 +307,20 @@ fn refused(com1: &mut Console, launcher: &Process, cpu: CpuIndex, tsc_hz: u64) -
             .map(|program| program.let_go(tsc_hz))
             .err();
         sched::yield_until(with_the_console, tsc_hz, 10);
-        failed == Some(Error::WrongType) && with_the_console()
+        ipc::reap_closed();
+        let alone = ObjectRef::get_mut(&mut event).is_some();
+        failed == Some(Error::WrongType) && with_the_console() && kbd::quiet() && alone
     });
+    let same = || {
+        memory::stats().map(|(h, f)| (h.bytes_in_use, f))
+            == before.map(|(h, f)| (h.bytes_in_use, f))
+    };
+    sched::yield_until(same, tsc_hz, 2);
+    let unloaned = refused_launch && same() && launcher.handle_count() == handles;
     let ok = ungranted && undisplayed && unloaned;
     let _ = writeln!(
         com1,
-        "origin-kernel: keyboard: refused to a process with the display and without the right: {ungranted}; to one with the right and without the display: {undisplayed}; a launch whose keyboard entry names no loan failed, and the console had the screen again: {unloaned}{}",
+        "origin-kernel: keyboard: refused to a process with the display and without the right: {ungranted}; to one with the right and without the display: {undisplayed}; a launch whose keyboard entry names no loan failed with wrong_type, no loan was made and the mark did not move, the child's handles and memory are gone and the launcher's as they were, and the console had the screen again: {unloaned}{}",
         verdict(ok)
     );
     ok

@@ -400,6 +400,9 @@ fn cases() -> Vec<(Code, Case)> {
         (BadCount, Case::Sources(sys("/// s\nsized struct s { n: u32; @since(1.1) m: u32; }\n/// i\ninterface i {\n/// m\nmethod m = 1 () -> (r: s, @count(r.m) b: vector<u8, 2>) errors(fault, invalid_args) requires none;\n}"))),
         (BadCount, Case::Sources(sys("/// s\nstruct s { n: u16; }\n/// i\ninterface i {\n/// m\nmethod m = 1 () -> (r: s, @count(r.n) b: vector<u8, 2>) errors(fault) requires none;\n}"))),
         (BadCount, Case::Sources(sys("/// s\nstruct s { n: u32; }\n/// i\ninterface i {\n/// m\nmethod m = 1 () -> (r: s, @count(r.n) b: u64) errors(fault) requires none;\n}"))),
+        // A count newer than its method (TASKS item 289, K3): at major 0, where nothing else refuses a
+        // method that names a later struct.
+        (BadCount, Case::Sources(vec![roles(), ("case", "/// lib\nlibrary test.sys;\ntransport syscall;\nversion 0.2;\nuse test.kernel;\n/// s\n@since(0.1)\nsized struct s { n: u32; }\n/// i\ninterface i {\n/// m\nmethod m = 1 () -> (r: s, @count(r.n) b: vector<u8, 2>) errors(fault, invalid_args) requires none;\n}\n".to_string())])),
         (AlsoOnNotDeclared, Case::Sources(sys(&one("method m = 1 () -> (@also_on(limit) b: u64) errors(fault) requires none;")))),
         (NonzeroType, Case::Sources(sys(&one("method m = 1 (@nonzero a: bool) errors(invalid_args) requires none;")))),
     ]
