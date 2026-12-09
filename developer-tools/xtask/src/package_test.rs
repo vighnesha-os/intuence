@@ -773,6 +773,10 @@ fn scenario(machine: &Settings, version: &str) -> Scenario {
         &format!("{WALL_CLOCK}{RTC_BASE_MARKER}"),
         WALL_CLOCK.into(),
     );
+    // The CPU accounting proof's 10% clause may say that it was not measured here, and only as
+    // [`accounting_clause`] allows (TASKS item 295; owner item 518): the marker holds the clause's
+    // words up to its verdict, which that function reads.
+    swap_marker(&mut scenario, TENTH_TRUE, TENTH.into());
     if version != TESTED {
         scenario.markers.retain(|marker| needed(marker));
     }
@@ -788,6 +792,7 @@ fn scenario(machine: &Settings, version: &str) -> Scenario {
 /// The names of the checks that could not be measured in the record `log`, if there are any (TASKS item 278). They may
 /// be only where the record shows by another sign that the host was slow ([`slow_host_shown`]), as the kernel requires.
 fn unmeasured(log: &str) -> Result<Option<&str>> {
+    accounting_clause(log)?;
     let Some(said) = log.lines().find(|line| line.contains(NOT_MEASURED)) else {
         return Ok(None);
     };
@@ -802,6 +807,56 @@ fn unmeasured(log: &str) -> Result<Option<&str>> {
         .ok_or_else(|| {
             format!("the record has no line that names the checks {NOT_MEASURED}: {said:?}")
         })
+}
+
+/// How the CPU accounting proof's line begins (`accounting_proof::prove`).
+const ACCOUNTING: &str = "origin-kernel: scheduler: CPU accounting: two equal threads on CPU ";
+/// Its first clause, each thread's wait the other's run, where it held.
+const HUNDREDTH_TRUE: &str = "each one's wait the other's run within 1% and a tick true (";
+/// Its second clause, each thread's run its own measure, up to its verdict.
+const TENTH: &str = " ms), each one's run its own measure within 10% ";
+/// The second clause where it held: the marker of every boot of ours.
+const TENTH_TRUE: &str = " ms), each one's run its own measure within 10% true (";
+/// The second clause where its threads ran unseen too long, in each window it measured.
+const TENTH_UNMEASURED: &str = " ms), each one's run its own measure within 10% not measured (";
+/// Its third clause, the busy time of the threads' own processor, where it held.
+const BUSY_TRUE: &str = "its processor's busy time in that window their runs within a tick true (";
+
+/// Fails unless the CPU accounting proof's line in the record `log`, if it has one, says its second clause held, or says
+/// that clause was not measured only as package-test may let it be (TASKS item 295; R295-4, owner item 518): its first
+/// clause and its busy time held, in the same line, and the record shows a slow host by another sign before that line
+/// ([`slow_host_shown`], as for TASKS item 278). The boots of ours refuse it whatever else the line says.
+fn accounting_clause(log: &str) -> Result {
+    let mut before = 0;
+    for line in log.split_inclusive('\n') {
+        if line.contains(ACCOUNTING) {
+            let said = line.trim_end();
+            let earlier = log.get(..before).unwrap_or("");
+            return if said.contains(TENTH_TRUE) {
+                Ok(())
+            } else if !said.contains(TENTH_UNMEASURED) {
+                Err(format!(
+                    "the CPU accounting proof's 10% clause is neither true nor {NOT_MEASURED}: {said:?}"
+                ))
+            } else if !said.contains(HUNDREDTH_TRUE) {
+                Err(format!(
+                    "the CPU accounting proof's 10% clause was {NOT_MEASURED}, and its 1% clause did not hold: {said:?}"
+                ))
+            } else if !said.contains(BUSY_TRUE) {
+                Err(format!(
+                    "the CPU accounting proof's 10% clause was {NOT_MEASURED}, and its busy time did not hold: {said:?}"
+                ))
+            } else if !slow_host_shown(earlier) {
+                Err(format!(
+                    "the CPU accounting proof's 10% clause was {NOT_MEASURED}, and the record shows no other sign of a slow host before it: {said:?}"
+                ))
+            } else {
+                Ok(())
+            };
+        }
+        before += line.len();
+    }
+    Ok(())
 }
 
 /// The line that says which checks the starts could not measure, `by_start` a start's names each: none if no start
@@ -1377,6 +1432,153 @@ mod tests {
             "{said}"
         );
         assert_eq!(unmeasured_line(&[]), None);
+    }
+
+    /// The CPU accounting proof's line with its first clause `hundredth`, its second `tenth` and its busy time `busy`,
+    /// in the kernel's words for two processors, and how the kernel ends it: written for these tests.
+    fn accounting(hundredth: &str, tenth: &str, busy: &str) -> String {
+        let end = match (hundredth, tenth, busy) {
+            ("true", "true", "true") => "",
+            ("true", "not measured", "true") => ": CPU accounting not measured",
+            _ => ": scheduler failed",
+        };
+        format!(
+            "{ACCOUNTING}1 for 1 s: each one's wait the other's run within 1% and a tick {hundredth} (ran 505 and 497 ms, waited 497 and 505 ms), each one's run its own measure within 10% {tenth} (447 and 486 ms of 503 and 496 ms in window 2 of 2, time it ran unseen 56 and 10 ms, at most a twentieth of its run), its processor's busy time in that window their runs within a tick {busy} (999 and 999 ms), both preempted true; a thread that yielded 20 times gave the processor up 21 times; moved 4 times, counted 4; every processor's busy, idle and running stretch its clock since its start on 2 of 2; accounting at a switch 27 ns (B25's 20 ns, a trend, judging nothing); ended true{end}"
+        )
+    }
+
+    /// A sign of a slow host that is not the accounting proof's own: a scheduler window that stalled and was run again,
+    /// as `slow_host_shown` reads it. Written for these tests.
+    const STALLED: &str = "origin-kernel: scheduler: window of 517 ms, run 1, 0 s of 30 spent: CPU 1's 9th switch at 588 ms, longest gap 61 ms: stalled, run again";
+
+    /// A start's record with `before` ahead of the accounting line `said` and `after` behind it, and the kernel's verdict
+    /// and the start file's lines for one check not measured.
+    fn record(before: &str, said: &str, after: &str) -> String {
+        use framekernel::alpha_page::RECORDED;
+        format!(
+            "{before}\n{said}\n{after}\n{BOOT_VERDICT}degraded: 85 of 87 proofs passed; not measured: CPU accounting; failed: speculation controls\n{RECORDED}85 of 87 checks passed. 1 FAILED, 1 not measured. Please report it.\n{RECORDED_UNMEASURED}CPU accounting\n"
+        )
+    }
+
+    /// TASKS item 295 (R295-4, owner item 518): the accounting proof's 10% clause not measured is let through where its
+    /// 1% clause and its busy time held and a sign of a slow host came before it, and is told of as TASKS item 278's
+    /// checks are. The start's marker holds the clause's words up to its verdict; every boot's holds "true".
+    #[test]
+    fn accounting_not_measured_is_let_through_with_a_sign_before_it() {
+        let said = accounting("true", "not measured", "true");
+        assert_eq!(accounting_clause(&record(STALLED, &said, "")), Ok(()));
+        assert_eq!(
+            unmeasured(&record(STALLED, &said, "")),
+            Ok(Some("CPU accounting"))
+        );
+        let told = unmeasured_line(&["CPU accounting".into()]).unwrap();
+        assert!(
+            told.contains("not measured: CPU accounting, in 1 of its starts"),
+            "{told}"
+        );
+        // A late APIC timer is a sign as well, and a line whose clause held needs none.
+        let late = format!("origin-kernel: APIC timer: run 1{LATE_TIMER}");
+        assert_eq!(accounting_clause(&record(&late, &said, "")), Ok(()));
+        assert_eq!(
+            accounting_clause(&accounting("true", "true", "true")),
+            Ok(())
+        );
+        assert_eq!(accounting_clause("origin-kernel: no such line"), Ok(()));
+        for accel in [Accel::Tcg, Accel::Kvm] {
+            let machine = Settings {
+                accel,
+                ..Settings::default()
+            }
+            .of_the_package();
+            let start = scenario(&machine, TESTED).markers;
+            assert!(start.iter().any(|m| m == TENTH), "{accel:?}");
+            assert!(!start.iter().any(|m| m == TENTH_TRUE), "{accel:?}");
+        }
+    }
+
+    /// TASKS item 295 (R295-4): without any sign of a slow host, the clause not measured is refused.
+    #[test]
+    fn accounting_not_measured_without_a_sign_is_refused() {
+        let said = accounting("true", "not measured", "true");
+        let refused = unmeasured(&record("", &said, "")).unwrap_err();
+        assert!(
+            refused.contains("no other sign of a slow host before it"),
+            "{refused}"
+        );
+    }
+
+    /// TASKS item 295 (R295-4): a sign of a slow host after the accounting line is not one before it.
+    #[test]
+    fn accounting_not_measured_with_its_sign_only_after_it_is_refused() {
+        let said = accounting("true", "not measured", "true");
+        let log = record("", &said, STALLED);
+        assert!(slow_host_shown(&log));
+        let refused = accounting_clause(&log).unwrap_err();
+        assert!(
+            refused.contains("no other sign of a slow host before it"),
+            "{refused}"
+        );
+    }
+
+    /// TASKS item 295 (R295-4): where the 1% clause did not hold, the 10% clause not measured is refused, sign or none.
+    #[test]
+    fn accounting_not_measured_with_its_hundredth_clause_false_is_refused() {
+        let said = accounting("false", "not measured", "true");
+        let refused = accounting_clause(&record(STALLED, &said, "")).unwrap_err();
+        assert!(refused.contains("its 1% clause did not hold"), "{refused}");
+    }
+
+    /// TASKS item 295 (R295-4): where the busy time did not hold, the 10% clause not measured is refused, sign or none.
+    #[test]
+    fn accounting_not_measured_with_its_busy_clause_false_is_refused() {
+        let said = accounting("true", "not measured", "false");
+        let refused = accounting_clause(&record(STALLED, &said, "")).unwrap_err();
+        assert!(refused.contains("its busy time did not hold"), "{refused}");
+    }
+
+    /// TASKS item 295 (R295-4): a 10% clause that failed is a failure, with a sign of a slow host before it too.
+    #[test]
+    fn accounting_false_with_a_sign_is_refused() {
+        let said = accounting("true", "false", "true");
+        let refused = unmeasured(&record(STALLED, &said, "")).unwrap_err();
+        assert!(
+            refused.contains("10% clause is neither true nor not measured"),
+            "{refused}"
+        );
+    }
+
+    /// TASKS item 295 (R295-4): the boots of ours still refuse the clause not measured, whatever its line says, by
+    /// their marker and by the words they fail on.
+    #[test]
+    fn the_boots_still_refuse_accounting_not_measured() {
+        let said = accounting("true", "not measured", "true");
+        let log = record(STALLED, &said, "");
+        for accel in [Accel::Tcg, Accel::Kvm] {
+            let boot = alpha::scenario(
+                &Settings {
+                    accel,
+                    ..Settings::default()
+                }
+                .of_the_package(),
+            );
+            assert!(boot.markers.iter().any(|m| m == TENTH_TRUE), "{accel:?}");
+            assert!(boot.failures.contains(&NOT_MEASURED), "{accel:?}");
+            let markers: Vec<&str> = boot.markers.iter().map(String::as_str).collect();
+            let refused = crate::verdict_so_far(&log, &log, &boot.failures, &markers);
+            assert!(
+                refused.as_ref().is_some_and(|r| r
+                    .as_ref()
+                    .is_err_and(|e| e.contains("a proof could not be measured"))),
+                "{accel:?}: {refused:?}"
+            );
+        }
+        // The kernel's markers hold this file's words for the line's clauses.
+        for cpus in [1, 2] {
+            let markers = crate::accounting_markers(cpus).concat();
+            assert!(markers.contains(ACCOUNTING) && markers.contains(TENTH_TRUE));
+            assert!(markers.contains(HUNDREDTH_TRUE));
+        }
+        assert!(crate::accounting_markers(2).concat().contains(BUSY_TRUE));
     }
 
     /// No start whose result is no good one says that nothing is wrong, on neither screen. Of everything that the start
