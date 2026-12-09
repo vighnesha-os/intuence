@@ -3223,3 +3223,24 @@ You told the Founder session in person on 2026-12-08: "Arnava not completed or m
 - **Performance cost** (ADR-0018 V3): none, by construction. It is a decision of naming.
 - **Checked against:** `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions") and §76; items 431, 432, 435, 436, 440, 449, 470, 475 and 483. The coordinating session wrote this entry from the Founder session's report of your words, quoted word for word in it, with the second name left out. No person other than you has reviewed it.
 - **Where it is written:** this sheet, and the list of items without rows in `docs/requirements/README.md`.
+
+### ADR-0022 Amendment 1: where the keyboard loan's record may be dropped (item 525): decided by the Founder session, 2026-12-10
+
+An independent AI reading of TASKS item 289's K3 fixes found that the code no longer matched one sentence of ADR-0022 I2. The Founder session decided the amendment on your behalf (item 440), as it decided items 501 to 509.
+
+| # | Question | Answer |
+|---|---|---|
+| 525, answered | ADR-0022 I2 says the kernel's record of a keyboard loan's object is dropped on the keyboard's thread. A loan that begins before that thread's round must close the ended loan's record itself (TASKS item 289, U1 (c)). Should I2's sentence say so? | **Yes, in the coordinating session's wording** |
+
+- **What it changes:**
+  - I2's sentence now reads that the record is dropped on the keyboard's thread, or, when a loan begins before the thread's round after the last loan's end, by the lender once its locks are released.
+  - ADR-0022 carries it as Amendment 1.
+- **Why:**
+  - Without that close, the ended loan's `readable` signal was never raised, and a program waiting on it slept for good.
+  - The lend already dropped a replaced record away from the thread before the fix (at `aac69892`), by overwriting it inside both of its locks with interrupts off. It now drops it after its locks, with interrupts on.
+- **What it keeps:** the substance of I2 and of P11. The interrupt handler never takes or drops a reference.
+  - It narrows where a record may be dropped, and does not reverse your yes (item 510) or items 501 to 509.
+- **The reading:** one AI agent, commissioned by the coordinating session, read the code by hand and ran nothing. It found no lost wake-up, double close, deadlock or copy fault. The Founder session read the same change and found nothing further. **No person has reviewed this change.**
+- **Performance cost** (ADR-0018 V3): None, by construction: each ended loan's record is closed once, by whichever of the thread's round and the next loan's lend takes it out, with the same store and wake (`close_record`). The lend's close runs at most once for each loan that begins before that round, after its locks are released. Nothing is added to the interrupt handler, the system-call entry, the scheduler's switch or the tick, so CL73 is unchanged.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Review sensitive boundaries independently"), §13 and §52; ADR-0022 I2, I4 and P11; items 440 and 501 to 510.
+- **Where it is written:** this sheet; ADR-0022's Amendment 1; the matrix's row A22-Am1 (`docs/requirements/adr-0022.md`); TASKS item 289's K3 entry.

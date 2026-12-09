@@ -265,6 +265,8 @@ The coordinating session sends these, with this draft's recommendations and the 
 - The keyboard proof's case (c), on every boot where the keyboard is up: a holder whose read answered `loan_ended` before the next loan began, with both before any round, is woken through its port by that beginning.
 - Control U1c, which removes only the lend's close and fails (c) alone (TASKS item 289, K3's "The review and its fixes").
 
+**Performance cost (ADR-0018 V3).** None, by construction. Each ended loan's record is closed once, by whichever of the thread's round and the next loan's lend takes it out, with the same store and wake (`close_record`). The lend's close runs at most once for each loan that begins before that round, after its locks are released. Nothing is added to the interrupt handler, the system-call entry, the scheduler's switch or the tick, so CL73 is unchanged.
+
 **Review.** It was found by an independent AI reading, and the Founder session (AI) read the change. No person has reviewed this change.
 
 **Migration.** None. No interface, number or byte layout changes.
