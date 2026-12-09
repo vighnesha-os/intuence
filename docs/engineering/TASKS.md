@@ -1508,6 +1508,11 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **Review.** The stop orders device access before memory (IOMMU and DMA), so its batch is sensitive under item 485: one independent AI review, commissioned by the coordinating session. No person.
     - **2026-12-08: built** by lane A on `claude/lane-a-t291`, from `main` at `cbce8655`: S1 to S3 as above, with controls C291-1 and C291-2. The entry under "Task contracts" holds the order, the controls and the gates. Not on `main`. **No person has reviewed it.**
     - **2026-12-08: an AI review, and the first post gated.** One independent AI review under item 485, with a second reader, found no memory-safety or DMA-safety bug. Its finding 1, the receive thread's first post made without the transmit ring's lock, was ruled R291-1 to R291-6 by the coordinating session and closed at `894c488f`. Not on `main`.
+295. **CPU accounting's unseen time read at one moment, and each window's figures printed (the Founder session's ruling of 2026-12-09 on lane A's note, remedies 1a and 1b; ADR-0020 S14 and S23; TASKS items 103 and 278; CLAUDE.md §1, "Measure reproducibly", §72). Numbered by the coordinating session; lane A.**
+    - **The finding.** A start of the package on CI's macOS arm64 runner, with 2 processors under QEMU's software processor (job 147918429281, run 48190989773, attempt 1), printed check 2's 10% clause "not measured": in both its windows a thread ran unseen for more than a twentieth of its run. The tally on that runner since TASKS item 103 is 8 passes and that 1: 103's five controls, `b5a8473e`, `main` at `bb01af54`, and PR 311's attempts 1 and 2.
+    - **The cause,** from that start's figures (lane A's note): the accounts were read at the processor's clock, and the threads' own sums at the reader's moment, up to a tick later. The rest of the unseen time is the switch path around each wait and the host's stalls of the virtual processor; the same boot held a UART section for 107 ms.
+    - **The ruling:** build 1a, one cut point, and 1b, each window's figures printed after the measurement; then five full starts with 2 processors on one macOS arm64 runner, by one push of `ci-control/t295`, whose figures go to the Founder session to choose among remedies 2 to 4. Remedy 2 is not approved in advance. The tester's words are unchanged.
+    - **2026-12-09: built** by lane A on `claude/lane-a-t295`, from `main` at `bb01af54`: 1a and 1b as ruled, control C295-1, and the gates. The entry under "Task contracts" holds them. Not on `main`. **No person has reviewed it.**
 
 ## Waiting on the owner
 
@@ -15940,3 +15945,56 @@ No boot can catch either plant: the window needs the stop to fall between the th
 | Performance constraints | Within CL72: once a boot, in the proof alone |
 | Required tests | The three host tests; C291-1, C291-2, C291-3a and C291-3b, each Clippy-clean and reaching its own path; the gates above |
 | Acceptance | Each control fails without its fix; `boot-test`, `boot-other-network` and `package-test` pass; the gates pass. Met at `b122ee34`, and at `894c488f` after the review's ruling, under QEMU only. No person has reviewed it |
+
+### 295. CPU accounting's unseen time read at one moment, and each window's figures (the Founder session's ruling of 2026-12-09, remedies 1a and 1b; ADR-0020 S14 and S23; TASKS items 103 and 278; CLAUDE.md §72)
+
+Built by lane A on `claude/lane-a-t295` on 2026-12-09, cut from `main` at `bb01af54`, under the Founder session's ruling as the coordinating session recorded it (`t292-handover.md`, "TASKS 295 ruled"). Its commits: `e750db1c`, the code; `f2494e94`, the switch detector read from the thread's own account; the records commit that holds this entry. Not on `main`. **One AI session wrote it, and no person has reviewed it.**
+
+**What it does.**
+- **1a, one cut point.** Check 2 reads both threads' accounts in one hold of `T`'s queue lock, every open part closed at `T`'s clock (`sched::accounts_on`, as TASKS item 103 left it). Each spinner now publishes, at each step it leaves out of its own measure, its sums after that step and the step's two readings, with its latest reading, in one hold of a spin lock taken with interrupts off; at every other step it writes its latest reading alone. The proof cuts each thread's sums at the same clock (`accounting_window::Checkpoint::at`):
+  - if the thread has not read its TSC since the clock, the step open since its latest reading counts as left out up to the clock, and as held by a switch;
+  - if it has, and its last step left out ended before the clock, its own measure runs to the clock;
+  - if the clock falls inside that step, only the step's part up to the clock counts, and the step is not yet counted as one;
+  - if that step began after the clock, the sums at the clock are not known: the proof reads again a tick later, up to 8 times, and then takes the sums as published, as before, and the window's line says how many of its readings were cut.
+
+  So each of a window's two readings is of one moment, and a thread's time left out less its waits is its run less its own measure, nothing of a step still open at the reading. The 1% and busy-time clauses read the accounts alone, as before: the cut changes neither, and their markers are unchanged.
+- **1b, each window's figures.** After the proof's threads have stopped and its line is printed, one line for each window it measured, at most 2: `origin-kernel: scheduler: CPU accounting: window n of 2, in microseconds:` and, for each thread, its run and own measure, the steps it left out and how many held a switch, its switches away, and its unseen time split into the switch path (the steps with a switch less its waits) and stalls (the steps with none), each with its share of the unseen time. A step held a switch away from the thread where its own account's count of switches away (voluntary and involuntary, read through `sched::accounts_on` on `T` at each step it leaves out) moved since the step it left out before, whoever ran instead. The line judges nothing, and no word in it is one the boot's checks read.
+- **A first detector, replaced before the records.** At `e750db1c` a step held a switch where the other thread's latest reading or the boot flow's turns moved during it. The package's one-processor start in the gate turn below showed that blind: another context on CPU 0 ran about four quanta during the window, and those waits read as stalls (in the gate turn at `e750db1c` below: the switch path −39585 and −29434 µs, stalls 40079 and 30062 µs, for unseen times of 493 and 628 µs that the cut had right). The second code commit reads the thread's own count instead.
+- **Where it lives.** The arithmetic is in `framekernel/src/accounting_window.rs`, built for the host and the kernel alike, which forbids `unsafe`; `accounting_proof.rs` keeps the threads, the readings and the lines.
+
+**Tests.** Five host tests in `accounting_window.rs`:
+- `the_sums_are_cut_at_the_clock`: each of the four cases above, against figures worked by hand.
+- `one_cut_point_makes_unseen_the_run_its_measure_missed`: a stand-in processor on which two spinners take turns of 10 000 ticks, a switch path of 120 and 80 ticks, a stall of 3000 ticks in each of one spinner's turns, and the proof reading 6000 ticks after the first clock and 1500 after the last. Each thread's unseen time is exactly its run less its own measure, and the switch path plus stalls; 20 switches each; the switch path within a reading's step of 20 times 200 ticks, the stalls of 20 times 3000.
+- `the_cut_leaves_the_runs_and_busy_time_as_the_accounts_give_them`: the runs and the busy time are the accounts' own.
+- `the_line_gives_each_figure_in_microseconds`: the line, word for word, at 1 GHz, under 480 bytes, with no word a check reads as a verdict.
+- `unseen_too_long_is_a_twentieth_of_a_run`, as before.
+
+The kernel's two halves, the spinner's publication and the proof's readings, are not host-tested: they run on the kernel's target alone, and rest on the boot's own runs below.
+
+**The control,** at `e750db1c`, 01:23 to 01:24 UTC, and again at `f2494e94`, 02:01 to 02:02 UTC, with the same result, each in a fresh export under W's `cargo xtask exclusive`. The plant passed Clippy with `-D warnings` on the host (`--lib --tests`) and on the kernel's target, where the proof calls the planted function. The export without a plant: the five window tests and the run queue's 92 passed.
+
+| Control | Planted | Result |
+|---|---|---|
+| C295-1 | The old arithmetic in `Checkpoint::at`, the function the proof's readings call: the sums as last published, the clock ignored | 3 passed and 2 failed, exactly `the_sums_are_cut_at_the_clock` and `one_cut_point_makes_unseen_the_run_its_measure_missed`, the second at thread 2's unseen time, 4000 ticks against its run less its measure, 8501: the 4500 ticks by which the reader came later after one clock than the other. The run queue's 92 tests, the 1% and busy-time clauses' arithmetic, passed with the plant too |
+
+**The gates,** on the development Mac (QEMU 11.1.3's software processor, AC power, rustc 1.100.0), each in one turn of the lock, each step under a time limit that stops its process group, the tree clean throughout:
+- at `e750db1c`, 01:31 to 01:56 UTC: the 31 quick gates (the keeper's script), all passed, in 47 s; `cargo xtask build`; the kernel's host tests, 773 passed and 1 ignored, and its doc tests, 3; `origin-frame`'s, 478 passed and 1 ignored; xtask's, 982 passed and 2 ignored; `cargo xtask check`, passed in 1167 s, 3914 passed and 34 ignored; `boot-test`, passed, 19 of 19 scenarios; `package-test`, passed in 87 s;
+- at `f2494e94`, 02:02 to 02:27 UTC: the same steps with the same counts; the quick gates in 41 s, `check` in 1160 s, `boot-test` 19 of 19, `package-test` in 86 s.
+
+**What the boots printed.** The proof's markers are unchanged: its line says "true" of each clause, nothing was "not measured", and the kernel boot's verdict is as before ("85 of 86 proofs passed; failed: speculation controls", the failure expected under QEMU's software processor).
+- The kernel boot, 2 processors, at `f2494e94`: window 1 of 2 only. Each thread left out 50 steps, all 50 with a switch, and was switched away 50 times; unseen 1063 and 1113 µs, all of it the switch path, no stalls; both readings cut at the clock, after 1 retry. The line is 457 bytes (455 at `e750db1c`).
+- The package's one-processor start at `f2494e94`: 51 steps left out, all with a switch, and 51 switches away, for each thread; unseen 792 and 921 µs, all of it the switch path; both readings cut, with no retry.
+- The same start at `e750db1c`, with the first detector: unseen 493 and 628 µs, the split wrong as above.
+
+`boot-matrix` was not run: this item changes the accounting proof alone, which `boot-test`'s kernel boot and `package-test`'s starts run; the batch head's CI runs the matrix.
+
+**Serial bytes and their cost.** Each window adds one line, at most two a boot: the kernel boot's was 457 bytes and its end, the test's 468. CI's macOS arm64 runner sent a UART section of at most 16 bytes in 104 µs on average in the failing job (86 µs without its 107 ms section), so a line costs about 2.6 to 3.1 ms and two about 6.2 ms there. A one-processor start of the package on that runner took 28 to 36 s in TASKS item 103's controls, so the lines add about 0.02% to it. The retries add a tick each where a reading cannot be cut.
+
+**Performance cost (ADR-0018 V3):** none on any scheduler path, by construction: the change is in the proof's own code. The spinners add two loads to each step and a spin lock to each step they leave out; the proof adds a tick for each reading taken again, and the lines.
+
+**Known limits.**
+- A thread switched away inside a step shorter than the bound (a wait under a quarter of a tick) has the next step it leaves out counted as held by a switch.
+- An interrupt's handler that holds `T` for at least the bound is a stall, as is a host's stall of the virtual processor: the line does not tell them apart.
+- A step open at a reading counts as held by a switch. Where it ends with none, as at a tick that switched nothing, one window's switch path is its length larger and the next one's that much smaller; the two together are right.
+- The switch path is below zero where waits too short to be left out were counted in the own measure.
+- The five runs on CI, the ruling's evidence for choosing among remedies 2 to 4, are not run here: they wait on the coordinating session's push of `ci-control/t295`.
