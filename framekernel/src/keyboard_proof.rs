@@ -58,7 +58,7 @@ mod typed {
     pub(super) fn keys(
         _: &mut Console,
         _: &Launched<'_>,
-        keys: &[[u8; EVENT]],
+        keys: &mut [[u8; EVENT]],
         _: &Cell<usize>,
         _: u64,
     ) -> (bool, Option<u64>) {
