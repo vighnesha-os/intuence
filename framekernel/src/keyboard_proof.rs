@@ -301,6 +301,16 @@ fn refused(com1: &mut Console, launcher: &Process, cpu: CpuIndex, tsc_hz: u64) -
     // session's ruling on Q12). It fails with wrong_type before the child's first instruction. No loan is
     // made and the mark does not move. The child's handles are gone (the event is ours alone again), as are
     // its memory and the launcher's end of its channel.
+    // The launcher's table grows at its first handle, the end `launch` grants it, and keeps that room once
+    // the end is closed (272 bytes: four slots and the free list). That room is the launcher's, which
+    // `prove`'s own count takes back with it, so it is made before this count: a handle granted and closed.
+    let warmed = ipc::create_channel(&launcher.account).is_ok_and(|(theirs, ours)| {
+        drop(theirs);
+        launcher
+            .grant(Object::Channel(ours), rights::CHANNEL)
+            .is_ok_and(|end| ipc::handle_close(launcher, end, Need::NOTHING).is_ok())
+    });
+    ipc::reap_closed();
     let handles = launcher.handle_count();
     // Settled first and again before the compare, as `prove` does around every case (TASKS item 67).
     let settled_before = sched::settle(tsc_hz).is_ok();
@@ -332,7 +342,7 @@ fn refused(com1: &mut Console, launcher: &Process, cpu: CpuIndex, tsc_hz: u64) -
     };
     let settled_after = sched::settle(tsc_hz).is_ok();
     sched::yield_until(same, tsc_hz, 2);
-    let memory = settled_before && settled_after && same();
+    let memory = warmed && settled_before && settled_after && same();
     if !memory {
         let (heap_now, frames_now) = memory::stats().map_or((0, 0), |(h, f)| (h.bytes_in_use, f));
         let (heap_before, frames_before) = before.map_or((0, 0), |(h, f)| (h.bytes_in_use, f));
