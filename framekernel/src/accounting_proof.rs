@@ -64,7 +64,7 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt::Write;
-use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
 use origin_frame::sync::SpinLock;
 
@@ -103,11 +103,9 @@ static YIELDED: AtomicU64 = AtomicU64::new(0);
 static POINTS: SpinLock<[Checkpoint; 2]> = SpinLock::new([Checkpoint::ZERO; 2]);
 /// Check 2's threads' latest TSC readings, by `which`, written at every step.
 static LAST: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];
-/// The boot flow's turns while check 2 measures: where it shares `T`, a step a thread left out
-/// over which this count moved held a switch.
-static TURNS: AtomicU64 = AtomicU64::new(0);
-/// Whether the boot flow shares `T`, set before the threads start.
-static SHARED: AtomicBool = AtomicBool::new(false);
+/// The processor `T` check 2's threads are pinned to, set before they start: each reads its own
+/// account there.
+static ON: AtomicUsize = AtomicUsize::new(0);
 /// How many windows [`Found`] keeps: [`WINDOWS`], a small constant.
 const KEPT: usize = WINDOWS as usize;
 /// How many times a reading is taken again, a tick apart, for a clock both threads' sums can be cut
@@ -154,42 +152,45 @@ fn end() -> ! {
 
 /// A thread that never yields until the proof is over. Check 2's two (`which` [`FIRST`] and
 /// [`SECOND`]) measure their own run time as they go, in their pinned processor's TSC, and sum
-/// the steps they leave out of it, noting each such step that held a switch: one over which the
-/// other's latest reading moved, or the boot flow's turns where it shares the processor. The
-/// mover's would subtract readings of two processors (N10), so it measures nothing.
+/// the steps they leave out of it, noting each such step that held a switch away from it: one over
+/// which its own account's count of switches away moved, read at each step it leaves out, whoever
+/// ran instead. The mover's would subtract readings of two processors (N10), so it measures
+/// nothing.
 extern "sysv64" fn spinner(which: u64) -> ! {
     let mine = usize::try_from(which)
         .ok()
         .filter(|&which| which < LAST.len());
     let step = STEP.load(Ordering::Acquire);
-    let shared = SHARED.load(Ordering::Acquire);
+    let me = sched::current_thread();
+    let on = CpuIndex::new(ON.load(Ordering::Acquire));
+    // Its switches away so far, by its own account on `T`.
+    let switches = || {
+        let (me, on) = me.zip(on)?;
+        let ([account], _) = sched::accounts_on(on, [me])?;
+        Some(account.voluntary.saturating_add(account.involuntary))
+    };
     let mut last = rdtsc();
     let mut point = Checkpoint::first(last);
     if let Some(mine) = mine {
         publish(mine, point, last);
     }
     named(which);
-    let others = |mine: usize| {
-        let other = LAST
-            .get(mine ^ 1)
-            .map_or(0, |at| at.load(Ordering::Relaxed));
-        (other, TURNS.load(Ordering::Relaxed))
-    };
-    let mut seen = mine.map_or((0, 0), others);
+    let mut seen = mine.and_then(|_| switches());
     while !STOP.load(Ordering::Acquire) {
         if let Some(mine) = mine {
             let now = rdtsc();
-            let now_seen = others(mine);
             if now.saturating_sub(last) < step {
                 if let Some(at) = LAST.get(mine) {
                     at.store(now, Ordering::Relaxed);
                 }
             } else {
-                let switched = now_seen.0 != seen.0 || (shared && now_seen.1 != seen.1);
+                // Read after the step, so the next step holds the time the reading took.
+                let count = switches();
+                let switched = count.zip(seen).is_some_and(|(count, seen)| count != seen);
+                seen = count;
                 point = point.after(last, last, now, switched);
                 publish(mine, point, now);
             }
-            seen = now_seen;
             last = now;
         }
         core::hint::spin_loop();
@@ -218,12 +219,6 @@ fn published(which: usize) -> (Checkpoint, u64) {
             LAST.get(which).map_or(0, |at| at.load(Ordering::Relaxed)),
         )
     })
-}
-
-/// A turn of the boot flow's while check 2 measures: counted, never done.
-fn turn() -> bool {
-    TURNS.fetch_add(1, Ordering::Relaxed);
-    false
 }
 
 /// Check 3's thread: yields until the proof is over, counting its yields.
@@ -273,7 +268,6 @@ fn millis(ticks: u64, tsc_hz: u64) -> u64 {
 fn reading(t: CpuIndex, pair: [ThreadRef; 2], tsc_hz: u64) -> Option<(Reading, [Account; 2])> {
     let mut retried = 0;
     loop {
-        turn();
         let (accounts, times) = sched::accounts_on(t, pair)?;
         let points = [0, 1].map(published);
         let cut = points.map(|(point, last)| point.at(last, times.clock));
@@ -282,7 +276,7 @@ fn reading(t: CpuIndex, pair: [ThreadRef; 2], tsc_hz: u64) -> Option<(Reading, [
             _ if retried >= RETRIES => None,
             _ => {
                 retried += 1;
-                let _ = sched::yield_until_away_for(turn, tsc_hz, tick(tsc_hz));
+                let _ = sched::yield_until_away_for(|| false, tsc_hz, tick(tsc_hz));
                 continue;
             }
         };
@@ -395,7 +389,7 @@ fn windows(t: CpuIndex, pair: [ThreadRef; 2], tsc_hz: u64, found: &mut Found) {
         let Some(start) = from else {
             return;
         };
-        sched::yield_until(turn, tsc_hz, SECONDS);
+        sched::yield_until(|| false, tsc_hz, SECONDS);
         let Some((end, accounts)) = reading(t, pair, tsc_hz) else {
             return;
         };
@@ -424,8 +418,7 @@ fn on(t: CpuIndex, two: bool, online: &Online, tsc_hz: u64) -> Found {
     for last in &LAST {
         last.store(0, Ordering::Relaxed);
     }
-    TURNS.store(0, Ordering::Relaxed);
-    SHARED.store(t == CpuIndex::BOOT, Ordering::Release);
+    ON.store(t.get(), Ordering::Release);
     STEP.store(tick(tsc_hz) / 4, Ordering::Release);
     cpu::without_interrupts(|| *NAMES.lock() = [None; 4]);
     for which in [FIRST, SECOND] {

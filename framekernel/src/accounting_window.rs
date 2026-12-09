@@ -3,7 +3,8 @@
 //!
 //! Each of the proof's two spinners sums the steps between its successive TSC readings, all on
 //! its own processor. A step shorter than the bound is its own measure of its run; a longer one
-//! is left out ("dropped"), and "switched" where another context ran on that processor during it.
+//! is left out ("dropped"), and "switched" where it was switched away during it: where its own
+//! account's count of switches away, read at each step it leaves out, moved since the last.
 //! The spinner publishes its latest reading at every step, and a [`Checkpoint`] at each step it
 //! leaves out. The proof reads the threads' accounts at their processor's clock, its TSC at its
 //! last scheduling event, and cuts each spinner's sums at that same clock ([`Checkpoint::at`]), so
@@ -22,7 +23,7 @@ pub struct Sums {
     pub own: u64,
     /// The steps it left out.
     pub dropped: u64,
-    /// Of those, the steps in which another context ran on its processor.
+    /// Of those, the steps in which it was switched away.
     pub switched: u64,
     /// How many steps it left out.
     pub long: u64,
@@ -50,7 +51,7 @@ pub struct Checkpoint {
     pub from: u64,
     /// The step's last reading.
     pub to: u64,
-    /// Whether another context ran on its processor during the step.
+    /// Whether it was switched away during the step.
     pub switched: bool,
 }
 
@@ -305,7 +306,8 @@ mod tests {
         stall: u64,
         every: u64,
         bound: u64,
-        // Per spinner: its checkpoint, its latest reading, and the other's latest it saw.
+        // Per spinner: its checkpoint, its latest reading, and its own switches away when it last
+        // left a step out.
         cp: [Checkpoint; 2],
         last: [u64; 2],
         seen: [u64; 2],
@@ -342,13 +344,12 @@ mod tests {
 
         /// Spinner `i` reads its TSC at `now`, as the proof's spinner does.
         fn read(&mut self, i: usize, now: u64) {
-            let other = self.last[1 - i];
             let since = now - self.last[i];
             if since >= self.bound {
-                let switched = other != self.seen[i];
+                let switched = self.switches[i] != self.seen[i];
+                self.seen[i] = self.switches[i];
                 self.cp[i] = self.cp[i].after(self.last[i], self.last[i], now, switched);
             }
-            self.seen[i] = other;
             self.last[i] = now;
         }
 
