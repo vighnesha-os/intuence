@@ -435,10 +435,12 @@ fn the_keyboard_is_the_same() {
     assert_eq!(<generated::KeyEvent as rt::Fixed>::SIZE, 16);
 }
 
-/// An implementation of the interface that only records that it ran.
+/// An implementation of the interface that records that it ran, and the capacities its result buffers
+/// reached it with, each as elements and bytes.
 #[derive(Default)]
 struct Recorder {
     ran: Cell<bool>,
+    capacities: Cell<[(usize, u64); 2]>,
 }
 
 impl Calls for Recorder {
@@ -488,11 +490,15 @@ impl Calls for Recorder {
     fn channel_read(
         &self,
         _: rt::HandleArg,
-        _: rt::UserBuffer<u8>,
-        _: rt::UserBuffer<generated::ReceivedHandle>,
+        bytes: rt::UserBuffer<u8>,
+        handles: rt::UserBuffer<generated::ReceivedHandle>,
         _: rt::UserRef<generated::ReadSizes>,
     ) -> Result<(), server::ChannelReadError> {
         self.ran.set(true);
+        self.capacities.set([
+            (bytes.capacity(), bytes.byte_len()),
+            (handles.capacity(), handles.byte_len()),
+        ]);
         Ok(())
     }
     fn wait_one(
@@ -603,12 +609,51 @@ impl Calls for Recorder {
     fn keyboard_read(
         &self,
         _: rt::HandleArg,
-        _: rt::UserBuffer<generated::KeyEvent>,
+        events: rt::UserBuffer<generated::KeyEvent>,
         _: rt::UserRef<generated::KeyboardReadSizes>,
     ) -> Result<(), server::KeyboardReadError> {
         self.ran.set(true);
+        self.capacities
+            .set([(events.capacity(), events.byte_len()), (0, 0)]);
         Ok(())
     }
+}
+
+/// TASKS item 289's U2: `keyboard_read` (call 21) takes a capacity above `keyboard_read_max` as that
+/// bound, as its definition says, and as the decoder takes every result vector's (OIDL.md §10). The
+/// call it matches is `channel_read` (call 7), whose two result buffers are clamped the same way. So 65
+/// and `u64::MAX` reach the kernel as 64 events, and 1 KiB is all of the caller's memory it checks or
+/// writes. A capacity of 0 reaches it as 0, which the kernel refuses with `invalid_args`.
+#[test]
+fn keyboard_read_takes_a_capacity_above_its_bound_as_the_bound_as_channel_read_does() {
+    let key = <generated::KeyEvent as rt::Fixed>::SIZE as u64;
+    for (given, reached) in [(65, 64), (u64::MAX, 64), (64, 64), (1, 1), (0, 0)] {
+        let recorder = Recorder::default();
+        let outcome = server::dispatch(
+            &recorder,
+            number::KEYBOARD_READ,
+            [1, 0x1000, given, 0x2000, 0, 0],
+        );
+        assert_eq!(outcome, server::Outcome::Status(0), "{given}");
+        assert!(recorder.ran.get(), "{given}");
+        assert_eq!(
+            recorder.capacities.get()[0],
+            (reached, reached as u64 * key),
+            "{given}"
+        );
+    }
+    let recorder = Recorder::default();
+    let outcome = server::dispatch(
+        &recorder,
+        number::CHANNEL_READ,
+        [1, 0x1000, u64::MAX, 0x2000, 65, 0x3000],
+    );
+    assert_eq!(outcome, server::Outcome::Status(0));
+    let record = <generated::ReceivedHandle as rt::Fixed>::SIZE as u64;
+    assert_eq!(
+        recorder.capacities.get(),
+        [(65_536, 65_536), (64, 64 * record)]
+    );
 }
 
 /// `memory_protect`'s access is `@nonzero` and its bits are checked: zero, or a bit the

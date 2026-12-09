@@ -1279,10 +1279,11 @@ pub trait Calls {
     fn display_info(&self, display: rt::HandleArg, info: rt::UserRef<DisplayInfo>) -> Result<(), DisplayInfoError>;
     /// Takes up to the buffer's capacity of key events out of the keyboard's queue, oldest first
     /// (ADR-0022 I1, I7). It never blocks: wait for readable with wait_one or a port.
-    /// should_wait: the loan is on and nothing is queued. loan_ended: this handle's loan has
-    /// ended, and nothing is read after that. invalid_args: the capacity is 0 or more than
-    /// keyboard_read_max. fault: if the copy faults after events were taken out, they are lost,
-    /// to this caller only.
+    /// A capacity above keyboard_read_max is taken as keyboard_read_max, as every result vector's
+    /// is (OIDL.md §10), channel_read's among them. should_wait: the loan is on and nothing is
+    /// queued. loan_ended: this handle's loan has ended, and nothing is read after that.
+    /// invalid_args: the capacity is 0. fault: if the copy faults after events were taken out,
+    /// they are lost, to this caller only.
     fn keyboard_read(&self, keyboard: rt::HandleArg, events: rt::UserBuffer<KeyEvent>, sizes: rt::UserRef<KeyboardReadSizes>) -> Result<(), KeyboardReadError>;
 }
 

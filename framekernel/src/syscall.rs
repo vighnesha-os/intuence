@@ -814,10 +814,16 @@ fn display_info(
     copy_out(p, to, fields.get(first..end).ok_or(Error::Fault)?)
 }
 
-/// `keyboard_read` (ADR-0022 I1): the capacity and the out pointers are checked first. The events
-/// are taken under the keyboard's lock into this frame's buffer, 64 events and 1 KiB at most, and
-/// copied out once the lock is released, since a copy can fault (KB10, S11). If a copy faults after
-/// events were taken, they are lost, to this caller only.
+/// The decoder clamps `keyboard_read`'s capacity to `keyboard_read_max`, as it does every result
+/// vector's (OIDL.md §10), and the core's queue holds no more: one bound for both.
+const _: () = assert!(crate::keyboard::CAPACITY == oidl::KEYBOARD_READ_MAX as usize);
+
+/// `keyboard_read` (ADR-0022 I1): the capacity and the out pointers are checked first. The decoder
+/// has clamped the capacity to `keyboard_read_max`, so only 0 is refused here (TASKS item 289's U2).
+/// The events are taken under the keyboard's lock into this frame's buffer, 64 events at most, and
+/// once the lock is released their bytes, 1 KiB at most, are written into a second and copied out
+/// in one copy, as `copy_out_handles` does (U3), since a copy can fault (KB10, S11). If the copy
+/// faults after events were taken, they are lost, to this caller only.
 fn keyboard_read(
     p: &UserContext,
     keyboard: rt::HandleArg,
@@ -826,7 +832,7 @@ fn keyboard_read(
 ) -> Result<(), Error> {
     use crate::keyboard::{CAPACITY, EVENT_BYTES, Event as Key, Kind as KeyKind};
     let capacity = events.capacity();
-    if capacity == 0 || capacity > CAPACITY {
+    if capacity == 0 {
         return Err(Error::InvalidArgs);
     }
     checked(p, events.addr(), events.byte_len(), UserAccess::Write)?;
@@ -856,13 +862,13 @@ fn keyboard_read(
     }; CAPACITY];
     let room = taken.get_mut(..capacity).ok_or(Error::InvalidArgs)?;
     let n = crate::kbd::read(&p.process, keyboard.value(), need(keyboard), room)?;
-    for (i, event) in taken.iter().take(n).enumerate() {
-        let to = events
-            .addr()
-            .checked_add((i * EVENT_BYTES) as u64)
-            .ok_or(Error::Fault)?;
-        copy_out(p, to, &event.to_bytes())?;
+    let mut bytes = [0; EVENT_BYTES * CAPACITY];
+    let filled = bytes.get_mut(..EVENT_BYTES * n).ok_or(Error::Fault)?;
+    let (chunks, _) = filled.as_chunks_mut::<EVENT_BYTES>();
+    for (chunk, event) in chunks.iter_mut().zip(&taken) {
+        *chunk = event.to_bytes();
     }
+    copy_out(p, events.addr(), filled)?;
     let mut fields = [0; oidl::KeyboardReadSizes::SIZE as usize];
     oidl::KeyboardReadSizes {
         events: Some(n as u32),
