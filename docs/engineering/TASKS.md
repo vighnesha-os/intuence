@@ -15990,6 +15990,8 @@ The kernel's two halves, the spinner's publication and the proof's readings, are
 
 **Serial bytes and their cost.** Each window adds one line, at most two a boot: the kernel boot's was 457 bytes and its end, the test's 468. CI's macOS arm64 runner sent a UART section of at most 16 bytes in 104 µs on average in the failing job (86 µs without its 107 ms section), so a line costs about 2.6 to 3.1 ms and two about 6.2 ms there. A one-processor start of the package on that runner took 28 to 36 s in TASKS item 103's controls, so the lines add about 0.02% to it. The retries add a tick each where a reading cannot be cut.
 
+**Review.** AI review: none; the Founder session read the cut and its publication at 4650a644. No person has reviewed this change.
+
 **Performance cost (ADR-0018 V3):** none on any scheduler path, by construction: the change is in the proof's own code. The spinners add two loads to each step and a spin lock to each step they leave out; the proof adds a tick for each reading taken again, and the lines.
 
 **Known limits.**

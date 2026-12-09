@@ -8212,5 +8212,5 @@ Written by batch 13's lane D session on 2026-11-30: the session that wrote `onbf
 - **Dependencies:** none added.
 - **Licensing:** MIT OR Apache-2.0 (the workspace's `license`). **Firmware and data:** none.
 - **Test evidence:** the five host tests; control C295-1; the gates. All in TASKS item 295's entry.
-- **Review:** none yet. **No person has reviewed it.**
+- **Review:** AI review: none; the Founder session read the cut and its publication at 4650a644. No person has reviewed this change.
 - **Known limits:** in TASKS item 295's entry.
