@@ -333,6 +333,14 @@ fn refused(com1: &mut Console, launcher: &Process, cpu: CpuIndex, tsc_hz: u64) -
     let settled_after = sched::settle(tsc_hz).is_ok();
     sched::yield_until(same, tsc_hz, 2);
     let memory = settled_before && settled_after && same();
+    if !memory {
+        let (heap_now, frames_now) = memory::stats().map_or((0, 0), |(h, f)| (h.bytes_in_use, f));
+        let (heap_before, frames_before) = before.map_or((0, 0), |(h, f)| (h.bytes_in_use, f));
+        let _ = writeln!(
+            com1,
+            "origin-kernel: keyboard: after the launch that names no loan: heap {heap_now} bytes (was {heap_before}), {frames_now} free frames (was {frames_before}); settled before {settled_before}, after {settled_after}"
+        );
+    }
     let kept = launcher.handle_count() == handles;
     let unloaned = wrong_type && quiet && alone && memory && kept && console;
     let ok = ungranted && undisplayed && unloaned;
