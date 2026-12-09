@@ -2,7 +2,7 @@
 //! kernel built with `--cfg origin_typed_keys`, which `cargo xtask boot-typed-keys` and `boot-test`'s typed
 //! scenario boot. Every line here says "typed keys boot", a text F2 keeps out of every other image.
 //!
-//! xtask types through QEMU's second monitor, with `sendkey`, at three of these lines:
+//! xtask types through QEMU's second monitor, with `sendkey`, at four of these lines:
 //!
 //! 1. **The sequence** ([`keys`]): a, b, shift with c, return, delete and keypad enter, a few tenths of a
 //!    second apart, then 1 to 5 at once. The program reads them all, in order, with shift's bit on c, and
@@ -15,6 +15,10 @@
 //! 3. **The secure attention key:** control, alt and delete. The second program reads the two modifiers'
 //!    presses and nothing of delete, then `loan_ended`. The console says the key was pressed (I4), and the
 //!    process is lent neither the display nor the keyboard again.
+//! 4. **A key left unread** ([`unread`]): the program, given the argument `unread`, reads nothing after
+//!    it is ready, and y is typed. The display is taken back with y still queued, and the next holder's
+//!    first read is told to wait, and it reads nothing of y (I2): a loan's end empties its queue, so a key
+//!    typed in one loan reaches nobody in the next.
 //!
 //! What this cannot show: a key that arrives while the display is on its way back. xtask cannot type into that
 //! window, which lasts as long as the kernel takes.

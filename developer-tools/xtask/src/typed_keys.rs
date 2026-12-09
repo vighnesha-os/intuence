@@ -11,10 +11,10 @@
 //!
 //! The boot is `boot-test`'s kernel boot, with the typed proof's lines in place of the line of the boot that
 //! types nothing ([`scenario`]). xtask types through QEMU's second monitor, a unix socket of its own
-//! (ADR-0022 KB7; never TCP), at three of the kernel's lines ([`TYPING`]): the sequence, x held for
-//! [`HOLD`] ms, and control, alt and delete. On a machine whose keyboard has nothing to prove (no 8042, or
-//! IRQ 1 not routed, as under AMD's IOMMU) the kernel prints none of those lines, nothing is typed, and the
-//! boot is judged as `boot-test`'s own.
+//! (ADR-0022 KB7; never TCP), at four of the kernel's lines ([`TYPING`]): the sequence, x held for
+//! [`HOLD`] ms, control, alt and delete, and y, which its holder leaves unread. On a machine whose keyboard
+//! has nothing to prove (no 8042, or IRQ 1 not routed, as under AMD's IOMMU) the kernel prints none of
+//! those lines, nothing is typed, and the boot is judged as `boot-test`'s own.
 
 use std::path::PathBuf;
 use std::time::Instant;
