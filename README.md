@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/branding/intuence-wordmark.svg" alt="Intuence wordmark" width="920" height="230">
+</p>
+
 <h1 align="center">Intuence Operating System</h1>
 
 <p align="center">An original x86-64 operating system, written in Rust.</p>
