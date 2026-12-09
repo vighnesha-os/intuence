@@ -263,6 +263,24 @@ const IDENTIFIERS: &[Identifier] = &[
         ],
     },
     Identifier {
+        name: "hold_thread",
+        does: "holds the keyboard thread's rounds off, so that a read can come before the round that follows it (TASKS item 289's U1)",
+        files: &[
+            (
+                "framekernel/src/kbd.rs",
+                "defines it, and keeps the held rounds' work",
+            ),
+            (
+                "framekernel/src/keyboard_proof.rs",
+                "the keyboard proof's reads that answer loan_ended before the round",
+            ),
+            (
+                "framekernel/src/keyboard_proof/typed.rs",
+                "the typed build's read of one key before the round",
+            ),
+        ],
+    },
+    Identifier {
         name: "from_controller",
         does: "writes a byte into the keyboard's core as if it were typed (ADR-0022 I5)",
         files: &[

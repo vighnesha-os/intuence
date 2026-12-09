@@ -11,8 +11,9 @@
 //!
 //! The boot is `boot-test`'s kernel boot, with the typed proof's lines in place of the line of the boot that
 //! types nothing ([`scenario`]). xtask types through QEMU's second monitor, a unix socket of its own
-//! (ADR-0022 KB7; never TCP), at four of the kernel's lines ([`TYPING`]): the sequence, x held for
-//! [`HOLD`] ms, control, alt and delete, and y, which its holder leaves unread. On a machine whose keyboard
+//! (ADR-0022 KB7; never TCP), at five of the kernel's lines ([`TYPING`]): the sequence, x held for
+//! [`HOLD`] ms, control, alt and delete, y, which its holder leaves unread, and z, which its holder reads
+//! before the keyboard thread's round (TASKS item 289's U1). On a machine whose keyboard
 //! has nothing to prove (no 8042, or IRQ 1 not routed, as under AMD's IOMMU) the kernel prints none of
 //! those lines, nothing is typed, and the boot is judged as `boot-test`'s own.
 
@@ -74,6 +75,10 @@ const HOLD_LINE: &str = "origin-kernel: keyboard: typed keys boot: hold x";
 const CHORD_LINE: &str = "origin-kernel: keyboard: typed keys boot: the secure attention key";
 /// A holder reads nothing more: y, typed now, is still queued when its loan ends (TASKS item 289's control 11).
 const UNREAD_LINE: &str = "origin-kernel: keyboard: typed keys boot: one key unread";
+/// The keyboard thread's rounds are held off: z, typed now, is queued, and its holder reads its press before any
+/// round (TASKS item 289's U1, (a)).
+const BEFORE_LINE: &str =
+    "origin-kernel: keyboard: typed keys boot: one key read before the thread's round";
 
 /// What xtask types, and at which line: QEMU's `sendkey` names (QEMU's manual), each with the pause after
 /// it. The burst, 1 to 5, has none. x is held for [`HOLD`] ms.
@@ -97,6 +102,7 @@ const TYPING: &[Typing] = &[
     (HOLD_LINE, &[("sendkey x 3000", 0)]),
     (CHORD_LINE, &[("sendkey ctrl-alt-delete", 0)]),
     (UNREAD_LINE, &[("sendkey y", 0)]),
+    (BEFORE_LINE, &[("sendkey z", 0)]),
 ];
 
 /// Where the typed kernel is built.
@@ -174,6 +180,8 @@ fn markers() -> Vec<String> {
         ),
         UNREAD_LINE.into(),
         "origin-kernel: keyboard: typed keys boot: a holder that read nothing after it was ready had y typed, and the display was taken back with y queued: true; the next holder's first read was told to wait, and it read nothing of y: true; taken back with the display, its read answered loan_ended: true; both ended with their own code: true; the console had the screen again: true".into(),
+        BEFORE_LINE.into(),
+        "origin-kernel: keyboard: typed keys boot: a holder that read z's press before the keyboard thread's round, its release still queued, was woken through its port by that round: true; it ended with its own code: true; the console had the screen again: true".into(),
     ]
 }
 

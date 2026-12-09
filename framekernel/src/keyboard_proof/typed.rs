@@ -2,7 +2,7 @@
 //! kernel built with `--cfg origin_typed_keys`, which `cargo xtask boot-typed-keys` and `boot-test`'s typed
 //! scenario boot. Every line here says "typed keys boot", a text F2 keeps out of every other image.
 //!
-//! xtask types through QEMU's second monitor, with `sendkey`, at four of these lines:
+//! xtask types through QEMU's second monitor, with `sendkey`, at five of these lines:
 //!
 //! 1. **The sequence** ([`keys`]): a, b, shift with c, return, delete and keypad enter, a few tenths of a
 //!    second apart, then 1 to 5 at once. The program reads them all, in order, with shift's bit on c, and
@@ -19,6 +19,11 @@
 //!    it is ready, and y is typed. The display is taken back with y still queued, and the next holder's
 //!    first read is told to wait, and it reads nothing of y (I2): a loan's end empties its queue, so a key
 //!    typed in one loan reaches nobody in the next.
+//! 5. **A key read before the thread's round** ([`key_before_round`]; TASKS item 289's U1, (a)): the program,
+//!    given the argument `before-key`, arms a binding for `readable`. The keyboard thread's rounds are held
+//!    off and z is typed, so its press and its release are queued and nothing has raised `readable`. The
+//!    program reads one event, which leaves the release queued, and its binding must fire once the rounds
+//!    are let go: a read that had raised `readable` itself would have left that round nothing to raise.
 //!
 //! What this cannot show: a key that arrives while the display is on its way back. xtask cannot type into that
 //! window, which lasts as long as the kernel takes.
@@ -30,8 +35,8 @@ use core::fmt::Write;
 use core::sync::atomic::Ordering;
 
 use super::{
-    ENDED, EVENT, Heard, LET_GO, Launched, PATIENCE, READY, launch, lend_keys, reports, verdict,
-    with_the_console,
+    ENDED, EVENT, Heard, LET_GO, Launched, PATIENCE, READY, TOOK, WOKEN, launch, lend_keys,
+    reports, verdict, with_the_console,
 };
 use crate::console::Console;
 use crate::cpu::CpuIndex;
@@ -341,6 +346,54 @@ pub(super) fn unread(com1: &mut Console, launcher: &Process, cpu: CpuIndex, tsc_
             recalled_next && ended,
             first_gone && next_gone,
             first_back && back,
+            verdict(ok)
+        ),
+    );
+    ok
+}
+
+/// Step 5: a key read before the keyboard thread's round (TASKS item 289's U1, (a)).
+pub(super) fn key_before_round(
+    com1: &mut Console,
+    launcher: &Process,
+    cpu: CpuIndex,
+    tsc_hz: u64,
+) -> bool {
+    let before_key: &[u8] = b"before-key";
+    let program = match launch(com1, launcher, &lend_keys, &[before_key], cpu) {
+        Ok(program) => program,
+        Err(error) => {
+            say(
+                com1,
+                format_args!(
+                    "a holder that reads before the round was not launched: {error:?}{}",
+                    verdict(false)
+                ),
+            );
+            return false;
+        }
+    };
+    let (mut keys, others) = (Vec::new(), Cell::new(0));
+    let ready = program.until(READY, &mut keys, &others, tsc_hz).is_some();
+    kbd::hold_thread(true);
+    // z's make and its break: two bytes from the controller, each queued by the interrupt that brought it.
+    let bytes = kbd::bytes().saturating_add(2);
+    say(com1, format_args!("one key read before the thread's round"));
+    sched::yield_until(|| kbd::bytes() >= bytes, tsc_hz, PATIENCE);
+    let typed = kbd::bytes() >= bytes;
+    let took = program.tell() && program.until(TOOK, &mut keys, &others, tsc_hz) == Some(1);
+    kbd::hold_thread(false);
+    let woken = program.until(WOKEN, &mut keys, &others, tsc_hz) == Some(1);
+    let recalled = display::recall();
+    let (ending, back) = program.let_go(tsc_hz);
+    let gone = ending == Some(Ending::Exited(LET_GO));
+    let silent = keys.is_empty() && others.get() == 0;
+    let read_before = ready && typed && took && woken;
+    let ok = read_before && recalled && silent && gone && back;
+    say(
+        com1,
+        format_args!(
+            "a holder that read z's press before the keyboard thread's round, its release still queued, was woken through its port by that round: {read_before}; it ended with its own code: {gone}; the console had the screen again: {back}{}",
             verdict(ok)
         ),
     );

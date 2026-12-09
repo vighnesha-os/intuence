@@ -19,6 +19,14 @@
 //! Given the argument [`UNREAD`], it stops after step 4: it reads nothing more, so what is typed stays
 //! queued until its loan ends, waits until its launcher closes its end, and ends with [`LET_GO`].
 //!
+//! Given [`BEFORE_KEY`] or [`BEFORE_END`], it shows that a read made before the keyboard's thread has had
+//! its round loses no wake-up (TASKS item 289's U1), while its launcher holds the thread's rounds off. It
+//! arms a binding for `readable` on a port and says [`READY`]; once its launcher writes to it, it reads
+//! once, room for one event, and says [`TOOK`] with 1 if the read took one event ([`BEFORE_KEY`]) or
+//! answered `loan_ended` ([`BEFORE_END`]), and 0 if not. It then says [`WOKEN`] with 1 if the binding
+//! fired within [`WAKE_NS`], and 0 if not. With a key, it reads what is left. It waits until its launcher
+//! closes its end, and ends with [`LET_GO`].
+//!
 //! It prints nothing: a key is never written to a console (ADR-0022 KB9). What it reports and says, and its
 //! exit codes, are a contract with the proof, which keeps its own copy of every constant below.
 #![no_std]
@@ -36,6 +44,17 @@ origin_rt::main!(main);
 
 /// Its one argument, if any: read nothing after [`READY`] (the proof's step for TASKS item 289's control 11).
 const UNREAD: &[u8] = b"unread";
+/// Or: read one event before the keyboard's thread has had its round (U1, case a).
+const BEFORE_KEY: &[u8] = b"before-key";
+/// Or: read `loan_ended` before the thread has had its round (U1, case b).
+const BEFORE_END: &[u8] = b"before-end";
+
+/// Its tag for "it read", with 1 if the read answered as its case expects.
+const TOOK: u32 = 0x544F_4F4B;
+/// Its tag for "its binding fired", with 1 if it did.
+const WOKEN: u32 = 0x574F_4B45;
+/// How long it waits for the binding to fire: five seconds, in nanoseconds.
+const WAKE_NS: u64 = 5_000_000_000;
 
 /// Its tag for "ready".
 const READY: u32 = 0x5245_4144;
@@ -58,6 +77,7 @@ enum Step {
     Arm = 3,
     Wait = 4,
     Read = 5,
+    Clock = 6,
 }
 
 /// Events one read takes at most: `keyboard_read`'s bound.
@@ -84,8 +104,13 @@ fn main(start: &Start) -> u64 {
     let Some(launcher) = found(role::BOOTSTRAP) else {
         return NO_RECORD;
     };
-    let unread = start.record.args.iter().next() == Some(UNREAD);
-    match lent(keyboard, launcher, unread) {
+    let arg = start.record.args.iter().next();
+    let ran = match arg {
+        Some(BEFORE_KEY) => before(keyboard, launcher, true),
+        Some(BEFORE_END) => before(keyboard, launcher, false),
+        _ => lent(keyboard, launcher, arg == Some(UNREAD)),
+    };
+    match ran {
         Ok(()) => LET_GO,
         Err(step) => FAILED | step as u64,
     }
@@ -187,4 +212,42 @@ fn lent(keyboard: Handle, launcher: Handle, unread: bool) -> Result<(), Step> {
             }
         }
     }
+}
+
+/// The monotonic clock, in nanoseconds.
+fn now() -> Result<u64, Step> {
+    client::clock_read().map_err(|_| Step::Clock)
+}
+
+/// The U1 step: `key` if its read is to take one event, and not if it is to answer `loan_ended`.
+fn before(keyboard: Handle, launcher: Handle, key: bool) -> Result<(), Step> {
+    let none = KeyEvent {
+        time: 0,
+        page: 0,
+        usage: 0,
+        kind: 0,
+        modifiers: 0,
+        flags: 0,
+        reserved: 0,
+    };
+    let mut one = [none; 1];
+    let port = client::port_create().map_err(|_| Step::Port)?;
+    client::object_wait_async(port, keyboard, KEY, Signals::READABLE).map_err(|_| Step::Arm)?;
+    say(launcher, READY, 0)?;
+    // Its launcher writes once it holds the keyboard thread's rounds off, with the key queued or the
+    // loan ended.
+    client::wait_one(launcher, Signals::READABLE, NEVER).map_err(|_| Step::Wait)?;
+    let took = match client::keyboard_read(keyboard, &mut one) {
+        Ok(read) => key && read.events == 1,
+        Err(CallError::Method(KeyboardReadError::LoanEnded)) => !key,
+        Err(_) => false,
+    };
+    say(launcher, TOOK, u32::from(took))?;
+    let woke = client::port_wait(port, now()?.saturating_add(WAKE_NS)).is_ok();
+    say(launcher, WOKEN, u32::from(woke))?;
+    if key {
+        while client::keyboard_read(keyboard, &mut one).is_ok() {}
+    }
+    client::wait_one(launcher, Signals::PEER_CLOSED, NEVER).map_err(|_| Step::Wait)?;
+    Ok(())
 }

@@ -99,13 +99,20 @@ impl KeyboardObject {
         self.loan
     }
 
-    /// Sets `readable` to `on`, under [`CORE`]'s lock so that every setter's order is the lock's:
-    /// true if it was raised now, and its waiters must be woken once the lock is released.
+    /// Sets `readable` to `on`, under [`CORE`]'s lock so that every setter's order is the lock's,
+    /// or once its record is out of [`RECORD`] ([`close_record`]): true if it was raised now, and
+    /// its waiters must be woken once the lock is released.
     fn store_readable(&self, on: bool) -> bool {
         let old = self
             .signals
             .swap(if on { signals::READABLE } else { 0 }, Ordering::AcqRel);
         on && old & signals::READABLE == 0
+    }
+
+    /// Lowers `readable`, under [`CORE`]'s lock: a read left nothing for it. Never a raise, so there
+    /// is nobody to wake.
+    fn lower_readable(&self) {
+        self.signals.store(0, Ordering::Release);
     }
 
     /// Wakes its waiters and fires its bindings: with no lock held, as every waker does.
@@ -151,19 +158,52 @@ fn poke() {
     let _ = WAKE.wake_one();
 }
 
+/// The keyboard proof holds the thread's rounds off (TASKS item 289's U1), so that a read can come
+/// before the round that follows it: only [`hold_thread`] sets it, under [`RECORD`]'s lock.
+static HELD: AtomicBool = AtomicBool::new(false);
+
 /// The keyboard's thread (I2, I4).
 extern "sysv64" fn thread(_: u64) -> ! {
     loop {
-        WAKE.wait_until(|| WORK.load(Ordering::Acquire));
+        WAKE.wait_until(|| WORK.load(Ordering::Acquire) && !HELD.load(Ordering::Acquire));
         WORK.store(false, Ordering::Release);
         serve();
     }
 }
 
+/// Holds the thread's rounds off (`true`), or lets them go and wakes the thread (`false`): for the
+/// keyboard proof alone (the names gate), which shows that a read made before the thread's round
+/// loses no wake-up. Set under [`RECORD`]'s lock, which a round holds while it reads the state: a
+/// round that took the lock first has read it all before this returns, and every round after waits
+/// for the release, its work kept.
+pub(crate) fn hold_thread(held: bool) {
+    without_interrupts(|| {
+        let _record = RECORD.lock();
+        HELD.store(held, Ordering::Release);
+    });
+    if !held {
+        let _ = WAKE.wake_one();
+    }
+}
+
+/// A record whose loan has ended, out of [`RECORD`] (I1): its object's `readable` is raised for
+/// good, and its waiters woken if that raised it. Nothing lowers it after, since a read lowers it
+/// only while its loan is the present one. Called with no lock held.
+fn close_record(over: Present) {
+    if over.object.store_readable(true) {
+        over.object.notify();
+    }
+}
+
 /// One round of the thread's work.
 fn serve() {
-    let (notice, ended, raised) = without_interrupts(|| {
+    let round = without_interrupts(|| {
         let mut record = RECORD.lock();
+        if HELD.load(Ordering::Acquire) {
+            // The keyboard proof holds the rounds off: this one's work waits for the release.
+            WORK.store(true, Ordering::Release);
+            return None;
+        }
         let core = &mut *CORE.lock();
         let notice = core.keyboard.take_notice();
         if let Some(marked) = core.keyboard.mark() {
@@ -186,17 +226,16 @@ fn serve() {
                 .store_readable(core.keyboard.readable(r.loan))
                 .then(|| r.object.clone())
         });
-        (notice, ended, raised)
+        Some((notice, ended, raised))
     });
+    let Some((notice, ended, raised)) = round else {
+        return;
+    };
     if let Some(object) = raised {
         object.notify();
     }
     if let Some(over) = ended {
-        // Raised once at the end, and never touched after (I1).
-        if over.object.store_readable(true) {
-            over.object.notify();
-        }
-        drop(over);
+        close_record(over);
     }
     match notice {
         Some(Some(holder)) => {
@@ -282,7 +321,7 @@ pub(crate) fn lend_keyboard(process: &ObjectRef<Process>) -> Result<Handle, NotL
     if crate::display::open_holder() != Some(process.id()) {
         return Err(NotLent::NoDisplay);
     }
-    let loan = without_interrupts(|| {
+    let (loan, replaced) = without_interrupts(|| {
         let mut record = RECORD.lock();
         let core = &mut *CORE.lock();
         let loan = core
@@ -296,20 +335,25 @@ pub(crate) fn lend_keyboard(process: &ObjectRef<Process>) -> Result<Handle, NotL
             source: Source::new(),
         };
         match ObjectRef::try_new(object) {
-            Ok(object) => {
-                *record = Some(Present {
+            // A record still here is of a loan that has ended (a loan begins only when none is
+            // present) and that the thread has not yet had a round for: it is closed here (U1).
+            Ok(object) => Ok((
+                loan.number,
+                record.replace(Present {
                     loan: loan.number,
                     holder: process.clone(),
                     object,
-                });
-                Ok(loan.number)
-            }
+                }),
+            )),
             Err(_) => {
                 let _ = core.keyboard.end_loan(loan.number);
                 Err(NotLent::Failed(Error::NoMemory))
             }
         }
     })?;
+    if let Some(over) = replaced {
+        close_record(over);
+    }
     let object = without_interrupts(|| {
         RECORD
             .lock()
@@ -353,7 +397,14 @@ pub(crate) fn display_closed() {
 }
 
 /// `keyboard_read`'s core (I1): up to `out.len()` events of the handle's loan, taken under the
-/// lock, with the object's `readable` set from what is left. The caller copies them out after.
+/// lock, with the object's `readable` lowered if nothing is left. The caller copies them out after.
+///
+/// A read only ever lowers `readable` (U1). Every raise is the thread's or the next loan's: each
+/// change that can raise it (an event queued, a loan's end) wakes the thread, whose round raises it
+/// and wakes the waiters, and a loan that begins before that round closes the ended loan's record
+/// itself ([`close_record`]). A read that raised it would wake nobody, and the round would then
+/// find it raised already and wake nobody either: a waiter would sleep with events queued, or with
+/// its loan ended. So the system call wakes no one, and sends no processor an interrupt.
 pub(crate) fn read(
     caller: &Process,
     handle: Handle,
@@ -364,7 +415,9 @@ pub(crate) fn read(
     let read = without_interrupts(|| {
         let core = &mut *CORE.lock();
         let read = core.keyboard.read(object.loan, out);
-        let _ = object.store_readable(core.keyboard.readable(object.loan));
+        if !core.keyboard.readable(object.loan) {
+            object.lower_readable();
+        }
         read
     });
     match read {

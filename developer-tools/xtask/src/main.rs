@@ -2059,8 +2059,9 @@ const KEYBOARD_LAST: &str =
     "origin-kernel: keyboard: every launched process and all they held are gone: heap ";
 
 /// The keyboard proof in a boot that types nothing (ADR-0022; TASKS item 289, K3): IRQ 1 routed to the boot
-/// processor and the controller's interrupt on with translation, read back; the lender's refusals; and the
-/// program's loan, which ends when the display is taken back, after one wait.
+/// processor and the controller's interrupt on with translation, read back; the lender's refusals; the
+/// program's loan, which ends when the display is taken back, after one wait; and two reads before the
+/// keyboard thread's round, which lose no wake-up (TASKS item 289's U1, (b)).
 fn keyboard_markers() -> Vec<String> {
     vec![
         KEYBOARD_FIRST.into(),
@@ -2068,12 +2069,17 @@ fn keyboard_markers() -> Vec<String> {
         " (interrupt and translation on)".into(),
         "origin-kernel: keyboard: refused to a process with the display and without the right: true; to one with the right and without the display: true; a launch whose keyboard entry names no loan failed with wrong_type: true; no loan was made and the mark did not move: true; the event it was given is ours alone again: true; the heap and the free frames are as they were: true; so are the launcher's handles: true; the console had the screen again: true".into(),
         KEYBOARD_LENT.into(),
+        KEYBOARD_BEFORE.into(),
         KEYBOARD_LAST.into(),
     ]
 }
 
 /// The program's line in a boot that types nothing: one wait, through `wait_one`, which the loan's end ended.
 const KEYBOARD_LENT: &str = "origin-kernel: keyboard: typed_keys was lent the display and the keyboard, with read and wait alone, and its first read was told to wait and its copy and its send of the handle refused: true; taken back with the display, its read answered loan_ended after 1 waits through wait_one and 0 through a port: true; it ended with its own code: true; the console had the screen again: true";
+
+/// Two reads that answered loan_ended before the keyboard thread's round (TASKS item 289's U1, (b)): in every boot
+/// where the keyboard is up, after the program's line and the typed lines.
+const KEYBOARD_BEFORE: &str = "origin-kernel: keyboard: a holder whose read answered loan_ended before the keyboard thread's round was woken through its port by that round: true; one whose read did so before the next loan began, both before any round, was woken through its port by that beginning: true; the next holder's read answered loan_ended once its display was taken back: true; all three ended with their own code: true; the console had the screen again: true";
 
 /// Replaces the keyboard proof's markers, from [`KEYBOARD_FIRST`] to [`KEYBOARD_LAST`], with `lines`, or records
 /// that they were not found, which fails the boot.

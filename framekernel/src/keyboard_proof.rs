@@ -79,6 +79,15 @@ mod typed {
     pub(super) const fn unread(_: &mut Console, _: &Process, _: CpuIndex, _: u64) -> bool {
         true
     }
+
+    pub(super) const fn key_before_round(
+        _: &mut Console,
+        _: &Process,
+        _: CpuIndex,
+        _: u64,
+    ) -> bool {
+        true
+    }
 }
 
 // The program's constants (`tests/kernel/typed-keys/src/main.rs`), copied.
@@ -88,6 +97,12 @@ const READY: u32 = 0x5245_4144;
 const ENDED: u32 = 0x454E_4445;
 /// Its exit code once the loan has ended and it is let go.
 const LET_GO: u64 = 0x474F_4E45;
+/// Its tag for "it read", with 1 if the read answered as its argument expects (TASKS item 289's U1).
+const TOOK: u32 = 0x544F_4F4B;
+/// Its tag for "its binding fired", with 1 if it did.
+const WOKEN: u32 = 0x574F_4B45;
+/// Its argument for one read that answers loan_ended before the keyboard thread's round.
+const BEFORE_END: &[u8] = b"before-end";
 
 /// Bytes of one event, as `keyboard_read` writes it.
 const EVENT: usize = crate::keyboard::EVENT_BYTES;
@@ -217,6 +232,23 @@ impl Launched<'_> {
 
     /// Lets it go: the launcher's end of its channel is closed, which it waits for once its loan has ended.
     /// How it ended, and whether the console has the screen.
+    /// Writes it one message, its word to read: false if the write failed.
+    fn tell(&self) -> bool {
+        let l = self.launcher;
+        let word = Vec::from([0; 8]);
+        ipc::channel_write(
+            &l.handles,
+            &l.account,
+            l.identity(),
+            self.end,
+            Need::NOTHING,
+            word,
+            &[],
+            Need::NOTHING,
+        )
+        .is_ok()
+    }
+
     fn let_go(self, tsc_hz: u64) -> (Option<Ending>, bool) {
         let _ = ipc::handle_close(self.launcher, self.end, Need::NOTHING);
         let over = || self.process.ending().is_some() && with_the_console();
@@ -432,7 +464,82 @@ fn lent(com1: &mut Console, launcher: &Process, cpu: CpuIndex, tsc_hz: u64) -> b
     // reads nothing more, and the one after it (TASKS item 289's control 11).
     let second = typed::held(com1, launcher, cpu, tsc_hz, pressed, waits);
     let unread = typed::unread(com1, launcher, cpu, tsc_hz);
-    second && unread && ok
+    // In the typed build, a read of one key before the keyboard thread's round (TASKS item 289's U1, (a)).
+    let key_before = typed::key_before_round(com1, launcher, cpu, tsc_hz);
+    second && unread && key_before && ok
+}
+
+/// A read before the keyboard thread's round loses no wake-up (TASKS item 289's U1, (b)), and neither does
+/// the next loan's beginning before that round. Each holder arms a binding for `readable`; the thread's
+/// rounds are held off; the display is taken back, which ends the keyboard's loan; and the holder's read
+/// answers loan_ended before any round. The first is woken once the rounds are let go. For the second, the
+/// next loan begins before any round, and that alone must wake it: the rounds are let go only after.
+fn before_round(com1: &mut Console, launcher: &Process, cpu: CpuIndex, tsc_hz: u64) -> bool {
+    let (mut keys, others) = (Vec::new(), Cell::new(0));
+    let launched = |com1: &mut Console, which: &str, args: &[&[u8]]| {
+        let launched = launch(com1, launcher, &lend_keys, args, cpu);
+        if let Err(error) = &launched {
+            let _ = writeln!(
+                com1,
+                "origin-kernel: keyboard: {which} was not launched: {error:?}{}",
+                verdict(false)
+            );
+        }
+        launched.ok()
+    };
+    let Some(first) = launched(com1, "a holder that reads before the round", &[BEFORE_END]) else {
+        return false;
+    };
+    let ready = first.until(READY, &mut keys, &others, tsc_hz).is_some();
+    kbd::hold_thread(true);
+    let recalled = display::recall();
+    let took = first.tell() && first.until(TOOK, &mut keys, &others, tsc_hz) == Some(1);
+    kbd::hold_thread(false);
+    let woken = first.until(WOKEN, &mut keys, &others, tsc_hz) == Some(1);
+    let (ending, first_back) = first.let_go(tsc_hz);
+    let after = ready && recalled && took && woken;
+    let first_gone = ending == Some(Ending::Exited(LET_GO));
+    let Some(second) = launched(
+        com1,
+        "a holder that reads before the next loan",
+        &[BEFORE_END],
+    ) else {
+        return false;
+    };
+    let ready = second.until(READY, &mut keys, &others, tsc_hz).is_some();
+    kbd::hold_thread(true);
+    let recalled = display::recall();
+    let took = second.tell() && second.until(TOOK, &mut keys, &others, tsc_hz) == Some(1);
+    sched::yield_until(with_the_console, tsc_hz, 10);
+    let next = launched(com1, "the next holder", &[]);
+    let next_ready = next
+        .as_ref()
+        .is_some_and(|n| n.until(READY, &mut keys, &others, tsc_hz).is_some());
+    // Still before any round: only the next loan's beginning can have woken it.
+    let woken = second.until(WOKEN, &mut keys, &others, tsc_hz) == Some(1);
+    kbd::hold_thread(false);
+    let (next_ended, next_gone, next_back) = next.map_or((false, false, false), |next| {
+        let recalled = display::recall();
+        let ended = next.until(ENDED, &mut keys, &others, tsc_hz).is_some();
+        let (ending, back) = next.let_go(tsc_hz);
+        (
+            recalled && ended,
+            ending == Some(Ending::Exited(LET_GO)),
+            back,
+        )
+    });
+    let (ending, second_back) = second.let_go(tsc_hz);
+    let next_loan = ready && recalled && took && next_ready && woken;
+    let gone = first_gone && ending == Some(Ending::Exited(LET_GO)) && next_gone;
+    let back = first_back && second_back && next_back;
+    let silent = keys.is_empty() && others.get() == 0;
+    let ok = after && next_loan && next_ended && gone && back && silent;
+    let _ = writeln!(
+        com1,
+        "origin-kernel: keyboard: a holder whose read answered loan_ended before the keyboard thread's round was woken through its port by that round: {after}; one whose read did so before the next loan began, both before any round, was woken through its port by that beginning: {next_loan}; the next holder's read answered loan_ended once its display was taken back: {next_ended}; all three ended with their own code: {gone}; the console had the screen again: {back}{}",
+        verdict(ok)
+    );
+    ok
 }
 
 /// The proof, with a leak check of its own. Called from the boot flow on the boot processor `bsp`, whose
@@ -477,8 +584,8 @@ pub(crate) fn prove(
     let before = memory::stats();
     let cpu = cpus.iter().copied().find(|&c| c != bsp).unwrap_or(bsp);
     let ok = Process::proof(LAUNCHER, (0, 0), BOOT_PROOF_PRINCIPAL).is_some_and(|launcher| {
-        let cases = [refused, lent];
-        cases.map(|case| case(com1, &launcher, cpu, tsc_hz)) == [true; 2]
+        let cases = [refused, lent, before_round];
+        cases.map(|case| case(com1, &launcher, cpu, tsc_hz)) == [true; 3]
     });
     let same = || {
         memory::stats().map(|(h, f)| (h.bytes_in_use, f))
