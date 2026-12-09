@@ -196,7 +196,41 @@ jobs:
       - name: Install the pinned Rust toolchain
         run: bash .github/ci/install-rust.sh
       - name: Make the package
-        run: cargo --locked xtask package
+        env:
+          # TASKS 294's second control: Cargo names each compiler command it runs. Those lines go
+          # to a file of the runner's and not to the log; the next step prints what it needs.
+          CARGO_TERM_VERBOSE: true
+        run: |
+          made=$RUNNER_TEMP/make.txt
+          if ! cargo --locked xtask package > "$made" 2>&1; then
+            tail -n 40 "$made"
+            exit 1
+          fi
+          grep '^xtask: package: SHA-256' "$made"
+      - name: Print each image crate's -C metadata
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then py=python; else py=python3; fi
+          "$py" - "$RUNNER_TEMP/make.txt" <<'EOF'
+          import re, sys
+          seen = 0
+          for line in open(sys.argv[1], encoding="utf-8", errors="replace"):
+              if "Running `" not in line:
+                  continue
+              target = re.search(r"--target[ =](x86_64-unknown-(?:none|uefi))\b", line)
+              if not target:
+                  continue
+              name = re.search(r"--crate-name ([A-Za-z0-9_]+)", line)
+              root = re.search(r" ([^ `]+\.rs)[ `]", line)
+              meta = re.search(r"-C metadata=([0-9A-Za-z]+)", line)
+              extra = re.search(r"-C extra-filename=([^ `]+)", line)
+              print("T294 metadata", target.group(1), name.group(1) if name else "?",
+                    "root", root.group(1) if root else "-", "metadata", meta.group(1) if meta else "-",
+                    "extra", extra.group(1) if extra else "-",
+                    "remaps", len(re.findall(r"--remap-path-prefix", line)))
+              seen += 1
+          print("T294 metadata lines", seen)
+          sys.exit(0 if seen else 1)
+          EOF
       - name: Print each entry of the package
         run: |
           if [ "$RUNNER_OS" = Windows ]; then py=python; else py=python3; fi
@@ -223,10 +257,10 @@ jobs:
               step = 4096 if len(body) <= 16 << 20 else 1 << 20
               for at in range(0, len(body), step):
                   print("T294 chunk", e.filename, at, hashlib.sha256(body[at:at + step]).hexdigest()[:16])
-              # Text that names a place on the host that made it, if any.
+              # Text that names a place on the host that made it, or a source file, if any.
               runs = sorted(set(re.findall(rb"[\x20-\x7e]{6,}", body)))
-              said = [r for r in runs if any(k in r for k in (b"\\", b"runner", b".cargo", b".rustup", b":/"))]
-              for r in said[:300]:
+              said = [r for r in runs if any(k in r for k in (b"\\", b"runner", b".cargo", b".rustup", b":/", b".rs"))]
+              for r in said[:1000]:
                   print("T294 text", e.filename, r.decode("ascii"))
               print("T294 texts", e.filename, len(said))
           EOF
