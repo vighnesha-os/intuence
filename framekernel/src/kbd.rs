@@ -7,9 +7,11 @@
 //!   display's way back and the thread each take it for one short section. They know a loan by its
 //!   number only.
 //! - [`RECORD`] is the thread's record of the present loan: its number, its holder's process and its
-//!   object (I2, P11). The lender writes it in the same section that begins the loan, and only the
-//!   thread takes it out, so the object reference is dropped on the thread. Lock order: [`RECORD`],
-//!   then [`CORE`].
+//!   object (I2, P11). The lender writes it in the same section that begins the loan. The thread
+//!   takes it out when its loan ends; a loan that begins before that round takes the ended loan's
+//!   record out itself, and closes and drops it once its locks are released ([`close_record`]). The
+//!   interrupt handler never takes or drops a reference (ADR-0022 I2, Amendment 1). Lock order:
+//!   [`RECORD`], then [`CORE`].
 //!
 //! **The thread** wakes when a key was queued, a chord was pressed or a loan ended. In one section
 //! it moves the chord's mark onto its process through the record (I4), finds the loan that ended,
@@ -69,8 +71,10 @@ static UP: AtomicBool = AtomicBool::new(false);
 /// Bytes the controller gave in IRQ 1's handler: one in each.
 static IRQS: AtomicU64 = AtomicU64::new(0);
 
-/// One loan's object (I1): what a keyboard handle names. Its `readable` is raised while its loan
-/// is the present one and an event is queued, and once for good at its loan's end.
+/// One loan's object (I1): what a keyboard handle names. Its `readable` is raised by the thread's
+/// round once an event is queued for the present loan, and lowered by a read that leaves nothing,
+/// so it can be 0 with events queued until that round, or while the keyboard proof holds the
+/// rounds. It is raised for good at its loan's end, by the round or by the next loan's lend.
 pub(crate) struct KeyboardObject {
     loan: u64,
     signals: AtomicU32,
@@ -173,9 +177,10 @@ extern "sysv64" fn thread(_: u64) -> ! {
 
 /// Holds the thread's rounds off (`true`), or lets them go and wakes the thread (`false`): for the
 /// keyboard proof alone (the names gate), which shows that a read made before the thread's round
-/// loses no wake-up. Set under [`RECORD`]'s lock, which a round holds while it reads the state: a
-/// round that took the lock first has read it all before this returns, and every round after waits
-/// for the release, its work kept.
+/// loses no wake-up. Set under [`RECORD`]'s lock, which a round holds while it reads the state. A
+/// round that took the lock first has read its state before this returns, but it may still wake
+/// waiters, close a record and take the display back after that. Every later round waits for the
+/// release, its work kept.
 pub(crate) fn hold_thread(held: bool) {
     without_interrupts(|| {
         let _record = RECORD.lock();
