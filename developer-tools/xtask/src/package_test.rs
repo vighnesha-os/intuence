@@ -138,6 +138,14 @@ struct Tester<'a> {
 
 impl Tester<'_> {
     fn run(&self) -> Result {
+        // TASKS item 295's control on CI, in a commit that never lands: only the full start, as many times as
+        // ORIGIN_CONTROL_T295 says, one after another.
+        if let Some(runs) = std::env::var("ORIGIN_CONTROL_T295")
+            .ok()
+            .and_then(|runs| runs.parse::<u32>().ok())
+        {
+            return self.control_t295(runs);
+        }
         let first = self.finishes(&[])?;
         if self.settings.accel == Accel::Kvm && first.accel != Accel::Kvm {
             return Err("KVM was asked for, and the start file took the software processor".into());
@@ -176,6 +184,49 @@ impl Tester<'_> {
             println!("{said}");
         }
         Ok(())
+    }
+
+    /// TASKS item 295's control on CI (never landed): `runs` full starts, one after another, each with its kernel's
+    /// lines of CPU accounting (the proof's and each window's), its UART's line and its verdict, whatever they say,
+    /// and the start's own judgement.
+    fn control_t295(&self, runs: u32) -> Result {
+        let mut failed = Vec::new();
+        for run in 1..=runs {
+            let finished = self.finishes(&[]);
+            let record = std::fs::read_to_string(self.folder.join(LOG)).unwrap_or_default();
+            let lines: Vec<&str> = record
+                .lines()
+                .filter(|line| {
+                    line.contains("scheduler: CPU accounting")
+                        || line.contains("console: UART: ")
+                        || line.contains(" proofs passed")
+                })
+                .collect();
+            if lines.is_empty() {
+                println!(
+                    "xtask: package-test: control run {run} of {runs}: no line of CPU accounting in the record"
+                );
+            }
+            for line in lines {
+                println!("xtask: package-test: control run {run} of {runs}: {line}");
+            }
+            match finished {
+                Ok(_) => {
+                    println!("xtask: package-test: control run {run} of {runs}: the start passed")
+                }
+                Err(e) => {
+                    println!(
+                        "xtask: package-test: control run {run} of {runs}: the start failed: {e}"
+                    );
+                    failed.push(run);
+                }
+            }
+        }
+        if failed.is_empty() {
+            Ok(())
+        } else {
+            Err(format!("the control's runs {failed:?} of {runs} failed"))
+        }
     }
 
     /// Notes the checks that the start whose record is `log` could not measure, if it had any ([`unmeasured`]).
