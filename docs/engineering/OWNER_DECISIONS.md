@@ -3223,3 +3223,26 @@ You told the Founder session in person on 2026-12-08: "Arnava not completed or m
 - **Performance cost** (ADR-0018 V3): none, by construction. It is a decision of naming.
 - **Checked against:** `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions") and §76; items 431, 432, 435, 436, 440, 449, 470, 475 and 483. The coordinating session wrote this entry from the Founder session's report of your words, quoted word for word in it, with the second name left out. No person other than you has reviewed it.
 - **Where it is written:** this sheet, and the list of items without rows in `docs/requirements/README.md`.
+
+### The TSA boot line under a hypervisor, and point 4 of ADR-0017 Amendment 3 (item 516): decided by the Founder session under item 440, 2026-12-08
+
+The Chief Researcher's ledger of 2026-12-05 (§5 and §6) found two places where ADR-0017 Amendment 3 and the kernel's boot line said more than AMD's guidance does. First, point 4 said that without AMD's microcode VERW clears nothing. AMD says only that the mitigation needs the microcode first. Second, under a hypervisor, the line called family 1Ah without VERW_CLEAR "NOT mitigated". A guest cannot tell a host without the microcode from a hypervisor that hides the bit. Lane A wrote the new text under TASKS item 292, and the coordinating session recommended it as written. The Founder session decided it under item 440. You were told at the end of its turn, and you may overturn it.
+
+| # | Question | Answer |
+|---|---|---|
+| 516, answered | Accept lane A's text for ADR-0017 Amendment 3's point 4: AMD's own claim in place of "clears nothing", the boot line's three cases, and the limit for family 1Ah outside AMD's model ranges? | **Yes, as written** |
+
+- **What it decides:**
+  - On AMD's family 1Ah, open to a variant and without VERW_CLEAR, under a hypervisor: the boot line says the mitigation cannot be confirmed, as the hypervisor may hide the bit, and that if the host lacks AMD's microcode, the remedy is the host's.
+  - Bare metal keeps "not mitigated" with its remedy, and family 19h keeps condition G's text.
+  - Only the words change. VERW, the system-wide word, the verdict and the proof are as item 482 decided.
+  - The limit is written in by name: a family-1Ah processor outside AMD's ranges that reports none of the bits gets VERW and a wrong verdict, which costs time and not protection.
+- **Tester words:** none. The line reaches the serial log only, not the alpha's page or START-HERE. If either ever shows it, its words come to the Founder session first (item 472).
+- **Performance cost** (ADR-0018 V3): none, by construction. One more bit in each processor's record, written once at boot.
+- **Checked against:**
+  - `CLAUDE.md` 7.10 §1 ("Discover and report capabilities truthfully"; "Require evidence for accuracy"), §24 and §58;
+  - ADR-0017 Amendment 3 and item 482's conditions F and G;
+  - the Chief Researcher's ledger, §4 to §6, at `c28fd72f`, which was read for it, and no AMD document.
+
+  Lane A wrote this entry from the coordinating session's message of 2026-12-08 reporting the Founder session's word. No person has reviewed it.
+- **Where it is written:** this sheet; ADR-0017 Amendment 3's point 4 and its note; the row A17-Am3; TASKS item 292.

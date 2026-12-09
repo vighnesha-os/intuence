@@ -1703,8 +1703,9 @@ mod tests {
         assert!(right_time("", 0, u64::MAX / 2).is_err());
     }
 
-    /// What a pull request has the package started for, a push to `main` has too, with the whole
-    /// kernel and loader. A file that is named there and has moved would no longer be looked at.
+    /// A pull request has the package started for the same files as a push to `main`, the whole
+    /// kernel and loader among them (TASKS item 293). A file that is named there and has moved would
+    /// no longer be looked at.
     #[test]
     fn the_package_is_started_for_the_same_files_on_main() {
         let root = crate::repo_root();
@@ -1720,9 +1721,20 @@ mod tests {
         let [asked, merged] = lists.as_slice() else {
             panic!("{} lists", lists.len());
         };
-        let (same, more) = merged.split_at(asked.len());
-        assert_eq!(same, asked.as_slice());
-        assert_eq!(more, ["framekernel/**", "boot/**"]);
+        let only = |list: &[&str], other: &[&str]| -> Vec<String> {
+            list.iter()
+                .filter(|path| !other.contains(path))
+                .map(|path| path.to_string())
+                .collect()
+        };
+        assert!(
+            asked == merged,
+            "the two lists of paths differ: only pull_request's names {:?}, only push's names {:?}, \
+             and the order must be the same",
+            only(asked, merged),
+            only(merged, asked)
+        );
+        assert!(asked.contains(&"framekernel/**") && asked.contains(&"boot/**"));
         for file in asked.iter().filter(|file| !file.contains('*')) {
             assert!(root.join(file).exists(), "{file}");
         }
