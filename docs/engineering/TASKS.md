@@ -15987,8 +15987,8 @@ Assigned by the coordinating session to lane C on 2026-12-08 (`t293-contract.md`
 - It is reopened at each §15 toolchain upgrade, to see whether Cargo still hashes the path text.
 - **Not done:** `xtask` calling the compiler for the images itself. The Founder session ruled it out.
 - **Upstream:** no report was made, and no session posts one; it is the owner's choice, on the owner's list at low priority. GitHub's API was searched with GET requests on 2026-12-09. rust-lang/cargo has two open issues near it:
-  - #8140, on a `-C metadata` that differs with the operating system that builds;
-  - #15122, on path packages outside the workspace.
+  - rust-lang/cargo issue 8140, on a `-C metadata` that differs with the operating system that builds;
+  - rust-lang/cargo issue 15122, on path packages outside the workspace.
   Neither names the separator.
 
 | Field | |
