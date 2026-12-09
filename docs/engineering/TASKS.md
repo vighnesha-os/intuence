@@ -15968,7 +15968,7 @@ Built by lane A on `claude/lane-a-t292` on 2026-12-08, cut from `main` at `bb01a
   - `Lack::VerwClear`;
   - the "speculation controls" proof and its verdict;
   - the alpha page's rows, which come from the recorded controls and not from this line.
-- **Where the line shows:** the serial log only, which is the tester's `arnava-log.txt`. ALPHA_SCREENS and START-HERE do not carry it, so no tester words went to item 472.
+- **Where the line shows:** the serial log only, the tester's log file. ALPHA_SCREENS and START-HERE do not carry it, so no tester words went to item 472.
 
 **Tests.** Four host tests in `speculation.rs`, one for each case, each reading the line through the record as the kernel prints it:
 - `tsa_on_family_1ah_under_a_hypervisor_without_the_bit_cannot_be_confirmed`: the new words, never "NOT mitigated", for three sets of open variants. What the kernel does is the same as on bare metal. That covers which variants are open, VERW, `mitigated()`, the word from the boot processor and from another, and the lack of VERW_CLEAR.
