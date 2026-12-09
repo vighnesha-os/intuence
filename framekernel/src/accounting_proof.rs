@@ -29,7 +29,11 @@
 //!      unseen, which its run holds and its measure cannot. Where that passes a twentieth of its
 //!      run, half the clause's tolerance, the measure's premise does not hold: the window runs
 //!      again, once ([`WINDOWS`]), and if it is so again the clause is not measured, neither passed
-//!      nor failed (TASKS item 278; the review's R-F1).
+//!      nor failed (TASKS item 278; the review's R-F1). Each thread's sums are cut at `T`'s clock,
+//!      the moment its accounts are read at, so that unseen time is its run less its measure and
+//!      nothing of a step still open at the reading (TASKS item 295; `accounting_window`). After
+//!      the last window has ended, each window's line gives what each thread left out, split into
+//!      the switch path and stalls: figures that judge nothing.
 //!    - `T`'s busy time over the window comes to the two threads' runs over it within a tick: a
 //!      switch that closes a stretch into busy time and does not charge it to the thread leaves the
 //!      runs short (the review's R-F3). On one processor the boot flow shares `T`, and this clause
@@ -60,10 +64,11 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt::Write;
-use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
 use origin_frame::sync::SpinLock;
 
+use crate::accounting_window::{Checkpoint, Reading, Window};
 use crate::console::Console;
 use crate::cpu::{self, CpuIndex, rdtsc};
 use crate::runqueue::{Account, CpuSums, DEFAULT_WEIGHT, Leave, RunQueue};
@@ -93,10 +98,19 @@ const MOVER: u64 = 3;
 static STOP: AtomicBool = AtomicBool::new(false);
 static ENDED: AtomicU64 = AtomicU64::new(0);
 static YIELDED: AtomicU64 = AtomicU64::new(0);
-/// Check 2's threads' own measures of their run time, by `which`: [`spinner`] writes them.
-static OWN: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];
-/// The steps check 2's threads left out of their own measures, summed, by `which`.
-static DROPPED: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];
+/// Check 2's threads' sums as each published them at the last step it left out of its own
+/// measure, by `which`: [`spinner`] writes each, and its [`LAST`] reading then, in one hold.
+static POINTS: SpinLock<[Checkpoint; 2]> = SpinLock::new([Checkpoint::ZERO; 2]);
+/// Check 2's threads' latest TSC readings, by `which`, written at every step.
+static LAST: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];
+/// The processor `T` check 2's threads are pinned to, set before they start: each reads its own
+/// account there.
+static ON: AtomicUsize = AtomicUsize::new(0);
+/// How many windows [`Found`] keeps: [`WINDOWS`], a small constant.
+const KEPT: usize = WINDOWS as usize;
+/// How many times a reading is taken again, a tick apart, for a clock both threads' sums can be cut
+/// at.
+const RETRIES: u64 = 8;
 /// The longest step between two of a spinner's TSC readings that its own measure counts as run:
 /// a quarter of a tick, set before the threads start. A longer step is a wait, or a stretch it
 /// ran and could not see.
@@ -138,33 +152,73 @@ fn end() -> ! {
 
 /// A thread that never yields until the proof is over. Check 2's two (`which` [`FIRST`] and
 /// [`SECOND`]) measure their own run time as they go, in their pinned processor's TSC, and sum
-/// the steps they leave out of it: the mover's would subtract readings of two processors (N10), so
-/// it measures nothing.
+/// the steps they leave out of it, noting each such step that held a switch away from it: one over
+/// which its own account's count of switches away moved, read at each step it leaves out, whoever
+/// ran instead. The mover's would subtract readings of two processors (N10), so it measures
+/// nothing.
 extern "sysv64" fn spinner(which: u64) -> ! {
-    named(which);
-    let which = usize::try_from(which).ok();
-    let mine = which.and_then(|which| OWN.get(which).zip(DROPPED.get(which)));
+    let mine = usize::try_from(which)
+        .ok()
+        .filter(|&which| which < LAST.len());
     let step = STEP.load(Ordering::Acquire);
+    let me = sched::current_thread();
+    let on = CpuIndex::new(ON.load(Ordering::Acquire));
+    // Its switches away so far, by its own account on `T`.
+    let switches = || {
+        let (me, on) = me.zip(on)?;
+        let ([account], _) = sched::accounts_on(on, [me])?;
+        Some(account.voluntary.saturating_add(account.involuntary))
+    };
     let mut last = rdtsc();
-    // Saturating: sums of steps of one processor's TSC over one proof, which cannot come near it.
-    let mut ran: u64 = 0;
-    let mut left_out: u64 = 0;
+    let mut point = Checkpoint::first(last);
+    if let Some(mine) = mine {
+        publish(mine, point, last);
+    }
+    named(which);
+    let mut seen = mine.and_then(|_| switches());
     while !STOP.load(Ordering::Acquire) {
-        if let Some((own, dropped)) = mine {
+        if let Some(mine) = mine {
             let now = rdtsc();
-            let since = now.saturating_sub(last);
-            if since < step {
-                ran = ran.saturating_add(since);
-                own.store(ran, Ordering::Relaxed);
+            if now.saturating_sub(last) < step {
+                if let Some(at) = LAST.get(mine) {
+                    at.store(now, Ordering::Relaxed);
+                }
             } else {
-                left_out = left_out.saturating_add(since);
-                dropped.store(left_out, Ordering::Relaxed);
+                // Read after the step, so the next step holds the time the reading took.
+                let count = switches();
+                let switched = count.zip(seen).is_some_and(|(count, seen)| count != seen);
+                seen = count;
+                point = point.after(last, last, now, switched);
+                publish(mine, point, now);
             }
             last = now;
         }
         core::hint::spin_loop();
     }
     end()
+}
+
+/// Publishes thread `which`'s checkpoint `point` and its latest reading `last`, in one hold.
+fn publish(which: usize, point: Checkpoint, last: u64) {
+    cpu::without_interrupts(|| {
+        let mut points = POINTS.lock();
+        if let (Some(slot), Some(at)) = (points.get_mut(which), LAST.get(which)) {
+            *slot = point;
+            at.store(last, Ordering::Relaxed);
+        }
+    });
+}
+
+/// Thread `which`'s checkpoint and its latest reading, of one moment.
+fn published(which: usize) -> (Checkpoint, u64) {
+    cpu::without_interrupts(|| {
+        let points = POINTS.lock();
+        let point = points.get(which).copied().unwrap_or(Checkpoint::ZERO);
+        (
+            point,
+            LAST.get(which).map_or(0, |at| at.load(Ordering::Relaxed)),
+        )
+    })
 }
 
 /// Check 3's thread: yields until the proof is over, counting its yields.
@@ -206,64 +260,36 @@ fn millis(ticks: u64, tsc_hz: u64) -> u64 {
 
 /// Check 2's two threads and their processor at one moment, `T`'s clock: their accounts and `T`'s
 /// busy time, read in one hold of `T`'s queue lock with every part still open closed at the clock
-/// (`sched::accounts_on`), and just after it their own measures and the steps they left out.
-#[derive(Clone, Copy)]
-struct Reading {
-    accounts: [Account; 2],
-    busy: u64,
-    own: [u64; 2],
-    dropped: [u64; 2],
-}
-
-fn reading(t: CpuIndex, pair: [ThreadRef; 2]) -> Option<Reading> {
-    let (accounts, times) = sched::accounts_on(t, pair)?;
-    Some(Reading {
-        accounts,
-        busy: times.busy,
-        own: OWN.each_ref().map(|own| own.load(Ordering::Relaxed)),
-        dropped: DROPPED
-            .each_ref()
-            .map(|dropped| dropped.load(Ordering::Relaxed)),
-    })
-}
-
-/// One of check 2's windows: what each figure grew by between two [`Reading`]s.
-#[derive(Clone, Copy)]
-struct Window {
-    /// Which window it was, from 1.
-    number: u64,
-    run: [u64; 2],
-    own: [u64; 2],
-    /// Each thread's steps left out of its own measure, less its waits: time it ran and could not
-    /// see. Each wait is inside one step left out, from the thread's last reading before the
-    /// switch that ended its run to its first after the one that ended its wait.
-    unseen: [u64; 2],
-    busy: u64,
-}
-
-impl Window {
-    fn between(number: u64, from: &Reading, to: &Reading) -> Self {
-        let grew = |from: u64, to: u64| to.saturating_sub(from);
-        let each =
-            |part: fn(&Reading, usize) -> u64| [0, 1].map(|i| grew(part(from, i), part(to, i)));
-        let waited = each(|r, i| r.accounts[i].waited);
-        let dropped = each(|r, i| r.dropped[i]);
-        Self {
-            number,
-            run: each(|r, i| r.accounts[i].run),
-            own: each(|r, i| r.own[i]),
-            unseen: [0, 1].map(|i| dropped[i].saturating_sub(waited[i])),
-            busy: grew(from.busy, to.busy),
-        }
-    }
-
-    /// Whether either thread ran unseen for more than a twentieth of its run: half the 10%
-    /// clause's tolerance, so that its own measure cannot be judged beside its run (R-F1).
-    fn unseen_too_long(&self) -> bool {
-        self.unseen
-            .iter()
-            .zip(self.run)
-            .any(|(&unseen, run)| unseen > run / 20)
+/// (`sched::accounts_on`), and just after it each one's sums cut at that clock
+/// ([`Checkpoint::at`]). Where a thread left out a step that began after the clock before its sums
+/// were read, they cannot be cut there: the reading is taken again a tick later, up to [`RETRIES`]
+/// times, and then the sums as published are taken, as before TASKS item 295, and the window's
+/// line says so. With the accounts, for check 2's first clause.
+fn reading(t: CpuIndex, pair: [ThreadRef; 2], tsc_hz: u64) -> Option<(Reading, [Account; 2])> {
+    let mut retried = 0;
+    loop {
+        let (accounts, times) = sched::accounts_on(t, pair)?;
+        let points = [0, 1].map(published);
+        let cut = points.map(|(point, last)| point.at(last, times.clock));
+        let sums = match cut {
+            [Some(first), Some(second)] => Some([first, second]),
+            _ if retried >= RETRIES => None,
+            _ => {
+                retried += 1;
+                let _ = sched::yield_until_away_for(|| false, tsc_hz, tick(tsc_hz));
+                continue;
+            }
+        };
+        let reading = Reading {
+            run: accounts.map(|account| account.run),
+            waited: accounts.map(|account| account.waited),
+            switches: accounts.map(|account| account.voluntary.saturating_add(account.involuntary)),
+            busy: times.busy,
+            sums: sums.unwrap_or(points.map(|(point, last)| point.at_last(last))),
+            cut: sums.is_some(),
+            retried,
+        };
+        return Some((reading, accounts));
     }
 }
 
@@ -349,6 +375,8 @@ struct Found {
     pair: Option<[Account; 2]>,
     /// Its last window.
     window: Option<Window>,
+    /// Each window it measured, for their lines after the proof.
+    each: [Option<Window>; KEPT],
     yielded: Option<Account>,
     moved: Option<(u64, u64)>,
     spawned: u64,
@@ -356,18 +384,19 @@ struct Found {
 
 /// Check 2's windows: one, and once more if either thread ran unseen for too long in it.
 fn windows(t: CpuIndex, pair: [ThreadRef; 2], tsc_hz: u64, found: &mut Found) {
-    let mut from = reading(t, pair);
-    for number in 1..=WINDOWS {
+    let mut from = reading(t, pair, tsc_hz).map(|(reading, _)| reading);
+    for (number, slot) in (1..=WINDOWS).zip(found.each.iter_mut()) {
         let Some(start) = from else {
             return;
         };
         sched::yield_until(|| false, tsc_hz, SECONDS);
-        let Some(end) = reading(t, pair) else {
+        let Some((end, accounts)) = reading(t, pair, tsc_hz) else {
             return;
         };
         let window = Window::between(number, &start, &end);
-        found.pair = Some(end.accounts);
+        found.pair = Some(accounts);
         found.window = Some(window);
+        *slot = Some(window);
         if !window.unseen_too_long() {
             return;
         }
@@ -379,14 +408,17 @@ fn on(t: CpuIndex, two: bool, online: &Online, tsc_hz: u64) -> Found {
     let mut found = Found {
         pair: None,
         window: None,
+        each: [None; KEPT],
         yielded: None,
         moved: None,
         spawned: 0,
     };
     YIELDED.store(0, Ordering::Release);
-    for sum in OWN.iter().chain(&DROPPED) {
-        sum.store(0, Ordering::Relaxed);
+    cpu::without_interrupts(|| *POINTS.lock() = [Checkpoint::ZERO; 2]);
+    for last in &LAST {
+        last.store(0, Ordering::Relaxed);
     }
+    ON.store(t.get(), Ordering::Release);
     STEP.store(tick(tsc_hz) / 4, Ordering::Release);
     cpu::without_interrupts(|| *NAMES.lock() = [None; 4]);
     for which in [FIRST, SECOND] {
@@ -477,13 +509,7 @@ pub(crate) fn prove(com1: &mut Console, online: &Online, tsc_hz: u64) -> Outcome
         (true, true) => Outcome::NotMeasured,
         (true, false) => Outcome::Passed,
     };
-    let w = window.unwrap_or(Window {
-        number: 0,
-        run: [0; 2],
-        own: [0; 2],
-        unseen: [0; 2],
-        busy: 0,
-    });
+    let w = window.unwrap_or_default();
     let ms = |ticks: u64| millis(ticks, tsc_hz);
     let mut busy_words = String::new();
     if alone {
@@ -542,5 +568,9 @@ pub(crate) fn prove(com1: &mut Console, online: &Online, tsc_hz: u64) -> Outcome
             Outcome::NotMeasured => ": CPU accounting not measured",
         }
     );
+    // Each window's figures, now that the measurement has ended (TASKS item 295).
+    for window in found.each.iter().flatten() {
+        let _ = writeln!(com1, "{}", window.line(WINDOWS, tsc_hz));
+    }
     outcome
 }
