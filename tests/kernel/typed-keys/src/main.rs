@@ -16,6 +16,9 @@
 //! 6. says [`ENDED`] with how often it waited each way, waits until its launcher closes its end, and ends
 //!    with [`LET_GO`].
 //!
+//! Given the argument [`UNREAD`], it stops after step 4: it reads nothing more, so what is typed stays
+//! queued until its loan ends, waits until its launcher closes its end, and ends with [`LET_GO`].
+//!
 //! It prints nothing: a key is never written to a console (ADR-0022 KB9). What it reports and says, and its
 //! exit codes, are a contract with the proof, which keeps its own copy of every constant below.
 #![no_std]
@@ -30,6 +33,9 @@ use origin_kernel_client::origin_kernel::types::{KeyEvent, Rights, Signals};
 use origin_rt::Start;
 
 origin_rt::main!(main);
+
+/// Its one argument, if any: read nothing after [`READY`] (the proof's step for TASKS item 289's control 11).
+const UNREAD: &[u8] = b"unread";
 
 /// Its tag for "ready".
 const READY: u32 = 0x5245_4144;
@@ -78,7 +84,8 @@ fn main(start: &Start) -> u64 {
     let Some(launcher) = found(role::BOOTSTRAP) else {
         return NO_RECORD;
     };
-    match lent(keyboard, launcher) {
+    let unread = start.record.args.iter().next() == Some(UNREAD);
+    match lent(keyboard, launcher, unread) {
         Ok(()) => LET_GO,
         Err(step) => FAILED | step as u64,
     }
@@ -120,7 +127,7 @@ fn bytes(event: &KeyEvent) -> [u8; 16] {
 }
 
 /// The program's part once it has its handles.
-fn lent(keyboard: Handle, launcher: Handle) -> Result<(), Step> {
+fn lent(keyboard: Handle, launcher: Handle, unread: bool) -> Result<(), Step> {
     let none = KeyEvent {
         time: 0,
         page: 0,
@@ -136,6 +143,10 @@ fn lent(keyboard: Handle, launcher: Handle) -> Result<(), Step> {
     report(status(client::handle_duplicate(keyboard, Rights::READ), |e| e.status()) as u64);
     report(status(client::channel_write(launcher, &[], &[keyboard]), |e| e.status()) as u64);
     say(launcher, READY, 0)?;
+    if unread {
+        client::wait_one(launcher, Signals::PEER_CLOSED, NEVER).map_err(|_| Step::Wait)?;
+        return Ok(());
+    }
     let port = client::port_create().map_err(|_| Step::Port)?;
     let (mut by_wait, mut by_port) = (0_u32, 0_u32);
     loop {

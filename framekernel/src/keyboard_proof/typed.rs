@@ -192,7 +192,7 @@ pub(super) fn held(
     waits: u32,
 ) -> bool {
     let both = (waits & 0xFFFF) >= 1 && (waits >> 16) >= 1;
-    let program = match launch(com1, launcher, &lend_keys, cpu) {
+    let program = match launch(com1, launcher, &lend_keys, &[], cpu) {
         Ok(program) => program,
         Err(error) => {
             say(
@@ -254,6 +254,64 @@ pub(super) fn held(
             pressed.is_some() && within,
             ready && record && released && no_x,
             chord && ended && silent,
+            verdict(ok)
+        ),
+    );
+    ok
+}
+
+/// A holder that reads nothing after it is ready, and the one after it (TASKS item 289's control 11). y is
+/// typed while the first holds the keyboard, and stays queued; the kernel takes the display back with it
+/// there. A loan's end empties its queue (I2), so the next holder's first read is told to wait, and it reads
+/// nothing of y.
+pub(super) fn unread(com1: &mut Console, launcher: &Process, cpu: CpuIndex, tsc_hz: u64) -> bool {
+    let unread: &[u8] = b"unread";
+    let first = match launch(com1, launcher, &lend_keys, &[unread], cpu) {
+        Ok(program) => program,
+        Err(error) => {
+            say(
+                com1,
+                format_args!("a holder that reads nothing more was not launched: {error:?}{}", verdict(false)),
+            );
+            return false;
+        }
+    };
+    let (mut keys, others) = (Vec::new(), Cell::new(0));
+    let ready = first.until(READY, &mut keys, &others, tsc_hz).is_some();
+    // y's make and its break: two bytes from the controller.
+    let bytes = kbd::bytes().saturating_add(2);
+    say(com1, format_args!("one key unread"));
+    sched::yield_until(|| kbd::bytes() >= bytes, tsc_hz, PATIENCE);
+    let typed = kbd::bytes() >= bytes;
+    let recalled = display::recall();
+    let (ending, first_back) = first.let_go(tsc_hz);
+    let first_gone = ending == Some(Ending::Exited(LET_GO));
+    let next = match launch(com1, launcher, &lend_keys, &[], cpu) {
+        Ok(program) => program,
+        Err(error) => {
+            say(com1, format_args!("the holder after it was not launched: {error:?}{}", verdict(false)));
+            return false;
+        }
+    };
+    let next_ready = next.until(READY, &mut keys, &others, tsc_hz).is_some();
+    let record = next.process.reports() == reports();
+    let recalled_next = display::recall();
+    let ended = next.until(ENDED, &mut keys, &others, tsc_hz).is_some();
+    let (ending, back) = next.let_go(tsc_hz);
+    let next_gone = ending == Some(Ending::Exited(LET_GO));
+    // Neither holder sends a key: the first reads none, and the queue the second is lent is empty. Had y been
+    // left there, the second's first read would have returned it, and its record would say so.
+    let nothing = keys.is_empty() && others.get() == 0;
+    let left = ready && typed && recalled;
+    let empty = next_ready && record && nothing;
+    let ok = left && empty && recalled_next && ended && first_gone && next_gone && first_back && back;
+    say(
+        com1,
+        format_args!(
+            "a holder that read nothing after it was ready had y typed, and the display was taken back with y queued: {left}; the next holder's first read was told to wait, and it read nothing of y: {empty}; taken back with the display, its read answered loan_ended: {}; both ended with their own code: {}; the console had the screen again: {}{}",
+            recalled_next && ended,
+            first_gone && next_gone,
+            first_back && back,
             verdict(ok)
         ),
     );

@@ -68,6 +68,10 @@ mod typed {
     pub(super) const fn held(_: &mut Console, _: &Process, _: CpuIndex, _: u64, _: Option<u64>, _: u32) -> bool {
         true
     }
+
+    pub(super) const fn unread(_: &mut Console, _: &Process, _: CpuIndex, _: u64) -> bool {
+        true
+    }
 }
 
 // The program's constants (`tests/kernel/typed-keys/src/main.rs`), copied.
@@ -212,11 +216,13 @@ impl Launched<'_> {
     }
 }
 
-/// Launches the program from `launcher` on `cpu`, lent the display and given the keyboard by `keys`.
+/// Launches the program from `launcher` on `cpu`, lent the display, given the keyboard by `keys`, and
+/// given `args`.
 fn launch<'a>(
     com1: &Console,
     launcher: &'a Process,
     keys: &LendDisplay<'_>,
+    args: &[&[u8]],
     cpu: CpuIndex,
 ) -> Result<Launched<'a>, Error> {
     let (theirs, ours) = ipc::create_channel(&launcher.account)?;
@@ -229,7 +235,7 @@ fn launch<'a>(
         directory: None,
         display: Some(&screen),
         keyboard: Some(keys),
-        args: &[],
+        args,
         env: &[],
     };
     let launched = launch::load_program(launcher, &TYPED_KEYS, &RUN)
@@ -320,7 +326,7 @@ fn refused(com1: &mut Console, launcher: &Process, cpu: CpuIndex, tsc_hz: u64) -
             let not_a_loan = |child: &ObjectRef<Process>| {
                 child.grant(Object::Event(event.clone()), rights::EVENT)
             };
-            let failed = launch(com1, launcher, &not_a_loan, cpu)
+            let failed = launch(com1, launcher, &not_a_loan, &[], cpu)
                 .map(|program| program.let_go(tsc_hz))
                 .err();
             sched::yield_until(with_the_console, tsc_hz, 10);
@@ -364,7 +370,7 @@ fn refused(com1: &mut Console, launcher: &Process, cpu: CpuIndex, tsc_hz: u64) -
 
 /// The program, lent the display and the keyboard, until the display is taken back.
 fn lent(com1: &mut Console, launcher: &Process, cpu: CpuIndex, tsc_hz: u64) -> bool {
-    let program = match launch(com1, launcher, &lend_keys, cpu) {
+    let program = match launch(com1, launcher, &lend_keys, &[], cpu) {
         Ok(program) => program,
         Err(error) => {
             let _ = writeln!(
@@ -401,8 +407,11 @@ fn lent(com1: &mut Console, launcher: &Process, cpu: CpuIndex, tsc_hz: u64) -> b
         held && recalled && ended.is_some() && silent,
         verdict(ok)
     );
-    // In the typed build, a second loan while x is held, and the secure attention key.
-    typed::held(com1, launcher, cpu, tsc_hz, pressed, waits) && ok
+    // In the typed build, a second loan while x is held, and the secure attention key; then a holder that
+    // reads nothing more, and the one after it (TASKS item 289's control 11).
+    let second = typed::held(com1, launcher, cpu, tsc_hz, pressed, waits);
+    let unread = typed::unread(com1, launcher, cpu, tsc_hz);
+    second && unread && ok
 }
 
 /// The proof, with a leak check of its own. Called from the boot flow on the boot processor `bsp`, whose

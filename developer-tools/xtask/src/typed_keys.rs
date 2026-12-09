@@ -72,6 +72,8 @@ const READY_LINE: &str =
     "origin-kernel: keyboard: typed keys boot: typed_keys is ready; type the sequence";
 const HOLD_LINE: &str = "origin-kernel: keyboard: typed keys boot: hold x";
 const CHORD_LINE: &str = "origin-kernel: keyboard: typed keys boot: the secure attention key";
+/// A holder reads nothing more: y, typed now, is still queued when its loan ends (TASKS item 289's control 11).
+const UNREAD_LINE: &str = "origin-kernel: keyboard: typed keys boot: one key unread";
 
 /// What xtask types, and at which line: QEMU's `sendkey` names (QEMU's manual), each with the pause after
 /// it. The burst, 1 to 5, has none. x is held for [`HOLD`] ms.
@@ -94,6 +96,7 @@ const TYPING: &[Typing] = &[
     ),
     (HOLD_LINE, &[("sendkey x 3000", 0)]),
     (CHORD_LINE, &[("sendkey ctrl-alt-delete", 0)]),
+    (UNREAD_LINE, &[("sendkey y", 0)]),
 ];
 
 /// Where the typed kernel is built.
@@ -169,6 +172,8 @@ fn markers() -> Vec<String> {
         format!(
             " ms after the press, within the hold of {HOLD} ms: true; the new holder's first read was told to wait, and it read no release of x: true; at the secure attention key it read left control and left alt pressed, and nothing of delete, then loan_ended: true; it is lent neither the display nor the keyboard again: true; it ended with its own code: true; the console had the screen again: true"
         ),
+        UNREAD_LINE.into(),
+        "origin-kernel: keyboard: typed keys boot: a holder that read nothing after it was ready had y typed, and the display was taken back with y queued: true; the next holder's first read was told to wait, and it read nothing of y: true; taken back with the display, its read answered loan_ended: true; both ended with their own code: true; the console had the screen again: true".into(),
     ]
 }
 
