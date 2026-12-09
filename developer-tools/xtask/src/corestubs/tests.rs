@@ -206,7 +206,7 @@ fn what_each_stub_must_be_follows_from_its_parameters() {
         assert_eq!(stub.instructions[at + 1], "syscall");
         assert_eq!(stub.symbol, format!("origin_kernel_{}", stub.method));
     }
-    assert_eq!(stubs.len(), 21);
+    assert_eq!(stubs.len(), 22);
     assert!(
         stubs
             .iter()
@@ -313,7 +313,7 @@ fn a_second_syscall_for_one_number_is_refused() {
         &stubs,
         "`origin_kernel_handle_close` is not its stub",
     );
-    refused(&image, &stubs, "22 `syscall` instructions for 21 methods");
+    refused(&image, &stubs, "23 `syscall` instructions for 22 methods");
 }
 
 #[test]

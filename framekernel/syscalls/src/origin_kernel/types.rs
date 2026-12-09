@@ -14,7 +14,7 @@
 use super::super::oidl_rt as rt;
 
 /// This library's version: `(major, minor)` (§9).
-pub const VERSION: (u16, u16) = (0, 9);
+pub const VERSION: (u16, u16) = (0, 10);
 
 /// The rights of a new channel end: everything that applies to a channel (ADR-0005 P2, P8,
 /// amendment A1).
@@ -41,6 +41,11 @@ pub const DISPLAY_RIGHTS: Rights = match Rights::from_bits(0x4) { Some(value) =>
 /// mapping, as memory_map says, never written, and neither duplicated nor sent. The kernel makes every
 /// such handle; no call makes one.
 pub const SEALED_IMAGE_RIGHTS: Rights = match Rights::from_bits(0xd) { Some(value) => value, None => Rights::NONE };
+
+/// The rights of a handle to the keyboard (ADR-0022 I1): its events can be read and it can be
+/// waited on, and it can be neither duplicated nor sent. The kernel makes every such handle, one
+/// object for each loan; no call makes one.
+pub const KEYBOARD_RIGHTS: Rights = match Rights::from_bits(0x41) { Some(value) => value, None => Rights::NONE };
 
 /// The rights of a new event (ADR-0005 C6; Amendment 7, F6).
 pub const EVENT_RIGHTS: Rights = match Rights::from_bits(0xf0) { Some(value) => value, None => Rights::NONE };
@@ -70,6 +75,9 @@ pub const START_MAX_HANDLES: u32 = 64;
 
 /// Most bytes a start record takes, all of it (ADR-0005 C4).
 pub const START_MAX_BYTES: u32 = 65536;
+
+/// Most events one keyboard_read takes (ADR-0022 I1, I7): the kernel's whole queue.
+pub const KEYBOARD_READ_MAX: u32 = 64;
 
 /// The success status.
 pub const OK: i64 = 0;
@@ -110,11 +118,14 @@ pub enum Error {
     /// interface and major asked for (ADR-0005 C11), or a port holds no binding or packet for
     /// the object and key port_cancel names (ADR-0005 Amendment 7, F4).
     NotFound = -14,
+    /// The loan a keyboard handle was made for has ended: nothing is read through it after that
+    /// (ADR-0022 I1, I2).
+    LoanEnded = -15,
 }
 
 impl Error {
     /// Every member, in declaration order.
-    pub const ALL: [Self; 14] = [Self::InvalidArgs, Self::BadHandle, Self::WrongType, Self::AccessDenied, Self::NoMemory, Self::Fault, Self::ShouldWait, Self::TimedOut, Self::PeerClosed, Self::Canceled, Self::NotSupported, Self::Limit, Self::BufferTooSmall, Self::NotFound];
+    pub const ALL: [Self; 15] = [Self::InvalidArgs, Self::BadHandle, Self::WrongType, Self::AccessDenied, Self::NoMemory, Self::Fault, Self::ShouldWait, Self::TimedOut, Self::PeerClosed, Self::Canceled, Self::NotSupported, Self::Limit, Self::BufferTooSmall, Self::NotFound, Self::LoanEnded];
 
     /// The value on the wire or in a register.
     pub const fn raw(self) -> i64 {
@@ -143,6 +154,7 @@ impl Error {
             Self::Limit => "LIMIT",
             Self::BufferTooSmall => "BUFFER_TOO_SMALL",
             Self::NotFound => "NOT_FOUND",
+            Self::LoanEnded => "LOAN_ENDED",
         }
     }
 
@@ -179,11 +191,13 @@ pub enum ObjectType {
     Port = 6,
     /// A timer.
     Timer = 7,
+    /// One loan of the keyboard (ADR-0022 I1).
+    Keyboard = 8,
 }
 
 impl ObjectType {
     /// Every member, in declaration order.
-    pub const ALL: [Self; 7] = [Self::Process, Self::Thread, Self::MemoryObject, Self::Channel, Self::Event, Self::Port, Self::Timer];
+    pub const ALL: [Self; 8] = [Self::Process, Self::Thread, Self::MemoryObject, Self::Channel, Self::Event, Self::Port, Self::Timer, Self::Keyboard];
 
     /// The value on the wire or in a register.
     pub const fn raw(self) -> u32 {
@@ -205,6 +219,7 @@ impl ObjectType {
             Self::Event => "EVENT",
             Self::Port => "PORT",
             Self::Timer => "TIMER",
+            Self::Keyboard => "KEYBOARD",
         }
     }
 
@@ -218,6 +233,7 @@ impl ObjectType {
             Self::Event => 0,
             Self::Port => 0,
             Self::Timer => 0,
+            Self::Keyboard => 10,
         }
     }
 }
@@ -259,11 +275,14 @@ pub enum StartRole {
     /// its rights are sealed_image_rights (ADR-0005 K5). A process that was not given one has no such
     /// entry.
     Image = 7,
+    /// The keyboard, lent to this process with the display: its entry's type is keyboard and its
+    /// rights are keyboard_rights (ADR-0022 I1). A process that was not lent it has no such entry.
+    Keyboard = 8,
 }
 
 impl StartRole {
     /// Every member, in declaration order.
-    pub const ALL: [Self; 6] = [Self::Bootstrap, Self::SelfProcess, Self::SelfThread, Self::Directory, Self::Display, Self::Image];
+    pub const ALL: [Self; 7] = [Self::Bootstrap, Self::SelfProcess, Self::SelfThread, Self::Directory, Self::Display, Self::Image, Self::Keyboard];
 
     /// The value on the wire or in a register.
     pub const fn raw(self) -> u32 {
@@ -284,6 +303,7 @@ impl StartRole {
             Self::Directory => "DIRECTORY",
             Self::Display => "DISPLAY",
             Self::Image => "IMAGE",
+            Self::Keyboard => "KEYBOARD",
         }
     }
 
@@ -296,6 +316,7 @@ impl StartRole {
             Self::Directory => 3,
             Self::Display => 8,
             Self::Image => 9,
+            Self::Keyboard => 10,
         }
     }
 }
@@ -842,6 +863,140 @@ impl rt::Fixed for ReceivedHandle {
         rt::put_field(out, 0, self.handle)?;
         rt::put_field(out, 8, self.object_type)?;
         rt::put_field(out, 12, self.rights)?;
+        Ok(())
+    }
+}
+
+/// One key event, version 1 (ADR-0022 I3): 16 bytes, every byte written by the kernel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KeyEvent {
+    /// When the key's last byte arrived: microseconds of the monotonic clock clock_read gives,
+    /// rounded down. A later event never has an earlier time.
+    pub time: u64,
+    /// The usage page: 0x07, the keyboard and keypad page, in this version.
+    pub page: u16,
+    /// The usage on that page: 0x04 to 0xE7 on page 0x07.
+    pub usage: u16,
+    /// 1 pressed, 2 released, 3 repeated.
+    pub kind: u8,
+    /// The modifier keys down after this event that were pressed during this loan: bit n for
+    /// usage 0xE0 + n.
+    pub modifiers: u8,
+    /// Bit 0: events were dropped since the last one read. The other bits are zero.
+    pub flags: u8,
+    /// Zero.
+    pub reserved: u8,
+}
+
+impl KeyEvent {
+    /// Byte offset of `time`.
+    pub const TIME_AT: usize = 0;
+    /// Byte offset of `page`.
+    pub const PAGE_AT: usize = 8;
+    /// Byte offset of `usage`.
+    pub const USAGE_AT: usize = 10;
+    /// Byte offset of `kind`.
+    pub const KIND_AT: usize = 12;
+    /// Byte offset of `modifiers`.
+    pub const MODIFIERS_AT: usize = 13;
+    /// Byte offset of `flags`.
+    pub const FLAGS_AT: usize = 14;
+    /// Byte offset of `reserved`.
+    pub const RESERVED_AT: usize = 15;
+}
+
+impl rt::Fixed for KeyEvent {
+    const SIZE: usize = 16;
+    const FILLER: Self = Self {
+        time: <u64 as rt::Fixed>::FILLER,
+        page: <u16 as rt::Fixed>::FILLER,
+        usage: <u16 as rt::Fixed>::FILLER,
+        kind: <u8 as rt::Fixed>::FILLER,
+        modifiers: <u8 as rt::Fixed>::FILLER,
+        flags: <u8 as rt::Fixed>::FILLER,
+        reserved: <u8 as rt::Fixed>::FILLER,
+    };
+    fn read(oidl_bytes: &[u8], oidl_minor: u16) -> Result<Self, rt::WireError> {
+        if oidl_bytes.len() != Self::SIZE {
+            return Err(rt::WireError::Size);
+        }
+        let time: u64 = rt::field(oidl_bytes, 0, oidl_minor)?;
+        let page: u16 = rt::field(oidl_bytes, 8, oidl_minor)?;
+        let usage: u16 = rt::field(oidl_bytes, 10, oidl_minor)?;
+        let kind: u8 = rt::field(oidl_bytes, 12, oidl_minor)?;
+        let modifiers: u8 = rt::field(oidl_bytes, 13, oidl_minor)?;
+        let flags: u8 = rt::field(oidl_bytes, 14, oidl_minor)?;
+        let reserved: u8 = rt::field(oidl_bytes, 15, oidl_minor)?;
+        Ok(Self { time, page, usage, kind, modifiers, flags, reserved })
+    }
+    fn write(self, out: &mut [u8]) -> Result<(), rt::WireError> {
+        if out.len() != Self::SIZE {
+            return Err(rt::WireError::Size);
+        }
+        out.fill(0);
+        rt::put_field(out, 0, self.time)?;
+        rt::put_field(out, 8, self.page)?;
+        rt::put_field(out, 10, self.usage)?;
+        rt::put_field(out, 12, self.kind)?;
+        rt::put_field(out, 13, self.modifiers)?;
+        rt::put_field(out, 14, self.flags)?;
+        rt::put_field(out, 15, self.reserved)?;
+        Ok(())
+    }
+}
+
+/// What keyboard_read reports.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KeyboardReadSizes {
+    /// The events written.
+    pub events: Option<u32>,
+}
+
+impl KeyboardReadSizes {
+    /// Bytes of the newest version of this structure.
+    pub const SIZE: u32 = 8;
+    /// Bytes of the oldest version.
+    pub const BASE_SIZE: u32 = 8;
+    /// The size of each version, ascending.
+    pub const SIZES: [u32; 1] = [8];
+    /// Byte offset of `size`.
+    pub const SIZE_AT: usize = 0;
+    /// Byte offset of `events`.
+    pub const EVENTS_AT: usize = 4;
+
+    /// Whether the caller's `size` is valid for this structure as a parameter (§5.3).
+    pub fn accepts_param_size(size: u32) -> bool {
+        Self::SIZES.contains(&size)
+    }
+
+    /// Whether the caller's `size` is valid for this structure as a result (§5.3).
+    pub const fn accepts_result_size(size: u32) -> bool {
+        size >= Self::BASE_SIZE
+    }
+
+    /// How many bytes of this structure the server may write, given the caller's `size`.
+    pub const fn writable(size: u32) -> u32 {
+        if size < Self::SIZE { size } else { Self::SIZE }
+    }
+
+    /// Decodes the fields present in `size` bytes; `size` is already checked.
+    pub fn decode(oidl_bytes: &[u8], oidl_size: u32, oidl_minor: u16) -> Result<Self, rt::WireError> {
+        let oidl_len = usize::try_from(oidl_size).map_err(|_| rt::WireError::Size)?;
+        if oidl_bytes.len() < oidl_len || oidl_size < Self::BASE_SIZE {
+            return Err(rt::WireError::Size);
+        }
+        let events = if oidl_size >= 8 { Some(rt::field::<u32>(oidl_bytes, 4, oidl_minor)?) } else { None };
+        Ok(Self { events })
+    }
+
+    /// Writes the fields that fit in `limit` bytes into `out`, leaving `size` alone.
+    pub fn encode_fields(&self, out: &mut [u8], limit: u32) -> Result<(), rt::WireError> {
+        if out.len() < usize::try_from(Self::SIZE).unwrap_or(usize::MAX) {
+            return Err(rt::WireError::Size);
+        }
+        if u64::from(limit) >= 8 && let Some(value) = self.events {
+            rt::put_field(out, 4, value)?;
+        }
         Ok(())
     }
 }

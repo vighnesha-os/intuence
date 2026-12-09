@@ -1,5 +1,8 @@
 //! Compares the generated `dispatch` with the argument handling of the hand-written kernel, as
-//! it was at commit 9ca0438: `framekernel/src/syscall.rs` and the checks `ipc::handle_duplicate`
+//! it was at commit 9ca0438: `framekernel/src/syscall.rs` and the checks `ipc::handle        20 => handle_arg(a0).map(|_| ()),
+        // keyboard_read (TASKS item 289, ADR-0022 I1): the handle; the capacity is the method's to judge.
+        21 => handle_arg(a0).map(|_| ()),
+duplicate`
 //! makes on its arguments alone. The transcription below (`hand_written`) stops where the kernel
 //! first touches user memory or a handle table, because the generated decoder stops there too.
 //! Compiled with optimizations and run by tests/generated.rs.
@@ -290,6 +293,14 @@ impl s::Calls for Reached {
     ) -> Result<(), s::DisplayInfoError> {
         Ok(())
     }
+    fn keyboard_read(
+        &self,
+        _keyboard: rt::HandleArg,
+        _events: rt::UserBuffer<k::KeyEvent>,
+        _sizes: rt::UserRef<k::KeyboardReadSizes>,
+    ) -> Result<(), s::KeyboardReadError> {
+        Ok(())
+    }
 }
 
 fn generated(call: u64, a: [u64; 6], debug_calls: bool) -> Verdict {
@@ -354,7 +365,7 @@ fn main() {
     let mut mismatches = 0usize;
     let mut cases = 0u64;
     // Every call number the kernel knows and several it does not.
-    for call in (0..=22u64).chain([65_535, 1 << 32, u64::MAX]) {
+    for call in (0..=23u64).chain([65_535, 1 << 32, u64::MAX]) {
         for debug_calls in [false, true] {
             // Every edge in the first three registers, with the rest at the extremes.
             for &a0 in &EDGES {

@@ -157,6 +157,10 @@ proofs! {
     IsolationExample "the isolation example" => Report;
     MessagesExample "the messages example" => Report;
     HardwareCapacity "hardware capacity" => Report;
+    // The keyboard (ADR-0022; TASKS item 289, K3): the controller's bring-up, then its interrupt,
+    // its thread and a program that reads its keys, while the boot processor still runs threads.
+    I8042 "i8042" => Report;
+    Keyboard "keyboard" => Withdraw("the keyboard is never lent");
     // Devices.
     Pcie "PCIe enumeration" => Withdraw("no device drivers");
     BusMastersQuiet "bus masters quiet" => Withdraw("no device drivers");
@@ -169,7 +173,6 @@ proofs! {
     Vfs "VFS" => Report;
     Initramfs "initramfs" => Report;
     Raster "rasterizer" => Report;
-    I8042 "i8042" => Report;
     Net "network packets" => Report;
     Tcp "TCP" => Report;
     TimerQueue "timer queue" => Report;
@@ -430,7 +433,7 @@ mod tests {
     ];
 
     /// Every proof whose failure withholds a capability (ADR-0013 R2, Amendment 1).
-    const WITHDRAWING: [Proof; 12] = [
+    const WITHDRAWING: [Proof; 13] = [
         Proof::BusMasterQuiesce,
         Proof::Iommu,
         Proof::Processors,
@@ -439,6 +442,7 @@ mod tests {
         Proof::SealedImage,
         Proof::MigrationDelivery,
         Proof::Display,
+        Proof::Keyboard,
         Proof::FirstFrame,
         Proof::Pcie,
         Proof::BusMastersQuiet,
@@ -467,7 +471,7 @@ mod tests {
 
     #[test]
     fn the_table_has_one_row_per_proof_in_order() {
-        assert_eq!(Proof::ALL.len(), 86);
+        assert_eq!(Proof::ALL.len(), 87);
         for (i, &proof) in Proof::ALL.iter().enumerate() {
             assert_eq!(proof as usize, i, "{proof:?} is out of order");
             assert!(!proof.name().is_empty(), "{proof:?} has no name");
@@ -562,7 +566,7 @@ mod tests {
         assert!(!tally.must_stop());
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 76 of 77 proofs passed; 9 did not run; failed: random-number generator (no randomness)\n"
+            "origin-kernel: boot verdict: degraded: 77 of 78 proofs passed; 9 did not run; failed: random-number generator (no randomness)\n"
         );
     }
 
@@ -625,7 +629,7 @@ mod tests {
     fn the_verdict_of_a_clean_boot_is_exact() {
         assert_eq!(
             verdict(passed_all()),
-            "origin-kernel: boot verdict: 86 of 86 proofs passed\n"
+            "origin-kernel: boot verdict: 87 of 87 proofs passed\n"
         );
     }
 
@@ -637,7 +641,7 @@ mod tests {
         tally.record(Proof::Nvme, false);
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 83 of 86 proofs passed; failed: IOMMU bring-up (no device drivers), NVMe (no storage), i8042\n"
+            "origin-kernel: boot verdict: degraded: 84 of 87 proofs passed; failed: IOMMU bring-up (no device drivers), i8042, NVMe (no storage)\n"
         );
     }
 
@@ -659,7 +663,7 @@ mod tests {
         tally.record(Proof::Raster, false);
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 85 of 86 proofs passed; failed: rasterizer\n"
+            "origin-kernel: boot verdict: degraded: 86 of 87 proofs passed; failed: rasterizer\n"
         );
     }
 
@@ -681,20 +685,20 @@ mod tests {
         assert!(!tally.must_stop());
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 85 of 86 proofs passed; not measured: wait timing\n"
+            "origin-kernel: boot verdict: degraded: 86 of 87 proofs passed; not measured: wait timing\n"
         );
         tally.record(Proof::SpeculationControls, false);
         tally.record(Proof::IoApicRemapped, false);
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 83 of 86 proofs passed; not measured: wait timing; failed: speculation controls, remapped I/O APIC\n"
+            "origin-kernel: boot verdict: degraded: 84 of 87 proofs passed; not measured: wait timing; failed: speculation controls, remapped I/O APIC\n"
         );
         // A failure recorded for it stays one, and it is counted once.
         tally.record(Proof::WaitTiming, false);
         assert!(!tally.unmeasured(Proof::WaitTiming));
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 83 of 86 proofs passed; failed: speculation controls, wait timing, remapped I/O APIC\n"
+            "origin-kernel: boot verdict: degraded: 84 of 87 proofs passed; failed: speculation controls, wait timing, remapped I/O APIC\n"
         );
     }
 
@@ -721,13 +725,13 @@ mod tests {
         assert!(!tally.must_stop());
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 85 of 86 proofs passed; not checked: network card\n"
+            "origin-kernel: boot verdict: degraded: 86 of 87 proofs passed; not checked: network card\n"
         );
         tally.record_unmeasured(Proof::WaitTiming);
         tally.record(Proof::SpeculationControls, false);
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 83 of 86 proofs passed; not measured: wait timing; not checked: network card; failed: speculation controls\n"
+            "origin-kernel: boot verdict: degraded: 84 of 87 proofs passed; not measured: wait timing; not checked: network card; failed: speculation controls\n"
         );
         // A failure recorded for it stays one, and it is counted once.
         tally.record(Proof::NetworkCard, false);
@@ -735,7 +739,7 @@ mod tests {
         assert_eq!(tally.unchecked_ones().count(), 0);
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 83 of 86 proofs passed; not measured: wait timing; failed: speculation controls, network card\n"
+            "origin-kernel: boot verdict: degraded: 84 of 87 proofs passed; not measured: wait timing; failed: speculation controls, network card\n"
         );
         // A proof recorded as not measured and as not checked is counted once, as not measured.
         let mut both = Tally::new();
@@ -744,7 +748,7 @@ mod tests {
         assert!(both.unmeasured(Proof::WaitTiming) && !both.unchecked(Proof::WaitTiming));
         assert_eq!(
             verdict(both),
-            "origin-kernel: boot verdict: degraded: 0 of 1 proofs passed; 85 did not run; not measured: wait timing\n"
+            "origin-kernel: boot verdict: degraded: 0 of 1 proofs passed; 86 did not run; not measured: wait timing\n"
         );
     }
 

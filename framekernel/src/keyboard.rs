@@ -341,6 +341,20 @@ impl<const CAP: usize> Keyboard<CAP> {
         }
     }
 
+    /// The handler's resynchronisation (T1, K3): a byte was lost between keys, so the record of
+    /// every key down is forgotten, and with it the chord filter's Control and Alt. A chord then
+    /// needs Control and Alt pressed again. The present loan's `held` and `lost` stay: a release
+    /// still owed is the program's, and the loan's end clears them. The chord's Delete stays
+    /// marked, so its repeats and release still go to nobody.
+    ///
+    /// A key of the present loan that is still down and repeats after this is a press again,
+    /// since the record that made it a repeat is gone: its holder sees a second press before the
+    /// release. A loss the decoder cannot see (a whole break byte, no error bit) is not cleared
+    /// here; that key stays down until its next break.
+    pub fn forget_down(&mut self) {
+        self.down = Keys::EMPTY;
+    }
+
     /// The present loan.
     pub const fn present(&self) -> Option<Loan> {
         self.present

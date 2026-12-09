@@ -63,6 +63,10 @@ pub(crate) struct Given<'a> {
     /// `display::lend_display` can make a loan (the gate on listed names; ADR-0021 G2), and a launch whose
     /// handle is to no loan fails ([`hand_over`]), so nothing else gets this role.
     pub(crate) display: Option<&'a LendDisplay<'a>>,
+    /// What lends the child the keyboard, after the display, and gives its handle (KEYBOARD;
+    /// ADR-0022 I1). Only who may name `kbd::lend_keyboard` can make a loan (the gate on listed
+    /// names, KB2), and a launch whose keyboard entry is not a keyboard's loan fails ([`hand_over`]).
+    pub(crate) keyboard: Option<&'a LendDisplay<'a>>,
     /// The arguments.
     pub(crate) args: &'a [&'a [u8]],
     /// The environment.
@@ -78,6 +82,7 @@ impl Given<'_> {
         2 + usize::from(self.bootstrap.is_some())
             + usize::from(self.directory.is_some())
             + usize::from(self.display.is_some())
+            + usize::from(self.keyboard.is_some())
     }
 }
 
@@ -249,6 +254,10 @@ fn hand_over(
     if let Some(lend) = given.display {
         granted.push((lend(process)?, role::DISPLAY));
     }
+    // The keys follow the display (ADR-0022 I2): lent only to its present holder.
+    if let Some(lend) = given.keyboard {
+        granted.push((lend(process)?, role::KEYBOARD));
+    }
     // Each entry says what the child's table holds for the handle, as a received handle's
     // record does (B3).
     let mut entries: Vec<Entry> = Vec::new();
@@ -260,6 +269,9 @@ fn hand_over(
         for &(handle, role) in &granted {
             let (object, rights) = table.get(handle, Need::NOTHING)?;
             if role == role::DISPLAY && !is_lent(object) {
+                return Err(Error::WrongType);
+            }
+            if role == role::KEYBOARD && !matches!(object, Object::Keyboard(_)) {
                 return Err(Error::WrongType);
             }
             entries.push(Entry {

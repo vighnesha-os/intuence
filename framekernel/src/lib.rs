@@ -62,7 +62,9 @@
 //! - [`ivrs`]: the ACPI IVRS table (AMD IOMMUs, their device entries, memory definitions);
 //! - [`json`]: a depth-limited JSON parser (config, manifests, SDK data);
 //! - [`keyboard`]: the keyboard's queue, loans, records of keys down and the secure attention
-//!   key's mark, which the interrupt and `keyboard_read` will share (ADR-0022);
+//!   key's mark, which the interrupt and `keyboard_read` share (ADR-0022);
+//! - [`keystroke`]: the keyboard interrupt's one step, a byte through the decoder into the
+//!   keyboard's core, with the resynchronisation after a lost byte (ADR-0022 I5);
 //! - [`klog`]: a bounded kernel log ring (level + inline message, drop-oldest);
 //! - [`linequeue`]: the bounded text queue behind each of the console's two sinks;
 //! - [`net`]: Ethernet/IPv4/ICMP/ARP headers and the Internet checksum;
@@ -157,6 +159,7 @@ pub mod initramfs;
 pub mod ioapic;
 pub mod json;
 pub mod keyboard;
+pub mod keystroke;
 pub mod klog;
 pub mod lending;
 pub mod linequeue;
@@ -285,6 +288,10 @@ mod frame_proof;
 mod i8042;
 #[cfg(target_os = "none")]
 mod ipc;
+#[cfg(target_os = "none")]
+mod kbd;
+#[cfg(target_os = "none")]
+mod keyboard_proof;
 #[cfg(target_os = "none")]
 mod ipc_proof;
 #[cfg(target_os = "none")]

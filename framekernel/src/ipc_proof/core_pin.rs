@@ -96,6 +96,9 @@ const PACKET: u64 = DATA + 0x900;
 const CLOCK: u64 = DATA + 0x980;
 /// What `display_info` would write.
 const INFO: u64 = DATA + 0x9C0;
+/// What `keyboard_read` would write: one event, and its sizes.
+const KEYS: u64 = DATA + 0xA80;
+const KEY_SIZES: u64 = DATA + 0xAC0;
 
 /// RFLAGS bits (Intel SDM Volume 1, the EFLAGS register; AMD APM Volume 1, rFLAGS): carry,
 /// parity, auxiliary carry, zero, sign, interrupt enable, direction, overflow.
@@ -122,6 +125,7 @@ const CREATOR: Limits = Limits {
     channels: 8,
     message_bytes: 4096,
     debug_calls: false,
+    keyboard: false,
     memory: MemoryLimits::NONE,
     objects: ObjectLimits::NONE,
     // It never runs (ADR-0005 G5, G6).
@@ -229,6 +233,7 @@ pub(super) fn start(
         bootstrap: None,
         directory: None,
         display: None,
+        keyboard: None,
         args: &args,
         env: &[],
     };
@@ -309,9 +314,9 @@ fn every_call_limits() -> Limits {
 }
 
 /// A script that makes every call of `origin.kernel` once or more, each with arguments that
-/// must succeed, but for `display_info`: only the display proof's programs have a handle to the
-/// display, so here it is asked of a memory object and answers `wrong_type`. `thread_exit` is the
-/// script's end, and `debug_report` carries every status.
+/// must succeed, but for `display_info` and `keyboard_read`: only the display and keyboard proofs'
+/// programs have a handle to either, so here each is asked of a memory object and answers
+/// `wrong_type`. `thread_exit` is the script's end, and `debug_report` carries every status.
 fn every_call() -> Vec<Step> {
     let sig = u64::from(signals::SIGNALED);
     let (event, object, port) = (h(3), h(4), h(5));
@@ -387,14 +392,21 @@ fn every_call() -> Vec<Step> {
             &[object, Imm(INFO)],
             Error::WrongType.raw()
         ),
+        step(
+            "keyboard_read",
+            sys::KEYBOARD_READ,
+            &[object, Imm(KEYS), Imm(1), Imm(KEY_SIZES)],
+            Error::WrongType.raw()
+        ),
     ]
 }
 
 /// Writes the two requests [`every_call`] and the image clause use: one page of object, and a
-/// read-write map of all of it wherever the kernel chooses; and the size of what `display_info`
-/// writes.
+/// read-write map of all of it wherever the kernel chooses; and the sizes of what `display_info`
+/// and `keyboard_read` write.
 fn write_requests(image: &Image) -> Option<()> {
     image.write(INFO, &origin_abi::display_info::SIZE.to_le_bytes())?;
+    image.write(KEY_SIZES, &8u32.to_le_bytes())?;
     image.write(REQ_OBJECT, &object_request(16, PAGE))?;
     image.write(
         REQ_MAP,
@@ -1061,6 +1073,7 @@ pub(crate) fn prove_entry_flags(
             bootstrap: None,
             directory: None,
             display: None,
+            keyboard: None,
             args: &[b"flags"],
             env: &[],
         };

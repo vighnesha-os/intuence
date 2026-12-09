@@ -499,6 +499,23 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
             prove_capacity(flow, &mut com1, online.cpus()),
         );
         stop_if_refused(&mut com1, proofs);
+        // The keyboard (CLAUDE.md §56; ADR-0022; TASKS item 289, K3): the i8042's bring-up, then
+        // IRQ 1 routed to this processor, the keyboard's thread, and a program that is lent the
+        // display and the keys and reads them, while this processor still runs threads.
+        proofs.record(Proof::I8042, i8042::init(&mut com1, info.acpi_rsdp));
+        let here = cpu::this_cpu(flow.here());
+        let apic = timer::X2Apic::here(here).map_or(u32::MAX, |l| l.read(timer::ApicRead::Id) as u32);
+        proofs.record(
+            Proof::Keyboard,
+            crate::keyboard_proof::prove(
+                &mut com1,
+                online.cpus(),
+                here.index(),
+                apic,
+                tsc_hz,
+                random,
+            ),
+        );
         // M5 groundwork: PCI Express enumeration through the ACPI MCFG.
         if let Some(q) = quiesced.as_mut()
             && let Some(mut reserved) = pcie::reserved_ranges(&mut com1, q, info.acpi_rsdp)
@@ -574,8 +591,6 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
     // M8 groundwork: the software rasterizer draws a fixed scene whose CRC must match the
     // host-proven one, bit for bit.
     proofs.record(Proof::Raster, prove_raster(&mut com1));
-    // M10 groundwork: the i8042 PS/2 controller bring-up (CLAUDE.md §56).
-    proofs.record(Proof::I8042, i8042::init(&mut com1, info.acpi_rsdp));
     // Networking groundwork: build and parse an ICMP echo through a loopback (CLAUDE.md §54).
     proofs.record(Proof::Net, prove_net(&mut com1));
     // TCP: a full connection over an in-memory loopback (CLAUDE.md §54).

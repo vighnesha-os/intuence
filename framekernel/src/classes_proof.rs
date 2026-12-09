@@ -60,6 +60,7 @@ const NEVER_RUNS: Limits = Limits {
     channels: 0,
     message_bytes: 0,
     debug_calls: false,
+    keyboard: false,
     memory: MemoryLimits::NONE,
     objects: ObjectLimits::NONE,
     threads: 0,

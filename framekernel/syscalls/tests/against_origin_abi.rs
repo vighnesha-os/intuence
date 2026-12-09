@@ -109,6 +109,7 @@ fn the_call_numbers_are_the_same() {
         (number::PORT_CANCEL, abi::PORT_CANCEL),
         (number::CLOCK_READ, abi::CLOCK_READ),
         (number::DISPLAY_INFO, abi::DISPLAY_INFO),
+        (number::KEYBOARD_READ, abi::KEYBOARD_READ),
     ];
     assert_eq!(server::CALLS.len(), pairs.len());
     for (ours, theirs) in pairs {
@@ -408,6 +409,27 @@ fn the_display_is_the_same() {
     );
 }
 
+/// The keyboard (ADR-0022 I1; TASKS item 289, K3): its handle's rights, the object type and the start
+/// record's role, and the most events one read takes.
+#[test]
+fn the_keyboard_is_the_same() {
+    assert_eq!(
+        generated::KEYBOARD_RIGHTS.bits(),
+        origin_abi::rights::KEYBOARD
+    );
+    assert_eq!(
+        origin_abi::rights::KEYBOARD,
+        origin_abi::rights::READ | origin_abi::rights::WAIT
+    );
+    assert_eq!(
+        generated::ObjectType::Keyboard.raw(),
+        origin_abi::ObjectType::Keyboard as u32
+    );
+    assert_eq!(generated::StartRole::Keyboard.raw(), origin_abi::start::role::KEYBOARD);
+    assert_eq!(generated::KEYBOARD_READ_MAX, 64);
+    assert_eq!(<generated::KeyEvent as rt::Fixed>::SIZE, 16);
+}
+
 /// An implementation of the interface that only records that it ran.
 #[derive(Default)]
 struct Recorder {
@@ -569,6 +591,16 @@ impl Calls for Recorder {
         _: rt::HandleArg,
         _: rt::UserRef<generated::DisplayInfo>,
     ) -> Result<(), server::DisplayInfoError> {
+        self.ran.set(true);
+        Ok(())
+    }
+
+    fn keyboard_read(
+        &self,
+        _: rt::HandleArg,
+        _: rt::UserBuffer<generated::KeyEvent>,
+        _: rt::UserRef<generated::KeyboardReadSizes>,
+    ) -> Result<(), server::KeyboardReadError> {
         self.ran.set(true);
         Ok(())
     }

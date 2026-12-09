@@ -53,6 +53,7 @@ members = [
     "tests/kernel/first-frame",
     "tests/kernel/first-program",
     "tests/kernel/pin-program",
+    "tests/kernel/typed-keys",
     # ONBF's N-version check: the comparison, the first implementation's side and the second
     # parser (ONBF §13 item 6; TASKS item 164).
     "tests/onbf-nversion/compare",
@@ -153,7 +154,9 @@ unreachable_pub = "warn"
 # verdict (TASKS item 240). Only `cargo xtask boot-alpha` sets it, into `target/alpha`, as above.
 # `cfg(origin_late_ap)`: processors that go on after the boot processor gave up on them (TASKS item
 # 250). Only `cargo xtask boot-late-ap` sets it, into `target/late-ap`, as above.
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)', 'cfg(loom)', 'cfg(origin_bench)', 'cfg(origin_bench_minimal)', 'cfg(origin_bench_bisect)', 'cfg(origin_bench_kernel)', 'cfg(origin_stack_measure)', 'cfg(origin_stack_overflow)', 'cfg(origin_panic_boot)', 'cfg(origin_alpha)', 'cfg(origin_late_ap)'] }
+# `cfg(origin_typed_keys)`: the keyboard proof's steps that wait for keys (TASKS item 289, K3). Only
+# `cargo xtask boot-typed-keys` and boot-test's typed scenario set it, into `target/typed-keys`, as above.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)', 'cfg(loom)', 'cfg(origin_bench)', 'cfg(origin_bench_minimal)', 'cfg(origin_bench_bisect)', 'cfg(origin_bench_kernel)', 'cfg(origin_stack_measure)', 'cfg(origin_stack_overflow)', 'cfg(origin_panic_boot)', 'cfg(origin_alpha)', 'cfg(origin_late_ap)', 'cfg(origin_typed_keys)'] }
 
 [workspace.lints.clippy]
 # CLAUDE.md §13 and final rule 5: every unsafe boundary documents its invariants.

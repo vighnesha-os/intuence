@@ -292,6 +292,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "typed-keys"
+version = "0.0.0"
+dependencies = [
+ "origin-abi",
+ "origin-kernel-client",
+ "origin-rt",
+]
+
+[[package]]
 name = "xtask"
 version = "0.0.0"
 dependencies = [

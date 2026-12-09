@@ -583,3 +583,61 @@ fn the_debug_output_names_no_key() {
     assert!(text.contains("queued: 1"), "{text}");
     assert!(!text.contains("usage") && !text.contains("time"), "{text}");
 }
+
+/// T1 (K3): after the handler forgets the keys down, a chord needs Control and Alt pressed again,
+/// whether or not anything is lent.
+#[test]
+fn a_chord_after_a_resync_needs_control_and_alt_again() {
+    let mut k = Kernel::new();
+    let loan = lent(&mut k, P1);
+    press(&mut k, LEFT_CTRL);
+    press(&mut k, LEFT_ALT);
+    k.forget_down();
+    assert_eq!(press(&mut k, DELETE), Write::Queued, "no chord: Control and Alt are forgotten");
+    assert_eq!(release(&mut k, DELETE), Write::Queued);
+    // Pressed again: each is a press to its holder, and the chord is made.
+    assert_eq!(press(&mut k, LEFT_CTRL), Write::Queued);
+    assert_eq!(press(&mut k, LEFT_ALT), Write::Queued);
+    assert_eq!(press(&mut k, DELETE), Write::Chord(Some(loan)));
+
+    let mut k = Kernel::new();
+    press(&mut k, RIGHT_CTRL);
+    press(&mut k, RIGHT_ALT);
+    k.forget_down();
+    assert_eq!(press(&mut k, DELETE), Write::NotLent);
+    assert_eq!(k.take_notice(), None);
+}
+
+/// T1 (K3): a release the present loan is owed is still queued after the clear, a dropped press's
+/// release is still a drop, and the chord's Delete still goes to nobody.
+#[test]
+fn what_the_loan_is_owed_survives_a_resync() {
+    let mut k = Kernel::new();
+    let loan = lent(&mut k, P1).number;
+    assert_eq!(press(&mut k, A), Write::Queued);
+    k.forget_down();
+    assert_eq!(k.counted(), 1, "the press is still counted in D");
+    assert_eq!(release(&mut k, A), Write::Queued);
+    assert_eq!(k.counted(), 0);
+    let events = read_all(&mut k, loan);
+    assert_eq!(events.len(), 2);
+    assert!(matches!(events.get(1), Some(e) if e.usage == A && e.kind == Kind::Released));
+
+    // A press dropped by the rule, then the clear: its release is a drop too.
+    let mut k = Kernel::new();
+    let _ = lent(&mut k, P1);
+    fill(&mut k);
+    assert_eq!(press(&mut k, A), Write::Dropped);
+    k.forget_down();
+    assert_eq!(release(&mut k, A), Write::Dropped);
+
+    // The chord's Delete, still down across the clear: its repeat and release go to nobody.
+    let mut k = Kernel::new();
+    let _ = lent(&mut k, P1);
+    press(&mut k, LEFT_CTRL);
+    press(&mut k, LEFT_ALT);
+    assert!(matches!(press(&mut k, DELETE), Write::Chord(Some(_))));
+    k.forget_down();
+    assert_eq!(press(&mut k, DELETE), Write::ChordKey);
+    assert_eq!(release(&mut k, DELETE), Write::ChordKey);
+}
