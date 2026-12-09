@@ -17,6 +17,8 @@
 //! `framekernel/frame/` crate, ADR-0011 N6), all of it safe code: `forbid(unsafe_code)` at the
 //! crate root covers every module. What the framework needs is re-exported here from it.
 //! The logic unit-tested on the build host:
+//! - [`accounting_window`]: the CPU accounting proof's windows, its two sides cut at one clock
+//!   (TASKS item 295);
 //! - [`acpi`]: RSDP, XSDT and MADT parsing (checksummed) for processor discovery;
 //! - [`aml_proof`]: the boot proof of the AML interpreter (`origin-aml`): its host, which refuses
 //!   all hardware, and the proof over the firmware's DSDT and SSDTs;
@@ -125,6 +127,8 @@ macro_rules! crumb {
     };
 }
 
+// TASKS item 295: the CPU accounting proof's windows, host-tested.
+pub mod accounting_window;
 pub mod acpi_census;
 pub mod acpi_text;
 pub mod affinity;
