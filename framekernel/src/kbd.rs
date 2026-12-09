@@ -204,11 +204,19 @@ fn serve() {
             say(format_args!(
                 "the secure attention key: process {holder}'s loan ended, and it is lent nothing more in this boot"
             ));
+            ESCAPES_SAID.fetch_add(1, Ordering::Release);
         }
-        Some(None) => say(format_args!("the secure attention key: nothing was lent")),
+        Some(None) => {
+            say(format_args!("the secure attention key: nothing was lent"));
+            ESCAPES_SAID.fetch_add(1, Ordering::Release);
+        }
         None => {}
     }
 }
+
+/// The secure attention keys whose line the thread has written. The holder is told its loan ended before
+/// that line, so a flow that writes after the holder's end waits for this, and the two lines stay whole.
+pub(crate) static ESCAPES_SAID: AtomicU32 = AtomicU32::new(0);
 
 fn say(line: core::fmt::Arguments<'_>) {
     let _ = writeln!(crate::sched::here_console(), "origin-kernel: keyboard: {line}");

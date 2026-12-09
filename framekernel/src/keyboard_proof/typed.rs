@@ -23,6 +23,7 @@
 use alloc::vec::Vec;
 use core::cell::{Cell, RefCell};
 use core::fmt::Write;
+use core::sync::atomic::Ordering;
 
 use super::{
     ENDED, EVENT, Heard, LET_GO, Launched, PATIENCE, READY, launch, lend_keys, reports, verdict,
@@ -220,6 +221,9 @@ pub(super) fn held(
     let got: Vec<_> = keys.iter().map(key).collect();
     let chord = got == [(LEFT_CONTROL, PRESSED, CONTROL), (LEFT_ALT, PRESSED, CONTROL | ALT)];
     sched::yield_until(with_the_console, tsc_hz, 10);
+    // The keyboard's thread says the key after it ends the loan: its line first, whole.
+    sched::yield_until(|| kbd::ESCAPES_SAID.load(Ordering::Acquire) > 0, tsc_hz, 10);
+    let said = kbd::ESCAPES_SAID.load(Ordering::Acquire) == 1;
     let refused = display::lend_display(&program.process, com1) == Err(display::NotLent::Escaped)
         && kbd::lend_keyboard(&program.process).is_err();
     let silent = others.get() == 0;
@@ -233,6 +237,7 @@ pub(super) fn held(
         && released
         && ended
         && chord
+        && said
         && silent
         && refused
         && gone
