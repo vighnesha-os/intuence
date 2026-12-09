@@ -211,6 +211,10 @@ Every answered item of `docs/engineering/OWNER_DECISIONS.md` is named in the "De
 | 513 | none | Page 1's note "One X is expected in this row." goes from every row once a check has ended not checked: the Founder session's decision under item 440. Words of a development snapshot's page, as item 497's. |
 | 514 | none | `supply-chain/*/imports.lock` keeps the imported audit sets' reviewer and publisher fields as cargo-vet writes them, under seven conditions: the Founder session's decision under item 440. A rule of records, which CONTEXT_PROTOCOL §4 and TASKS item 214 carry and no row does. |
 | 515 | none | The name's application has not moved forward with the attorney, who was asked to wait, and a second name, kept out of the repository, goes to the attorney's search in classes 9 and 42: the owner's words. A decision of naming, as items 470, 475 and 483. |
+| 519 | none | Intuence is the product's name, adopted after the attorney's search of the Trademark Registry: the owner's words. A decision of naming, as item 515. |
+| 520 | none | An application for Intuence has been submitted to the registry: the owner's report. A record of a legal step, which no row carries. |
+| 521 | none | The name is public, and the rename runs as TASKS item 263 under item 432's contract: the owner's words. A decision of naming and of order, which no row carries. |
+| 522 | none | The product's full name is Intuence Operating System, never "Intuence OS": the owner's words. A rule of naming, which no row carries. |
 
 ## Scope changes
 
@@ -230,6 +234,7 @@ One line for each approved change to what the product covers (item 196): the dec
 | 295–299 | 2026-11-14 | The whole operating system as SDK reaches the host tools and the layers above the kernel. The host tools become libraries that `xtask` calls, and the Developer SDK once Origin hosts its own builds; §49 gains Origin UI, Windows and display, Desktop shell, Settings, Time and Developer tools; the shell has no private interface; and a module shared between SDK domains gets a first-party interface (ADR-0011 Amendment 4; CLAUDE.md 7.9). | A11-T1, A11-T2, A11-T3, A11-T4, A11-T5, S49-32, S49-33, S49-34, S49-35, S49-36, S49-37, S49-38, S70-17 |
 | 301–307 | 2026-11-14 | ACPI 6.6 is implemented as everything it asks of the operating system on x86-64. Its content for Arm, RISC-V and LoongArch processors and the compilers for ASL and the data tables' language are out of scope; the firmware's AML runs in a user-mode service; and no ACPI row is done until a machine in the declared scope runs it (ADR-0019). | A19-* |
 | 316 | 2026-11-20 | ADR-0013 Amendment 3 ends. TASKS item 73 makes a reclaim whose shootdown stalls ask again instead of losing the stack, and the change that lands it (`c548658d`) removes `cargo xtask`'s report of lost stacks and its second run on the oversubscribed software-processor machines: a lost stack fails the boot on every machine (R8). | A13-Am3 |
+| 517 | 2026-12-09 | The images are the same bytes whatever Linux or macOS host builds them. Windows hosts are outside that, because Cargo 0.101.0 hashes each path package's folder as text with the host's separator into `-C metadata`, until a §15 toolchain upgrade shows that Cargo has changed (TASKS item 294). Release and tester images are built on Linux. | S75-05, S75-06, S75-07 |
 
 ## What the gate checks, and what it does not
 
