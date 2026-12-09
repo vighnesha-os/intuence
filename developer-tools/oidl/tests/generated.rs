@@ -1687,6 +1687,7 @@ fn the_definition_has_exactly_the_hand_written_abi_s_statuses_rights_signals_and
             i128::from(ObjectType::Event as u32),
             i128::from(ObjectType::Port as u32),
             i128::from(ObjectType::Timer as u32),
+            i128::from(ObjectType::Keyboard as u32),
         ]
     );
     // The version comes from origin-version.toml, the one place it is written (§62).

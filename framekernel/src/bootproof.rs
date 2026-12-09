@@ -652,7 +652,7 @@ mod tests {
         tally.record(Proof::PageTables, true);
         assert_eq!(
             verdict(tally),
-            "origin-kernel: boot verdict: degraded: 2 of 2 proofs passed; 84 did not run\n"
+            "origin-kernel: boot verdict: degraded: 2 of 2 proofs passed; 85 did not run\n"
         );
     }
 

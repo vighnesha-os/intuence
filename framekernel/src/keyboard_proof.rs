@@ -298,6 +298,8 @@ fn refused(com1: &mut Console, launcher: &Process, cpu: CpuIndex, tsc_hz: u64) -
     // made and the mark does not move. The child's handles are gone (the event is ours alone again), as are
     // its memory and the launcher's end of its channel.
     let handles = launcher.handle_count();
+    // Settled first and again before the compare, as `prove` does around every case (TASKS item 67).
+    let settled_before = sched::settle(tsc_hz).is_ok();
     let before = memory::stats();
     let refused_launch = crate::event::Event::create(&launcher.account).is_ok_and(|mut event| {
         let not_a_loan = |child: &ObjectRef<Process>| {
@@ -315,8 +317,13 @@ fn refused(com1: &mut Console, launcher: &Process, cpu: CpuIndex, tsc_hz: u64) -
         memory::stats().map(|(h, f)| (h.bytes_in_use, f))
             == before.map(|(h, f)| (h.bytes_in_use, f))
     };
+    let settled_after = sched::settle(tsc_hz).is_ok();
     sched::yield_until(same, tsc_hz, 2);
-    let unloaned = refused_launch && same() && launcher.handle_count() == handles;
+    let unloaned = refused_launch
+        && settled_before
+        && settled_after
+        && same()
+        && launcher.handle_count() == handles;
     let ok = ungranted && undisplayed && unloaned;
     let _ = writeln!(
         com1,

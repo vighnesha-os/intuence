@@ -1,8 +1,5 @@
 //! Compares the generated `dispatch` with the argument handling of the hand-written kernel, as
-//! it was at commit 9ca0438: `framekernel/src/syscall.rs` and the checks `ipc::handle        20 => handle_arg(a0).map(|_| ()),
-        // keyboard_read (TASKS item 289, ADR-0022 I1): the handle; the capacity is the method's to judge.
-        21 => handle_arg(a0).map(|_| ()),
-duplicate`
+//! it was at commit 9ca0438: `framekernel/src/syscall.rs` and the checks `ipc::handle_duplicate`
 //! makes on its arguments alone. The transcription below (`hand_written`) stops where the kernel
 //! first touches user memory or a handle table, because the generated decoder stops there too.
 //! Compiled with optimizations and run by tests/generated.rs.
@@ -140,6 +137,8 @@ fn hand_written(call: u64, a: [u64; 6], debug_calls: bool) -> Verdict {
         19 => Ok(()),
         // display_info (TASKS item 239, ADR-0005 Amendment 12): the handle, then a pointer.
         20 => handle_arg(a0).map(|_| ()),
+        // keyboard_read (TASKS item 289, ADR-0022 I1): the handle; the capacity is the method's to judge.
+        21 => handle_arg(a0).map(|_| ()),
         // Every other number: the catch-all.
         _ => Err(NOT_SUPPORTED),
     };
