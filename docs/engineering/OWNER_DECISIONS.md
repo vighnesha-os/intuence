@@ -3264,6 +3264,28 @@ The Founder session asked you in its chat on 2026-12-09, after TASKS item 294 na
 - **Checked against:** `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions"; "Report verified completion"), §4, §15 and §75; TASKS items 31, 32, 46 and 253; the Founder session's rulings of 2026-12-09. Lane C wrote this entry from the coordinating session's report of your words, which are quoted word for word. No person other than you has reviewed it.
 - **Where it is written:** this sheet; TASKS items 32 and 294; SOURCE_PROVENANCE's entry for TASKS item 294; the scope changes in `docs/requirements/README.md`, and rows S75-05, S75-06 and S75-07.
 
+### CPU accounting's 10% clause "not measured", let through by the package's test alone (item 518): decided by the Founder session, 2026-12-09
+
+TASKS item 295's five full starts on GitHub's Mac came to the Founder session, which chose among lane A's remedies 2 to 4 on your behalf (item 440), as it decided items 477 and 478 for TASKS item 278.
+
+| # | Question | Answer |
+|---|---|---|
+| 518, answered | The CPU accounting proof's 10% clause ended "not measured" in two of five starts on GitHub's Mac: which remedy, 2, 3 or 4? | **4: the package's test alone lets it through, under three conditions; remedies 2 and 3 refused** |
+
+- **What was seen:** run 48214637904 (job 147999223314), five starts with 2 processors on one macOS arm64 runner. Three said "true" and two "not measured". Both of those had TASKS item 278's signs of a slow host earlier in the same boot. In the windows that held, the switch path was about 1% of a run; the windows that went over were 54% to 88% stalls, and 5 of the 8 went over, in clusters.
+- **Refused:** remedy 2, taking the measured switch path out of the unseen time, which would not have brought those windows under; and remedy 3, a third window before a 2 s window, where the windows over came in clusters. The 10% clause and the twentieth's limit stay as they are.
+- **The conditions:**
+    1. The kernel is unchanged; only xtask's `package-test` changes.
+    2. `package-test` accepts "within 10% not measured" only where the same line's 1% clause is true, its busy clause is true, and one of item 278's signs, read by the one function item 278 uses, comes earlier in the same boot. Anything else fails, "false" with a sign included.
+    3. `boot-test`, the boot matrix and the kernel-log check still fail "not measured".
+    4. It is shown as item 278's checks are: "not measured: CPU accounting" on the job's page and its last line, counted apart from the passes.
+    5. Seven host tests, each with a control, on lines written for them.
+    6. No new macOS control is pushed; the evidence on CI is the next batch's package jobs, each named.
+- **Built** by lane A in TASKS item 295's second part, on `claude/lane-a-r295-4`. Not on `main`.
+- **Performance cost** (ADR-0018 V3): none in the kernel. It is a rule of a test runner.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Report verified completion"), §72 and §76; items 440, 477 and 478. The check was made by the coordinating session and the Founder session. Lane A wrote this entry from the coordinating session's record of the Founder session's word. No person has reviewed it.
+- **Where it is written:** this sheet; TASKS item 295; and the list of items without rows in `docs/requirements/README.md`.
+
 ### The product's name: Intuence, applied for and public (items 519 to 522): your words, 2026-12-09
 
 You told the Founder session in person on 2026-12-09, in four steps:

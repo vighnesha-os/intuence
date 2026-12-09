@@ -1519,6 +1519,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **The cause,** from that start's figures (lane A's note): the accounts were read at the processor's clock, and the threads' own sums at the reader's moment, up to a tick later. The rest of the unseen time is the switch path around each wait and the host's stalls of the virtual processor; the same boot held a UART section for 107 ms.
     - **The ruling:** build 1a, one cut point, and 1b, each window's figures printed after the measurement; then five full starts with 2 processors on one macOS arm64 runner, by one push of `ci-control/t295`, whose figures go to the Founder session to choose among remedies 2 to 4. Remedy 2 is not approved in advance. The tester's words are unchanged.
     - **2026-12-09: built** by lane A on `claude/lane-a-t295`, from `main` at `bb01af54`: 1a and 1b as ruled, control C295-1, and the gates. The entry under "Task contracts" holds them. Not on `main`. **No person has reviewed it.**
+    - **2026-12-09: R295-4, owner item 518,** decided by the Founder session under item 440 from the five starts (run 48214637904: 3 "true", 2 "not measured", both with item 278's signs earlier in the same boot). Remedies 2 and 3 were refused. The package's test alone lets the 10% clause go "not measured", under three conditions; every boot of ours still refuses it. Built by lane A on `claude/lane-a-r295-4`, from `main` at `3860213d`; the entry's second part holds it. Not on `main`. **No person has reviewed it.**
 
 ## Waiting on the owner
 
@@ -16177,4 +16178,57 @@ The kernel's two halves, the spinner's publication and the proof's readings, are
 - An interrupt's handler that holds `T` for at least the bound is a stall, as is a host's stall of the virtual processor: the line does not tell them apart.
 - A step open at a reading counts as held by a switch. Where it ends with none, as at a tick that switched nothing, one window's switch path is its length larger and the next one's that much smaller; the two together are right.
 - The switch path is below zero where waits too short to be left out were counted in the own measure.
-- The five runs on CI, the ruling's evidence for choosing among remedies 2 to 4, are not run here: they wait on the coordinating session's push of `ci-control/t295`.
+- The five runs on CI, the ruling's evidence for choosing among remedies 2 to 4, were not run here: the coordinating session pushed `ci-control/t295`, and the second part below holds their figures.
+
+**Second part: R295-4, the 10% clause "not measured" let through by the package's test alone (owner item 518).** Ruled by the Founder session on 2026-12-09 under item 440, as items 477 and 478 were for TASKS item 278, and numbered by the coordinating session, which recorded the terms (`t295-handover.md`, "R295-4"). Built by lane A on `claude/lane-a-r295-4`, cut from `main` at `3860213d`; the code is `723d05da`.
+
+**The five starts.** `ci-control/t295` at `1d0b3ef7` (run 48214637904, job 147999223314, one attempt): five full starts with 2 processors, one after another, on one macOS arm64 runner. Runs 2 to 4 said "true"; runs 1 and 5 said "not measured". Both of those carry item 278's signs of a slow host earlier in the same boot: APIC-timer runs late under a hypervisor and measured again (in run 5, runs 1 to 3, the longest gap 109 ms), and timed waits run again after a stalled run. The Founder session read the log itself.
+
+**Why remedies 2 and 3 were refused.** In the windows that held, the switch path was about 1% of a run; the windows that went over were 54% to 88% stalls, and 5 of the 8 windows went over, in clusters.
+- Remedy 2, taking the measured switch path out of the unseen time, would remove about 1% of a run where the time over was mostly the host's stalls: it would not have brought those windows under.
+- Remedy 3, a third window before a 2 s window, adds boot time where the windows over came in clusters: the next window is as likely to stall.
+- The 10% clause and the twentieth's limit stay as they are.
+
+**The tally on that runner.** The package's jobs since TASKS item 103: 9 passed and 1 failed (job 147918429281). The five starts: 3 "true" and 2 "not measured", both with a sign. "Not measured" is never a pass.
+
+**What it does,** in `developer-tools/xtask/src/package_test.rs` alone:
+- The start's scenario holds the 10% clause's marker up to its verdict, `" ms), each one's run its own measure within 10% "`, in place of the boots' `"… within 10% true ("`.
+- `accounting_clause`, called first in `unmeasured`, reads the proof's line. "true" passes. "not measured" passes only where (a) the same line's 1% clause says "true", (b) its busy time says "true", and (c) `slow_host_shown`, the one function item 278 uses, finds a sign in the record before that line. Anything else fails, "false" with a sign included.
+- It is then told of as item 278's checks are: "not measured: CPU accounting, in N of its starts" on the last line and on the job's page, and the kernel's own result counts it apart from the passes. The tester's words are the kernel's `UNMEASURED_TEXT`, which names no check, unchanged.
+- The kernel, `boot-test`, the boot matrix and the kernel-log check are unchanged: their scenario keeps "true" in the marker and the words "not measured" among its failures.
+
+**Tests.** Seven host tests in `package_test.rs`, on lines written for them, none copied from a CI log:
+- `accounting_not_measured_is_let_through_with_a_sign_before_it`: with a stalled window or a late APIC timer before the line; `unmeasured` names "CPU accounting" and the last line says it; the start's scenario holds the shorter marker and not the boots'.
+- `accounting_not_measured_without_a_sign_is_refused`.
+- `accounting_not_measured_with_its_sign_only_after_it_is_refused`: `slow_host_shown` finds the sign in the record, and the clause is still refused.
+- `accounting_not_measured_with_its_hundredth_clause_false_is_refused`.
+- `accounting_not_measured_with_its_busy_clause_false_is_refused`.
+- `accounting_false_with_a_sign_is_refused`.
+- `the_boots_still_refuse_accounting_not_measured`: every boot's scenario, under both processors, holds the "true" marker and refuses the line by `verdict_so_far`; the kernel's markers (`accounting_markers`, for 1 and 2 processors) hold this file's words.
+
+**The controls,** C1 to C7, at `723d05da`, 15:35 to 15:38 UTC, in a fresh export under W's `cargo xtask exclusive`: each plant compiles and passes Clippy (xtask, all targets), and the eight tests (the seven and item 278's) pass unplanted.
+- C1, the clause refused always: only the first test fails.
+- C2, no sign needed: the tests without a sign and with the sign only after it fail.
+- C3, a sign anywhere in the record, as for item 278's checks: only the test with the sign after the line fails.
+- C4, the 1% clause not read, and C5, the busy time not read: each fails its own test alone.
+- C6, a clause that failed taken as not measured: only `accounting_false_with_a_sign_is_refused` fails.
+- C7, the boots' marker in `main.rs` cut as the start's is: only `the_boots_still_refuse_accounting_not_measured` fails.
+
+**The gates,** at `723d05da`, 15:38 to 16:04 UTC, on the development Mac (QEMU 11.1.3's software processor, AC power, rustc 1.100.0), in one turn of the lock, each step under a time limit that stops its process group, the tree clean throughout. The boots were held until 16:00:30 UTC, the coordinating session's usage guard:
+- the 31 quick gates (the keeper's script), all passed, in 41 s;
+- `cargo xtask build`;
+- the kernel's host tests, 773 passed and 1 ignored, and its doc tests, 3;
+- `origin-frame`'s, 482 passed and 1 ignored;
+- xtask's, 989 passed and 2 ignored (the seven new tests among them);
+- `cargo xtask check`, passed in 1178 s, 3925 passed and 34 ignored;
+- `boot-test`, passed, 19 of 19 scenarios;
+- `package-test`, passed in 87 s. Its starts' accounting clauses said "true", and nothing was "not measured".
+
+**Review.** AI review: none so far. No person has reviewed this change.
+
+**Performance cost (ADR-0018 V3):** none in the kernel; the package's test reads one more line of each start's record.
+
+**Known limits.**
+- A start with one processor has no busy clause ("not run"), so a "not measured" there is refused: condition (b) cannot hold. The package's start without its second processor is one.
+- 1b's line counts a step held by a switch wholly as switch path, so its shares of the path are an upper bound: in run 5's second window, thread 2's came to 1692 µs a switch, in a boot whose UART's worst section was 146 ms.
+- The evidence on CI is the next batch's package jobs, each named; no macOS control is pushed for this part.
