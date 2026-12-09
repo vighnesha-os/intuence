@@ -92,7 +92,11 @@ const LAUNCHER: Limits = Limits {
     debug_calls: false,
     keyboard: false,
     memory: MemoryLimits::NONE,
-    objects: ObjectLimits::NONE,
+    // The one event it makes: the keyboard entry of the launch that names no loan.
+    objects: ObjectLimits {
+        events: 1,
+        ..ObjectLimits::NONE
+    },
     // It never runs (ADR-0005 G5, G6).
     threads: 0,
 };
@@ -301,33 +305,40 @@ fn refused(com1: &mut Console, launcher: &Process, cpu: CpuIndex, tsc_hz: u64) -
     // Settled first and again before the compare, as `prove` does around every case (TASKS item 67).
     let settled_before = sched::settle(tsc_hz).is_ok();
     let before = memory::stats();
-    let refused_launch = crate::event::Event::create(&launcher.account).is_ok_and(|mut event| {
-        let not_a_loan = |child: &ObjectRef<Process>| {
-            child.grant(Object::Event(event.clone()), rights::EVENT)
-        };
-        let failed = launch(com1, launcher, &not_a_loan, cpu)
-            .map(|program| program.let_go(tsc_hz))
-            .err();
-        sched::yield_until(with_the_console, tsc_hz, 10);
-        ipc::reap_closed();
-        let alone = ObjectRef::get_mut(&mut event).is_some();
-        failed == Some(Error::WrongType) && with_the_console() && kbd::quiet() && alone
-    });
+    let (failed, quiet, alone) = match crate::event::Event::create(&launcher.account) {
+        Ok(mut event) => {
+            let not_a_loan = |child: &ObjectRef<Process>| {
+                child.grant(Object::Event(event.clone()), rights::EVENT)
+            };
+            let failed = launch(com1, launcher, &not_a_loan, cpu)
+                .map(|program| program.let_go(tsc_hz))
+                .err();
+            sched::yield_until(with_the_console, tsc_hz, 10);
+            ipc::reap_closed();
+            let settled = sched::settle(tsc_hz).is_ok();
+            let quiet = kbd::quiet();
+            (failed, quiet, settled && ObjectRef::get_mut(&mut event).is_some())
+        }
+        Err(error) => (Some(error), kbd::quiet(), false),
+    };
+    let wrong_type = failed == Some(Error::WrongType);
+    if !wrong_type {
+        let _ = writeln!(com1, "origin-kernel: keyboard: the launch ended with {failed:?}");
+    }
+    let console = with_the_console();
     let same = || {
         memory::stats().map(|(h, f)| (h.bytes_in_use, f))
             == before.map(|(h, f)| (h.bytes_in_use, f))
     };
     let settled_after = sched::settle(tsc_hz).is_ok();
     sched::yield_until(same, tsc_hz, 2);
-    let unloaned = refused_launch
-        && settled_before
-        && settled_after
-        && same()
-        && launcher.handle_count() == handles;
+    let memory = settled_before && settled_after && same();
+    let kept = launcher.handle_count() == handles;
+    let unloaned = wrong_type && quiet && alone && memory && kept && console;
     let ok = ungranted && undisplayed && unloaned;
     let _ = writeln!(
         com1,
-        "origin-kernel: keyboard: refused to a process with the display and without the right: {ungranted}; to one with the right and without the display: {undisplayed}; a launch whose keyboard entry names no loan failed with wrong_type, no loan was made and the mark did not move, the child's handles and memory are gone and the launcher's as they were, and the console had the screen again: {unloaned}{}",
+        "origin-kernel: keyboard: refused to a process with the display and without the right: {ungranted}; to one with the right and without the display: {undisplayed}; a launch whose keyboard entry names no loan failed with wrong_type: {wrong_type}; no loan was made and the mark did not move: {quiet}; the event it was given is ours alone again: {alone}; the heap and the free frames are as they were: {memory}; so are the launcher's handles: {kept}; the console had the screen again: {console}{}",
         verdict(ok)
     );
     ok

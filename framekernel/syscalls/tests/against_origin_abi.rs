@@ -77,6 +77,7 @@ fn the_object_types_are_the_same() {
         (O::Event, Abi::Event),
         (O::Port, Abi::Port),
         (O::Timer, Abi::Timer),
+        (O::Keyboard, Abi::Keyboard),
     ];
     assert_eq!(O::ALL.len(), pairs.len());
     for (ours, theirs) in pairs {
@@ -200,7 +201,8 @@ fn the_start_record_is_the_same() {
     assert_eq!(generated::StartRole::Directory.raw(), role::DIRECTORY);
     assert_eq!(generated::StartRole::Display.raw(), role::DISPLAY);
     assert_eq!(generated::StartRole::Image.raw(), role::IMAGE);
-    assert_eq!(generated::StartRole::from_raw(8), None);
+    assert_eq!(generated::StartRole::Keyboard.raw(), role::KEYBOARD);
+    assert_eq!(generated::StartRole::from_raw(9), None);
     assert_eq!(
         generated::StartRole::from_raw(4),
         None,

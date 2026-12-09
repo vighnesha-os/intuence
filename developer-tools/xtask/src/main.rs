@@ -2066,7 +2066,7 @@ fn keyboard_markers() -> Vec<String> {
         KEYBOARD_FIRST.into(),
         " to vector 0x45 on the boot processor; its thread started; the controller's configuration read back 0x".into(),
         " (interrupt and translation on)".into(),
-        "origin-kernel: keyboard: refused to a process with the display and without the right: true; to one with the right and without the display: true; a launch whose keyboard entry names no loan failed with wrong_type, no loan was made and the mark did not move, the child's handles and memory are gone and the launcher's as they were, and the console had the screen again: true".into(),
+        "origin-kernel: keyboard: refused to a process with the display and without the right: true; to one with the right and without the display: true; a launch whose keyboard entry names no loan failed with wrong_type: true; no loan was made and the mark did not move: true; the event it was given is ours alone again: true; the heap and the free frames are as they were: true; so are the launcher's handles: true; the console had the screen again: true".into(),
         KEYBOARD_LENT.into(),
         KEYBOARD_LAST.into(),
     ]

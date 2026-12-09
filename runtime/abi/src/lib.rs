@@ -915,7 +915,8 @@ mod tests {
     fn every_status_has_a_distinct_name() {
         assert_eq!(status_name(OK), "OK");
         assert_eq!(status_name(-14), "NOT_FOUND");
-        assert_eq!(status_name(-15), "UNKNOWN");
+        assert_eq!(status_name(-15), "LOAN_ENDED");
+        assert_eq!(status_name(-16), "UNKNOWN");
         assert_eq!(status_name(1), "UNKNOWN");
         let mut names: Vec<&str> = Error::ALL.iter().map(|e| e.name()).collect();
         for e in Error::ALL {
