@@ -3263,3 +3263,35 @@ The Founder session asked you in its chat on 2026-12-09, after TASKS item 294 na
 - **Performance cost** (ADR-0018 V3): none, by construction. It is a limit of scope, and nothing is built.
 - **Checked against:** `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions"; "Report verified completion"), §4, §15 and §75; TASKS items 31, 32, 46 and 253; the Founder session's rulings of 2026-12-09. Lane C wrote this entry from the coordinating session's report of your words, which are quoted word for word. No person other than you has reviewed it.
 - **Where it is written:** this sheet; TASKS items 32 and 294; SOURCE_PROVENANCE's entry for TASKS item 294; the scope changes in `docs/requirements/README.md`, and rows S75-05, S75-06 and S75-07.
+
+### The product's name: Intuence, applied for and public (items 519 to 522): your words, 2026-12-09
+
+You told the Founder session in person on 2026-12-09, in four steps:
+
+1. "Attorney told, Intuence is available", and later: "they searched in Trademark registry and confirmed Intuence is available".
+2. "Yes, adopt it", in answer to "Adopt Intuence as the product name, going public only after the filing?"
+3. "Trademark Intuence is submitted to registry".
+4. "Yes, publish", in answer to "Publish Intuence and start the rename?", and then: "always refer and use Intuence Operating System instead Intuence OS".
+
+| # | Question | Answer |
+|---|---|---|
+| 519, answered | Adopt Intuence as the product name, going public only after the filing? | **"Yes, adopt it"** |
+| 520, answered | (your report, not a question) | **"Trademark Intuence is submitted to registry"** |
+| 521, answered | Publish Intuence and start the rename? | **"Yes, publish"** |
+| 522, answered | (your instruction, not a question) | **"always refer and use Intuence Operating System instead Intuence OS"** |
+
+- **What it records:**
+  - **519:** Intuence is the product's name, adopted after the attorney's search of the Trademark Registry found it available, in your words. Until item 521 it was kept out of the repository.
+  - **520:** an application for Intuence has been submitted to the registry. No application number is recorded here. The wordmark in pull request 319 was drawn after the application was submitted, so the application does not include it. What the application covers is not recorded here.
+  - **521:** the name is public from 2026-12-09. The rename runs as TASKS item 263 under item 432's contract, with TASKS item 215's tool, once the contract's changes for the new name are accepted. README, the roadmap's overview, `docs/ARCHITECTURE.md` and the banner already use it (pull requests 318 and 319).
+  - **522:** the product's full name is **Intuence Operating System**, and "Intuence OS" is never written. The editions stay Intuence Desktop and Intuence Server unless you say otherwise.
+- **What it does not change:**
+  - Item 515's second name stays out of the repository. Publishing this name releases no other.
+  - Nothing here claims a registration, and no registration symbol is used.
+  - History stays as written: past decision entries, your quoted words, archived directive revisions, logs, and the names in commits and branches.
+  - Until the rename lands, the repository's address, crates, paths and identifiers keep their present names, and no new text is written in the earlier names.
+  - Renaming the GitHub repository or organisation, domains and handles are your own acts (item 440 part 4(e)). No session does them.
+- **The wordmark** in `assets/branding` was drawn by an AI session, not by a designer.
+- **Performance cost** (ADR-0018 V3): none, by construction. It is a decision of naming.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions") and §76; items 431, 432, 435, 436, 440, 449, 470, 475, 483 and 515. The coordinating session wrote this entry from the Founder session's reports of your words, which are quoted word for word. No person other than you has reviewed it.
+- **Where it is written:** this sheet; README; the list of items without rows in `docs/requirements/README.md`. TASKS item 263 carries the rename when it starts.
