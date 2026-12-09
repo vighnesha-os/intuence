@@ -2113,6 +2113,7 @@ Asked for by the coordinating session on 2026-11-12, once S4-1's review answers 
 - **Where it differs from the contract.** The contract's comparison was to be of one commit on both machines as they are. That was not possible without a CI run that reaches the gate, so it was made on `f5ab54f` with the Mac given CI's two inputs, and the direct one is left as a follow-up. One source outside the contract's list was read: one file of Cargo's own source, recorded in the provenance entry.
 - **Proposed to the coordinating session:** the two build scripts out of the images' dependency graphs, which it made TASKS item 44; and CI keeping the gate's files, so a differing image can be compared byte by byte, which it asked for at once and which is built (ledger §12.8). **Follow-up:** once CI's `check` passes on a head that holds `9648878`, read its ten digests against §12.7's and §12.5's and record the result in the matrix rows.
 - **The follow-up, done on 2026-11-12** (ledger §13; the batch pushed at `c34fdab`, CI's run 43248605239). CI's `check` passed, the gate with it, and the artifact was kept. Four of the ten files are the same bytes on the Mac and on CI, and six are not. The three loaders came out as predicted. The rest has a third cause, found in CI's kept files: the linker writes its own name for itself into each ELF's `.comment`, and its Linux build gives it differently from its Mac build; through the section table's offset in the ELF header that moves one loaded byte of the carried program and of the kernel. With CI's host line and CI's linker string the Mac writes all ten of CI's files bit for bit, so there is no fourth. Item 44 removes the host line's way in; the linker's string is open, and a way to end it is put to the coordinating session.
+- **Scope note, 2026-12-09 (owner item 517).** Windows hosts are outside it, by a limit of Cargo's, stated 2026-12-09 by the Founder session and accepted by the owner as item 517. This item's images are the same bytes when Linux and macOS hosts build them, which TASKS item 46's job checks. A build on a Windows host differs, for the two reasons in TASKS item 294's entry. This item's approach is unchanged, and the limit is reopened at each §15 toolchain upgrade.
 
 ### 44. No unit of an image depends on a unit built for the host
 
@@ -15940,3 +15941,71 @@ No boot can catch either plant: the window needs the stop to fall between the th
 | Performance constraints | Within CL72: once a boot, in the proof alone |
 | Required tests | The three host tests; C291-1, C291-2, C291-3a and C291-3b, each Clippy-clean and reaching its own path; the gates above |
 | Acceptance | Each control fails without its fix; `boot-test`, `boot-other-network` and `package-test` pass; the gates pass. Met at `b122ee34`, and at `894c488f` after the review's ruling, under QEMU only. No person has reviewed it |
+
+### 294. Why a package made on Windows has other bytes, and the limit that follows (owner item 517; TASKS items 31, 32, 46 and 253; CLAUDE.md §4, §15, §75)
+
+Assigned by the coordinating session to lane C on 2026-12-08 (`t293-contract.md` in the coordination notes). TASKS item 253's P4 and QA's third report had recorded that the package CI builds on Windows has other bytes than the one Linux and macOS build from the same commit, and allowed it, since nobody is given a file built there. No record stated why. The Founder session ruled on 2026-12-09, and the owner accepted the limit below as item 517.
+
+**What was found.** Two inputs reach the images on a Windows host and on no other.
+- **First cause: the kernel's source paths.** The kernel holds 35 paths of workspace source files, the locations its panics report. They are relative, and the compiler writes them with the host's separator, `\` on Windows. The loader holds none.
+- **Second cause: Cargo's `-C metadata`.** Cargo 0.101.0, the Cargo that Rust 1.100.0 ships, hashes each path package's folder relative to the workspace root as text into the `-C metadata` value it passes to the compiler (its `src/workspace/source_id.rs`, lines 554–573, and `src/compiler/build_runner/compilation_files.rs`, 743–890).
+  - On Windows that text holds `\`, so all 28 crates of the two images get other values. The one crate whose folder has no separator takes in its dependencies' values.
+  - Linux and macOS give the same values. Their text is the same; the compiler's `host:` line is left out for a crate built for another target (907–946); and compiler flags, the path remaps among them, are not hashed (868–878).
+
+**How it was found.**
+- **On CI, on a branch that never lands** (`ci-control/t294`, pushed by the coordinating session on the Founder session's word). `package.yml`'s package job on each host printed each entry's SHA-256, the SHA-256 of each 4-KiB piece of each entry, the metadata Cargo passed for each crate of the two images, and the images' text runs that look like paths. Runs 48191718933 (at `4df73c33`, Linux and Windows) and 48193308627 (at `28a6071b`, the three hosts). The logs were read with `gh` and compared by script, and nothing was downloaded. They held paths and hashes only.
+  - Linux and macOS made the same file, every entry the same.
+  - Windows made another. Three of its eleven entries differ, each the same size as on Linux: the loader in 45 of its 57 pieces, the kernel in 553 of its 672, and `MANIFEST.txt`, which holds their digests.
+  - The metadata is the same on Linux and macOS for all 28 crates, and differs on Windows for all 28.
+  - In the kernel, 35 paths written with `/` on Linux are written with `\` on Windows. No other text in either image comes from the host.
+- **From documents, then Cargo's source.** The rustc book and the Cargo Book at 1.100.0 say what `-C metadata` is used for, but not what Cargo puts in it. So Cargo's source was read on the web, at the tag Rust 1.100.0 ships, as §4 toolchain infrastructure. SOURCE_PROVENANCE's entry for this item lists each file. Nothing of it was carried into ORIGINS.
+- **On the development Mac, the mechanism shown** (the Founder session's condition, by TASKS item 32's method). At `bb01af54`, in one `cargo xtask exclusive` with no push, `cargo --locked xtask package` was run with a stand-in in the compiler's place.
+  - The stand-in was put there by Cargo's `build.rustc`, from a configuration file above a scratch tree, and that file was removed at the end. It passes every command to the pinned `rustc` and changes nothing but the `-C metadata` value of the compilations that name a target: 41 of the 74.
+  - **Passed through unchanged:** the same file as an ordinary build, whose bytes are CI's Linux and macOS bytes in every piece of both images. Two ordinary builds gave the same file.
+  - **Each value replaced by another of the same length, as Windows' are:**
+    - the loader differs in 38 of its 57 pieces, and the kernel in 335 of its 672;
+    - every one of them is a piece that Windows also moves;
+    - 33 of the loader's 57 pieces are then Windows' own bytes.
+  - **The same, with the compilations for the host changed too** (69 of the 74): the same file, byte for byte. No crate built for the host reaches the images, as TASKS item 44 holds.
+  - **Four characters appended to each value:**
+    - the loader differs in 45 of 57 pieces, the same 45 as on Windows, and 53 of its 57 pieces are then Windows' own bytes;
+    - the kernel differs in 609 of 672 pieces, of which 536 are among Windows' 553.
+  - **So a change of the metadata alone moves both images' bytes broadly, at the same sizes, as Windows does.**
+    - With same-length values it moves them only in pieces that Windows also moves. How many move depends on the values.
+    - The kernel pieces that Windows moves beyond the stand-in include the first cause's paths, which the stand-in does not change. That was not checked piece by piece.
+  - **Also seen, not counted:** an earlier build with Cargo's internal variable `__CARGO_DEFAULT_LIB_METADATA` set.
+    - Cargo mixes the variable into every crate's metadata. That build moved the loader in 3 pieces and the kernel in 419, all among Windows'.
+    - It is not a change of the metadata alone, because the variable also changes executables' file names.
+
+**The limit** (owner item 517; recorded against TASKS items 31 and 32).
+- Images are the same bytes when Linux and macOS hosts build them, which TASKS item 46's job and `package.yml`'s comparison of the hosts' packages check.
+- A build on a Windows host differs, because of the second cause above.
+- Release and tester images are built on Linux. A package built on Windows is for testing only, and nobody is given one.
+- **The first cause is deferred with it.** When a Cargo whose metadata does not follow the host's separator arrives, both causes are fixed together.
+  - The known fix for the first cause is one `--remap-path-prefix` per workspace source folder, on a Windows host only, from the folder's `\` form to its `/` form. The flag is stable, it matches plain text, and Cargo does not hash it.
+  - The paths are relative and hold nothing private.
+- It is reopened at each §15 toolchain upgrade, to see whether Cargo still hashes the path text.
+- **Not done:** `xtask` calling the compiler for the images itself. The Founder session ruled it out.
+- **Upstream:** no report was made, and no session posts one; it is the owner's choice, on the owner's list at low priority. GitHub's API was searched with GET requests on 2026-12-09. rust-lang/cargo has two open issues near it:
+  - #8140, on a `-C metadata` that differs with the operating system that builds;
+  - #15122, on path packages outside the workspace.
+  Neither names the separator.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 294 |
+| Objective | Name the input that gives a package built on Windows other bytes; then make the bytes equal, or record why they cannot be, against TASKS item 31's reproducibility |
+| Source ownership | The control branch's workflow lines, never landing. Records: this entry, TASKS item 32's scope note, SOURCE_PROVENANCE's `xtask` row and its entry, and owner item 517's entry; for item 517 alone, the requirements README's scope changes and rows S75-05, S75-06 and S75-07 |
+| Architecture contract | `t293-contract.md` of 2026-12-08; the Founder session's rulings of 2026-12-09; owner item 517 |
+| Relevant specifications | The rustc book and the Cargo Book at 1.100.0; Cargo 0.101.0's source, as §4 infrastructure |
+| Required dependencies | TASKS items 32, 46 and 253 |
+| Security invariants | Nothing downloaded and nothing published. The control branch never lands. The logs held paths and hashes only. No Cargo code is in ORIGINS |
+| Performance constraints | None: records only |
+| Required tests | None in the code. The control runs and the Mac's builds above; the 31 quick gates and the identifier scan on this commit |
+| Acceptance | The inputs named and the mechanism shown, then the limit recorded with the owner's item. Met on 2026-12-09 |
+
+**Known limits.**
+- The mechanism was shown on the Mac with a stand-in. Building on Windows with the metadata held to Linux's values would need a changed Cargo.
+- The first cause's share of the kernel's pieces is reasoned, not measured.
+- `package.yml`'s comment that Windows' "bytes may differ" and TASKS item 253's P4 stand as written: both are true, and this entry gives the cause.
+- No person has reviewed this entry.

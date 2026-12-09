@@ -3223,3 +3223,20 @@ You told the Founder session in person on 2026-12-08: "Arnava not completed or m
 - **Performance cost** (ADR-0018 V3): none, by construction. It is a decision of naming.
 - **Checked against:** `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions") and §76; items 431, 432, 435, 436, 440, 449, 470, 475 and 483. The coordinating session wrote this entry from the Founder session's report of your words, quoted word for word in it, with the second name left out. No person other than you has reviewed it.
 - **Where it is written:** this sheet, and the list of items without rows in `docs/requirements/README.md`.
+
+### Windows-built images may differ until Cargo changes (item 517): your words, 2026-12-09
+
+The Founder session asked you in its chat on 2026-12-09, after TASKS item 294 named why a package built on Windows has other bytes: "Accept that Windows-built images may differ until Cargo changes?"
+
+| # | Question | Answer |
+|---|---|---|
+| 517, answered | Accept that Windows-built images may differ until Cargo changes? | **"Yes, accept the limit"** |
+
+- **What it records:** TASKS item 32's scope, the same bytes whatever machine builds the images, narrows to Linux and macOS hosts.
+  - Windows hosts are outside it until a §15 toolchain upgrade shows that Cargo has changed. Cargo 0.101.0 hashes each path package's folder, relative to the workspace, as text with the host's separator, into the `-C metadata` it passes to the compiler (TASKS item 294).
+  - Release and tester images are built on Linux. A package built on Windows is for testing only, and nobody is given one.
+  - The kernel's source paths, which a Windows host writes with `\` (TASKS item 294's first cause), are deferred with it. Both causes are fixed together when Cargo changes.
+- **What it does not change:** item 32's approach; TASKS item 46's comparison of a Linux and a macOS host on every run; `package.yml`'s job that compares the hosts' packages. A report to Cargo upstream stays your choice, on your list at low priority, and no session posts one.
+- **Performance cost** (ADR-0018 V3): none, by construction. It is a limit of scope, and nothing is built.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions"; "Report verified completion"), §4, §15 and §75; TASKS items 31, 32, 46 and 253; the Founder session's rulings of 2026-12-09. Lane C wrote this entry from the coordinating session's report of your words, which are quoted word for word. No person other than you has reviewed it.
+- **Where it is written:** this sheet; TASKS items 32 and 294; SOURCE_PROVENANCE's entry for TASKS item 294; the scope changes in `docs/requirements/README.md`, and rows S75-05, S75-06 and S75-07.
