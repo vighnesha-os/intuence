@@ -16142,6 +16142,8 @@ Built by lane B on `claude/lane-b-t289-k3`, cut from K2's merge `45a363de` and b
 | U2 | The decoder's clamp for a result buffer widened to twice its bound | **Failed,** the call-21 test at 65, which reached the kernel as 65 events and 1,040 bytes |
 | U3 | The one copy's fill takes the events from the end of the buffer | **Failed,** both clauses of the typed sequence's line, in order and at once |
 
+**Independent AI reading** of U1's concurrency (one agent, commissioned by the coordinating session; read by hand at `5833400e`, nothing run), 2026-12-09: no lost wake-up, double close, deadlock or copy fault found. It found one departure from ADR-0022 I2's text, recorded as that ADR's Amendment 1 (decision item 525), and three nits: two fixed in comments, and one that needs no change. The amendment and the three comments are in `0357ba06`. The Founder session (AI) read `aac69892..5833400e` and found nothing further. No person has reviewed this change.
+
 | Field | |
 |---|---|
 | Task ID | TASKS item 289, part K3 |
