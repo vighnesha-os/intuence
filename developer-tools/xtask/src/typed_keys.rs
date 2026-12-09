@@ -211,4 +211,33 @@ mod tests {
         assert!(chosen("kernel boot,typed keys"));
         assert!(!chosen("kernel boot"));
     }
+
+    /// Whether the boot types is the machine's description, not the kernel's answer: on a machine that routes
+    /// IRQ 1, the typed scenario expects every typed line and not the keyboard's "not supported", so a kernel
+    /// that answered "not supported" there would fail on the first typed line it never printed, and xtask,
+    /// which types only at those lines, would type nothing. Only a machine described as unable to route IRQ 1
+    /// (AMD-Vi) drops the typed lines, and then expects the "not supported" answer in their place.
+    #[test]
+    fn only_a_machine_that_cannot_route_irq_1_boots_without_typing() {
+        let typed = scenario(&Settings::default());
+        for line in markers() {
+            assert!(typed.markers.contains(&line), "{line:?}");
+        }
+        assert!(
+            !typed
+                .markers
+                .iter()
+                .any(|m| m.contains("keyboard: not supported"))
+        );
+        let amd = scenario(&Settings {
+            iommu: crate::Iommu::Amd,
+            ..Settings::default()
+        });
+        assert!(!amd.markers.iter().any(|m| markers().contains(m)));
+        assert!(
+            amd.markers
+                .iter()
+                .any(|m| m.contains("keyboard: not supported: IRQ 1 is not routed"))
+        );
+    }
 }
