@@ -1,12 +1,12 @@
-# Contributing to Origin OS
+# Contributing to Intuence Operating System
 
-Origin OS is developed in the open, under MIT OR Apache-2.0. This page says what a contribution from outside the project needs. It states rules that [`CLAUDE.md`](CLAUDE.md), the engineering directive, already sets; where the two differ, the directive decides.
+Intuence Operating System is developed in the open, under MIT OR Apache-2.0. This page says what a contribution from outside the project needs. It states rules that [`CLAUDE.md`](CLAUDE.md), the engineering directive, already sets; where the two differ, the directive decides.
 
 Everyone taking part, in issues, pull requests and Discussions, follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## 1. Every contribution is original
 
-Origin OS is written from scratch (`CLAUDE.md` §3). So is every contribution.
+Intuence Operating System is written from scratch (`CLAUDE.md` §3). So is every contribution.
 
 - **Write it yourself, for this project,** from published specifications, vendor documents, and Origin's own decisions and specifications in [`docs/`](docs).
 - **Do not copy, translate or restructure code** from Linux, Windows, ReactOS, the BSDs, macOS or any other operating system, driver or GUI framework. Code is not original because it was renamed, rearranged or rewritten in Rust.

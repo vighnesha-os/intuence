@@ -1,4 +1,4 @@
-# Try the Arnava OS alpha: a guide for testers
+# Try the Intuence Operating System alpha: a guide for testers
 
 **There is nothing to download yet,** and no date is set. When there is, the address and the file's checksum will stand here.
 
@@ -14,7 +14,7 @@ A **development snapshot, build 0**, of a new operating system: an early test ve
 - **Start it only with its start file, and do not change QEMU's command,** for example to connect the machine to your own network. Its network is QEMU's own private one, and nothing outside QEMU takes part in it. The system's network check runs inside its kernel, so with another command it would talk to a real network from there.
 - **Never use it for real data.**
 - **AI tools wrote almost all of it. No person has reviewed the code line by line.** The [statement of authorship](AUTHORSHIP.md) says more.
-- **It trusts a test key that anyone can sign with.** The key's secret part is public, in the project's repository, so anyone could make a file that this build accepts. That is why it is a development snapshot and not a release: a release waits for Arnava's own keys. To check your copy, compare the file's SHA-256 with the published one.
+- **It trusts a test key that anyone can sign with.** The key's secret part is public, in the project's repository, so anyone could make a file that this build accepts. That is why it is a development snapshot and not a release: a release waits for the project's own keys. To check your copy, compare the file's SHA-256 with the published one.
 
 **What it does:** it starts its own kernel on two processors, runs small test programs, and shows that a program which breaks a memory rule is ended while the rest goes on. It writes to a small test disk of its own and fetches one small file over a network inside QEMU.
 
@@ -94,7 +94,7 @@ If something is missing, the start file says what it is and does not start the s
 
 **How long it takes:** half a minute to a minute on the Mac where it was measured, with an Apple M1 Max. A slower computer needs longer.
 
-The technical lines, the full record and the report form still say Origin OS, the project's first name.
+This build still shows the project's earlier names: Arnava OS on its pages and in the name of its log file, and Origin OS in the technical lines, the full record and the report form. They are the same system.
 
 ### If it does not get that far
 

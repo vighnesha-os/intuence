@@ -1,5 +1,39 @@
 # Roadmap: each milestone's exit tests
 
+## At a glance
+
+Intuence Operating System is built in 14 milestones, M0 to M13, taken from `CLAUDE.md` §82. Milestones can overlap where their contracts allow.
+
+A milestone is **done** only when every one of its accepted exit tests passes in its declared scope. "Built" is not "done": a milestone can have its code in place while its tests still wait, for example for a machine in the declared hardware scope.
+
+| Milestone | What it delivers |
+|---|---|
+| [M0](#m0-toolchain-and-engineering-foundation) | The foundation: the pinned Rust toolchain, the build tool, CI, and the project's records |
+| [M1](#m1-bootable-framekernel) | Its own UEFI loader starts its own kernel, with diagnostics |
+| [M2](#m2-cpu-and-memory) | Processor set-up, exceptions, interrupts, and physical and virtual memory |
+| [M3](#m3-smp-and-scheduler) | Every processor in use, threads that are preempted, synchronization and scheduling |
+| [M4](#m4-processes-and-ipc) | Isolated user programs, system calls, capabilities, and messages between programs |
+| [M5](#m5-storage) | PCIe, device memory protection (IOMMU), NVMe disks and the first filesystem |
+| [M6](#m6-native-runtime) | The native executable format, its loader, and the runtime programs are written against |
+| [M7](#m7-native-packaging) | Signed packages for programs, installers and drivers, with installation and rollback |
+| [M8](#m8-native-graphics) | The native UI toolkit, the compositor and the first graphical programs |
+| [M9](#m9-installable-operating-system) | Installation media, the installer, first-run setup and system settings |
+| [M10](#m10-connectivity-and-laptop-support) | USB, USB4 and Thunderbolt, networking, audio, power and peripherals |
+| [M11](#m11-graphics-acceleration-and-compute) | Native GPU and NPU support |
+| [M12](#m12-system-updates-and-recovery) | Signed atomic updates, rollback and recovery |
+| [M13](#m13-production-qualification) | Security review, performance and reliability tests, and qualification on real hardware |
+
+[The Server edition](#the-server-edition) follows the same milestones; its own work (remote administration, remote desktop, service management and hardware health) starts after M9.
+
+**Where each milestone stands:**
+- The table below says which milestones' tests are accepted, and which are done.
+- Each milestone's section gives its state word.
+- [`PROGRESS.md`](../PROGRESS.md) counts its requirements by state, and is regenerated with every change.
+
+The rest of this page is the detail the project's gates read: each milestone's exit tests, and the requirements each one completes.
+
+## The roadmap's record
+
 | | |
 |---|---|
 | Required by | CLAUDE.md §82: "Do not mark a milestone complete without its exit tests. Each milestone's exit tests are listed in `docs/ROADMAP.md` before it is marked done (decision item 122)." |
