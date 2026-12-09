@@ -1508,6 +1508,9 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **Review.** The stop orders device access before memory (IOMMU and DMA), so its batch is sensitive under item 485: one independent AI review, commissioned by the coordinating session. No person.
     - **2026-12-08: built** by lane A on `claude/lane-a-t291`, from `main` at `cbce8655`: S1 to S3 as above, with controls C291-1 and C291-2. The entry under "Task contracts" holds the order, the controls and the gates. Not on `main`. **No person has reviewed it.**
     - **2026-12-08: an AI review, and the first post gated.** One independent AI review under item 485, with a second reader, found no memory-safety or DMA-safety bug. Its finding 1, the receive thread's first post made without the transmit ring's lock, was ruled R291-1 to R291-6 by the coordinating session and closed at `894c488f`. Not on `main`.
+292. **The TSA boot line under a hypervisor (ADR-0017 Amendment 3; decision items 482 and 516; the Chief Researcher's ledger of 2026-12-05, §4 to §6). Numbered by the coordinating session on 2026-12-08; lane A.**
+    - **What.** On AMD's family 1Ah with no VERW_CLEAR under a hypervisor, the line says the mitigation cannot be confirmed, as the hypervisor may hide the bit, and not "NOT mitigated". Bare metal and family 19h keep their words. Wording only: nothing the kernel does changes. ADR-0017 Amendment 3's point 4 is narrowed to AMD's own claim (owner item 516, the Founder session's word of 2026-12-08).
+    - **2026-12-08: built** by lane A on `claude/lane-a-t292`, from `main` at `bb01af54`: the code at `3b0e6399`, with controls C292-1 and C292-2. The entry under "Task contracts" holds the cases, the controls and the gates. The records add point 4's text, accepted as item 516. Not on `main`. **No person has reviewed it.**
 
 ## Waiting on the owner
 
@@ -15940,3 +15943,78 @@ No boot can catch either plant: the window needs the stop to fall between the th
 | Performance constraints | Within CL72: once a boot, in the proof alone |
 | Required tests | The three host tests; C291-1, C291-2, C291-3a and C291-3b, each Clippy-clean and reaching its own path; the gates above |
 | Acceptance | Each control fails without its fix; `boot-test`, `boot-other-network` and `package-test` pass; the gates pass. Met at `b122ee34`, and at `894c488f` after the review's ruling, under QEMU only. No person has reviewed it |
+
+### 292. The TSA boot line under a hypervisor (ADR-0017 Amendment 3; decision items 482 and 516; the Chief Researcher's ledger of 2026-12-05, §4 to §6; CLAUDE.md §1's "Report verified completion", §24, §58)
+
+Built by lane A on `claude/lane-a-t292` on 2026-12-08, cut from `main` at `bb01af54`, under the coordinating session's contract (`t292-contract.md`) and the Founder session's usage rule for the week. Its commits:
+- `3b0e6399`, the code and its tests;
+- then these records, with ADR-0017 Amendment 3's point 4 and its note, and owner item 516's entry in the decision sheet.
+
+**No person has reviewed it.**
+
+**Why.** On AMD's family 1Ah, a processor open to a variant of TSA that does not report VERW_CLEAR got the line "NOT mitigated" under a hypervisor too. The Chief Researcher's ledger (§5 and §6, read at `c28fd72f` with `git show`) found that AMD's documents support only "not reported" there. A guest sees what its hypervisor chooses to show. It cannot tell a host without AMD's microcode from a hypervisor that hides the bit, and AMD gives a guest no other test. No AMD document and no other system's code was read for this item.
+
+**What it does.** Wording only.
+- **The cases:**
+  - **Family 1Ah under a hypervisor** (CPUID.01H:ECX[31]), open to a variant, with no VERW_CLEAR: the boot line's TSA part ends `VERW_CLEAR not reported: cannot be confirmed, as the hypervisor may hide the bit; VERW executed all the same; if the host lacks AMD's microcode, the remedy is the host's`.
+  - **Family 1Ah on bare metal:** keeps "NOT mitigated" and its remedy, the machine's firmware or AMD's microcode.
+  - **Family 19h:** keeps condition G's text, hypervisor or not.
+  - **A processor that reports VERW_CLEAR, or is open to nothing:** reads as before.
+- **How:** `speculation::Tsa` keeps the hypervisor bit (`hosted`), and the recorded plan holds it in bit 37. `kernel.rs`'s `prove_speculation` prints the line from each processor's record, so the bit has to survive it.
+- **Unchanged:**
+  - which processors execute VERW;
+  - the system-wide word;
+  - `mitigated()`;
+  - `Lack::VerwClear`;
+  - the "speculation controls" proof and its verdict;
+  - the alpha page's rows, which come from the recorded controls and not from this line.
+- **Where the line shows:** the serial log only, which is the tester's `arnava-log.txt`. ALPHA_SCREENS and START-HERE do not carry it, so no tester words went to item 472.
+
+**Tests.** Four host tests in `speculation.rs`, one for each case, each reading the line through the record as the kernel prints it:
+- `tsa_on_family_1ah_under_a_hypervisor_without_the_bit_cannot_be_confirmed`: the new words, never "NOT mitigated", for three sets of open variants. What the kernel does is the same as on bare metal. That covers which variants are open, VERW, `mitigated()`, the word from the boot processor and from another, and the lack of VERW_CLEAR.
+- `tsa_on_family_1ah_on_bare_metal_without_the_bit_is_not_mitigated`.
+- `tsa_on_family_1ah_with_the_bit_is_the_same_under_a_hypervisor`, and open to nothing either way.
+- `tsa_on_family_19h_keeps_condition_g_under_a_hypervisor`.
+
+`tsa_survives_its_record` now covers both sides of the hypervisor bit.
+
+The hypervisor bit already changes other facts of the plan, such as LFENCE's, so the tests compare only TSA's.
+
+**The controls,** at `3b0e6399`, 23:53 to 23:54 UTC on 2026-12-08, in a fresh export under W's `cargo xtask exclusive`.
+- Each plant passed Clippy with `-D warnings` on the host (`--lib --tests`) and on the kernel's target. Each log shows origin-frame checked again.
+- The export without a plant passed the 20 speculation tests.
+
+| Control | Planted | Result |
+|---|---|---|
+| C292-1 | The hypervisor bit ignored in the line's words: the old wording | 19 passed and 1 failed, exactly `tsa_on_family_1ah_under_a_hypervisor_without_the_bit_cannot_be_confirmed` |
+| C292-2 | The hypervisor bit not kept in the record, from which the line is printed | 18 passed and 2 failed, exactly that test and `tsa_survives_its_record` |
+
+**The gates,** at `3b0e6399`. They ran on the development Mac (QEMU 11.1.3's software processor, AC power, rustc 1.100.0), in one turn of the lock from 23:54 UTC on 2026-12-08 to 00:19 UTC on 2026-12-09. Each step ran under a time limit that stops its process group, and the tree stayed clean throughout.
+- **Quick gates:** all 31 passed (the keeper's script), in 45 s.
+- **Build:** `cargo xtask build` passed.
+- **Host tests:** the kernel's 768 passed and 1 ignored, and its 3 doc tests passed; origin-frame's 482 passed and 1 ignored; xtask's 982 passed and 2 ignored.
+- **`cargo xtask check`:** passed in 1178 s, with 3913 passed and 34 ignored.
+- **`boot-test`:** passed, 19 of 19 scenarios. The kernel boot's verdict is as before: "85 of 86 proofs passed; failed: speculation controls", the failure expected under QEMU's software processor. Its seven speculation lines read "TSA: open to nothing", so no boot here prints the new words.
+- **`package-test`:** passed in 88 s.
+
+`boot-matrix` was not run: this item changes words that no machine on this Mac prints. The batch head's CI runs the matrix, and its KVM guests on AMD's family 1Ah are where the new words show.
+
+**Performance cost (ADR-0018 V3):** none. There is one more bit in each processor's record, written once at boot, and nothing on the exit, idle or switch paths.
+
+**Limits.**
+- **Under QEMU's software processor only,** on this Mac. CI's KVM guests on AMD's processors show the new words once a batch carries the item. No physical machine (§74).
+- **What a guest's line can say.** Under a hypervisor that hides VERW_CLEAR from a host that has AMD's microcode, the line says "cannot be confirmed", which is true. It cannot say more, and the proof still fails there, as condition F expects.
+- **Family 1Ah outside AMD's ranges.** The kernel decides by the bits, not by the model ranges AMD lists (models 00h to 4Fh and 60h to 7Fh). Suppose a family-1Ah processor outside them reports none of the three "not vulnerable" bits and no VERW_CLEAR. It is read as open to every variant: it executes VERW and gets the line above. That is a wrong verdict, and a cost in time, but not a gap in protection. AMD does not say what such a processor reports, and whether one exists is not known (the ledger, §6 item 3).
+- **ADR-0017 Amendment 3's point 4.** Lane A drafted the text, and the Founder session accepted it as written on 2026-12-08, through the coordinating session (owner item 516, under item 440). It now says that AMD's mitigation needs AMD's microcode first, in place of "without AMD's microcode, VERW clears nothing", which was stronger than AMD's words (the ledger, §6 item 1). It also gives the boot line's three cases, and this limit.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 292 |
+| Objective | The TSA boot line says only what the kernel can know: under a hypervisor, family 1Ah's missing VERW_CLEAR cannot be confirmed |
+| Source ownership | `framekernel/frame/src/speculation.rs` and its host tests; ADR-0017 Amendment 3's point 4 (item 516); the records (TASKS, SOURCE_PROVENANCE, the row A17-Am3, item 516's entry in OWNER_DECISIONS) |
+| Architecture contract | ADR-0017 Amendment 3, decision items 482 and 516; `t292-contract.md`. No ABI or format change |
+| Relevant specifications | The Chief Researcher's ledger, §4 to §6, at `c28fd72f`. No AMD document was read |
+| Security invariants | No new `unsafe` and no asm. Nothing the kernel does changes, and the verdict is never "protected" where the processor has not said it can be |
+| Performance constraints | None: the record only |
+| Required tests | The four host tests; C292-1 and C292-2, each Clippy-clean; the gates above |
+| Acceptance | C292-1 fails exactly the new test, and the gates pass, under QEMU only. No person has reviewed it |
