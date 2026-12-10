@@ -725,6 +725,13 @@ fn prose(t: &Text, i: usize, mut end: usize, case: Case) -> Result<Verdict> {
             {
                 return Ok(possessive(bytes, i, end + mark.len(), mark == "'"));
             }
+            // "compatible with ORIGINS': BSD": a possessive whose noun is left out, or a quote's
+            // close with no opening beside the name. Neither reads right as the full name.
+            if rest.starts_with(mark.as_bytes()) && !letter(mark.len()) {
+                return Ok(Verdict::Judge(
+                    "a possessive with its noun left out, or a closing quote",
+                ));
+            }
         }
     }
     if rest.first() == Some(&b'-') && letter(1) {

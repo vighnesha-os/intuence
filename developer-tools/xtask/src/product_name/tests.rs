@@ -355,6 +355,10 @@ fn a_sentence_that_cannot_take_the_full_name_is_left_for_a_person() {
             "\"Origins\" in title case: the English word or the old name",
         ),
         ("Originfoo", "the name joined to a word"),
+        (
+            "a licence compatible with ORIGINS': BSD",
+            "a possessive with its noun left out, or a closing quote",
+        ),
         // ORIGINFS standing alone takes the set's magic.filesystem; joined, it is left.
         (
             "the ORIGINFSx magic",
