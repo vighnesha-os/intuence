@@ -4,7 +4,7 @@ CLAUDE.md §1 makes 100% coverage of approved requirements the completion target
 
 | | |
 |---|---|
-| Directive revision | 7.10 |
+| Directive revision | 7.11 |
 | Version | The matrix is versioned with the repository: a commit's matrix is checked against that commit's directive, ADRs and tree. |
 | The figure | Printed by `cargo xtask requirements-gate`, and not written here, so it cannot go stale. |
 | Evidence so far | Host tests, QEMU, and guests under KVM in CI. On a physical machine only Origin's loader has run: three boots of a rented bench server on 2026-11-20, outside the declared scope (`docs/hardware/records/2026-11-20-latitude-m4-metal-small.md`). The kernel is not shown to have run there, and no row's evidence is that record (CLAUDE.md §74; decision item 233). |
@@ -99,25 +99,25 @@ A row quotes a statement. The directive's headings, its code blocks (§8's `rust
 
 | Part | Headings and code blocks |
 |---|---|
-| 00 | 5016f26563934be42f5b4f9b505758b6e267c7f6d96bbd3f98841328b2692746 |
+| 00 | 15ec2fef65ba78504dd581e830114ffa9b226115b57fdd11f94a44367f349c7a |
 | 01 | 9574396467ce88db554ffc3f9463d575fadd2d4a78e739c7e2f9c8ab2f8e252f |
-| 02 | 2c491e2346004aaa65912d9f05cb94e384bbefa396ecc00096dea308f2c5b65f |
-| 03 | fecae2e6ebdf3ebf3cc15346d23052ec9feb572e845627ec5d1236dfaff0510f |
+| 02 | 0fc357074d398a6a92b6df22615f45314c45c5218725249180c24150b0e8bf5f |
+| 03 | 1baf9227f92dd3bb22eca681e089e4dc495584d04debad70ce4a0bb5edbecc6e |
 | 04 | 0c31aadbb4e67324b30a914452e8fb910f3ae2910c0c95da512ec18a0d316935 |
-| 05 | f15e93f0ebb0190897ae98b3d1f38ade3d22966fb7bde3dd444b8edd12a09fc3 |
+| 05 | 2140b77afe72fa01aa4932cdadae16700e20cbf334c88a583414f21558acbbc6 |
 | 06 | 0727dd4c05d1e5b9d06349d50ea10275424260949f1e0e5ede3f1f11c53db918 |
 | 07 | 76eafee36394c6391c5b2645005aa7d409b69ec228a71df1539c7ae7aaf8489d |
 | 08 | c1fae620c99305460bdca8acb6ba87ed048b5010af7be38c6bd656d6368a0268 |
-| 09 | 4c9394b8e0d037d35446544d8ce39670f3311b0cd16759ba160806791a4db3bc |
-| 10 | 90531133b03aafff257bd4a0adc99116296c4cd85b5e83ad5b6ffbee46e87386 |
+| 09 | 82b0285f9a3046002a19fc5f06bd1386050dd1ee2bc01f557c5defb219c84f9e |
+| 10 | 0332334d8453b7c9744f2b6d02989dba8eac20c6880b621b3005de136bfba630 |
 | 11 | 7e08edbdda7b69aa4fe9f29df35881cd940900621b344903f2a5d54f167b6062 |
 | 12 | ba9a64354cfa536144fc4db510b3bafa08f7214027919fc7b174ecd84806fa13 |
 | 13 | 7672b9b030938006495901222993d738724455d8bfb74ebb62e86ad386edc551 |
 | 14 | 224a445a3fd7c0c441625ad45f722e4665a5fdecdb5bd03c01365a3278345c99 |
-| 15 | bd32448d360450b497a7fe703c404f105f5cd4acd6feaa038a0d135ef630908b |
+| 15 | 37f071277ab5a139f0bd8a81c41771dbf2e55211ea5c3ffab97d0e970ad295c8 |
 | 16 | ff95730353156b1a0c4288535e73052866023a6a4e6429980358a1cd61e75fc2 |
 | 17 | 3f01f61de978143238058df16eb60f850d0cb390330e486d2b0ddb154051c193 |
-| 18 | eaf354a4f87ec9fc1de593d108cf3b2e8a4be31bf0497a8b5271a57d87fab942 |
+| 18 | af0e96c63ae7f0bfaef4a84e4a42d28aca30db85f5307839391b2e79ae2ee372 |
 | 19 | 4bc703e94e3122c59df2beb2c93b9a2f0d02109d4d6874472255dcb036f5e5f4 |
 | 20 | 85e1453a710b02df34d8760c6d774d407ec4b617b87af3f798d0a69e5e685388 |
 | 21 | 6670da65798f7994914b091f524374f1eb2308d2fd8e26efadd7074ffe3caf45 |
@@ -215,7 +215,7 @@ Every answered item of `docs/engineering/OWNER_DECISIONS.md` is named in the "De
 | 519 | none | Intuence is the product's name, adopted after the attorney's search of the Trademark Registry: the owner's words. A decision of naming, as item 515. |
 | 520 | none | An application for Intuence has been submitted to the registry: the owner's report. A record of a legal step, which no row carries. |
 | 521 | none | The name is public, and the rename runs as TASKS item 263 under item 432's contract: the owner's words. A decision of naming and of order, which no row carries. |
-| 522 | none | The product's full name is Intuence Operating System, never "Intuence OS": the owner's words. A rule of naming, which no row carries. |
+| 522 | none | The product's full name is always Intuence Operating System, never shortened: the owner's words. A rule of naming, which no row carries. |
 | 524 | none | The repository's address becomes `vighnesha-os/intuence`, renamed by the owner on 2026-12-10, in two steps: the owner's words. A decision of naming, which no row carries. |
 | 531 | none | The public site says Intuence Operating System now, before the rename runs: the owner's words. Carried out by pull request 328. A decision about the public site, which no row carries. |
 | 532 | none | Until the weekly reset on 2026-12-16, no session checks usage before a step: the owner's words. A rule of working for one week, which no row carries. |
