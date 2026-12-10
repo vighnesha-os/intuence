@@ -445,6 +445,14 @@ fn the_kept_forms_stay() {
             "developer-tools/public-index/test_build.py",
             "self.assertNotIn(\"Arnava\", shown)",
         ),
+        (
+            "CLAUDE.md",
+            "The product was called Origin OS until 2026-11-30 and ORIGINS OS until 2026-12-09; public pages used Arnava OS from 2026-12-02 (owner items 423, 424, 449 and 519 to 522).",
+        ),
+        (
+            "CLAUDE.md",
+            "Revision 7.10 (2026-11-30) named the product ORIGINS OS, in place of Origin OS (items 423 and 424; TASKS item 215).",
+        ),
     ] {
         assert!(refused(path, s).is_empty(), "{s}: {:?}", judged(path, s));
         assert!(left(path, s).is_empty(), "{s}");
@@ -1094,14 +1102,49 @@ fn scratch(name: &str) -> PathBuf {
 }
 
 #[test]
+fn the_tools_own_code_names_no_crate_the_run_renames() {
+    // The tool's own files are kept whole, so a crate path in their code would not follow the
+    // rename, and the renamed xtask would not build (round 14's first attempt, 2026-12-10).
+    for file in ["src/product_name.rs", "src/product_name/formats.rs"] {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(file);
+        let code = std::fs::read_to_string(&path).unwrap();
+        for (n, line) in code.lines().enumerate() {
+            let line = line.split("//").next().unwrap_or_default();
+            for at in line.match_indices("origin_").map(|(at, _)| at) {
+                let rest = &line[at..];
+                let name_end = rest
+                    .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+                    .unwrap_or(rest.len());
+                let quoted = line[..at].matches('"').count() % 2 == 1;
+                assert!(
+                    quoted || !rest[name_end..].starts_with("::"),
+                    "{file}:{}: a crate path the run renames: {line}",
+                    n + 1
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn the_gate_refuses_the_short_form_outside_its_rule() {
     let dir = scratch("product-name-short-form");
     std::fs::write(dir.join("README.md"), "the Intuence OS kernel\n").unwrap();
     std::fs::write(dir.join("b.md"), "Intuence OSes are not a form\n").unwrap();
+    // The directive states the rule, and the matrix quotes it: the short form inside those words
+    // stands, and the same line's other short form does not.
+    std::fs::write(
+        dir.join("c.md"),
+        "Its full name is always \"Intuence Operating System\", never \"Intuence OS\" (item 522).\n\
+         never \"Intuence OS\" here, but the Intuence OS kernel\n",
+    )
+    .unwrap();
     let err = gate(&["--root", &dir.to_string_lossy()]).unwrap_err();
     std::fs::remove_dir_all(&dir).unwrap();
     assert!(err.contains("README.md:1: \"Intuence OS\""), "{err}");
     assert!(!err.contains("b.md:1"), "{err}");
+    assert!(!err.contains("c.md:1"), "{err}");
+    assert_eq!(err.matches("c.md:2: \"Intuence OS\"").count(), 1, "{err}");
 }
 
 #[test]

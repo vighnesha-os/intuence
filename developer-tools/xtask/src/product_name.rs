@@ -258,6 +258,16 @@ fn form_at(bytes: &[u8], i: usize, form: &[u8], end: End) -> bool {
     }
 }
 
+/// Whether the short form `form` at `at` stands inside the words that state its rule
+/// ([`table::SHORT_FORM_RULE`]), which the directive and the matrix may quote.
+fn in_rule(bytes: &[u8], at: usize, form: &[u8]) -> bool {
+    let rule = table::SHORT_FORM_RULE.as_bytes();
+    rule.windows(form.len())
+        .position(|w| w == form)
+        .and_then(|offset| at.checked_sub(offset))
+        .is_some_and(|start| bytes.get(start..start + rule.len()) == Some(rule))
+}
+
 /// Whether the occurrence at `i` is the bare word: no identifier byte, `-` or `/` touching it,
 /// not the first part of a dotted name (`word.core`), though `word.0` is the bare word, and not
 /// opening a string (`"word …"` is sample text, the product's).
@@ -1229,7 +1239,7 @@ const KEPT_LINES_HEAD: &str = "\
 /// The hash a dated record's kept line is listed under: the first 16 bytes of the SHA-256 of its
 /// text, without its line end, in hex.
 fn line_hash(text: &[u8]) -> String {
-    crate::reproducible::hex(&origin_crypto::Sha256::digest(text)[..16], "")
+    crate::reproducible::hex(&crate::reproducible::sha256(text)[..16], "")
 }
 
 /// The lines of `bytes`, each as (where it starts, its text without the line end).
@@ -2771,6 +2781,7 @@ pub(crate) fn gate(args: &[&str]) -> Result {
                     && !bytes
                         .get(at + form.len())
                         .is_some_and(u8::is_ascii_alphanumeric)
+                    && !in_rule(&bytes, *at, form)
             }) {
                 let (line, text) = line_of(&bytes, &starts, at);
                 let text: String = text.chars().take(120).collect();

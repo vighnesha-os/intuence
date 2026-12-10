@@ -47,6 +47,9 @@ pub(super) const SHORT_FORM_ALLOWED: &[&str] = &[
     "developer-tools/xtask/src/product_name.rs",
     "developer-tools/xtask/src/product_name/*.rs",
 ];
+/// The words in which the directive states item 522's rule (7.11's Revision line), which the
+/// matrix quotes: the short form may stand inside them, in any file.
+pub(super) const SHORT_FORM_RULE: &str = "never \"Intuence OS\"";
 /// The prefix of the six components' names (ruling 1).
 pub(super) const COMPONENT_PREFIX: &str = "Intuence";
 /// The filesystem (ruling 2).
@@ -427,11 +430,46 @@ pub(super) const KEPT: &[Keep] = &[
         },
     },
     // Item 424 part 4: the directive says once what the product was called, and the
-    // requirements matrix quotes that statement.
+    // requirements matrix quotes that statement. 7.11 says it on its Product line and at the head
+    // of its Revision line, with each earlier name (the coordinating session's hand parts,
+    // 2026-12-10). A form keeps the occurrence its first name stands on, so each name has a form
+    // of its own. One entry name for 7.10's line and 7.11's, so neither is stale without the other.
     Keep {
-        name: "the directive's line on the old name (part 4)",
+        name: "the directive's lines on the earlier names (part 4; 7.11)",
         scope: Scope::Form {
             text: "was called Origin OS until 2026-11-30",
+            files: &["CLAUDE.md", "docs/requirements/directive-00-header.md"],
+            end: End::Any,
+        },
+    },
+    Keep {
+        name: "the directive's lines on the earlier names (part 4; 7.11)",
+        scope: Scope::Form {
+            text: "and ORIGINS OS until 2026-12-09",
+            files: &["CLAUDE.md", "docs/requirements/directive-00-header.md"],
+            end: End::Any,
+        },
+    },
+    Keep {
+        name: "the directive's lines on the earlier names (part 4; 7.11)",
+        scope: Scope::Form {
+            text: "public pages used Arnava OS from 2026-12-02 (owner items",
+            files: &["CLAUDE.md", "docs/requirements/directive-00-header.md"],
+            end: End::Any,
+        },
+    },
+    Keep {
+        name: "the directive's lines on the earlier names (part 4; 7.11)",
+        scope: Scope::Form {
+            text: "named the product ORIGINS OS, in place of",
+            files: &["CLAUDE.md", "docs/requirements/directive-00-header.md"],
+            end: End::Any,
+        },
+    },
+    Keep {
+        name: "the directive's lines on the earlier names (part 4; 7.11)",
+        scope: Scope::Form {
+            text: "in place of Origin OS (items 423 and 424",
             files: &["CLAUDE.md", "docs/requirements/directive-00-header.md"],
             end: End::Any,
         },

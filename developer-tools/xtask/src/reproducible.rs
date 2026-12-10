@@ -702,6 +702,12 @@ fn pe_time_stamp(image: &[u8]) -> Option<Range<usize>> {
     (end <= image.len()).then_some(start..end)
 }
 
+/// The SHA-256 of `bytes`, for a module that may not name the crypto crate: the rename tool's
+/// own files are kept whole while the crate's name changes (TASKS item 263).
+pub(crate) fn sha256(bytes: &[u8]) -> [u8; 32] {
+    origin_crypto::Sha256::digest(bytes)
+}
+
 /// `bytes` in hexadecimal, two digits each, with `between` between them.
 pub(crate) fn hex(bytes: &[u8], between: &str) -> String {
     bytes
