@@ -92,12 +92,12 @@ After that, the loader calls nothing in the firmware.
 
 ### B7. Boot trust anchor (decided 2026-11-07; default order reversed by Amendment 1, 2026-11-10)
 **Both, in this order of preference for shipping:**
-1. **Default: a first stage signed under Microsoft UEFI CA 2023.** A minimal first-stage loader carries the Microsoft signature so Intuence Operating System boots on stock PCs with Secure Boot on. That stage trusts nothing but the system's own release keys: it verifies the Origin loader and every later stage with the VNBF hybrid suite (Ed25519 + ML-DSA-87, ADR-0001 D3), so Microsoft's key vouches only for the first stage. The annual audit the CA requires is a cost to plan for.
-2. **Supported: Origin-owned machines.** OEMs and users may enroll the project's keys in the firmware's `db` (and remove others), which drops the Microsoft link entirely; the same Intuence Operating System chain applies from the first stage on.
+1. **Default: a first stage signed under Microsoft UEFI CA 2023.** A minimal first-stage loader carries the Microsoft signature so Intuence Operating System boots on stock PCs with Secure Boot on. That stage trusts nothing but the system's own release keys: it verifies the system's loader and every later stage with the VNBF hybrid suite (Ed25519 + ML-DSA-87, ADR-0001 D3), so Microsoft's key vouches only for the first stage. The annual audit the CA requires is a cost to plan for.
+2. **Supported: machines with the project's own keys.** OEMs and users may enroll the project's keys in the firmware's `db` (and remove others), which drops the Microsoft link entirely; the same Intuence Operating System chain applies from the first stage on.
 3. **Developer mode (B8)** stays for unsigned development images and never ships.
 
-*Alternatives:* Microsoft signing only (no Origin-owned option), or Intuence Operating System enrollment only (most PCs could then not boot Intuence Operating System without changing firmware settings).
-*Consequences:* the first stage stays small and changes rarely (each change needs a new Microsoft signature); Secured-core PCs, which may not trust the third-party CA by default, need the Origin-owned path or a firmware setting. Obtaining the signature is a business step outside the code.
+*Alternatives:* Microsoft signing only (no option with the project's own keys), or Intuence Operating System enrollment only (most PCs could then not boot Intuence Operating System without changing firmware settings).
+*Consequences:* the first stage stays small and changes rarely (each change needs a new Microsoft signature); Secured-core PCs, which may not trust the third-party CA by default, need the path with the project's own keys, or a firmware setting. Obtaining the signature is a business step outside the code.
 
 ### B8. Developer mode
 A loader built with the `developer-mode` feature accepts an unsigned KRN image and says so on the console. The `xtask` boot test builds this variant.
@@ -111,7 +111,7 @@ Developer mode is a build feature, never a runtime choice. A developer-mode load
 - QEMU + OVMF proves this path end to end. Physical hardware is still unproven (CLAUDE.md §74).
 - The kernel's signature is verified (B2 step 3), but no protection against physical tampering exists yet: there is no release key, and the loader itself is not checked until B7's first stage exists.
 
-## Amendment 1 (2026-11-10): Origin-owned keys first
+## Amendment 1 (2026-11-10): the project's own keys first
 
 *Accepted by the owner on 2026-11-10, as recommended (decision sheet item 78; CLAUDE.md §18, §19, §58).*
 

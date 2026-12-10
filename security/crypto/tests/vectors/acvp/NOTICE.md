@@ -6,7 +6,7 @@ server, <https://github.com/usnistgov/ACVP-Server>, commit `975de31eb83d87039ec8
 directory `gen-val/json-files/`. NIST is the source of these vectors.
 
 They are test data for the host-only tests in `security/crypto/tests/kat/`, and are not part of
-the Origin OS runtime.
+the system's runtime.
 
 ## What Intuence Operating System changed
 

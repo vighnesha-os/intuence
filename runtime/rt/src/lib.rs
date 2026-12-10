@@ -1,4 +1,4 @@
-//! The Origin runtime for Rust programs in ring 3 (task S4-1; CLAUDE.md §11, §44; ADR-0005 P6).
+//! The system's runtime for Rust programs in ring 3 (task S4-1; CLAUDE.md §11, §44; ADR-0005 P6).
 //!
 //! What a `no_std` program needs from Intuence Operating System before it can run, and nothing more:
 //!

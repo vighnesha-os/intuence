@@ -317,8 +317,8 @@ prove.</p></div></div></section>
 <li><a href="{doc}SECURITY.md">Report a security problem privately</a>, never in a public issue.</li>
 <li><a href="{SPONSORS}">Sponsor the work</a> on GitHub.</li>
 </ul>
-<p class="muted">The project was first called Origin OS, then ORIGINS, and its public pages used Arnava OS. Many of the
-repository's files still carry those names. They change in one later step.</p></div></section>
+<p class="muted">The project was first called Origin OS, then ORIGINS, and its public pages used Arnava OS. Records written
+before the rename keep those names, and the rest of the repository carries the new ones.</p></div></section>
 
 <section id="files"><div class="wrap"><h2>Browse the files</h2>
 <p>{count:,} public files of the project, as plain pages that need no JavaScript: source, design decisions, specifications and

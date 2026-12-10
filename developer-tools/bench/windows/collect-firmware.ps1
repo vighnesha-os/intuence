@@ -1,8 +1,8 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-Collects this machine's firmware tables for the Origin OS project (TASKS item 169; owner items
-381 and 382).
+Collects this machine's firmware tables, for the development of Intuence Operating System
+(TASKS item 169; owner items 381 and 382).
 
 .DESCRIPTION
 Reads, and only reads:

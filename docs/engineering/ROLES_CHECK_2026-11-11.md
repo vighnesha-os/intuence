@@ -15,7 +15,7 @@ The text holds up. Every part of the directive but two has a role. No role contr
 
 What is missing is of five kinds:
 
-1. **Two subjects that have a part or a section of the directive to themselves have no owner:** original source and provenance (Part II), and the NPU with the Origin Compute API (§37).
+1. **Two subjects that have a part or a section of the directive to themselves have no owner:** original source and provenance (Part II), and the NPU with the system's Compute API (§37).
 2. **Two rules the design review made strict are in no role:** how the SDK-only rule is enforced (§48), and the GUI as a security boundary (§52).
 3. **About thirty smaller subjects the directive names are named by no role.** Most can be read into a wider phrase; a few cannot.
 4. **Five wordings of the first text were clearer** than what replaced them.
@@ -60,7 +60,7 @@ The directive gives this a priority (P4), a whole part (§3–§7), an agent (§
 
 P5 names NPUs. §37 is a section, §77 has an agent for it (14), §49 lists Compute, and M11 is "graphics acceleration and compute". In the roles it is the last three words of role 13: "supported compute accelerators". No role names accelerator discovery, tensors, a model runtime or the CPU fallback.
 
-> 52. Compute and AI Accelerator Architect. Own the Origin Compute API, accelerator discovery, tensor memory, data transfer, asynchronous execution, scheduling across CPUs, GPUs, and NPUs, and model-runtime integration. Report device capabilities truthfully and qualify CPU fallback, error recovery, and firmware dependencies.
+> 52. Compute and AI Accelerator Architect. Own the system's Compute API, accelerator discovery, tensor memory, data transfer, asynchronous execution, scheduling across CPUs, GPUs, and NPUs, and model-runtime integration. Report device capabilities truthfully and qualify CPU fallback, error recovery, and firmware dependencies.
 
 ### 3. Role 19: the SDK-only rule's enforcement
 
@@ -100,7 +100,7 @@ ADR-0014 S7 makes hardware health one of the four interfaces the Server edition 
 | 7 | "ACPI runtime evaluation" | Battery, thermal zones, the lid and power button, and the embedded controller (§67) are described on most machines by code in the firmware's ACPI tables, which the system must run. Neither a role, a section nor an ADR names that interpreter. It runs firmware-supplied code, so it needs an ADR of its own before M10 |
 | 12 | "the firewall, TLS integration, and VPN interfaces" | §54, §58 |
 | 17 | "side-channel and constant-time analysis, and secret zeroization" | §59 |
-| 18 | "the Origin runtime library and the route to Rust `std`" | §11, §44 |
+| 18 | "the system's runtime library and the route to Rust `std`" | §11, §44 |
 | 21 | "session locking, user switching, administrative authorization, and device ownership" | §57 |
 | 25 | "continuous integration and the automated gates" | The header, §8, and every rule that says "a gate checks" |
 | 26 | "private vulnerability reports and coordinated disclosure" | §6, §60. The first text's role 26 had "vulnerability response" |
@@ -216,8 +216,8 @@ CLAUDE.md 7.5 holds that text with the 47 changes listed below. They are Claude'
 | 15 | role 16 | "memory protection, DMA isolation," becomes "memory protection, exploit mitigations, DMA isolation," | security: W^X, ASLR, shadow stacks and guard pages (§14, §58) |
 | 16 | role 16 | Added at the end: "Accept no change that weakens a security invariant in exchange for performance or convenience." | security: priority P0 and final rule 16, as an authority |
 | 17 | role 17 | "side-channel assessment, and independent review" becomes "side-channel and constant-time assessment, secret zeroization, and independent review" | security: §59's list |
-| 18 | role 18 | Added at the end: "Own the Origin runtime library and the route to Rust `std`. Keep system-call numbers private to each release, with the system libraries' C ABI as the stable binary interface, and verify each native image before parsing it." | SDK, security: the runtime library had no owner (§44); the stable interface (§42); verify before parse (VNBF-R1) |
-| 19 | role 19 | "documentation, and API evolution. Define capability discovery," becomes "documentation, and API evolution. Define each interface once in the Origin interface language, generate its bindings from that definition, and keep the C ABI stable and versioned. Define capability discovery," | SDK: one source of truth for every interface (ADR-0011) |
+| 18 | role 18 | Added at the end: "Own the system's runtime library and the route to Rust `std`. Keep system-call numbers private to each release, with the system libraries' C ABI as the stable binary interface, and verify each native image before parsing it." | SDK, security: the runtime library had no owner (§44); the stable interface (§42); verify before parse (VNBF-R1) |
+| 19 | role 19 | "documentation, and API evolution. Define capability discovery," becomes "documentation, and API evolution. Define each interface once in VIDL, the system's interface language, generate its bindings from that definition, and keep the C ABI stable and versioned. Define capability discovery," | SDK: one source of truth for every interface (ADR-0011) |
 | 20 | role 19 | Added at the end: "Enforce the SDK-only rule for every first-party client." | SDK: coverage had an owner, the ban on any other way in had none (§48) |
 | 21 | role 20 | "Own window management, desktop interaction, native controls, input responsiveness," becomes "Own Intuence UI: window management, desktop interaction, native controls, layout, event dispatch, themes, animation, clipboard, drag and drop, input responsiveness," | GUI: the rest of §50's toolkit |
 | 22 | role 20 | Added at the end: "Build every first-party graphical interface with Intuence UI, with no web view, browser engine, or foreign toolkit." | GUI: native means no HTML, Electron or browser process (§50) |

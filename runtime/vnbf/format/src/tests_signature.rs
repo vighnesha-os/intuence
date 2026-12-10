@@ -91,7 +91,7 @@ fn a_valid_block_parses_with_the_exact_statement_bytes() {
     assert_eq!(Suite::Oss1.mldsa_public_key_len(), 1952);
 }
 
-/// Errata EX2 and EX4: role 6, its context, and the suite of Origin's own keys.
+/// Errata EX2 and EX4: role 6, its context, and the suite of the project's own keys.
 #[test]
 fn the_boot_program_role_parses_with_its_suite_and_context() {
     let b = block(&[map(&entry(6, 2, 4627))]);

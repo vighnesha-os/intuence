@@ -10,7 +10,7 @@
 ## Context
 
 M4 has per-process address spaces, ring 3, one system-call gate and a fault-safe user copy (ADR-0003 K8). Everything above that is user-visible ABI: how a program names kernel objects, calls the kernel, receives results, starts, waits and talks to services. VNBF already decided three things this ADR must respect:
-- system-call numbers are private to each release, and only `system.core`'s code may issue system calls (syscall-origin pinning); the stable interface is the C ABI of the Origin system libraries;
+- system-call numbers are private to each release, and only `system.core`'s code may issue system calls (syscall-origin pinning); the stable interface is the C ABI of the system libraries;
 - the kernel never parses VNBF for userspace: the user-mode Loader Service maps images, and the kernel allows executable mappings only from sealed objects whose Merkle root is in the Code Integrity Table (CIT);
 - a process receives its initial capability handles in a start record.
 
@@ -64,7 +64,7 @@ There are no POSIX signals and no asynchronous upcalls. A fault in user mode sto
 Exiting, or being terminated through a `manage` handle, closes every handle the process holds, unmaps its memory and raises `TERMINATED`. Memory, handles and threads are accounted per process against quotas set by its creator (CLAUDE.md §26, §29).
 
 ### P12. Versioning
-The Origin userspace ABI version `{major, minor}` (a new `[compatibility] user-abi` key in `intuence-version.toml`, separate from the release version, VNBF-R8) is checked by the Loader Service against each image's `abi`. Because `system.core` ships in the same unified release as the kernel, system-call numbers may change between releases without breaking a single program.
+The system's userspace ABI version `{major, minor}` (a new `[compatibility] user-abi` key in `intuence-version.toml`, separate from the release version, VNBF-R8) is checked by the Loader Service against each image's `abi`. Because `system.core` ships in the same unified release as the kernel, system-call numbers may change between releases without breaking a single program.
 
 ## Consequences
 

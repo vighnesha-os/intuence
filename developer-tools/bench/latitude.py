@@ -778,10 +778,10 @@ def cmd_rental_a(args):
         read_machine(rental)
         console = rental.console
         if console:
-            rental.ssh("for p in 0 1 2 3; do echo ORIGIN-BENCH-MARK-ttyS$p | "
+            rental.ssh("for p in 0 1 2 3; do echo BENCH-SERIAL-MARK-ttyS$p | "
                        "sudo -n timeout 5 tee /dev/ttyS$p >/dev/null 2>&1; done", timeout=60)
             time.sleep(10)
-            marks = [p for p in range(4) if f"ORIGIN-BENCH-MARK-ttyS{p}" in console.text()]
+            marks = [p for p in range(4) if f"BENCH-SERIAL-MARK-ttyS{p}" in console.text()]
             (rental.dir / "sol-port.txt").write_text(f"markers seen on the serial console: {marks}\n")
             print(f"{stamp()} serial-over-LAN carries ttyS{marks}")
             if not args.no_reboot and now() < rental.deadline - 900:

@@ -7,7 +7,7 @@ is byte-identical on every run:
 
     python3 -I runtime/vnbf/verify/tools/make_fixture.py > runtime/vnbf/verify/tests/vectors/kernel-block.txt
 
-With `pairings`, it writes one block for each pairing of the roles of Origin's two boot-time
+With `pairings`, it writes one block for each pairing of the roles of the system's two boot-time
 keys with the two profiles they sign. All have the same key and both signatures of each are
 good, so only the check of the role or of the profile can refuse the two that must not pass:
 

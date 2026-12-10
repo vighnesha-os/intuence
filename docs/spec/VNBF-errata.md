@@ -177,7 +177,7 @@ Accepted by the Founder session under item 440: EX1 and EX2 as owner item 447, E
 
 | Key | Name | Type | Meaning | Refused |
 |---|---|---|---|---|
-| 6 | `abi` | `[major, minor]`, each a u16 (as A32) | The version of the Origin userspace ABI the image was built against: `user-abi` in `intuence-version.toml`, which is the version of `system.core`'s C interface (ADR-0005 P12). It is not the release's version. | Any other shape |
+| 6 | `abi` | `[major, minor]`, each a u16 (as A32) | The version of the system's userspace ABI the image was built against: `user-abi` in `intuence-version.toml`, which is the version of `system.core`'s C interface (ADR-0005 P12). It is not the release's version. | Any other shape |
 | 7 | `image_span` | uint, in bytes | The address space the image takes, from RVA 0. | Zero; not a multiple of 4,096; more than 2 GiB (2,147,483,648); a SEGMENT whose `mem_offset + mem_size` is past it |
 | 8 | `stack` | map of two uints in bytes, both required: 0 `reserve`, 1 `commit` | The first thread's stack: the address space it takes, and how much of that is committed when the process is made. | Either is zero, or not a multiple of 4,096; `commit` more than `reserve`; `reserve` more than 2 GiB, the most a carried program's stack may have today (`program::MAX_STACK_PAGES`) |
 

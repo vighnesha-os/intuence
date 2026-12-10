@@ -350,7 +350,7 @@ Named in CLAUDE.md §17, §19; ADR-0002. §17 baseline: S17-01. Implemented in: 
 | A02-B6: Entering the kernel | built |
 | A02-B7: Boot trust anchor (decided 2026-11-07; default order reversed by Amendment 1, 2026-11-10) | not started |
 | A02-B8: Developer mode | built |
-| A02-Am1: Origin-owned keys first | not started |
+| A02-Am1: the project's own keys first | not started |
 | A02-Am2: one line on the SPCR's UART before a halt after `ExitBootServices` | built |
 | A02-Am3: a bench build may call `ResetSystem` after `ExitBootServices` | built |
 | A02-Am4: a bench build may reset the machine with no firmware code | built |

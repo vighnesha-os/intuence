@@ -298,7 +298,7 @@ Given elsewhere by rule 3: hot-plug and external-device authorization (S31-12, S
 |---|---|
 | S82-06 | The milestone's own sentence |
 | A06-F1 to A06-F5 | IntuenceFS v0, the read-only bring-up format that never ships (ADR-0006) |
-| A06-M1 | ORIGINSFS v0's magic, ADR-0006 Amendment 1 (item 427), built by TASKS item 215's run |
+| A06-M1 | IntuenceFS v0's magic (ADR-0006 Amendment 1, item 427; then item 529), built by the rename (TASKS item 263) |
 | A07-I1 to A07-A9 | The IOMMU under VT-d and AMD-Vi (ADR-0007) |
 | S18-07, S18-08 | ADRs for the Driver ABI and the filesystem |
 | S28-11, S28-12, S28-16 | Memory-mapped files, the page cache, reclamation |
@@ -323,7 +323,7 @@ A19-Am2 was placed here on 2026-11-19 by the coordinating session under item 264
 
 ## M6. Native runtime
 
-**Accepted: decision item 262; `VNBF.md` §13 and §8.2 by item 267.** **State, 2026-12-03: partial.** In short: Rust programs with a start-up of ORIGINS' own run in ring 3 and reach the kernel only through `system.core` (TASKS items 41 and 47), two of them are examples for developers (item 256), and one draws on a lent screen (item 240). They are carried in the kernel's image: no loader reads a program's file yet (items 238, 241 and 244 to 248), and the runtime has no allocator, threads or files. No exit test is passed (matrix row S82-07).
+**Accepted: decision item 262; `VNBF.md` §13 and §8.2 by item 267.** **State, 2026-12-03: partial.** In short: Rust programs with a start-up of the system's own run in ring 3 and reach the kernel only through `system.core` (TASKS items 41 and 47), two of them are examples for developers (item 256), and one draws on a lent screen (item 240). They are carried in the kernel's image: no loader reads a program's file yet (items 238, 241 and 244 to 248), and the runtime has no allocator, threads or files. No exit test is passed (matrix row S82-07).
 
 §82: "Implement Intuence Operating System executable ABI, `.program` loader and native Rust user runtime." Scope: both editions, on hardware. Matrix row S82-07.
 
@@ -331,7 +331,7 @@ A19-Am2 was placed here on 2026-11-19 by the coordinating session under item 264
 |---|---|---|
 | M6-1 | The userspace ABI is written and versioned: calling convention, stack, registers, TLS, start-up, allocation, dynamic linking, shared libraries, unwinding, notifications, version negotiation, 64-bit only | S42-01 to S42-04, S42-07 to S42-16 |
 | M6-2 | The `.program` loader verifies and loads a VNBF executable, refuses malformed and hostile images, and is fuzzed | S43-01 to S43-14 |
-| M6-3 | The Origin runtime: start-up, allocation, threads, TLS, synchronization, files, time, standard I/O, async I/O, panics and shutdown | S44-01 to S44-07, S44-09 to S44-17 |
+| M6-3 | The system's runtime: start-up, allocation, threads, TLS, synchronization, files, time, standard I/O, async I/O, panics and shutdown | S44-01 to S44-07, S44-09 to S44-17 |
 | M6-4 | Userspace is built for its own target and never for Linux's APIs | S11-03 to S11-07 |
 | M6-5 | Starting a program is a capability, with the manifest gate, no interpreter in the base image and an empty environment by default (ADR-0011 Amendment 1) | S48-05 to S48-10 |
 | M6-6 | M6-1 to M6-5 on a physical machine in scope, with a record | the rows above |
@@ -552,7 +552,7 @@ The installer needs a USB keyboard on a real machine, and USB and HID are placed
 |---|---|---|
 | M10-1 | USB through xHCI: hubs, enumeration, every transfer type, HID, mass storage, audio, networking and video, with descriptors fuzzed | S34-01 to S34-16 |
 | M10-2 | USB4 and Thunderbolt: the connection manager, tunnels, bandwidth, docks, hot-plug and DMA protection, with external-device authorization | S35-01 to S35-14, S31-12, S32-12, S32-13 |
-| M10-3 | Networking: Ethernet, IPv4 and IPv6, TCP, UDP, DHCP, DNS, routing, the firewall, sockets, TLS, Wi-Fi and Bluetooth; and networking in the Origin runtime, through the network service | S54-01 to S54-21, S44-08 |
+| M10-3 | Networking: Ethernet, IPv4 and IPv6, TCP, UDP, DHCP, DNS, routing, the firewall, sockets, TLS, Wi-Fi and Bluetooth; and networking in the system's runtime, through the network service | S54-01 to S54-21, S44-08 |
 | M10-4 | Audio and peripherals | S55-01 to S55-12, S56-01 to S56-13 |
 | M10-5 | Power, suspend and resume, with the clocks across sleep | S67-01 to S67-13, S68-08, S31-11 |
 | M10-6 | Every device standard through the SDK's three layers, each feature reported truthfully, dangerous operations behind rights of their own | S31-17 to S31-21, rows A15-* |
@@ -579,7 +579,7 @@ The installer needs a USB keyboard on a real machine, and USB and HID are placed
 | Test | Passes when | Rows |
 |---|---|---|
 | M11-1 | A native driver for one supported GPU: modesetting, memory, command submission, synchronization, shaders, composition, video, compute, reset and recovery, with the display fallback kept | S36-01 to S36-15 |
-| M11-2 | The Origin Compute API over CPU, GPU and NPU, with discovery, tensors, asynchronous execution, recovery and a CPU fallback | S37-01 to S37-10 |
+| M11-2 | The system's Compute API over CPU, GPU and NPU, with discovery, tensors, asynchronous execution, recovery and a CPU fallback | S37-01 to S37-10 |
 | M11-3 | M11-1 and M11-2 on a physical machine in scope, with a record | S74-12 |
 
 M11-3 needs the prerequisites in "Before a first boot on a machine in scope".

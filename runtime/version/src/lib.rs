@@ -12,8 +12,8 @@
 pub const PRODUCT: &str = "Intuence Operating System";
 
 /// The name a tester sees (TASKS items 253 and 255), in this one place: on the alpha's screens,
-/// and in the package's, its folder's and its log's names. [`PRODUCT`] and the tree's names keep
-/// the earlier name until the rename (owner items 432 and 449).
+/// and in the package's, its folder's and its log's names. Since the rename (owner items 432 and
+/// 449), it is the same as [`PRODUCT`].
 pub const PUBLIC_NAME: &str = "Intuence Operating System";
 
 include!("generated.rs");

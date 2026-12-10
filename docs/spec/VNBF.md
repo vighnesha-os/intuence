@@ -27,7 +27,7 @@ VNBF is **one** binary container: one parser, one integrity scheme and one signa
 | 3 | APP | `.sealedapp` | Sealed, read-only application image (executables + resources) | Stored as-is; **never extracted** |
 | 4 | PKG | `.installer` | Signed installer: one or more APP/LIB/DRV payloads plus install-screen text | Unpacked into the blob store, then discarded |
 | 5 | DRV | `.drvpkg` | Driver package: driver binary, device-match rules, firmware, privileges | Stored in the driver store |
-| 6 | KRN | `.vnbf` | Framekernel image, loaded by the Origin boot loader | Part of the system deployment |
+| 6 | KRN | `.vnbf` | Framekernel image, loaded by the system's boot loader | Part of the system deployment |
 | 7 | SYS | `.vnbf` | Signed unified release manifest (CLAUDE.md §62–63) | Part of the system deployment |
 | 8 | SYM | `.syms` | Detached debug symbols, keyed by build ID; never installed on user machines | Symbol server |
 
@@ -220,7 +220,7 @@ Developers write a TOML source manifest (`intuence.toml`). The host tool `vnbf-p
 - Exports are sorted by name: `{name, rva, kind, since_abi_minor}`.
 - A missing symbol fails the launch with a typed error that the shell shows as "needs Intuence Operating System version X". It never crashes later.
 
-**Syscalls are not ABI.** System-call numbers are private to a release. The only stable binary interface is the C ABI of the Origin system libraries (`system.core` and the SDK libraries; CLAUDE.md §49). The kernel accepts system calls only from `system.core`'s code range (syscall-origin pinning).
+**Syscalls are not ABI.** System-call numbers are private to a release. The only stable binary interface is the C ABI of the system libraries (`system.core` and the SDK libraries; CLAUDE.md §49). The kernel accepts system calls only from `system.core`'s code range (syscall-origin pinning).
 
 #### 6.1.1 TLS and unwinding
 - x86-64 thread pointer in FS. Static TLS for executables and system libraries; descriptor-based TLS for plugins. The details belong to the user-ABI ADR (CLAUDE.md §42).
@@ -276,7 +276,7 @@ Determinism test: the same ELF and the same manifest must produce byte-identical
 - `launch` policy
 - `update` source (repository ID + channel)
 - `data_schema` version
-- `requires` (minimum Origin ABI and release; ISA; GPU/NPU features)
+- `requires` (minimum system ABI and release; ISA; GPU/NPU features)
 - `privacy` declarations
 
 The publisher name shown anywhere in the UI comes **only** from the verified certificate, never from the manifest.
@@ -296,7 +296,7 @@ A `.sealedapp` can be run straight from Downloads without installing (the "Try" 
 - package `id`, `version`
 - `payloads[]`, each {profile, id, version, Merkle root, content_size, required/optional, ISA variant}
 - `scope` (user | system)
-- `depends` (minimum Origin ABI and release; runtime packs by id and version range; no arbitrary app-to-app graphs)
+- `depends` (minimum system ABI and release; runtime packs by id and version range; no arbitrary app-to-app graphs)
 - `disk_space` upper bound
 - localized `title`, `summary`, `release_notes`; optional `license` text, shown before installing
 - `replaces` / `upgrade_from`
@@ -400,7 +400,7 @@ ASN.1/X.509 parsing never runs in the package trust path. X.509 remains only whe
 ### 7.4 Hierarchy
 
 ```text
-Origin Root (offline, k-of-n, VSUITE-1R)
+Root (offline, k-of-n, VSUITE-1R)
  ├─ Kernel CA ─────────────── system-kernel keys
  ├─ Release CA ────────────── system-release keys (threshold)
  ├─ Driver Attestation CA ─── system-driver-attest keys
@@ -450,7 +450,7 @@ Drivers (`.drvpkg`) are never accepted from the Unverified tier, and they always
 
 ```text
 UEFI firmware (Secure Boot db)
-  └─ verifies ─ Origin Boot Loader (PE32+, Authenticode; signer decided in the boot ADR)
+  └─ verifies ─ Boot loader (PE32+, Authenticode; signer decided in the boot ADR)
         └─ verifies ─ KRN (system-kernel) and SYS (system-release), using Intuence Operating System roots compiled into the loader
               ├─ checks the anti-rollback security version
               ├─ measures KRN and SYS digests into OS-designated TPM PCRs

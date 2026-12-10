@@ -1,4 +1,4 @@
-//! `efi_main`, the entry point of the Origin OS UEFI loader (M1 step 2, ADR-0002).
+//! `efi_main`, the entry point of the system's UEFI loader (M1 step 2, ADR-0002).
 //!
 //! The loader:
 //! 1. validates the system table and boot services;

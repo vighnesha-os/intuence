@@ -1,6 +1,6 @@
 [package]
 name = "intuence-frame"
-description = "Origin OS Framekernel framework: the one privileged kernel crate (no_std; ADR-0011 N6)"
+description = "The Framekernel's framework: the one privileged kernel crate (no_std; ADR-0011 N6)"
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true

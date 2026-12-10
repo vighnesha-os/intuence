@@ -1,4 +1,5 @@
-//! Origin OS UEFI boot loader, M1 step 2 (CLAUDE.md §19; ADR-0002, Proposed).
+//! The UEFI boot loader of Intuence Operating System, M1 step 2 (CLAUDE.md §19; ADR-0002,
+//! Proposed).
 //!
 //! The loader validates the system table, reads `\EFI\INTUENCE\KERNEL.VNBF` from its own
 //! volume, verifies it completely (ADR-0002 B2), reads and verifies the first program's image

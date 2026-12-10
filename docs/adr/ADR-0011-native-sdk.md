@@ -37,7 +37,7 @@ Every module is reached only through its typed interface. But a stable, versione
 | SDK | For | Form | Promise |
 |---|---|---|---|
 | **Framekernel SDK** | Kernel services and first-party kernel drivers | Rust source API, inlined | None across releases. Built together in the unified release (ADR-0001 D2) |
-| **Driver SDK** | User-mode drivers (§47) | Versioned Origin Driver ABI, over kernel objects | Stable. Its own ADR, as ADR-0001 said |
+| **Driver SDK** | User-mode drivers (§47) | The system's versioned Driver ABI, over kernel objects | Stable. Its own ADR, as ADR-0001 said |
 | **Application SDK** | Programs and services (§49) | C ABI in `system.core` and the SDK libraries, with Rust bindings | Stable and versioned (§42, §63) |
 
 ### N5. The kernel is below the SDK, and the SDK is its only door

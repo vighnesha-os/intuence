@@ -17,7 +17,7 @@ This is a format decision (§84). The owner accepted it on 2026-11-08; until the
 ## Decisions
 
 ### F1. One 4 KiB block, little-endian, in a GPT partition
-The block size is 4096 bytes, matching the page cache, so one cache page is one filesystem block. All multi-byte fields are little-endian. A volume lives in a GPT partition of the Origin system or data type (the provisional type GUIDs of the test disk; §21 fixes the real ones). Block 0 of the partition is the superblock.
+The block size is 4096 bytes, matching the page cache, so one cache page is one filesystem block. All multi-byte fields are little-endian. A volume lives in a GPT partition whose type is the project's own system or data type (the provisional type GUIDs of the test disk; §21 fixes the real ones). Block 0 of the partition is the superblock.
 
 ### F2. The superblock (block 0)
 Fields: magic `"NATIVEFS"` (8 bytes), `version` (u32, 1), `block_size` (u32, 4096), `total_blocks` (u64), `inode_count` (u64), `inode_table_start` (u64, the first block of the inode table), `data_start` (u64, the first data block), `root_inode` (u32, normally 1; inode 0 is never used), and a CRC-32 over the first 60 bytes with the CRC field zeroed. A superblock whose magic, version, block size or CRC is wrong is refused.

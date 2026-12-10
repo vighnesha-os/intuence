@@ -53,7 +53,7 @@ Executable and package formats are long-lived ABI commitments. Every binary a th
 
 **Trade-offs.**
 - Third-party drivers pay for interrupt delivery and IPC. That overhead is to be measured.
-- Vendors must target the user-mode Origin Driver ABI.
+- Vendors must target the system's user-mode Driver ABI.
 - Devices that need a high-performance user-mode model, such as GPUs, need careful driver-ABI design.
 
 **Migration consequences.** Loosening this later would need a new ADR and would weaken the TCB argument. Starting strict is the reversible direction.
@@ -95,7 +95,7 @@ Executable and package formats are long-lived ABI commitments. Every binary a th
 - Drivers are never accepted from the Unverified tier and always need the project's attestation (spec §7.7).
 
 **Alternatives.**
-- (b) Origin-signed only.
+- (b) Signed by the project only.
 - (c) Fully open with warnings only.
 
 **Evidence.** On Windows, signing certificates cost money and no OV or EV certificate bypasses SmartScreen reputation (R17). Free, identity-based registration removes that barrier without giving up accountability.

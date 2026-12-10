@@ -1,6 +1,6 @@
 [package]
 name = "intuence-boot-uefi"
-description = "Origin OS UEFI boot loader (x86_64-unknown-uefi)"
+description = "The UEFI boot loader of Intuence Operating System (x86_64-unknown-uefi)"
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true

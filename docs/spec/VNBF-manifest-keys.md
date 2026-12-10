@@ -33,7 +33,7 @@
 | 3 | `cpu_features` | uint | EXE, LIB, KRN | Required features beyond the `x86-64-v3` baseline (K3). `0` means the baseline only. |
 | 4 | `cet` | map | EXE, LIB, KRN | CET settings (§6.1.3); sub-keys below. |
 | 5 | `entry` | uint | EXE, KRN | Entry point as an RVA. It must lie inside a SEGMENT that is readable and executable (RX). |
-| 6 | `abi` | `[major, minor]`, each a u16 | EXE | The Origin userspace ABI version the image was built against (`user-abi`; errata EX3). |
+| 6 | `abi` | `[major, minor]`, each a u16 | EXE | The system's userspace ABI version the image was built against (`user-abi`; errata EX3). |
 | 7 | `image_span` | uint | EXE | Bytes of address space the image takes, from RVA 0: not zero, a multiple of 4,096, at most 2,147,483,648. Every SEGMENT's `mem_offset + mem_size` is at most this (errata EX3). |
 | 8 | `stack` | map | EXE | The first thread's stack (errata EX3); sub-keys below. |
 | 9 | `tls` | — | — | Reserved by number and name. An EXE that holds it is refused as "not supported", until the first program with thread-local storage defines it (errata EX3). |

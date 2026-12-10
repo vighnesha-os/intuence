@@ -1,6 +1,6 @@
 [package]
 name = "vidl"
-description = "The Origin interface language: parser, validator and generator (docs/spec/VIDL.md, ADR-0011 N7). Host only: never linked into the OS."
+description = "VIDL, the system's interface language: parser, validator and generator (docs/spec/VIDL.md, ADR-0011 N7). Host only: never linked into the OS."
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true

@@ -1,8 +1,9 @@
-//! Origin OS Framekernel: M1 entry, M2, and the first M3 steps (CLAUDE.md §19, §24–§28).
+//! The Framekernel of Intuence Operating System: M1 entry, M2, and the first M3 steps
+//! (CLAUDE.md §19, §24–§28).
 //!
-//! The Origin boot loader jumps to `_start` (`frame/entry/main.rs`) after `ExitBootServices`, with
-//! the physical address of an [`intuence_boot_info::BootInfo`] in `rdi`. The kernel brings up
-//! its console (the firmware's framebuffer and a UART, ADR-0010), checks that the loader
+//! The system's boot loader jumps to `_start` (`frame/entry/main.rs`) after `ExitBootServices`,
+//! with the physical address of an [`intuence_boot_info::BootInfo`] in `rdi`. The kernel
+//! brings up its console (the firmware's framebuffer and a UART, ADR-0010), checks that the loader
 //! applied its relocations, validates the boot info, prints a summary of it, loads its own
 //! GDT, TSS and IDT, proves exception handling with a
 //! breakpoint, starts the physical frame allocator, switches to its own page tables (W^X

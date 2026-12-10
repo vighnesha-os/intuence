@@ -1,6 +1,6 @@
 [package]
 name = "intuence-rt"
-description = "The Origin runtime for Rust programs in ring 3: the entry from the start record, the panic handler and the mem* functions (task S4-1; CLAUDE.md §11, §44)"
+description = "The system's runtime for Rust programs in ring 3: the entry from the start record, the panic handler and the mem* functions (task S4-1; CLAUDE.md §11, §44)"
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true

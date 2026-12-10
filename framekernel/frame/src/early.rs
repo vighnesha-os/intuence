@@ -16,7 +16,7 @@
 //!   changes, and the allocator and the page tables stay inside this module until the
 //!   framework's own memory and address-space owners take them over.
 //!
-//! The entry contract, which `_start` relies on: the Origin boot loader calls it after
+//! The entry contract, which `_start` relies on: the system's boot loader calls it after
 //! `ExitBootServices`, with the physical address of a [`BootInfo`] in `rdi` (System V; null, or
 //! readable, with region and segment arrays and the list of [`CitRoot`], if the header is valid,
 //! that are readable and are never written afterwards: the loader leaves that memory to the kernel

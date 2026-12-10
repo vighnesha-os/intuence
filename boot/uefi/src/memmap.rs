@@ -34,7 +34,7 @@ pub const EFI_MEMORY_SP: u64 = 0x0000_0000_0004_0000;
 /// `EFI_MEMORY_HOT_PLUGGABLE` (UEFI 2.11): memory that can be removed at run time.
 pub const EFI_MEMORY_HOT_PLUGGABLE: u64 = 0x0000_0000_0010_0000;
 
-/// The Origin region kind for a descriptor's type and attributes. Conventional memory
+/// The boot-info region kind for a descriptor's type and attributes. Conventional memory
 /// (type 7) that firmware marks specific-purpose or hot-pluggable is not handed to the kernel
 /// as general RAM (UEFI 2.11 §7.2, the memory attribute definitions); specific-purpose wins
 /// when both are set. Every other type keeps the kind its type gives, because the kernel uses
@@ -51,7 +51,7 @@ pub const fn kind_for(uefi_type: u32, attribute: u64) -> RegionKind {
     kind_of(uefi_type)
 }
 
-/// The Origin region kind for an `EFI_MEMORY_TYPE`.
+/// The boot-info region kind for an `EFI_MEMORY_TYPE`.
 pub const fn kind_of(uefi_type: u32) -> RegionKind {
     match uefi_type {
         // LoaderCode, LoaderData, BootServicesCode, BootServicesData.

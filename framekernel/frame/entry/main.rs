@@ -16,7 +16,7 @@
 ///
 /// # Safety
 ///
-/// Only the Origin boot loader may jump here, once, under the entry contract in
+/// Only the system's boot loader may jump here, once, under the entry contract in
 /// `intuence_frame::early`.
 #[unsafe(no_mangle)]
 #[unsafe(naked)]

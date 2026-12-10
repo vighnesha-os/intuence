@@ -9,8 +9,8 @@ to take part. Below that, and on the other pages, is the index of files.
 - **Its figures** are read from the first table of `PROGRESS.md` at each build. If the table is not as
   `cargo xtask progress` writes it, the page gives no figures and links to `PROGRESS.md`.
 - **Its name** is Intuence Operating System (owner items 519 to 522), with the Intuence wordmark and icon. Public pages used
-  Arnava OS from 2026-12-02 (item 449). The repository's files keep the earlier names until the rename
-  (item 432), and the page says so.
+  Arnava OS from 2026-12-02 (item 449). Records written before the rename (item 432; TASKS item 263)
+  keep the earlier names, the rest of the repository carries the new ones, and the page says so.
 
 Task `PUBLIC-INDEX-2026-11-24`: make the public repository's appropriate files
 available as linked static HTML with an XML sitemap, at

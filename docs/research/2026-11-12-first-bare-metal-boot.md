@@ -1,5 +1,7 @@
 # The first boot on a rented bare-metal machine: a plan
 
+> 2026-12-09: the product's name became Intuence Operating System (owner items 519 to 522), and its formats took new names (owner items 523 and 526 to 529). Entries written before the rename keep the earlier names; [EARLIER_NAMES.md](EARLIER_NAMES.md) gives each one's new form.
+
 | | |
 |---|---|
 | Date | 2026-11-12 |
@@ -144,7 +146,7 @@ The hours allow for deploying the server and loading rescue mode. Latitude gives
 
 **On the Mac.** Capture the serial console from the moment it connects: `script -q rental-a-sol.log ssh -p 2222 <server_id>@<server_ip>` (the address comes from the dashboard; [out-of-band](https://www.latitude.sh/docs/servers/out-of-band.md)).
 
-**In rescue Linux, reading only.** Each answers a question the Origin boot depends on.
+**In rescue Linux, reading only.** Each answers a question the system's boot depends on.
 
 | Question | Command (Ubuntu's own tools) | What it decides |
 |---|---|---|
@@ -177,16 +179,18 @@ The hours allow for deploying the server and loading rescue mode. Latitude gives
 2. Copy the two files to rescue Linux with `scp`.
 3. Make an EFI system partition on the **second** disk. The first keeps the provider's system, so the server can still start something if the system's disk is not found (Reasoning). With Ubuntu's tools, installed by `apt` if missing:
 
+   <!-- kept: verbatim, TASKS 215 -->
    ```sh
    sgdisk --zap-all /dev/nvme1n1
    sgdisk -n 1:1MiB:+256MiB -t 1:EF00 -c 1:ORIGIN-ESP /dev/nvme1n1
-   mkfs.vfat -F 32 -n Intuence Operating System /dev/nvme1n1p1
+   mkfs.vfat -F 32 -n ORIGIN /dev/nvme1n1p1
    mount /dev/nvme1n1p1 /mnt
-   mkdir -p /mnt/EFI/BOOT /mnt/EFI/INTUENCE
-   cp BOOTX64.EFI /mnt/EFI/BOOT/ && cp KERNEL.VNBF /mnt/EFI/INTUENCE/
-   sha256sum /mnt/EFI/BOOT/BOOTX64.EFI /mnt/EFI/INTUENCE/KERNEL.VNBF
+   mkdir -p /mnt/EFI/BOOT /mnt/EFI/ORIGIN
+   cp BOOTX64.EFI /mnt/EFI/BOOT/ && cp KERNEL.ONBF /mnt/EFI/ORIGIN/
+   sha256sum /mnt/EFI/BOOT/BOOTX64.EFI /mnt/EFI/ORIGIN/KERNEL.ONBF
    umount /mnt
    ```
+   <!-- /kept -->
 
    Check the disk's name with `lsblk` first. The names above are an example.
 4. Reboot, and pick the second disk's UEFI entry once from the firmware's boot menu over the serial console. This writes no boot entry of the system's. If the menu has no such entry, stop: adding one with `efibootmgr` writes a UEFI variable on the provider's machine, which section 6 recommends against.

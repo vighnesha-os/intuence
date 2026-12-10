@@ -1,6 +1,6 @@
 [package]
 name = "framekernel"
-description = "Origin OS Framekernel (x86_64-unknown-none)"
+description = "The Framekernel of Intuence Operating System (x86_64-unknown-none)"
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true

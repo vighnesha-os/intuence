@@ -1,5 +1,5 @@
-//! `vidl`: the Origin interface language (`docs/spec/VIDL.md`, ADR-0011 N7). Host only; it is
-//! not part of the shipping OS.
+//! `vidl`: VIDL, the system's interface language (`docs/spec/VIDL.md`, ADR-0011 N7). Host
+//! only; it is not part of the shipping OS.
 //!
 //! - [`parse`] reads one definition into a syntax tree ([`lex`] and [`ast`]), treating the file
 //!   as untrusted input.

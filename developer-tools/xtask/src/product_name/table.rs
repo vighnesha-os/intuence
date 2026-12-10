@@ -1376,6 +1376,13 @@ pub(super) const NOTES: &[(&str, &str)] = &[
     (DATED[0], DATED_NOTE),
     (DATED[1], DATED_NOTE),
     (DATED[2], DATED_NOTE),
+    // The research note whose command block stays as written, in a marked region (the Founder
+    // session's reading of 2026-12-10, round 14's third question): it takes the dated records' head
+    // line too.
+    (
+        "docs/research/2026-11-12-first-bare-metal-boot.md",
+        DATED_NOTE,
+    ),
 ];
 
 /// The archives the command rebuilds in place.

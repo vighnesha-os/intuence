@@ -48,7 +48,7 @@ A virtual machine is its own declared scope and is not hardware qualification (r
 There are three routes, all SDK clients with no private doors (ADR-0011 N2):
 
 1. **The server's own console**, locally or through the BMC's or the VM's remote console.
-2. **The Origin management app on another Intuence Operating System machine**, making the same SDK calls over an authenticated, encrypted connection (S7's remote administration).
+2. **The native management app on another Intuence Operating System machine**, making the same SDK calls over an authenticated, encrypted connection (S7's remote administration).
 3. **A remote desktop session per administrator.** A BMC gives one screen, and a server often has several administrators at once (§57). Remote desktop gets its own ADR (protocol, encryption, authentication, threat model) and **must be built before the server edition ships.**
 
 The terminal stays an optional development tool (§48) and is never needed to administer either edition. There is no web administration page (§1, §50). Boot and panic text (ADR-0010; ADR-0011 N11) still goes to the screen and the serial port, where a BMC's serial-over-LAN can show it. That is diagnostic output, not a way to administer.
@@ -64,7 +64,7 @@ The terminal stays an optional development tool (§48) and is never needed to ad
 
 ### S6. Software written for other systems: later (item 76)
 
-Not now. Rust `std` comes first (§44). A POSIX library over the SDK would need its own ADR at M6. Linux APIs stay banned (§11). Until then the server edition runs only Origin-native programs, which is its largest limit as a server.
+Not now. Rust `std` comes first (§44). A POSIX library over the SDK would need its own ADR at M6. Linux APIs stay banned (§11). Until then the server edition runs only native programs, which is its largest limit as a server.
 
 ### S7. Server SDK areas (item 81)
 
@@ -103,7 +103,7 @@ Virtualization and containers come later, with their own ADR.
 - One UI and one SDK for both editions means one thing to build, learn and secure, and server administrators get the same tools as desktop users.
 - Remote desktop is a large protocol to design and secure, and the server cannot ship without it (S4).
 - The server edition waits for M9. In return it gets a finished desktop instead of a second, thinner UI.
-- Without software from other systems (S6), the server edition is limited to Origin-native programs for a long time.
+- Without software from other systems (S6), the server edition is limited to native programs for a long time.
 
 ## Migration consequences
 

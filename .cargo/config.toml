@@ -12,7 +12,7 @@ xtask = "run --quiet --package xtask --"
 # kernel or the loader. A configuration file above the checkout, or in Cargo's home, is joined
 # to this one by Cargo, and xtask does not look for one.
 
-# CLAUDE.md §14: frame pointers on every Origin-owned freestanding image.
+# CLAUDE.md §14: frame pointers on every first-party freestanding image.
 #
 # CLAUDE.md §75: the loader's image is the same bytes from one build to the next
 # (docs/research/2026-11-10-loader-reproducible-build.md). For this target rustc 1.100.0 runs
@@ -59,7 +59,7 @@ rustflags = [
     #
     # The entry point is `_start` (lld's default, stated so it cannot drift).
     "-C", "link-arg=--entry=_start",
-    # No PT_INTERP: nothing loads this image but the Origin boot loader.
+    # No PT_INTERP: nothing loads this image but the system's boot loader.
     "-C", "link-arg=--no-dynamic-linker",
     # No text relocations: every relocation target is in a writable segment.
     "-C", "link-arg=-ztext",

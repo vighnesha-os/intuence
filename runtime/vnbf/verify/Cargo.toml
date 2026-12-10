@@ -1,6 +1,6 @@
 [package]
 name = "vnbf-verify"
-description = "Origin OS VNBF signature verification (VNBF §7): both signatures over the statement, digest, profile, key ID"
+description = "VNBF signature verification (VNBF §7): both signatures over the statement, digest, profile, key ID"
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true

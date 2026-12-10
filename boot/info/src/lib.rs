@@ -1,4 +1,4 @@
-//! The boot-info structure: the one interface between the Origin boot loader and the
+//! The boot-info structure: the one interface between the system's boot loader and the
 //! Framekernel (`docs/adr/ADR-0002-boot.md`, **Proposed**).
 //!
 //! The loader fills a [`BootInfo`] and passes its physical address to the kernel entry
