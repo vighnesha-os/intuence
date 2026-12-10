@@ -1844,8 +1844,16 @@ fn names_spelled_as_bytes_are_found_in_each_view() {
             "const A: u64 = 0x4F52_4947_494E;",
             &[(Constant, "origin")],
         ),
-        ("x/c.rs", "const B: u32 = 0x4E47_524F;", &[(Constant, "ORGN")]),
-        ("x/c.rs", "const C: u32 = 0x4F43424F;", &[(Constant, "OCBO")]),
+        (
+            "x/c.rs",
+            "const B: u32 = 0x4E47_524F;",
+            &[(Constant, "ORGN")],
+        ),
+        (
+            "x/c.rs",
+            "const C: u32 = 0x4F43424F;",
+            &[(Constant, "OCBO")],
+        ),
         ("x/s.rs", "// 4f4e4246494d4731", &[(HexText, "ONBF")]),
         ("x/s.txt", "a4f4e4246494d4731b", &[(HexText, "ONBF")]),
         ("x/s.txt", "seed=4F49444C", &[(HexText, "OIDL")]),
@@ -1881,7 +1889,11 @@ fn names_spelled_as_bytes_are_found_in_each_view() {
             r#"/// The header begins with `b"\x89ONBF\r\n\x1a"`."#,
             &[(Prose, "ONBF")],
         ),
-        ("x/d.md", r"Escaped: `\x4f\x4e\x42\x46`.", &[(Prose, "ONBF")]),
+        (
+            "x/d.md",
+            r"Escaped: `\x4f\x4e\x42\x46`.",
+            &[(Prose, "ONBF")],
+        ),
         ("x/h.rs", "[0x4Fu8, 0x4E, 0x42, 0x46]", &[(Items, "ONBF")]),
     ];
     for (path, plant, want) in found {
@@ -1899,7 +1911,10 @@ fn names_spelled_as_bytes_are_found_in_each_view() {
         ("x/t.rs", "ORIGINAL ORIGINS ORIGIN"),
         ("x/t.md", "\"Ori\" \"gin\" in prose"),
         ("x/e.rs", r#"println!("\x1b[1mVNBF\x1b[0m");"#),
-        ("x/d.rs", r#"/// The header begins with `b"\x89VNBF\r\n\x1a"`."#),
+        (
+            "x/d.rs",
+            r#"/// The header begins with `b"\x89VNBF\r\n\x1a"`."#,
+        ),
         ("x/d.md", r"A path C:\ORIGIN\x and a pattern \bORGN"),
         ("x/h.rs", "[0x56u8, 0x4E, 0x42, 0x46]"),
     ] {
@@ -1908,7 +1923,9 @@ fn names_spelled_as_bytes_are_found_in_each_view() {
     // A binary file's bytes (B6): the old magic is found, the new one is not.
     let old = bytes::binary_hits(b"\x89ONBF\r\n\x1a\0\0");
     assert_eq!(
-        old.iter().map(|h| (h.view, h.form.form)).collect::<Vec<_>>(),
+        old.iter()
+            .map(|h| (h.view, h.form.form))
+            .collect::<Vec<_>>(),
         [(bytes::View::Binary, "ONBF")]
     );
     assert!(bytes::binary_hits(b"\x89VNBF\r\n\x1a\0\0").is_empty());
@@ -1938,8 +1955,14 @@ fn the_run_writes_the_sets_letters_where_they_are_spelled_as_bytes() {
     // What the set does not rename is left for a person: the tags, the six letters as bytes.
     let set = set();
     let s = "static A: [u8; 8] = *b\"ORIGBOOT\";\nlet b = b\"\\r\\nOrigin\\x1b[0m OS\";\n";
-    let change = change_text("x/a.rs", s.as_bytes(), &mut Used::default(), Some(&set), None)
-        .unwrap();
+    let change = change_text(
+        "x/a.rs",
+        s.as_bytes(),
+        &mut Used::default(),
+        Some(&set),
+        None,
+    )
+    .unwrap();
     assert!(change.new.is_none());
     let why: Vec<(usize, &str)> = change.judged.iter().map(|(l, w, _)| (*l, *w)).collect();
     assert_eq!(why.len(), 2, "{why:?}");
@@ -1966,10 +1989,7 @@ fn the_gate_refuses_an_article_before_the_full_name() {
             "docs/engineering/OWNER_DECISIONS.md",
             format!("the {n} was named\n"),
         ),
-        (
-            "g.md",
-            format!("{REGION_OPEN}the {n}{REGION_CLOSE}\n"),
-        ),
+        ("g.md", format!("{REGION_OPEN}the {n}{REGION_CLOSE}\n")),
     ] {
         let full = dir.join(path);
         std::fs::create_dir_all(full.parent().unwrap()).unwrap();
@@ -2068,5 +2088,9 @@ fn every_spelling_of_the_magic_is_the_headers() {
     let test = "developer-tools/bench/test_latitude.py";
     let text = read(test);
     assert!(bytes::magics(test, &text).is_empty());
-    assert!(String::from_utf8(text).unwrap().contains("self.lat.VNBF_MAGIC"));
+    assert!(
+        String::from_utf8(text)
+            .unwrap()
+            .contains("self.lat.VNBF_MAGIC")
+    );
 }

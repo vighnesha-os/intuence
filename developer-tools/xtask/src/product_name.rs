@@ -1873,9 +1873,11 @@ fn change_text(
                 continue;
             }
             let (line, text) = line_of(&out, &starts, hit.start());
-            change
-                .judged
-                .push((line, byte_why(&hit), format!("[{}] {text}", hit.view.name())));
+            change.judged.push((
+                line,
+                byte_why(&hit),
+                format!("[{}] {text}", hit.view.name()),
+            ));
         }
     }
     if unshown(path) {
@@ -1917,7 +1919,10 @@ fn byte_skipped(t: &Text, hit: &bytes::Hit, used: &mut Used) -> Option<Option<&'
         && hit.spans.windows(2).all(|w| w[0].end == w[1].start);
     // The formats' letters written as a word are the set's rules' to rename or keep.
     let end = hit.spans.last().map_or(0, |s| s.end);
-    let bounded = !hit.start().checked_sub(1).is_some_and(|p| word_byte(bytes[p]))
+    let bounded = !hit
+        .start()
+        .checked_sub(1)
+        .is_some_and(|p| word_byte(bytes[p]))
         && !bytes.get(end).is_some_and(|&c| word_byte(c));
     if hit.form.set_key.is_some() && hit.view != bytes::View::Binary && written && bounded {
         return Some(None);
@@ -2216,7 +2221,9 @@ fn pass(
                     match byte_skipped(&t, &hit, &mut used) {
                         Some(Some(name)) => *p.kept.entry(name).or_default() += 1,
                         Some(None) => {}
-                        None => p.binary_bytes.push((path.clone(), hit.start(), hit.form.form)),
+                        None => p
+                            .binary_bytes
+                            .push((path.clone(), hit.start(), hit.form.form)),
                     }
                 }
             }
@@ -2555,7 +2562,11 @@ fn report(p: &Pass, by_file: bool) -> String {
         )
     );
     for ((dir, form), (n, files)) in &by_dir {
-        let _ = writeln!(out, "    {n:>7}  `{form}` in {} files of {dir}/", files.len());
+        let _ = writeln!(
+            out,
+            "    {n:>7}  `{form}` in {} files of {dir}/",
+            files.len()
+        );
     }
     let _ = writeln!(
         out,

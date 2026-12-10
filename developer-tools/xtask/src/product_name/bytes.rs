@@ -100,8 +100,12 @@ impl Hit {
             .iter()
             .filter_map(|s| hex_part(&bytes[s.clone()]))
             .collect();
-        let lower = hex.iter().any(|h| h.iter().any(|b| (b'a'..=b'f').contains(b)))
-            && !hex.iter().any(|h| h.iter().any(|b| (b'A'..=b'F').contains(b)));
+        let lower = hex
+            .iter()
+            .any(|h| h.iter().any(|b| (b'a'..=b'f').contains(b)))
+            && !hex
+                .iter()
+                .any(|h| h.iter().any(|b| (b'A'..=b'F').contains(b)));
         let mut out = Vec::new();
         for ((span, old), new) in self
             .spans
@@ -193,11 +197,7 @@ fn form_at(dec: &[Byte], i: usize, form: &ByteForm) -> bool {
 }
 
 /// Every form in `dec`, as hits of `view`, where `keep` agrees.
-fn search(
-    dec: &[Byte],
-    view: View,
-    keep: impl Fn(&[Byte], usize, &ByteForm) -> bool,
-) -> Vec<Hit> {
+fn search(dec: &[Byte], view: View, keep: impl Fn(&[Byte], usize, &ByteForm) -> bool) -> Vec<Hit> {
     let mut out = Vec::new();
     for i in 0..dec.len() {
         for form in table::BYTE_FORMS {
@@ -262,7 +262,10 @@ fn escape_at(s: &[u8], i: usize) -> Option<(u8, usize)> {
     Some(match *s.get(i + 1)? {
         b'x' => {
             let h = s.get(i + 2..i + 4)?;
-            (u8::from_str_radix(std::str::from_utf8(h).ok()?, 16).ok()?, 4)
+            (
+                u8::from_str_radix(std::str::from_utf8(h).ok()?, 16).ok()?,
+                4,
+            )
         }
         b'n' => (b'\n', 2),
         b'r' => (b'\r', 2),
@@ -275,7 +278,10 @@ fn escape_at(s: &[u8], i: usize) -> Option<(u8, usize)> {
                 .take_while(|d| (b'0'..=b'7').contains(d))
                 .count();
             let text = std::str::from_utf8(&s[i + 1..i + 1 + digits]).ok()?;
-            (u8::try_from(u32::from_str_radix(text, 8).ok()?).ok()?, 1 + digits)
+            (
+                u8::try_from(u32::from_str_radix(text, 8).ok()?).ok()?,
+                1 + digits,
+            )
         }
         b'u' if s.get(i + 2) == Some(&b'{') => {
             let close = s[i..].iter().take(12).position(|&c| c == b'}')?;
@@ -593,7 +599,8 @@ fn prose(path: &str, b: &[u8]) -> Vec<(Vec<Byte>, Range<usize>)> {
         let start = next;
         next += line.len() + 1;
         let lead = line.trim_ascii_start();
-        let comment = lead.starts_with(b"//") || (lead.starts_with(b"#") && !lead.starts_with(b"#["));
+        let comment =
+            lead.starts_with(b"//") || (lead.starts_with(b"#") && !lead.starts_with(b"#["));
         if (code && !comment) || !line.contains(&b'\\') {
             continue;
         }
@@ -601,7 +608,10 @@ fn prose(path: &str, b: &[u8]) -> Vec<(Vec<Byte>, Range<usize>)> {
         let mut i = 0;
         while i < line.len() {
             let known = line[i] == b'\\'
-                && matches!(line.get(i + 1), Some(b'x' | b'n' | b'r' | b't' | b'e' | b'0'..=b'7'));
+                && matches!(
+                    line.get(i + 1),
+                    Some(b'x' | b'n' | b'r' | b't' | b'e' | b'0'..=b'7')
+                );
             let (value, len) = if known {
                 escape_at(line, i).unwrap_or((line[i], 1))
             } else {
@@ -630,9 +640,11 @@ fn decoded(dec: &[Byte], i: usize, form: &ByteForm, span: &Range<usize>) -> bool
     let (first, last) = (&part[0], &part[part.len() - 1]);
     let touches = i.checked_sub(1).map_or(first.at.start != span.start, |p| {
         !dec[p].plain || dec[p].at.end != first.at.start
-    }) || dec.get(i + part.len()).map_or(last.at.end != span.end, |x| {
-        !x.plain || last.at.end != x.at.start
-    });
+    }) || dec
+        .get(i + part.len())
+        .map_or(last.at.end != span.end, |x| {
+            !x.plain || last.at.end != x.at.start
+        });
     if !form.any_case {
         return joined || escaped || touches;
     }
