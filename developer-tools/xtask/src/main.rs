@@ -1085,9 +1085,9 @@ fn pptt_table(machine: &Machine, plan: Pptt) -> Vec<u8> {
     t[..4].copy_from_slice(b"PPTT");
     t[8] = 3;
     t[10..16].copy_from_slice(b"TSTOEM");
-    t[16..24].copy_from_slice(b"ORIGPPTT");
+    t[16..24].copy_from_slice(b"TESTPPTT");
     t[24..28].copy_from_slice(&1u32.to_le_bytes());
-    t[28..32].copy_from_slice(b"ORIG");
+    t[28..32].copy_from_slice(b"XTSK");
     t[32..36].copy_from_slice(&1u32.to_le_bytes());
     let l2 = add(&mut t, cache(PPTT_PROPERTIES, PPTT_UNIFIED, 0, 0));
     let l1i = add(&mut t, cache(PPTT_PROPERTIES, PPTT_INSTRUCTION, l2, 0));
@@ -3822,7 +3822,7 @@ fn nvme_image(work: &Path) -> PathBuf {
 
 /// The serial number xtask gives QEMU's NVMe controller (`qemu_command`), which no kernel line may
 /// hold (TASKS item 171).
-const NVME_SERIAL: &str = "INTUENCE0001";
+const NVME_SERIAL: &str = "TESTDISK0001";
 
 /// After every boot, whatever it booted (TASKS item 171; the coordinating session's rulings of
 /// 2026-11-27):
@@ -6391,9 +6391,9 @@ fn spcr_table(interface: u8, base_address: [u8; 12], baud: u8) -> Vec<u8> {
     table[4..8].copy_from_slice(&80u32.to_le_bytes());
     table[8] = 2;
     table[10..16].copy_from_slice(b"TSTOEM");
-    table[16..24].copy_from_slice(b"ORIGSPCR");
+    table[16..24].copy_from_slice(b"TESTSPCR");
     table[24..28].copy_from_slice(&1u32.to_le_bytes());
-    table[28..32].copy_from_slice(b"ORIG");
+    table[28..32].copy_from_slice(b"XTSK");
     table[32..36].copy_from_slice(&1u32.to_le_bytes());
     table[36] = interface;
     table[40..52].copy_from_slice(&base_address);
@@ -10206,8 +10206,8 @@ mod disk_scenario_tests {
 
     #[test]
     fn the_serial_is_looked_for_in_the_kernel_s_lines() {
-        let printed = "intuence-kernel: NVMe: controller ready: model \"QEMU NVMe Ctrl\", serial \"INTUENCE0001\", firmware \"11.1.3\"";
-        let firmware = "BdsDxe: loading Boot0002 \"UEFI QEMU NVMe Ctrl INTUENCE0001 1\"";
+        let printed = "intuence-kernel: NVMe: controller ready: model \"QEMU NVMe Ctrl\", serial \"TESTDISK0001\", firmware \"11.1.3\"";
+        let firmware = "BdsDxe: loading Boot0002 \"UEFI QEMU NVMe Ctrl TESTDISK0001 1\"";
         let now = "intuence-kernel: NVMe: controller ready: model \"QEMU NVMe Ctrl\", firmware \"11.1.3\", 256 namespaces, MDTS 7, controller type 0x1 (an I/O controller); its serial number is not printed";
         assert_eq!(
             serial_line(&format!("{firmware}\n{now}\n{printed}\n")),

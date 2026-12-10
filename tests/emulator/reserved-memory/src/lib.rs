@@ -23,7 +23,7 @@
 #![forbid(unsafe_code)]
 
 /// The configuration file's first four bytes.
-pub const MAGIC: [u8; 4] = *b"ORRV";
+pub const MAGIC: [u8; 4] = *b"RMCF";
 /// The configuration format's version (2: [`Placement::ReservedOther`] and [`Placement::Table`],
 /// and a fill bound to each page's address; 3: the [`Shape`] in the header, TASKS item 83; 4:
 /// [`Shape::rsdp_in_ram`] and [`Shape::spcr_in_ram`], TASKS item 84).
@@ -522,7 +522,7 @@ pub fn fpdt(fbpt: u64, s3pt: u64) -> [u8; FPDT_LEN] {
     t[10..16].copy_from_slice(b"TSTOEM");
     t[16..24].copy_from_slice(b"TESTFPDT");
     t[24..28].copy_from_slice(&1u32.to_le_bytes());
-    t[28..32].copy_from_slice(b"ORGN");
+    t[28..32].copy_from_slice(b"TEST");
     t[32..36].copy_from_slice(&1u32.to_le_bytes());
     for (at, kind, target) in [(36, 0u16, fbpt), (52, 1u16, s3pt)] {
         t[at..at + 2].copy_from_slice(&kind.to_le_bytes());

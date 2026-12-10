@@ -166,7 +166,7 @@ fn a_sealed_input_opens_with_its_key_as_it_was_and_not_once_changed() {
         ("lf", b"\n"),
         ("crlf", b"\r\n"),
         ("empty", b""),
-        ("control", b"ORGN\x00planted"),
+        ("control", b"CTRL\x00planted"),
     ];
     for (name, bytes) in inputs {
         let input = dir.join(format!("{name}.input"));

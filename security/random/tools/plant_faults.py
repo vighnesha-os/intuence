@@ -94,8 +94,8 @@ FAULTS = [
  ("node: fresh output from a store of RDRAND draws", [(N, "        self.store_full() && matches!(self.from, Instruction::Rdseed)", "        self.store_full()")]),
  ("node: a piece of 129 bytes", [(N, "pub const PIECE: usize = 128;", "pub const PIECE: usize = 129;")]),
  # The seed area.
- ("seed: another label for a root", [(S, 'b"Intuence Operating System random root, 1"', 'b"Intuence Operating System random root, 2"')]),
- ("seed: another label for a processor", [(S, 'b"Intuence Operating System random processor, 1"', 'b"Intuence Operating System random processor, 2"')]),
+ ("seed: another label for a root", [(S, 'b"system random root, 1"', 'b"system random root, 2"')]),
+ ("seed: another label for a processor", [(S, 'b"system random processor, 1"', 'b"system random processor, 2"')]),
  ("seed: a processor's head has no index", [(S, "            PROCESSOR_LABEL,\n            &u64::from(index).to_le_bytes(),", "            PROCESSOR_LABEL,\n            &0u64.to_le_bytes(),")]),
  ("seed: the extra bytes are left out of a root's head", [(S, "        front.checked_add(EXTRA_LEN)", "        Some(front)")]),
  ("seed: a root's nonce is three further draws", [(S, "pub const NONCE_DRAWS: u16 = 4;", "pub const NONCE_DRAWS: u16 = 3;")]),

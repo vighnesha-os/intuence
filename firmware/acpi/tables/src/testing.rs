@@ -11,7 +11,7 @@ pub(crate) fn table(signature: &[u8; 4], revision: u8, body: &[u8]) -> Vec<u8> {
     t[10..16].copy_from_slice(b"TSTOEM");
     t[16..24].copy_from_slice(b"TESTTBL ");
     t[24..28].copy_from_slice(&1u32.to_le_bytes());
-    t[28..32].copy_from_slice(b"ORGN");
+    t[28..32].copy_from_slice(b"TEST");
     t[32..36].copy_from_slice(&1u32.to_le_bytes());
     t.extend_from_slice(body);
     seal(&mut t);

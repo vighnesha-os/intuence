@@ -70,11 +70,11 @@ CONTEXT = {
     ROLE_KERNEL: b"vnbf/1/system-kernel",
     ROLE_BOOT_PROGRAM: b"vnbf/1/system-boot-program",
 }
-ID = {PROFILE_EXE: "intuence.example", PROFILE_KRN: "intuence.framekernel"}
-DIGEST = hashlib.sha512(b"intuence vnbf-verify fixture content").digest()
+ID = {PROFILE_EXE: "system.example", PROFILE_KRN: "system.framekernel"}
+DIGEST = hashlib.sha512(b"vnbf-verify fixture content").digest()
 
-ed_seed = hashlib.sha256(b"intuence fixture ed25519 key").digest()
-ml_xi = hashlib.sha256(b"intuence fixture ml-dsa-87 key").digest()
+ed_seed = hashlib.sha256(b"fixture ed25519 key").digest()
+ml_xi = hashlib.sha256(b"fixture ml-dsa-87 key").digest()
 ed_pk = ed.public_key(ed_seed)
 ml_pk, ml_sk = ml.keygen_internal(ml_xi, ml.ML_DSA_87)
 

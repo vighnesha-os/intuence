@@ -55,7 +55,7 @@ pub(crate) const MINIMAL_MARKER: &[u8] = b"bench build: minimal";
 
 /// The stand-in table's signature (ADR-0002 Amendment 5; ruling Q4): the minimal-mode loader holds
 /// it, and no other image may, so no other build can take the table (R128-3).
-const STAND_IN_SIGNATURE: &[u8] = b"OXFC";
+const STAND_IN_SIGNATURE: &[u8] = b"FCHS";
 
 /// The bisection mode's flag (ADR-0002 Amendment 6; TASKS item 131), given with [`CFG`]; only
 /// [`BISECT_FILES`] may hold it (F1, the coordinating session's ruling Q1).
@@ -428,7 +428,7 @@ pub(crate) fn build_minimal() -> Result<(PathBuf, PathBuf)> {
         || !holds(&bytes, STAND_IN_SIGNATURE)
     {
         return Err(format!(
-            "{} is a minimal-mode image without the texts \"bench build\", \"bench build: minimal\" and \"OXFC\"",
+            "{} is a minimal-mode image without the texts \"bench build\", \"bench build: minimal\" and \"FCHS\"",
             loader.display()
         ));
     }
@@ -478,7 +478,7 @@ pub(crate) fn build_bisect() -> Result<(PathBuf, PathBuf)> {
     }
     if holds(&bytes, MINIMAL_MARKER) || holds(&bytes, STAND_IN_SIGNATURE) {
         return Err(format!(
-            "{} holds the text \"bench build: minimal\" or the stand-in table's signature \"OXFC\": the minimal mode's code reached the bisection-mode image (TASKS item 131)",
+            "{} holds the text \"bench build: minimal\" or the stand-in table's signature \"FCHS\": the minimal mode's code reached the bisection-mode image (TASKS item 131)",
             loader.display()
         ));
     }
@@ -530,7 +530,7 @@ pub(crate) fn build_kernel() -> Result<(PathBuf, PathBuf)> {
         || holds(&bytes, BISECT_MARKER)
     {
         return Err(format!(
-            "{} holds another mode's text (\"bench build: minimal\", \"OXFC\" or \"bench build: bisect\"): its code reached the kernel-entry image (TASKS item 133)",
+            "{} holds another mode's text (\"bench build: minimal\", \"FCHS\" or \"bench build: bisect\"): its code reached the kernel-entry image (TASKS item 133)",
             loader.display()
         ));
     }
@@ -966,7 +966,7 @@ pub(crate) fn build() -> Result<(PathBuf, PathBuf)> {
         }
         if holds(&bytes, MINIMAL_MARKER) || holds(&bytes, STAND_IN_SIGNATURE) {
             return Err(format!(
-                "{} holds the text \"bench build: minimal\" or the stand-in table's signature \"OXFC\": the minimal mode's code reached the full bench image (TASKS item 128, ruling Q4 and R128-3)",
+                "{} holds the text \"bench build: minimal\" or the stand-in table's signature \"FCHS\": the minimal mode's code reached the full bench image (TASKS item 128, ruling Q4 and R128-3)",
                 path.display()
             ));
         }
@@ -1359,7 +1359,7 @@ const FULL_WORK: [&str; 4] = [
     "intuence-boot: random: ",
     "intuence-boot: page tables built",
 ];
-const MIN_STAND_IN: &str = "intuence-boot: bench build: minimal: the stand-in table (OXFC): the FCH's registers are not read; its values stand in for them (QEMU only)";
+const MIN_STAND_IN: &str = "intuence-boot: bench build: minimal: the stand-in table (FCHS): the FCH's registers are not read; its values stand in for them (QEMU only)";
 const MIN_CONTROL: &str = "intuence-boot: bench build: minimal: the last reset was not a shutdown (the reset pin (bit 16)): the boot's first run, the control: a triple fault now, and ExitBootServices is not called";
 const MIN_MINE: &str = "intuence-boot: bench build: minimal: the last reset was a shutdown (PMxC0 bit 23), as the control's triple fault writes: ExitBootServices is called through the live boot services table; after EFI_SUCCESS, a triple fault and nothing before it";
 const MIN_NO_RECORD: &str = "intuence-boot: bench build: minimal: PMxC0 0x00000800 names no reset cause: no record of the last reset, and no control in this boot: ExitBootServices is called through the live boot services table; after EFI_SUCCESS, a triple fault and nothing before it";
@@ -1478,13 +1478,13 @@ fn fch_first_nocf9(work: &Path) -> Result<Vec<String>> {
 fn stand_in_table(words: &[u8]) -> Vec<u8> {
     let len = 36 + words.len();
     let mut table = vec![0u8; len];
-    table[..4].copy_from_slice(b"OXFC");
+    table[..4].copy_from_slice(b"FCHS");
     table[4..8].copy_from_slice(&u32::try_from(len).unwrap_or(u32::MAX).to_le_bytes());
     table[8] = 1;
     table[10..16].copy_from_slice(b"TSTOEM");
-    table[16..24].copy_from_slice(b"ORIGOXFC");
+    table[16..24].copy_from_slice(b"TESTFCHS");
     table[24..28].copy_from_slice(&1u32.to_le_bytes());
-    table[28..32].copy_from_slice(b"ORIG");
+    table[28..32].copy_from_slice(b"XTSK");
     table[32..36].copy_from_slice(&1u32.to_le_bytes());
     table[36..].copy_from_slice(words);
     let sum = table.iter().fold(0u8, |s, &b| s.wrapping_add(b));
@@ -3605,7 +3605,7 @@ mod tests {
     #[test]
     fn the_stand_in_table_checks_and_carries_its_words() {
         let table = stand_in_table(b"mine stale1");
-        assert_eq!(&table[..4], b"OXFC");
+        assert_eq!(&table[..4], b"FCHS");
         assert_eq!(
             u32::from_le_bytes([table[4], table[5], table[6], table[7]]) as usize,
             table.len()

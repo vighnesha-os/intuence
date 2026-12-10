@@ -35,7 +35,7 @@
 | How `id_namespaces` match an `id` | §7.1, S4 | Not needed yet | **O4, open** |
 | What a trust-store root *is*: a key, a self-signed VKC, or TUF-style root metadata | §7.4, §8.1 | The store holds raw public keys; a release build has none and refuses everything | **O5, open; V4, Proposed** |
 | How many entries a KRN block holds | §7.5 names one role, §7.1 allows up to 8 | Exactly one (VNBF-R6: nothing unchecked) | **V2, Proposed** |
-| The statement's `id` and `version` for a KRN | S3 says "from its manifest"; the KRN manifest has neither (K4) | `intuence.framekernel`; the release version; the loader compares neither | **V3, Proposed** |
+| The statement's `id` and `version` for a KRN | S3 says "from its manifest"; the KRN manifest has neither (K4) | `system.framekernel`; the release version; the loader compares neither | **V3, Proposed** |
 | Developer mode and a signed image | B8 only says it accepts unsigned ones | A signed image is verified in every mode | **V5, Proposed** |
 | The signing time against VNBF-R9 | §7.1 puts it in the statement; R9 forbids build timestamps | The caller supplies it; no build reads the clock | **V6, Proposed** |
 | The statement `id`'s NFC rule | errata O1 | **Untouched.** The KRN `id` is ASCII, and the loader never normalizes | O1 stays open |

@@ -559,7 +559,7 @@ intel-iommu,intremap=on,eim=on
 -drive
 if=none,id=nvme0,format=raw,file=run/test-disk.img
 -device
-nvme,serial=INTUENCE0001,drive=nvme0
+nvme,serial=TESTDISK0001,drive=nvme0
 -netdev
 user,id=net0,restrict=on,tftp=net
 -device

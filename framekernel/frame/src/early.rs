@@ -58,7 +58,7 @@ const TABLE_POOL_RESERVE: u64 = 235;
 const USER_PROBE_PAGE: u64 = 0x0000_7FFF_FFFF_E000;
 
 /// The object [`RELOCATION_PROBE`] points at.
-static RELOCATION_TARGET: [u8; 8] = *b"ORIGRELO";
+static RELOCATION_TARGET: [u8; 8] = *b"RELOCTGT";
 /// A pointer stored in the image. The ELF has an `R_X86_64_RELATIVE` relocation for it, so
 /// its run-time value equals the run-time address of [`RELOCATION_TARGET`] only if the
 /// loader applied the image's relocations.

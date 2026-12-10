@@ -180,7 +180,7 @@ impl Host for FuzzHost {
         t.extend_from_slice(&key.oem_id);
         t.extend_from_slice(&key.oem_table_id);
         t.extend_from_slice(&[1, 0, 0, 0]);
-        t.extend_from_slice(b"ORGN");
+        t.extend_from_slice(b"TEST");
         t.extend_from_slice(&[1, 0, 0, 0]);
         for _ in 0..body {
             t.push(self.byte());

@@ -41,7 +41,7 @@ use crate::vcbor::Value;
 
 /// The KRN statement's `id` (errata V3): a KRN manifest has no `id` of its own (K4), and the
 /// loader does not compare this one. ASCII, so errata O1 does not arise.
-pub const KRN_ID: &str = "intuence.framekernel";
+pub const KRN_ID: &str = "system.framekernel";
 
 /// A signer's raw public keys.
 #[derive(Clone, Debug, PartialEq, Eq)]

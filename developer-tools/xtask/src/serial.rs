@@ -65,8 +65,8 @@ mod tests {
 
     #[test]
     fn strips_csi_private_and_crlf() {
-        let raw = b"\x1b[=3h\x1b[2J\x1b[01;01HBdsDxe: starting\r\nOrigin\x1b[0m OS\r\n";
-        assert_eq!(clean(raw), "BdsDxe: starting\nOrigin OS\n");
+        let raw = b"\x1b[=3h\x1b[2J\x1b[01;01HBdsDxe: starting\r\nBoot\x1b[0m Manager\r\n";
+        assert_eq!(clean(raw), "BdsDxe: starting\nBoot Manager\n");
     }
 
     #[test]

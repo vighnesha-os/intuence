@@ -617,7 +617,7 @@ mod tests {
     #[test]
     fn builds_parses_and_reads_a_tree() {
         let mut b = Builder::new();
-        b.add(1, "hello.txt", false, b"Hello, IntuenceFS!\n");
+        b.add(1, "hello.txt", false, b"Hello, filesystem!\n");
         let etc = b.add(1, "etc", true, &[]);
         b.add(etc, "hostname", false, b"intuence\n");
         // A file that spills past the 12 direct pointers into the single-indirect block.
@@ -632,7 +632,7 @@ mod tests {
 
         // Small file, nested file, and `.`/`..` resolution.
         let hello = fs.resolve("/hello.txt").unwrap();
-        assert_eq!(fs.read_whole(hello).unwrap(), b"Hello, IntuenceFS!\n");
+        assert_eq!(fs.read_whole(hello).unwrap(), b"Hello, filesystem!\n");
         let hostname = fs.resolve("/etc/hostname").unwrap();
         assert_eq!(fs.read_whole(hostname).unwrap(), b"intuence\n");
         assert_eq!(fs.resolve("/etc/../etc/./hostname").unwrap(), hostname);

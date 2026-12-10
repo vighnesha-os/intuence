@@ -38,7 +38,7 @@ fn statement(role: u64) -> Fields {
         (0, uint(1)),
         (1, uint(6)),
         (2, bytes(&[0xAB; 64])),
-        (3, text("intuence.framekernel")),
+        (3, text("system.framekernel")),
         (4, text("0.1.0-dev")),
         (5, uint(role)),
         (6, uint(1_794_000_000)),
@@ -83,7 +83,7 @@ fn a_valid_block_parses_with_the_exact_statement_bytes() {
     assert_eq!((k.role, k.suite), (Role::Kernel, Suite::Oss1R));
     assert_eq!(k.statement.bytes, &map(&statement(4))[..]);
     assert_eq!(k.statement.profile, 6);
-    assert_eq!(k.statement.id, "intuence.framekernel");
+    assert_eq!(k.statement.id, "system.framekernel");
     assert_eq!(k.sig_mldsa.len(), 4627);
     assert_eq!(entries[1].suite, Suite::Oss1);
     assert_eq!(Role::Kernel.context(), b"vnbf/1/system-kernel");
@@ -247,7 +247,7 @@ fn a_statement_id_must_be_printable_ascii() {
         e[4].1 = map(&s);
         SignatureBlock::parse(&block(&[map(&e)])).map(|_| ())
     };
-    for good in ["intuence.framekernel", " ", "~", "a b"] {
+    for good in ["system.framekernel", " ", "~", "a b"] {
         assert_eq!(parse(good), Ok(()), "{good:?}");
     }
     let refused = Err(SignatureError::Field { entry: 0, key: 53 });

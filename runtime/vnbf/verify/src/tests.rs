@@ -170,7 +170,7 @@ pub(crate) fn hand_entry(role: usize, key_id: &[u8; 32], certs: usize, digest: &
         (0, uint(1)),
         (1, uint(6)),
         (2, cbor_bytes(digest)),
-        (3, text("intuence.framekernel")),
+        (3, text("system.framekernel")),
         (4, text("0.1.0-dev")),
         (5, uint(role)),
         (6, uint(1_794_000_000)),

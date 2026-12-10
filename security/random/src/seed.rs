@@ -39,9 +39,9 @@ pub const EXTRA_LEN: usize = 64;
 pub const NONCE_DRAWS: u16 = 4;
 
 /// What tells a root's first seed from anything else these bytes could be.
-const ROOT_LABEL: &[u8] = b"Intuence Operating System random root, 1";
+const ROOT_LABEL: &[u8] = b"system random root, 1";
 /// The same for a processor's generator.
-const PROCESSOR_LABEL: &[u8] = b"Intuence Operating System random processor, 1";
+const PROCESSOR_LABEL: &[u8] = b"system random processor, 1";
 
 // The longest head fits: a root's label, eight bytes and the extra bytes; a processor's label
 // and sixteen bytes.

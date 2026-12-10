@@ -869,7 +869,7 @@ else
     grep -E '^INFO: Seed|^Done [0-9]+ runs' "$WORK/fuzz-clean.txt"
     echo "smoke_finds, at most $FUZZ_SECONDS_FIND s, exit code $finds_rc:"
     grep -E '^INFO: Seed|planted|deadly signal|^#[0-9]+.*(NEW|REDUCE)' "$WORK/fuzz-finds.txt" | tail -6
-    echo "kept input: ${found:+$(basename "$found")}, its first four bytes ${found_bytes:-none} (4f52474e is ORGN)"
+    echo "kept input: ${found:+$(basename "$found")}, its first four bytes ${found_bytes:-none} (4354524c is CTRL)"
   } > "$out" 2>&1
   case "$fuzz_version" in
     "cargo-fuzz $FUZZ_EXPECTED"*) fuzz_is_pinned=1 ;;
@@ -883,7 +883,7 @@ else
     record FAIL "cargo fuzz build --sanitizer none: $fuzz_z of $fuzz_rustc compiler command lines carry a -Z flag, $fuzz_sancov the coverage pass" "$out"
   elif [ "$clean_rc" -ne 0 ] || ! grep -qE '^Done [0-9]+ runs' "$WORK/fuzz-clean.txt"; then
     record FAIL "cargo fuzz run --sanitizer none: smoke_clean runs $FUZZ_SECONDS_CLEAN s and ends in success" "$out"
-  elif [ "$finds_rc" -eq 0 ] || [ "$found_bytes" != "4f52474e" ] || ! grep -q 'planted' "$WORK/fuzz-finds.txt"; then
+  elif [ "$finds_rc" -eq 0 ] || [ "$found_bytes" != "4354524c" ] || ! grep -q 'planted' "$WORK/fuzz-finds.txt"; then
     record FAIL "cargo fuzz run --sanitizer none: smoke_finds finds its planted crash within $FUZZ_SECONDS_FIND s" "$out"
   else
     record PASS "cargo-fuzz $FUZZ_EXPECTED with --sanitizer none builds with rustc ${RELEASE:-?} and no -Z flag, runs a target for a fixed time, and finds a planted crash behind a four-byte magic (TASKS item 144)" "$out"

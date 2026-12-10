@@ -1151,7 +1151,7 @@ impl fmt::Display for SmiLine {
 
 /// The stand-in table's signature: an ACPI table only `xtask` plants under QEMU, which no ACPI 6.6
 /// signature (§5.2.6) takes (ADR-0002 Amendment 5; the coordinating session's ruling Q4).
-pub const STAND_IN_SIGNATURE: [u8; 4] = *b"OXFC";
+pub const STAND_IN_SIGNATURE: [u8; 4] = *b"FCHS";
 /// The longest stand-in table body read.
 pub const STAND_IN_MAX: usize = 64;
 
@@ -1263,10 +1263,10 @@ pub const fn stand_in_said(found: Option<Option<StandIn>>) -> &'static str {
             "intuence-boot: bench build: minimal: no stand-in table: the FCH's registers are read where the firmware's tables allow it"
         }
         Some(None) => {
-            "intuence-boot: bench build: minimal: the stand-in table (OXFC) is not understood: the FCH's registers are read where the firmware's tables allow it"
+            "intuence-boot: bench build: minimal: the stand-in table (FCHS) is not understood: the FCH's registers are read where the firmware's tables allow it"
         }
         Some(Some(_)) => {
-            "intuence-boot: bench build: minimal: the stand-in table (OXFC): the FCH's registers are not read; its values stand in for them (QEMU only)"
+            "intuence-boot: bench build: minimal: the stand-in table (FCHS): the FCH's registers are not read; its values stand in for them (QEMU only)"
         }
     }
 }

@@ -1201,9 +1201,9 @@ fn prove_net(com1: &mut console::Console) -> bool {
     .unwrap_or(false);
     // A UDP datagram round-trip, checksum and all.
     let mut udp = [0u8; 64];
-    let udp_ok = Udp::write(a_ip, b_ip, 12345, 53, b"intuence udp", &mut udp)
+    let udp_ok = Udp::write(a_ip, b_ip, 12345, 53, b"kernel udp", &mut udp)
         .and_then(|n| Udp::parse(&udp[..n], a_ip, b_ip))
-        .is_some_and(|d| d.dst_port == 53 && d.payload == b"intuence udp");
+        .is_some_and(|d| d.dst_port == 53 && d.payload == b"kernel udp");
     let all = ok && udp_ok;
     let _ = writeln!(
         com1,

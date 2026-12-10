@@ -75,7 +75,7 @@ const LOCAL_LIMIT: u64 = 300;
 /// a short run (`tests/fuzz/targets/smoke_finds.rs`).
 const CONTROL: &str = "smoke_finds";
 /// The bytes the control's crash starts with.
-const CONTROL_MAGIC: &[u8; 4] = b"ORGN";
+const CONTROL_MAGIC: &[u8; 4] = b"CTRL";
 /// The longest the control may take; it is found in under a second on the development machine.
 const CONTROL_SECONDS: u64 = 120;
 /// libFuzzer's per-input time limit (the ruling on Q7): an input that runs longer is a finding.
@@ -1463,7 +1463,7 @@ mod tests {
         let mut child = Command::new("/bin/sh");
         child.args([
             "-c",
-            "printf 'out:%s\\n' ORGN; printf 'err:%s\\n' ORGN >&2; cat",
+            "printf 'out:%s\\n' CTRL; printf 'err:%s\\n' CTRL >&2; cat",
         ]);
         let out = hidden(&mut child, &log).unwrap().output().unwrap();
         assert!(out.status.success());
@@ -1473,7 +1473,7 @@ mod tests {
         );
         let kept = fs::read_to_string(&log).unwrap();
         assert!(
-            kept.contains("out:ORGN") && kept.contains("err:ORGN"),
+            kept.contains("out:CTRL") && kept.contains("err:CTRL"),
             "{kept}"
         );
     }
@@ -1526,7 +1526,7 @@ mod tests {
         let dir = target_dir().join("xtask").join("fuzz-sealed-line-test");
         fresh(&dir).unwrap();
         let input = dir.join("crash-0123456789abcdef0123456789abcdef01234567");
-        let bytes = b"ORGN\x00\x01\x02\x03\xfe\xff smoke input".to_vec();
+        let bytes = b"CTRL\x00\x01\x02\x03\xfe\xff smoke input".to_vec();
         fs::write(&input, &bytes).unwrap();
         let sealed_dir = dir.join(SEALED);
         let sealing = |recipient: Option<seal::Recipient>| Sealing {
@@ -1605,7 +1605,7 @@ mod tests {
             artifacts.join("crash-1111111111111111111111111111111111111111"),
             artifacts.join("timeout-2222222222222222222222222222222222222222"),
         ];
-        fs::write(&inputs[0], b"ORGN the first input, as found").unwrap();
+        fs::write(&inputs[0], b"CTRL the first input, as found").unwrap();
         fs::write(&inputs[1], b"the second input, as it was found").unwrap();
         let smallest = artifacts.join("minimized-from-1111111111111111111111111111111111111111");
         let sealing = Sealing {
@@ -1621,7 +1621,7 @@ mod tests {
             );
             minimized.borrow_mut().push(input.to_path_buf());
             if input == inputs[0] {
-                fs::write(&smallest, b"ORGN").unwrap();
+                fs::write(&smallest, b"CTRL").unwrap();
                 smallest.clone()
             } else {
                 input.to_path_buf()
@@ -1642,7 +1642,7 @@ mod tests {
             |name: &str| seal::tests::open(&sealed_dir.join(name), key, cert, &dir.join("opened"));
         assert_eq!(opened("aml-1.p7m"), Ok(fs::read(&inputs[0]).unwrap()));
         assert_eq!(opened("aml-2.p7m"), Ok(fs::read(&inputs[1]).unwrap()));
-        assert_eq!(opened("aml-1-smallest.p7m"), Ok(b"ORGN".to_vec()));
+        assert_eq!(opened("aml-1-smallest.p7m"), Ok(b"CTRL".to_vec()));
         assert_eq!(fs::read_dir(&sealed_dir).unwrap().count(), 3);
     }
 
@@ -1849,7 +1849,7 @@ mod tests {
         fs::create_dir_all(&smoke).unwrap();
         fs::write(
             smoke.join("crash-1111111111111111111111111111111111111111"),
-            b"ORGN, the control's own",
+            b"CTRL, the control's own",
         )
         .unwrap();
         let kept_by_control = work.join(control).join("artifacts");
@@ -1922,7 +1922,7 @@ mod tests {
         fs::create_dir_all(&control).unwrap();
         fs::write(
             control.join("crash-1111111111111111111111111111111111111111"),
-            b"ORGN, the control's own",
+            b"CTRL, the control's own",
         )
         .unwrap();
         let kept = work.join("mldsa65_finds").join("artifacts");
@@ -1962,7 +1962,7 @@ mod tests {
         let artifacts = work.join(CONTROL).join("artifacts");
         fs::create_dir_all(&artifacts).unwrap();
         let name = "crash-3333333333333333333333333333333333333333";
-        let input = b"ORGN\x00\x01 a planted input";
+        let input = b"CTRL\x00\x01 a planted input";
         fs::write(artifacts.join(name), input).unwrap();
         let panic = dir.join("panic.txt");
         fs::write(
@@ -1994,7 +1994,7 @@ mod tests {
             refused.contains("panicked at") && refused.contains("assertion `left"),
             "{refused}"
         );
-        assert!(!refused.contains("ORGN"), "{refused}");
+        assert!(!refused.contains("CTRL"), "{refused}");
     }
 
     /// The fuzz job of `ci`, up to the next job: the next line indented exactly two spaces whose

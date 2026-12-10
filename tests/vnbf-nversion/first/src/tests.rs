@@ -603,7 +603,7 @@ fn text(out: &mut Vec<u8>, t: &str) {
 /// The statement's id in [`sig_entry`]: the expected entry line and the statement's length take
 /// it from here, so they hold whatever it says (TASKS item 215). Under 24 bytes, so its CBOR
 /// head is one byte.
-const ENTRY_ID: &str = "intuence-test";
+const ENTRY_ID: &str = "system.test";
 
 /// One signature entry, as VNBF §7.1 and the signature encodings S1 to S3 lay it out: `role`,
 /// the suite the role requires, a key ID of 32 bytes of `key`, a chain of `chain` empty maps,

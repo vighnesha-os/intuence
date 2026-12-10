@@ -29,7 +29,7 @@ fn statement(role: u64) -> V {
         (0, V::U(1)),
         (1, V::U(6)),
         (2, V::B(vec![0xAB; 64])),
-        (3, V::T("intuence.framekernel".to_owned())),
+        (3, V::T("system.framekernel".to_owned())),
         (4, V::T("0.1.0-dev".to_owned())),
         (5, V::U(role)),
         (6, V::U(1_794_000_000)),

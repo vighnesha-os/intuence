@@ -1673,7 +1673,7 @@ mod tests {
 
     /// The serial number [`identify_data`] writes, padded with spaces to its 20-byte field: the
     /// tests take it from here, so they hold whatever its length (TASKS item 215).
-    const SERIAL: &[u8] = b"INTUENCE0001";
+    const SERIAL: &[u8] = b"TESTDISK0001";
 
     fn identify_data() -> [u8; 4096] {
         let mut d = [0u8; 4096];

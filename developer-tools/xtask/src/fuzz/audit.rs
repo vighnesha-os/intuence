@@ -264,7 +264,7 @@ mod tests {
         fs::create_dir_all(&artifacts).unwrap();
         fs::write(
             artifacts.join("crash-0123456789abcdef0123456789abcdef01234567"),
-            b"ORGN\x00\x01\x7f\xff\\\"zz\r\n",
+            b"CTRL\x00\x01\x7f\xff\\\"zz\r\n",
         )
         .unwrap();
         work
@@ -300,7 +300,7 @@ mod tests {
             let refused = audit(&log, &work, &work.join("made")).unwrap_err();
             assert!(refused.contains(form), "{form}: {refused}");
             assert!(
-                !refused.contains("0123456789abcdef") && !refused.contains("ORGN"),
+                !refused.contains("0123456789abcdef") && !refused.contains("CTRL"),
                 "the audit's own words name no form's text: {refused}"
             );
         }
@@ -423,10 +423,10 @@ mod tests {
         // R7: a made-up input of every kind of byte, and the two lines libFuzzer printed for it
         // when the smoke control stopped on it, as captured from a local run on 2026-12-07
         // (`smoke_finds -runs=10 -seed=1 <a folder holding only this input>`).
-        let input = b"ORGN\x00\x01\x7f\xff\\\"zz\r\n\t' ~";
+        let input = b"CTRL\x00\x01\x7f\xff\\\"zz\r\n\t' ~";
         let printed_list =
-            "0x4f,0x52,0x47,0x4e,0x0,0x1,0x7f,0xff,0x5c,0x22,0x7a,0x7a,0xd,0xa,0x9,0x27,0x20,0x7e,";
-        let printed_ascii = r#"ORGN\000\001\177\377\\\"zz\015\012\011' ~"#;
+            "0x43,0x54,0x52,0x4c,0x0,0x1,0x7f,0xff,0x5c,0x22,0x7a,0x7a,0xd,0xa,0x9,0x27,0x20,0x7e,";
+        let printed_ascii = r#"CTRL\000\001\177\377\\\"zz\015\012\011' ~"#;
         let forms = forms("crash-0123456789abcdef0123456789abcdef01234567.1", input);
         let get = |name: &str| {
             forms
@@ -442,7 +442,7 @@ mod tests {
         // Rust's `escape_ascii`, by the escapes its documentation lists.
         assert_eq!(
             get("Rust's escape_ascii").as_deref(),
-            Some(r#"ORGN\x00\x01\x7f\xff\\\"zz\r\n\t\' ~"#)
+            Some(r#"CTRL\x00\x01\x7f\xff\\\"zz\r\n\t\' ~"#)
         );
         assert_eq!(get("Base64").as_deref(), Some("T1JHTgABf/9cInp6DQoJJyB+"));
         assert_eq!(
@@ -451,7 +451,7 @@ mod tests {
         );
         assert_eq!(
             get("hex").as_deref(),
-            Some("4f52474e00017fff5c227a7a0d0a0927207e")
+            Some("4354524c00017fff5c227a7a0d0a0927207e")
         );
         // The SHA-1 is read from the name, whatever follows it once moved (R8).
         assert_eq!(

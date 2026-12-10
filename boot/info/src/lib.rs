@@ -22,8 +22,8 @@ pub use cit::{
     PAGE_HASH_LEN, Pages, check_cit_roots, cit_root_array, own_memory,
 };
 
-/// `"ORIGBOOT"` as a little-endian `u64`.
-pub const MAGIC: u64 = u64::from_le_bytes(*b"ORIGBOOT");
+/// `"BOOTINFO"` as a little-endian `u64`.
+pub const MAGIC: u64 = u64::from_le_bytes(*b"BOOTINFO");
 /// Version the loader provides and the kernel expects.
 pub const VERSION: (u16, u16) = (
     intuence_version::BOOT_INFO_MAJOR,
@@ -705,8 +705,8 @@ mod tests {
     }
 
     #[test]
-    fn magic_is_origboot() {
-        assert_eq!(&MAGIC.to_le_bytes(), b"ORIGBOOT");
+    fn magic_is_bootinfo() {
+        assert_eq!(&MAGIC.to_le_bytes(), b"BOOTINFO");
     }
 
     #[test]

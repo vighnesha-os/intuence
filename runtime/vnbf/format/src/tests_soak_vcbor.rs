@@ -438,7 +438,7 @@ fn flatten<'a>(v: &'a V, out: &mut Vec<Item<'a>>) {
 }
 
 /// `VCBOR_SEED`, case `n`, reproduces case `n` of the soak below.
-const VCBOR_SEED: u64 = 0x5643_424F_5253_4F41; // "OCBORSOA"
+const VCBOR_SEED: u64 = 0x5643_424F_5253_4F41; // "VCBORSOA"
 
 #[test]
 fn mutated_documents_get_the_oracles_verdict() {

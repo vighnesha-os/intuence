@@ -547,7 +547,7 @@ pub(crate) fn table(sig: &[u8; 4], rev: u8, body: &[B]) -> Vec<u8> {
     t.extend(*b"TSTOEM");
     t.extend(*b"AMLTEST ");
     t.extend(1u32.to_le_bytes());
-    t.extend(*b"ORGN");
+    t.extend(*b"TEST");
     t.extend(1u32.to_le_bytes());
     t.extend(body);
     let sum = t.iter().fold(0u8, |s, &b| s.wrapping_add(b));

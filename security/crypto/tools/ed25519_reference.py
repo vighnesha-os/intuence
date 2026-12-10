@@ -355,7 +355,7 @@ def stream(label: str, n: int) -> bytes:
     out = b""
     counter = 0
     while len(out) < n:
-        out += hashlib.sha512(f"intuence-crypto/ed25519/{label}/{counter}".encode()).digest()
+        out += hashlib.sha512(f"reference-vectors/ed25519/{label}/{counter}".encode()).digest()
         counter += 1
     return out[:n]
 

@@ -34,8 +34,8 @@ HmacDrbg = reference.HmacDrbg
 
 MASK = (1 << 64) - 1
 TSC = 0x1122334455667788
-ROOT_LABEL = b"Intuence Operating System random root, 1"
-PROCESSOR_LABEL = b"Intuence Operating System random processor, 1"
+ROOT_LABEL = b"system random root, 1"
+PROCESSOR_LABEL = b"system random processor, 1"
 RDSEED, RDRAND = 1, 2
 
 

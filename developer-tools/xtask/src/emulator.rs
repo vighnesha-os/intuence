@@ -156,7 +156,7 @@ pub(crate) fn description(settings: &Settings, machine: &Machine) -> Vec<Argumen
         "if=none,id=nvme0,format=raw,file=",
         Place::TestDisk,
     );
-    let mut nvme = "nvme,serial=INTUENCE0001,drive=nvme0".to_string();
+    let mut nvme = "nvme,serial=TESTDISK0001,drive=nvme0".to_string();
     if settings.nvme_pairs != QEMU_NVME_PAIRS {
         nvme.push_str(&format!(",max_ioqpairs={}", settings.nvme_pairs));
     }

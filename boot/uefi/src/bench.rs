@@ -1914,7 +1914,7 @@ mod tests {
                 (RSDP_AT, rsdp(XSDT_AT)),
                 (XSDT_AT, xsdt(entries)),
                 (OTHER_AT, table(b"SSDT", b"x")),
-                (TABLE_AT, table(b"OXFC", body)),
+                (TABLE_AT, table(b"FCHS", body)),
             ];
             find_stand_in(RSDP_AT, &mut |at, out| read_from(&memory, at, out))
                 .map(|(bytes, n)| bytes[..n].to_vec())
