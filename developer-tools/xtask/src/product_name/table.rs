@@ -918,6 +918,32 @@ pub(super) const PAGE_FIXES: &[(&[&str], Fix)] = &[
             why: "the count line's spoiled edges, within the console's 160 bytes",
         },
     ),
+    // The alpha page's row for an example that showed the wrong thing: with the full name it
+    // ran to 87 columns of the page's 80. "It did not show what it should" becomes "Its output
+    // was wrong", and the row keeps the name.
+    (
+        &[
+            "framekernel/src/alpha_page/tests.rs",
+            "docs/design/ALPHA_SCREENS.md",
+        ],
+        Fix {
+            path: "",
+            old: "FAILED. It did not show what it should. Intuence Operating System went on.",
+            new: "FAILED. Its output was wrong. Intuence Operating System went on.",
+            why: "the alpha page's row for a wrong output, within 80 columns",
+        },
+    ),
+    // The file system's test writes a hostname of 10 bytes and reads from offset 7, then
+    // overwrites its first 6 bytes: words of the old lengths that name nothing.
+    (
+        &["framekernel/src/vfs.rs"],
+        Fix {
+            path: "",
+            old: "b\"intuence\\n\"",
+            new: "b\"sample-os\\n\"",
+            why: "the file system test's 10-byte text",
+        },
+    ),
 ];
 
 pub(super) const FIXES: &[Fix] = &[
@@ -991,6 +1017,40 @@ pub(super) const FIXES: &[Fix] = &[
         old: "\n             spoiled: 99+ gap,",
         new: "\n             spoilt: 99+ gap,",
         why: "the count line's widest form, pinned in its test",
+    },
+    // The alpha page's const for that row, where the name is a placeholder.
+    Fix {
+        path: "framekernel/src/alpha_page.rs",
+        old: "\"FAILED. It did not show what it should. <name> went on.\"",
+        new: "\"FAILED. Its output was wrong. <name> went on.\"",
+        why: "the alpha page's row for a wrong output, within 80 columns",
+    },
+    // The page's module must not hold the name it takes from the one constant (its test says so).
+    Fix {
+        path: "framekernel/src/alpha_page.rs",
+        old: "since Intuence Operating System loads no microcode itself",
+        new: "since the system loads no microcode itself",
+        why: "the alpha page's module, which takes the name only from the constant",
+    },
+    // The tree's name and the name a tester sees were two names until the rename (owner items
+    // 432 and 449); now they are one, and the page shows it.
+    Fix {
+        path: "framekernel/src/alpha_page/tests.rs",
+        old: "        assert!(!text(&page).contains(intuence_version::PRODUCT));\n",
+        new: "",
+        why: "the alpha page test's check that the tree's other name is not shown: it is one name now",
+    },
+    Fix {
+        path: "framekernel/src/vfs.rs",
+        old: "fs.write(\"/etc/hostname\", 0, b\"Intuence Operating System\").unwrap();",
+        new: "fs.write(\"/etc/hostname\", 0, b\"SAMPLE\").unwrap();",
+        why: "the file system test's 6-byte overwrite",
+    },
+    Fix {
+        path: "framekernel/src/vfs.rs",
+        old: "b\"ORIGIN-os\\n",
+        new: "b\"SAMPLE-os\\n",
+        why: "the file system test's text after the overwrite",
     },
     // The packer's test program: its read-only data keeps its 21 bytes (exe.rs counts them),
     // with a word that names nothing.
