@@ -377,7 +377,7 @@ pub(super) const KEPT: &[Keep] = &[
         scope: Scope::Files(&["docs/engineering/handoffs/*"]),
     },
     Keep {
-        name: "the map from the earlier names to the new, which the dated records point to (item 528 (6))",
+        name: "the map from the earlier names to the new, which the dated records point to (item 528 (4))",
         scope: Scope::Files(&[MAP_FILE]),
     },
     Keep {
@@ -1255,7 +1255,7 @@ pub(super) const SHAPED: &[(&str, bool, &[&str])] = &[
     ("docs/adr/ADR-0006-*.md", false, &["## Amendment 1 "]),
 ];
 
-/// The dated records (ruling 6, narrowed by item 528 (6)'s reading of 2026-12-10): the task list,
+/// The dated records (ruling 6, narrowed by item 528 (4)'s reading of 2026-12-10): the task list,
 /// the QA reports and the dated reviews keep the names their entries were written with, but not
 /// whole. The run lists the lines that hold an earlier name in [`KEPT_LINES_FILE`], once, and the
 /// gate keeps exactly those lines and checks every other, so a new or changed line cannot bring
@@ -1267,7 +1267,7 @@ pub(super) const DATED: &[&str] = &[
 ];
 /// The name the dated records' kept lines are counted under.
 pub(super) const DATED_LINES: &str =
-    "the dated records' lines written before the rename (ruling 6; item 528 (6))";
+    "the dated records' lines written before the rename (ruling 6; item 528 (4))";
 /// The hashes of the dated records' kept lines, per file: written by the run, read by the gate.
 pub(super) const KEPT_LINES_FILE: &str = "developer-tools/xtask/src/product_name/kept-lines.txt";
 /// The map from the earlier names to the new, which the dated records' head line points to: the
@@ -1277,7 +1277,7 @@ pub(super) const MAP_FILE: &str = "docs/engineering/EARLIER_NAMES.md";
 const DATED_NOTE: &str = "> 2026-12-09: the product's name became Intuence Operating System (owner items 519 to 522), and its formats took new names (owner items 523 and 526 to 529). Entries written before the rename keep the earlier names; [EARLIER_NAMES.md](EARLIER_NAMES.md) gives each one's new form.";
 
 /// Part 14's dated note, added once after a kept document's first line, and the dated records'
-/// head line (item 528 (6)).
+/// head line (item 528 (4)).
 pub(super) const NOTES: &[(&str, &str)] = &[
     (
         "docs/engineering/CLAUDE-v7.*.md",

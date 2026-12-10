@@ -832,7 +832,7 @@ fn the_table_holds_together() {
 fn matches_path_takes_its_stars() {
     assert!(matches_path("docs/a.md", "docs/a.md"));
     assert!(!matches_path("docs/a.md", "docs/a.mdx"));
-    // The dated reviews' pattern takes two (item 528 (6)).
+    // The dated reviews' pattern takes two (item 528 (4)).
     for path in [
         "docs/engineering/REVIEW_T40_2026-11-13.md",
         "docs/engineering/DESIGN_REVIEW_2026-11-10.md",
@@ -1434,7 +1434,7 @@ fn the_boot_partitions_folder_is_the_loaders_wherever_it_is_laid_out() {
 #[test]
 fn the_old_address_is_kept_by_no_form() {
     // The pull request that moved it (item 524) has landed, so a new one is the gate's to find.
-    // The QA reports' links keep it only on their kept lines (item 528 (6)), not by its form.
+    // The QA reports' links keep it only on their kept lines (item 528 (4)), not by its form.
     let s = "github.com/vighnesha-os/origins";
     assert_ne!(renamed("x/a.md", s), s);
     assert_ne!(renamed("docs/engineering/QA_REPORT.md", s), s);
@@ -1583,7 +1583,7 @@ fn the_kept_lines_list_names_only_dated_records() {
     assert!(occurrences(KEPT_LINES_HEAD.as_bytes()).is_empty());
 }
 
-/// The gate's negative and positive controls on the dated records (item 528 (6)): with the
+/// The gate's negative and positive controls on the dated records (item 528 (4)): with the
 /// list, their kept lines pass; a new line with an earlier name in the task list or a review is
 /// refused at its line, and so is a kept line once changed.
 #[test]

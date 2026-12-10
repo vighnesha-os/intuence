@@ -32,7 +32,7 @@
 //! table's hand fixes, adds part 14's dated note to the kept documents, and lists the bytes that
 //! carry the name with the vectors that must be made again (ruling 5); it makes none of them.
 //! The dated records (the task list, the QA reports and the dated reviews) are not kept whole
-//! (item 528 (6)'s reading of 2026-12-10): the first run lists the hashes of their lines that
+//! (item 528 (4)'s reading of 2026-12-10): the first run lists the hashes of their lines that
 //! hold an earlier name, adds a head line to each, and writes the map of the earlier names it
 //! points to; the gate keeps exactly the listed lines and checks every other. It
 //! never touches `CLAUDE.md`, which changes in a records pull request of its own (item 106), and
@@ -400,7 +400,7 @@ fn classify(t: &Text, i: usize) -> Result<Verdict> {
     if let Some(keep) = table::KEPT.iter().find(|k| k.keeps(t, i)) {
         return Ok(Verdict::Kept(keep.name));
     }
-    // A dated record's kept line keeps what no entry of the table does (item 528 (6)).
+    // A dated record's kept line keeps what no entry of the table does (item 528 (4)).
     if let Some(name) = region(true) {
         return Ok(Verdict::Kept(name));
     }
@@ -1203,20 +1203,20 @@ fn kept_whole(path: &str) -> Option<&'static str> {
         .map(|k| k.name)
 }
 
-/// Whether `path` is a dated record (ruling 6, narrowed by item 528 (6)'s reading of 2026-12-10).
+/// Whether `path` is a dated record (ruling 6, narrowed by item 528 (4)'s reading of 2026-12-10).
 fn dated(path: &str) -> bool {
     table::DATED
         .iter()
         .any(|pattern| matches_path(pattern, path))
 }
 
-/// The dated records' kept lines (item 528 (6)): for each file, the hashes of the lines that held
+/// The dated records' kept lines (item 528 (4)): for each file, the hashes of the lines that held
 /// an earlier name when the run listed them, with how many times each text stood in the file.
 type KeptLines = BTreeMap<String, BTreeMap<String, usize>>;
 
 /// The kept-lines file's head.
 const KEPT_LINES_HEAD: &str = "\
-# The dated records' kept lines (TASKS item 263; ruling 6 as item 528 (6)'s reading of 2026-12-10
+# The dated records' kept lines (TASKS item 263; ruling 6 as item 528 (4)'s reading of 2026-12-10
 # narrows it). `cargo xtask rename-product` wrote this file once, from the records as they stood
 # before the rename, and never writes it again. The product-name gate keeps exactly these lines of
 # these files and checks every other line, so a new or changed line cannot bring an earlier name
@@ -1314,7 +1314,7 @@ fn render_kept_lines(kept: &KeptLines) -> String {
 }
 
 /// The kept-lines file read back. A file that is not a dated record, or named twice, is an error:
-/// the list keeps lines only where item 528 (6) does.
+/// the list keeps lines only where item 528 (4) does.
 fn parse_kept_lines(text: &str) -> Result<KeptLines> {
     let file = table::KEPT_LINES_FILE;
     let mut out = KeptLines::new();
@@ -1327,7 +1327,7 @@ fn parse_kept_lines(text: &str) -> Result<KeptLines> {
         if let Some(path) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
             if !dated(path) {
                 return Err(format!(
-                    "{file}:{n}: {path} is not a dated record (item 528 (6))"
+                    "{file}:{n}: {path} is not a dated record (item 528 (4))"
                 ));
             }
             if out.insert(path.to_string(), BTreeMap::new()).is_some() {
@@ -1397,7 +1397,7 @@ fn what_it_names(key: &str) -> &'static str {
     }
 }
 
-/// The map from the earlier names to the new (item 528 (6)'s reading of 2026-12-10), which the
+/// The map from the earlier names to the new (item 528 (4)'s reading of 2026-12-10), which the
 /// dated records' head line points to: written by the run from the table and `set`, and held to
 /// them by the gate.
 fn earlier_names(set: &FormatSet) -> String {
@@ -1684,7 +1684,7 @@ fn changed_part<'a>(old: &'a str, new: &'a str) -> (&'a str, &'a str) {
 }
 
 /// What renaming `bytes` (the text file at `path`) gives, with the hand fixes and the note. A
-/// dated record's `kept` lines (item 528 (6)) are regions of their own.
+/// dated record's `kept` lines (item 528 (4)) are regions of their own.
 fn change_text(
     path: &str,
     bytes: &[u8],
@@ -2489,7 +2489,7 @@ pub(crate) fn run(args: &[&str]) -> Result {
     } else {
         "the chosen set"
     };
-    // The dated records' kept lines: listed once, by the first run (item 528 (6)).
+    // The dated records' kept lines: listed once, by the first run (item 528 (4)).
     let (kept_lines, listed) = match load_kept_lines(&root)? {
         Some(kept) => (kept, true),
         None => (
@@ -2573,7 +2573,7 @@ pub(crate) fn run(args: &[&str]) -> Result {
         report(&p, by_file)
     );
     println!(
-        "  the dated records' kept lines (item 528 (6)): {} lines of {} files, {} {}",
+        "  the dated records' kept lines (item 528 (4)): {} lines of {} files, {} {}",
         count(kept_lines.values().flat_map(BTreeMap::values).sum()),
         kept_lines.len(),
         if listed {
