@@ -7,7 +7,7 @@
 | Requires | CLAUDE.md §3 and §4 (approved external test tooling), §16; owner item 378 ("a disagreement is resolved from ACPI 6.6, never by matching ACPICA"); the coordinating session's rulings of 2026-11-29 (Q1 to Q10) and 2026-11-30 (F1 to F3 and Q-A to Q-C on the first control run; F1 to F12, P1 to P4, Q-D and Q-E on the second; F13 and Timer on the third) |
 | Oracle | ACPICA release **20260930**, `acpica-unix-20260930.tar.gz` (1,533,616 bytes; SHA-256 `aa18901b92e30749be0edc3081c8d550c61fce4fa37546fc6a65d367a4ae71a5`, GitHub's published digest, which `ci.yml` pins). It was the newest release on 2026-11-29 and again on 2026-11-30. It is built and run on CI's runners only, and never distributed; its licence is the unix archive's BSD-3-Clause or GPL-2.0. |
 | Method | `acpiexec`'s output was read in the job's log only, as ruling Q5 allows. No source of ACPICA was read, and nothing of the archive was unpacked or run on a developer's machine. ACPI 6.6 is the owner's local copy, cited by section and PDF page, paraphrased. |
-| Rules kept | Each disagreement is a finding, put to the coordinating session with its input and both results, and resolved from ACPI 6.6. An "Intuence Operating System wrong" finding goes to `intuence-aml`'s owner, and nothing here changes `intuence-aml`. |
+| Rules kept | Each disagreement is a finding, put to the coordinating session with its input and both results, and resolved from ACPI 6.6. An "our interpreter wrong" finding goes to `intuence-aml`'s owner, and nothing here changes `intuence-aml`. |
 
 ## 1. How a disagreement is listed
 
@@ -28,7 +28,7 @@
   - **What `compare` read:** 21 blocks, and every load agrees. Of the names, 278 of 282 agree. Of the evaluations, 186 of 203 compared agree, and 5 were left out as region reads.
   - **What it found:** F1 exactly as listed, 20 disagreements no entry listed, and 2 blocks it could not read.
   - **Where the 20 went:** 15 are findings, ruled below. 5 were the oracle's own, fixed (§4).
-  - **None of the 20 is "Intuence Operating System wrong".**
+  - **None of the 20 is "our interpreter wrong".**
 - **The third control run,** 2026-11-30: run `46343584226`, on `ci-control/t162` at `3b88e466037ab5cab9b0ee23d111be5b9c646721`, after the second run's rulings.
   - **What `compare` read:** all 23 blocks. Of the names, 310 of 311 agree. Of the evaluations, 206 of 223 compared agree.
   - **What it found:** every disagreement listed but two, both of which the independent review of the same day predicted:
@@ -99,9 +99,9 @@ Each entry of `LISTED` pins both results exactly, as `compare` prints them.
 - **Results:** `intuence-aml` gives `ref \DV0_`, and `acpiexec` gives `failed`.
 - **Why `acpiexec` fails:** its evaluate says it cannot convert a reference made by RefOf to an external object. Inside a Package it shows one (§4, P3).
 - **ACPI 6.6 §19.6.120:** Return's argument can be any valid object or reference.
-- **Ruling:** Intuence Operating System right.
+- **Ruling:** our interpreter right.
 
-### F5. A Device concatenated, `concatenation`'s `\K5__` and `\K6__`: listed, Intuence Operating System right
+### F5. A Device concatenated, `concatenation`'s `\K5__` and `\K6__`: listed, our interpreter right
 
 - **The cases:** `Concatenate ("x", DVX)` and `Concatenate (DVX, "y")`, where `DVX` is a Device.
 - **Results:** `intuence-aml` gives `"x[Device]"` and `"[Device]y"`, and `acpiexec` gives `"x[Device Object]"` and `"[Device Object]y"`.
@@ -117,30 +117,30 @@ Each entry of `LISTED` pins both results exactly, as `compare` prints them.
   - **§6.4.2.9 (page 504):** the checksum makes the bytes sum to zero, and a zero checksum is treated as one that succeeded.
 - **The two sides:** Intuence Operating System computes the checksum, and both its sums are zero. ACPICA writes zero.
 
-### F7. A Store into `DerefOf`, `references`'s `\RA__`: listed, Intuence Operating System right, by the grammar
+### F7. A Store into `DerefOf`, `references`'s `\RA__`: listed, our interpreter right, by the grammar
 
 - **The case:** `Store (1, DerefOf (RefOf (IR0))); Return (IR0)`.
 - **Results:** `intuence-aml` gives `int 0x1`. `acpiexec` gives `failed`: its Store needed a reference as its target and found an Integer.
 - **The grammar decides:** Store's target is a SuperName, `SuperName := SimpleName | DebugObj | ReferenceTypeOpcode`, and `ReferenceTypeOpcode := DefRefOf | DefDerefOf | DefIndex | UserTermObj` (§20.2.2, page 1132; §20.2.5.4, page 1139).
 - **§19.6.30 (page 1035)** describes DerefOf as a source only: it gives the object its reference refers to. So Intuence Operating System stores into `IR0`.
 
-### F8. SizeOf of an Integer, `sizes-and-types`'s `\S4__`: listed, Intuence Operating System right
+### F8. SizeOf of an Integer, `sizes-and-types`'s `\S4__`: listed, our interpreter right
 
 - **Results:** `intuence-aml` gives `failed`, and `acpiexec` gives `int 0x8`.
 - **ACPI 6.6 §19.6.126 (page 1107):** SizeOf's argument must be a Buffer, String or Package, or a reference to one, and other data types cause a fatal run-time error.
 
-### F9. ObjectType of `\_SB`, `sizes-and-types`'s `\YG__`: listed, Intuence Operating System right
+### F9. ObjectType of `\_SB`, `sizes-and-types`'s `\YG__`: listed, our interpreter right
 
 - **Results:** `intuence-aml` gives `int 0x0`, and `acpiexec` gives `int 0x6`.
 - **ACPI 6.6 §19.6.97 (page 1080):** a typeless object such as a predefined scope name, `\_SB` among them, gives type 0.
 
-### F10. An 8-bit CreateField field read, `buffer-fields`'s `\G3__`: listed, Intuence Operating System right
+### F10. An 8-bit CreateField field read, `buffer-fields`'s `\G3__`: listed, our interpreter right
 
 - **The case:** `ODD0` is `CreateField (FB, 4, 8, ODD0)`.
 - **Results:** `intuence-aml` gives the Integer `int 0xf`, and `acpiexec` gives the Buffer `buf [0f]`.
 - **ACPI 6.6 §19.3.5.7, Table 19.7 (pages 1008–1009):** a buffer field no wider than an Integer is treated as an Integer, and otherwise as a Buffer.
 
-### F11. ObjectType of a GenericSerialBus field, `regions-and-fields-read-and-written-thro`'s `\FT2_`: listed, Intuence Operating System right
+### F11. ObjectType of a GenericSerialBus field, `regions-and-fields-read-and-written-thro`'s `\FT2_`: listed, our interpreter right
 
 - **The case:** `SB1` is a field in a GenericSerialBus region (space 9), behind a `Connection`.
 - **Results:** `intuence-aml` gives `int 0x5`. `acpiexec` gives `failed`: it reports the field's node unresolved or uninitialized.

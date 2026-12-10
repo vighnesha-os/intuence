@@ -1494,7 +1494,7 @@ fn stand_in_table(words: &[u8]) -> Vec<u8> {
 
 /// The SPCR scenario's table, and the stand-in table with `words`.
 fn stand_in(work: &Path, words: &[u8]) -> Result<Vec<String>> {
-    let path = work.join("oxfc.bin");
+    let path = work.join("bfch.bin");
     fs::write(&path, stand_in_table(words)).map_err(|e| format!("{}: {e}", path.display()))?;
     let table = crate::qemu_path_arg("file=", &path)?;
     crate::spcr_args(

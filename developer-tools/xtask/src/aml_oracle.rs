@@ -1686,7 +1686,7 @@ const LISTED: &[Listed] = &[
         origin: "ref \\DV0_",
         acpiexec: "failed",
     },
-    // A Device concatenated is "[Device]" (ACPI 6.6 Table 19.31): Intuence Operating System right.
+    // A Device concatenated is "[Device]" (ACPI 6.6 Table 19.31): our interpreter right.
     Listed {
         finding: "F5",
         block: "concatenation",
@@ -1722,7 +1722,7 @@ const LISTED: &[Listed] = &[
         acpiexec: "buf [79 00]",
     },
     // A Store into `DerefOf (RefOf (IR0))`. The grammar decides: Store's target is a SuperName, and
-    // `DerefOf` is one of its forms (§20.2.2, §20.2.5.4). Intuence Operating System right.
+    // `DerefOf` is one of its forms (§20.2.2, §20.2.5.4). Our interpreter right.
     Listed {
         finding: "F7",
         block: "references",
@@ -1731,7 +1731,7 @@ const LISTED: &[Listed] = &[
         origin: "int 0x1",
         acpiexec: "failed",
     },
-    // SizeOf of an Integer is a fatal run-time error (ACPI 6.6 §19.6.126): Intuence Operating System right.
+    // SizeOf of an Integer is a fatal run-time error (ACPI 6.6 §19.6.126): our interpreter right.
     Listed {
         finding: "F8",
         block: "sizes-and-types",
@@ -1740,7 +1740,7 @@ const LISTED: &[Listed] = &[
         origin: "failed",
         acpiexec: "int 0x8",
     },
-    // ObjectType of `\_SB`, a typeless predefined scope, is 0 (ACPI 6.6 §19.6.97): Intuence Operating System right.
+    // ObjectType of `\_SB`, a typeless predefined scope, is 0 (ACPI 6.6 §19.6.97): our interpreter right.
     Listed {
         finding: "F9",
         block: "sizes-and-types",
@@ -1749,8 +1749,8 @@ const LISTED: &[Listed] = &[
         origin: "int 0x0",
         acpiexec: "int 0x6",
     },
-    // An 8-bit CreateField field reads as an Integer (ACPI 6.6 §19.3.5.7, Table 19.7): Intuence Operating System
-    // right.
+    // An 8-bit CreateField field reads as an Integer (ACPI 6.6 §19.3.5.7, Table 19.7): our
+    // interpreter right.
     Listed {
         finding: "F10",
         block: "buffer-fields",
@@ -1760,7 +1760,7 @@ const LISTED: &[Listed] = &[
         acpiexec: "buf [0f]",
     },
     // ObjectType of a field in a GenericSerialBus region is FieldUnit, 5 (§19.6.97, Table 19.36),
-    // with no access: Intuence Operating System right. ACPICA reports the node uninitialized.
+    // with no access: our interpreter right. ACPICA reports the node uninitialized.
     Listed {
         finding: "F11",
         block: "regions-and-fields-read-and-written-thro",
