@@ -2102,14 +2102,21 @@ fn refuse_old_names(
     ))
 }
 
+/// The formats' names the run used, committed with it (owner items 526 to 529): check gives it to
+/// [`gate`] by name.
+pub(crate) const SET_FILE: &str = "developer-tools/xtask/src/product_name/formats.toml";
+
 /// `cargo xtask product-name-gate`: every occurrence of either name's six letters in every
 /// tracked file (text and binary) and path is English or kept by the table, "Intuence OS" is
 /// written nowhere but item 522's quote and rule, and every keep entry and hand fix in the table
 /// still applies to something.
 ///
-/// With `--formats FILE`, the gate reads with the format set as well: a tree the rename has
-/// already run on then shows any old format name left in it, and a hand fix whose file moved with
-/// the set (`oidl/`, the container's tools) is found at its new path.
+/// The gate reads with the format set as well: a tree the rename has already run on then shows
+/// any old format name left in it, and a hand fix whose file moved with the set (`oidl/`, the
+/// container's tools) is found at its new path. The set is `--formats FILE`, or else the one
+/// committed at [`SET_FILE`] under the root, which check names (the run's own set, so that the
+/// verdict does not depend on how the gate is called). A root without that file, such as a test's
+/// scratch folder, is read with no set.
 pub(crate) fn gate(args: &[&str]) -> Result {
     const USAGE: &str = "product-name-gate [--root DIR] [--formats FILE]";
     let (mut root, mut set_file) = (None, None);
@@ -2123,10 +2130,13 @@ pub(crate) fn gate(args: &[&str]) -> Result {
         }
     }
     let root = root.unwrap_or_else(repo_root);
+    let set_file = set_file
+        .map(PathBuf::from)
+        .or_else(|| Some(root.join(SET_FILE)).filter(|file| file.is_file()));
     let set = match set_file {
         Some(file) => Some(
-            formats::parse(&String::from_utf8_lossy(&read_file(Path::new(file))?))
-                .map_err(|e| format!("product-name-gate --formats {file}: {e}"))?,
+            formats::parse(&String::from_utf8_lossy(&read_file(&file)?))
+                .map_err(|e| format!("product-name-gate: the format set {}: {e}", file.display()))?,
         ),
         None => None,
     };

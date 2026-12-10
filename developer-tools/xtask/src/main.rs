@@ -399,11 +399,13 @@ commands:
   vet-gate    only the gate on that check, without cargo-vet: each lock has its store, which
               imports the ruled sets and holds no audit, and reviewers' names stand only where
               supply-chain/IDENTIFIER_EXCEPTIONS allows (owner item 514) (part of check; quick)
-  product-name-gate only the gate on the product's name: every occurrence of the old
-              names, in every tracked file and path, is English or kept by the table in
+  product-name-gate [--root DIR] [--formats FILE]
+              only the gate on the product's name: every occurrence of the old names, in
+              every tracked file and path, is English or kept by the table in
               product_name/table.rs, the short form item 522 forbids stands only in its
-              quote and rule, and every entry still applies (TASKS items 215 and 263; part of
-              check; quick)
+              quote and rule, and every entry still applies; read with the formats' set in
+              product_name/formats.toml unless FILE is given (TASKS items 215 and 263; part
+              of check; quick)
   rename-product --formats FILE [--root DIR] [--changed-since BASE] [--by-file] [--dry-run]
               rewrite the old names as the table says, and the formats' names by the set in
               FILE, which has no default (owner item 523): text, paths, the initramfs, the
@@ -7729,9 +7731,10 @@ fn check() -> Result {
     // Each lock's cargo-vet store, and where reviewers' names may stand (TASKS item 214; owner
     // items 422 and 514). cargo-vet itself runs on CI alone.
     supply_chain::vet::gate()?;
-    // The product is ORIGINS: the old name nowhere the table does not keep it (TASKS item
-    // 215; owner items 423 and 424, part 11).
-    product_name::gate(&[])?;
+    // The product's name: the old names nowhere the table does not keep them, read with the
+    // formats' set the run used, committed beside the tool (TASKS items 215 and 263).
+    let set = repo_root().join(product_name::SET_FILE);
+    product_name::gate(&["--formats", &set.to_string_lossy()])?;
     costs::gate()?;
     unsafety::gate()?;
     // Which files may name the bench build's flag (TASKS item 112, F1).

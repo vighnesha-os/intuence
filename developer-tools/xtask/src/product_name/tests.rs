@@ -1364,3 +1364,19 @@ fn the_old_address_is_kept_only_in_the_qa_reports() {
     assert_ne!(renamed("x/a.md", s), s);
     assert_ne!(renamed("docs/engineering/QA_REPORT.md", s), s);
 }
+
+#[test]
+fn the_committed_set_is_the_chosen_one_and_the_gate_reads_it() {
+    // The run's set, committed with it: check names it, and it is no placeholder.
+    let text = std::fs::read_to_string(repo_root().join(SET_FILE)).unwrap();
+    let set = formats::parse(&text).unwrap();
+    assert!(!set.placeholder);
+    // Without --formats, the gate reads the set committed under its root: a broken one stops it.
+    let dir = scratch("product-name-committed-set");
+    let file = dir.join(SET_FILE);
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, "status = \"chosen\"\n").unwrap();
+    let err = gate(&["--root", &dir.to_string_lossy()]).unwrap_err();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(err.contains("formats.toml"), "{err}");
+}
