@@ -1374,6 +1374,8 @@ struct Rebuilt {
     judged: Vec<(String, usize, &'static str, String)>,
     /// As [`Pass::left`]: (path, line, the old form, the line's text).
     left: Vec<(String, usize, &'static str, String)>,
+    /// The hand fixes applied, as (path, why).
+    fixes: Vec<(String, &'static str)>,
 }
 
 /// The initramfs rebuilt in place: each member's data renamed as text, its size and checksum
@@ -1415,6 +1417,9 @@ fn rebuild_tar(
         }
         for (line, form, text) in &change.left {
             r.left.push((inner.clone(), *line, form, text.clone()));
+        }
+        for why in &change.fixes {
+            r.fixes.push((inner.clone(), why));
         }
         if let Some(new) = change.new {
             if new.len().div_ceil(BLOCK) > blocks.max(1) || (size == 0) != new.is_empty() {
@@ -1555,6 +1560,7 @@ fn pass(root: &Path, paths: &[String], directive: bool, set: Option<&FormatSet>)
                 let rebuilt = rebuild_tar(path, &bytes, &mut used, set)?;
                 p.judged.extend(rebuilt.judged);
                 p.left.extend(rebuilt.left);
+                p.fixes.extend(rebuilt.fixes);
                 for (name, n) in rebuilt.kept {
                     *p.kept.entry(name).or_default() += n;
                 }

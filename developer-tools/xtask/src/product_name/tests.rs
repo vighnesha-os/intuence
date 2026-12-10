@@ -676,35 +676,53 @@ fn the_initramfs_is_rebuilt_in_place() {
 #[test]
 fn what_an_archive_member_leaves_for_a_person_is_reported() {
     // The initramfs's banner repeats the old name, each one before or after a capitalised word:
-    // judged, so left as it is, and the reword list and the gate show it under the member's path.
+    // judged, and the reword list and the gate show it under the member's path. Its hand fix
+    // writes the full name once (the Founder, 2026-12-10), and the archive keeps its length.
     let set = set();
-    let old = tar(&[(
-        "boot/banner.txt",
-        b"Origin OS Origin OS Origin OS Origin OS \n",
-    )]);
+    let banner: &[u8] = b"Origin OS Origin OS Origin OS Origin OS \n";
+    let old = tar(&[("etc/motd", b"Welcome.\n"), ("boot/banner.txt", banner)]);
     let path = "framekernel/assets/initramfs.tar";
+    let member = "framekernel/assets/initramfs.tar:boot/banner.txt";
     let rebuilt = rebuild_tar(path, &old, &mut Used::default(), Some(&set)).unwrap();
-    assert_eq!(rebuilt.bytes, old);
+    assert_eq!(
+        rebuilt.bytes,
+        tar(&[
+            ("etc/motd", b"Welcome.\n"),
+            ("boot/banner.txt", b"Intuence Operating System\n")
+        ])
+    );
+    assert_eq!(rebuilt.bytes.len(), old.len());
+    assert_eq!(
+        rebuilt.fixes,
+        [(
+            member.to_string(),
+            "the initramfs's banner, the full name written once"
+        )]
+    );
     assert!(!rebuilt.judged.is_empty());
     for (at, line, _, text) in &rebuilt.judged {
         assert_eq!(
             (at.as_str(), *line, text.as_str()),
-            (
-                "framekernel/assets/initramfs.tar:boot/banner.txt",
-                1,
-                "Origin OS Origin OS Origin OS Origin OS"
-            )
+            (member, 1, "Origin OS Origin OS Origin OS Origin OS")
         );
     }
+    // Another member's judged text is reported the same way, with no fix to apply.
+    let other = tar(&[("boot/sign.txt", banner)]);
+    let rebuilt = rebuild_tar(path, &other, &mut Used::default(), Some(&set)).unwrap();
+    assert_eq!(rebuilt.bytes, other);
+    assert!(rebuilt.fixes.is_empty());
+    assert!(
+        rebuilt
+            .judged
+            .iter()
+            .all(|(at, ..)| at == "framekernel/assets/initramfs.tar:boot/sign.txt")
+    );
     let dir = scratch("product-name-archive-member");
     std::fs::create_dir_all(dir.join("framekernel/assets")).unwrap();
     std::fs::write(dir.join(path), &old).unwrap();
     let err = gate(&["--root", &dir.to_string_lossy()]).unwrap_err();
     std::fs::remove_dir_all(&dir).unwrap();
-    assert!(
-        err.contains("framekernel/assets/initramfs.tar:boot/banner.txt:1: the old name"),
-        "{err}"
-    );
+    assert!(err.contains(&format!("{member}:1: the old name")), "{err}");
 }
 
 #[test]

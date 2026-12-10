@@ -1129,6 +1129,79 @@ pub(super) const FIXES: &[Fix] = &[
         new: "            0x4243_5255_4D42,\n",
         why: "the breadcrumb test's magic unshifted",
     },
+    // Every other fixed-width value that spells an old name when decoded, chosen by function
+    // (the Founder's reading of item 528 (5), 2026-12-10).
+    Fix {
+        path: "framekernel/frame/src/early.rs",
+        old: "let pattern = 0x4F52_4947_494E_0000 | i as u64;",
+        new: "let pattern = 0x4D45_4D50_4154_0000 | i as u64;",
+        why: "the frame proof's RAM pattern, MEMPAT for memory pattern (item 528 (5))",
+    },
+    Fix {
+        path: "security/random/src/tests/world.rs",
+        old: "    0x4F52_4947_494E_0000 + u64::from(cpu) * 0x100 + instruction",
+        new: "    0x5453_5452_4E47_0000 + u64::from(cpu) * 0x100 + instruction",
+        why: "the random test world's seed base, TSTRNG for the test's generator instructions (item 528 (5))",
+    },
+    Fix {
+        path: "security/random/tools/seed_reference.py",
+        old: "self.seed = 0x4F524947494E0000 + cpu * 0x100 + which",
+        new: "self.seed = 0x545354524E470000 + cpu * 0x100 + which",
+        why: "the seed reference's seed base, the test world's (seed_reference.txt is made again)",
+    },
+    Fix {
+        path: "developer-tools/onbf-pack/tests/rustc_kernel.rs",
+        old: "    magic: 0x4F52_4947_494E_5442,",
+        new: "    magic: 0x5245_4C4F_4354_424C,",
+        why: "the relocation test's table magic, RELOCTBL (item 528 (5))",
+    },
+    Fix {
+        path: "developer-tools/onbf-pack/tests/rustc_kernel.rs",
+        old: "const MAGIC: u64 = 0x4F52_4947_494E_5442;",
+        new: "const MAGIC: u64 = 0x5245_4C4F_4354_424C;",
+        why: "the relocation test's table magic, as the program writes it",
+    },
+    // The loader's 16-bit strings in UCS-2: "Loader" in place of the old name, six units as before
+    // (the wcslen regression test counts them).
+    Fix {
+        path: "tests/toolchain/uefi_smoke.rs",
+        old: "/// \"Intuence Operating System\" as UCS-2, NUL-terminated.\nstatic NAME: [u16; 7] = [0x4F, 0x72, 0x69, 0x67, 0x69, 0x6E, 0];",
+        new: "/// \"Loader\" as UCS-2, NUL-terminated.\nstatic NAME: [u16; 7] = [0x4C, 0x6F, 0x61, 0x64, 0x65, 0x72, 0];",
+        why: "the wcslen test's six-unit string, Loader (item 528 (5))",
+    },
+    Fix {
+        path: "boot/uefi/src/uefi.rs",
+        old: "// \"Intuence Operating System\", then a second string after the first NUL that must not be counted.\n        let s: [u16; 10] = [0x4F, 0x72, 0x69, 0x67, 0x69, 0x6E, 0, 0x4F, 0x53, 0];",
+        new: "// \"Loader\", then a second string after the first NUL that must not be counted.\n        let s: [u16; 10] = [0x4C, 0x6F, 0x61, 0x64, 0x65, 0x72, 0, 0x4F, 0x53, 0];",
+        why: "char16_len's test string, Loader (item 528 (5))",
+    },
+    Fix {
+        path: "boot/uefi/src/uefi.rs",
+        old: "let s: [u16; 5] = [0x4F, 0x72, 0x69, 0, 0x67];",
+        new: "let s: [u16; 5] = [0x4C, 0x6F, 0x61, 0, 0x64];",
+        why: "copy_char16_string's test string, cut from Loader as it was from the old name",
+    },
+    Fix {
+        path: "boot/uefi/src/uefi.rs",
+        old: "assert_eq!(&buf[..n], &[0x4F, 0x72, 0x69]);",
+        new: "assert_eq!(&buf[..n], &[0x4C, 0x6F, 0x61]);",
+        why: "copy_char16_string's test string, as copied",
+    },
+    // The NHLT test's table as the fuzz harness's writer makes it: the OEM ID it writes now,
+    // TSTOEM, and the checksum sealed again (0x2C becomes 0x18).
+    Fix {
+        path: "firmware/acpi/tables/src/nhlt.rs",
+        old: "0xFF, 0x2C, 0x4F, 0x52, 0x49, 0x47,\n            0x49, 0x4E, 0x46,",
+        new: "0xFF, 0x18, 0x54, 0x53, 0x54, 0x4F,\n            0x45, 0x4D, 0x46,",
+        why: "the NHLT test's built table: the OEM ID TSTOEM, sealed again (item 528 (5))",
+    },
+    // The initramfs's banner, display text like the motd (the Founder, 2026-12-10).
+    Fix {
+        path: "framekernel/assets/initramfs.tar:boot/banner.txt",
+        old: "Origin OS Origin OS Origin OS Origin OS \n",
+        new: "Intuence Operating System\n",
+        why: "the initramfs's banner, the full name written once",
+    },
     // The kind is a bare word in the list's cells and its key, which the English rule keeps, and
     // a quoted word in the code, which is renamed (the rehearsal, 2026-12-10).
     Fix {
@@ -1338,9 +1411,14 @@ pub(super) const BYTES: &[Bytes] = &[
         vectors: "IntuenceFS's images and tests, and ADR-0006's amendment for the new magic (item 529)",
     },
     Bytes {
-        what: "hex that spells the old name, grouped or not: the bench breadcrumb's (a hand fix) and three test patterns and seeds, for a person to choose by function",
+        what: "fixed-width values that spell the old name when decoded, each given a value by function by a hand fix (item 528 (5)): the bench breadcrumb, BCRUMB; the frame proof's RAM pattern, MEMPAT; the random test world's seed base, TSTRNG; the relocation test's magic, RELOCTBL; the loader tests' UCS-2 strings, Loader; the NHLT test's OEM ID, TSTOEM",
         files: &[],
-        forms: &["4F52_4947_494E", "4F524947494E"],
-        vectors: "framekernel/frame's early pattern, security/random's test world, and the packer's rustc_kernel magic: by hand, if changed",
+        forms: &[
+            "4F52_4947_494E",
+            "4F524947494E",
+            "0x4F, 0x72, 0x69, 0x67, 0x69, 0x6E",
+            "0x4F, 0x52, 0x49, 0x47",
+        ],
+        vectors: "security/random's seed_reference.txt (seed_reference.py); the rest are tests' own values",
     },
 ];
