@@ -1,20 +1,31 @@
 //! The i8042 PS/2 controller (CLAUDE.md §31 device discovery, §56 keyboards): controller
-//! bring-up and a read path that decodes scancodes with `framekernel::ps2`.
+//! bring-up, and the keyboard's bytes for its interrupt. They are scan code set 1, which
+//! `framekernel::ps2` decodes (ADR-0022; TASKS item 289, K3).
 //!
 //! The controller is reached through I/O ports 0x60 (data) and 0x64 (command/status).
 //! After `ExitBootServices` the kernel owns it. Bring-up follows the usual sequence:
 //! disable both ports, flush the output buffer, run the controller self-test (0xAA, which
 //! answers 0x55), test the keyboard port (0xAB, which answers 0x00), then enable the
-//! keyboard port and clear its scancode-translation-independent state. Every wait on the
-//! status register is bounded, so a missing or wedged controller cannot hang the kernel.
+//! keyboard port. The configuration turns the first port's translation on, so the keyboard's
+//! bytes reach the kernel as scan code set 1 whatever set the keyboard itself sends, and leaves
+//! the first port's interrupt off (ADR-0022 I5; TASKS item 289, K1). Every wait on the status
+//! register is bounded, so a missing or wedged controller cannot hang the kernel.
 //!
 //! Only the boot processor touches these ports, at CPL 0, and nothing else drives them, so
-//! the port I/O is sound. This brings the controller up and proves it answers; delivering
-//! live keystrokes needs the keyboard IRQ (vector routing), which is not wired yet.
+//! the port I/O is sound: bring-up runs on it, and the keyboard's interrupt is routed to it.
+//! A controller that answered its tests is kept for the boot ([`CONTROLLER`]), since its ports
+//! are claimed for good. [`enable_interrupt`] turns the first port's interrupt on once IRQ 1 is
+//! routed, and the handler takes each byte with [`take_byte`].
+//!
+//! **Not used: the status register's other bits.** No published description of them was found
+//! that the project may use (TASKS item 289, K3), so the second port stays disabled, as
+//! bring-up leaves it, and a byte that arrives with the controller's parity or timeout error is
+//! decoded like any other (ADR-0022's limits).
 #![forbid(unsafe_code)]
 
 use core::fmt::Write;
 
+use origin_frame::once::SetOnce;
 use origin_frame::port::PortRange;
 
 use crate::console::Console;
@@ -49,6 +60,9 @@ struct Controller {
     data: PortRange,
     status_command: PortRange,
 }
+
+/// The controller, once it answered its tests.
+static CONTROLLER: SetOnce<Controller> = SetOnce::new();
 
 impl Controller {
     fn status(&self) -> u8 {
@@ -136,30 +150,99 @@ pub(crate) fn init(com1: &mut Console, rsdp: u64) -> bool {
     c.command(DISABLE_PORT1);
     c.command(DISABLE_PORT2);
     c.flush();
-    // Read the current config, clear the IRQ and translation bits for now, write it back.
+    // Read the current config; turn translation on, so the bytes are set 1, and keep the first
+    // port's interrupt off until K3 routes it; write it back.
     c.command(READ_CONFIG);
     let config = c.read().unwrap_or(0xFF);
-    let new_config = config & !(CONFIG_PORT1_IRQ | CONFIG_PORT1_TRANSLATE);
+    let new_config = (config & !CONFIG_PORT1_IRQ) | CONFIG_PORT1_TRANSLATE;
     c.command_arg(WRITE_CONFIG, new_config);
     // Controller self-test and keyboard-port test.
     c.command(SELF_TEST);
     let self_test = c.read();
     c.command(TEST_PORT1);
     let port_test = c.read();
-    // Writing the config can reset it, so write it again, then enable the keyboard port.
+    // Writing the config can reset it, so write it again, and read it back while the keyboard's
+    // port is still disabled, so that the byte read is the configuration's (TASKS item 289, K3):
+    // translation on, the interrupt off. Then enable the keyboard port.
     c.command_arg(WRITE_CONFIG, new_config);
+    c.command(READ_CONFIG);
+    let back = c.read();
+    let as_set = back
+        .is_some_and(|b| b & (CONFIG_PORT1_IRQ | CONFIG_PORT1_TRANSLATE) == CONFIG_PORT1_TRANSLATE);
     c.command(ENABLE_PORT1);
 
-    let ok = self_test == Some(0x55) && port_test == Some(0x00);
+    let ok = self_test == Some(0x55) && port_test == Some(0x00) && as_set;
     let _ = writeln!(
         com1,
-        "origin-kernel: i8042: config {config:#04x}; self-test {} (want 0x55), keyboard port test {} (want 0x00){}",
+        "origin-kernel: i8042: config {config:#04x}, read back {} (want translation on, interrupt off); self-test {} (want 0x55), keyboard port test {} (want 0x00){}",
+        byte(back),
         byte(self_test),
         byte(port_test),
         if ok { "" } else { ": i8042 failed" }
     );
-    let _ = c; // the controller is left enabled; live keystrokes await IRQ routing.
+    // The controller is left enabled, its interrupt off until IRQ 1 is routed.
+    if ok {
+        let _ = CONTROLLER.set(c);
+    }
     ok
+}
+
+/// Turns the first port's interrupt on, with translation, once IRQ 1 is routed to this processor
+/// and its handler registered, and reads the configuration back (TASKS item 289, K3). The port is
+/// disabled while the configuration changes, so no key byte is taken for the configuration's, and
+/// this processor takes no interrupt meanwhile: the configuration's own byte, which raises IRQ 1
+/// once the bit is on, is read here, and the handler then finds none. Returns the byte read back if
+/// it has the interrupt and translation on; `Err` with what was read otherwise.
+pub(crate) fn enable_interrupt() -> Result<u8, Option<u8>> {
+    let Some(c) = CONTROLLER.get() else {
+        return Err(None);
+    };
+    crate::cpu::without_interrupts(|| {
+        c.command(DISABLE_PORT1);
+        c.flush();
+        c.command(READ_CONFIG);
+        let config = c.read();
+        let written = config.is_some_and(|config| {
+            c.command_arg(
+                WRITE_CONFIG,
+                config | CONFIG_PORT1_IRQ | CONFIG_PORT1_TRANSLATE,
+            )
+        });
+        c.command(READ_CONFIG);
+        let back = c.read();
+        c.command(ENABLE_PORT1);
+        let on = CONFIG_PORT1_IRQ | CONFIG_PORT1_TRANSLATE;
+        match back {
+            Some(b) if written && b & on == on => Ok(b),
+            other => Err(other),
+        }
+    })
+}
+
+/// IRQ 1's handler (ADR-0022 I5): at most one byte, and only while one is waiting, goes into the
+/// keyboard's core with the monotonic clock's time in microseconds. The second port is disabled, so
+/// every byte is the keyboard's. The trap entry sends the EOI.
+pub(crate) fn on_interrupt(_: origin_frame::trap::Here<'_>) -> origin_frame::irq::Action {
+    let Some(byte) = take_byte() else {
+        return origin_frame::irq::Action::Resume;
+    };
+    let time = crate::time::monotonic_nanos() / 1_000;
+    if crate::kbd::from_controller(byte, time) {
+        origin_frame::irq::Action::Reschedule
+    } else {
+        origin_frame::irq::Action::Resume
+    }
+}
+
+/// The keyboard's next byte, if the controller holds one: the interrupt handler's one read.
+fn take_byte() -> Option<u8> {
+    let c = CONTROLLER.get()?;
+    (c.status() & OUTPUT_FULL != 0).then(|| c.data.read8(0))
+}
+
+/// Whether a controller answered its tests and is kept.
+pub(crate) fn present() -> bool {
+    CONTROLLER.get().is_some()
 }
 
 /// A byte as `0xNN`, or `none`.

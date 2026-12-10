@@ -560,6 +560,14 @@ fn check_pair(
             first.name
         ));
     }
+    // TASKS item 289, K3: nor the keyboard's typed boot's, whose lines all say "typed keys boot"
+    // (`typed_keys::build` requires the text in its image).
+    if crate::bench::holds(&first.bytes, crate::typed_keys::MARKER) {
+        return Err(format!(
+            "{} holds the text \"typed keys boot\": the keyboard's typed boot's code reached an image a normal build makes (TASKS item 289, F2)",
+            first.name
+        ));
+    }
     if let Some((path, at)) = toolchain::host_path_in(&first.bytes, host_paths) {
         return Err(format!(
             "{} holds a path of the machine that built it (CLAUDE.md §75, §60): {}, `{}`, at offset {at:#x}\n  the text there: `{}`\n  `xtask` remaps the toolchain's source directory in every image build (`toolchain::image_config`, `toolchain::userspace_config`). A path that still reaches an image needs a remap of its own, or must not be compiled in",

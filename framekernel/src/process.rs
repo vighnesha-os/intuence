@@ -527,6 +527,13 @@ pub(crate) struct Process {
     origin: CallOrigin,
     /// May it use the developer-only calls?
     debug_calls: bool,
+    /// May it be lent the keyboard (ADR-0022 I1): its creator's grant, the stand-in for the
+    /// manifest's capability. A plain field: written before the process is shared, never after.
+    keyboard: bool,
+    /// The secure attention key ended its loan in this boot (ADR-0022 I4, P11): the keyboard's
+    /// thread sets it when it moves the chord's mark onto this process, and from then on neither
+    /// lender lends it anything. Never cleared.
+    escaped: AtomicBool,
     /// The highest class its threads may have (ADR-0020 S12): Normal, kernel-set until ADR-0005's
     /// start record carries it (the owner's, ABI). A plain field: written before the process is
     /// shared, never after.
@@ -623,6 +630,8 @@ impl Process {
             changes: SpinLock::new(Budget::new(limits.memory.changes)),
             origin,
             debug_calls: limits.debug_calls,
+            keyboard: limits.keyboard,
+            escaped: AtomicBool::new(false),
             ceiling: Class::Normal,
             threads: limits.threads,
             lifecycle: SpinLock::new(Lifecycle {
@@ -829,6 +838,21 @@ impl Process {
     /// Whether this process may use the developer-only calls.
     pub(crate) const fn debug_calls(&self) -> bool {
         self.debug_calls
+    }
+
+    /// Whether its creator granted it the keyboard (ADR-0022 I1).
+    pub(crate) const fn may_hold_keyboard(&self) -> bool {
+        self.keyboard
+    }
+
+    /// Whether the secure attention key ended its loan in this boot (ADR-0022 I4).
+    pub(crate) fn escaped(&self) -> bool {
+        self.escaped.load(Ordering::Acquire)
+    }
+
+    /// The keyboard's thread moves the chord's mark onto this process (ADR-0022 I4).
+    pub(crate) fn set_escaped(&self) {
+        self.escaped.store(true, Ordering::Release);
     }
 
     /// Puts `object` in this process's table with `rights`: what the creator grants.

@@ -293,6 +293,24 @@ ADR-0021 G1 to G3 and ADR-0005 Amendment 12, with owner item 450: the kernel len
 
 **Accepted by name:** the holder sees the whole screen and can draw anything on it, a false report or a false prompt too. Only a boot proof's program holds it, until the compositor's threat model names a holder (ADR-0021 G4). **Not covered:** a command already handed to a disk or a network controller completes after the stop. The kernel stops processors, not devices.
 
+### The keyboard (TASKS item 289)
+
+ADR-0022 I1 to I7 and ADR-0005 Amendment 14 (`user-abi` 0.10): the kernel lends the keyboard to the display's holder, one loan at a time, through a handle with `read` and `wait` alone. `keyboard_read` (call 21) is the one new call. Drafted by lane B in K3 (Q13), for the Chief Security Architect to confirm with KB1 to KB13; the statuses are what K3's boot and host tests show, on QEMU only.
+
+| # | Threat | Defence | Status |
+|---|---|---|---|
+| Y1 | A program that does not have the screen reads what a person types into another | One holder, and only the display's open holder may be lent the keyboard; when the display is taken back the keyboard is too | **Proven** (`keyboard`: refused without the display) |
+| Y2 | A program without the right reads keys | The right is `Limits::keyboard`, a stand-in until manifests carry capabilities; a process without it is refused | **Proven** (`keyboard`: refused without the right). The stand-in is granted by the boot proof alone |
+| Y3 | A second process reaches the keyboard through the handle or its value | The handle has `read` and `wait`, so it can be neither duplicated nor sent; no call makes a keyboard handle; the names gate lists who may name `lend_keyboard` | **Proven** and **Gate** |
+| Y4 | A start record's KEYBOARD role gives a program something it was not lent | A launch whose keyboard entry is not a keyboard's loan fails with `wrong_type` before the child runs; nothing is lent and the escape's mark does not move | **Proven** (Q12's case) |
+| Y5 | The next holder reads keys typed for the one before, or a release of a key it never saw pressed | The queue is emptied at a loan's end; a key held across a loan's start goes to nobody | **Proven** in the typed boot (`keyboard`): for a key held into the next loan (x, no event of it read), and for a key left queued when a loan ends (y, unread by its holder, nothing of it read by the next; the coordinating session's step for control 11). K2's host tests show the queue emptied as well |
+| Y6 | A program reads the secure attention key, or keeps the keyboard after it | Delete with Control and Alt is never queued; the loan ends and the process is lent neither the display nor the keyboard again | **Proven** (`keyboard`'s chord). A way out, not a trusted path (KB13) |
+| Y7 | A holder makes the kernel's keyboard thread or interrupt wait | The interrupt reads the byte, decodes it and queues the event under a lock held with interrupts off, then wakes the thread; neither waits for the holder; the queue is bounded at 64 and its drop rule never leaves a key down | **Host test** (the drop rule's property); the boot types bursts of five |
+| Y8 | A malformed byte stream from the controller leaves a modifier down for the next holder | Every byte is decoded; a prefix inside a key forgets the keys down (T1) | **Host test**. T2 and T3 not seen |
+| Y9 | `keyboard_read`'s buffer is not the caller's to write, or the copy runs under the keyboard's lock | The events are taken into a buffer on the kernel's stack under the lock, and after it their bytes, 1 KiB at most, are copied out in one copy through the checked user copy every call uses. The decoder clamps the capacity to 64, so no more than 1 KiB of the caller's memory is checked or written (a test through call 21's decoder) | **By construction**: no case of this call passes a bad buffer. The client's side: a reply without its count is the client's malformed-reply error (the OIDL ruling; a codegen test) |
+
+**Accepted by name:** the holder sees every key typed while it holds the screen, passwords too; only a boot proof's program holds it until the compositor names a holder (ADR-0021 G4).
+
 ## What must be closed
 
 Before any program that is not a boot proof runs in ring 3 (N14 step 4):

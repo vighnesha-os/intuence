@@ -36,6 +36,7 @@ unsafe extern "C" {
     fn origin_kernel_port_cancel(a: u64, b: u64, c: u64, d: u64, e: u64, f: u64) -> i64;
     fn origin_kernel_clock_read(a: u64, b: u64, c: u64, d: u64, e: u64, f: u64) -> i64;
     fn origin_kernel_display_info(a: u64, b: u64, c: u64, d: u64, e: u64, f: u64) -> i64;
+    fn origin_kernel_keyboard_read(a: u64, b: u64, c: u64, d: u64, e: u64, f: u64) -> i64;
 }
 
 /// Calls the entry point `$entry` with the six registers `$registers`.
@@ -83,6 +84,7 @@ pub(crate) fn call(number: u64, arguments: [u64; 6]) -> Option<i64> {
         sys::PORT_CANCEL => through!(origin_kernel_port_cancel, arguments),
         sys::CLOCK_READ => through!(origin_kernel_clock_read, arguments),
         sys::DISPLAY_INFO => through!(origin_kernel_display_info, arguments),
+        sys::KEYBOARD_READ => through!(origin_kernel_keyboard_read, arguments),
         _ => return None,
     })
 }

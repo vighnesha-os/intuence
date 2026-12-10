@@ -35,6 +35,8 @@ struct Log {
     clock: u64,
     /// What the next display_info writes after the caller's `size`.
     next_display: Option<[u8; 28]>,
+    /// The events the next keyboard_read writes, each as the kernel writes it.
+    next_keys: Vec<[u8; 16]>,
 }
 
 static MOCK: Mutex<Option<Log>> = Mutex::new(None);
@@ -214,6 +216,29 @@ pub unsafe extern "C" fn origin_kernel_display_info(display: u64, info: *mut u8)
             unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), info.add(4), bytes.len()) };
         }
         m.status
+    })
+}
+
+/// Writes as many of the next events as fit, and their count after the caller's `size`, as the kernel does.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn origin_kernel_keyboard_read(
+    keyboard: u64,
+    events: *mut u8,
+    capacity: u64,
+    sizes: *mut u8,
+) -> i64 {
+    with(|m| {
+        let size = unsafe { (sizes as *const u32).read_unaligned() };
+        m.calls.push(format!("keyboard_read {keyboard} {capacity} {size}"));
+        if m.status != 0 {
+            return m.status;
+        }
+        let n = m.next_keys.len().min(usize::try_from(capacity).unwrap_or(0));
+        for (i, key) in m.next_keys.iter().take(n).enumerate() {
+            unsafe { std::ptr::copy_nonoverlapping(key.as_ptr(), events.add(16 * i), 16) };
+        }
+        unsafe { (sizes.add(4) as *mut u32).write_unaligned(n as u32) };
+        0
     })
 }
 
@@ -525,6 +550,54 @@ fn client_paths() {
     assert!(log.contains(&"object_signal 21 0 8".to_string()), "{log:?}");
     assert!(log.contains(&"port_wait 22 99".to_string()), "{log:?}");
     assert!(log.contains(&"display_info 23 32".to_string()), "{log:?}");
+
+    // keyboard_read (ADR-0022 I1, I3): the client gives its capacity and its own `size`, and
+    // decodes as many events as the kernel says it wrote.
+    let key = |time: u64, usage: u16, kind: u8| {
+        let mut bytes = [0u8; 16];
+        bytes[0..8].copy_from_slice(&time.to_le_bytes());
+        bytes[8..10].copy_from_slice(&7u16.to_le_bytes());
+        bytes[10..12].copy_from_slice(&usage.to_le_bytes());
+        bytes[12] = kind;
+        bytes[13] = 0x02;
+        bytes
+    };
+    with(|m| {
+        m.status = 0;
+        m.next_keys = vec![key(10, 0x04, 1), key(11, 0x04, 2)];
+    });
+    let none = k::KeyEvent {
+        time: 0,
+        page: 0,
+        usage: 0,
+        kind: 0,
+        modifiers: 0,
+        flags: 0,
+        reserved: 0,
+    };
+    let mut events = [none; 4];
+    let read = kc::keyboard_read(handle(24), &mut events).expect("two events");
+    assert_eq!(read.events, 2);
+    assert_eq!(
+        events[1],
+        k::KeyEvent {
+            time: 11,
+            page: 7,
+            usage: 0x04,
+            kind: 2,
+            modifiers: 0x02,
+            flags: 0,
+            reserved: 0,
+        }
+    );
+    assert_eq!(events[2], none, "nothing past the count");
+    with(|m| m.status = k::Error::LoanEnded.raw());
+    assert_eq!(
+        kc::keyboard_read(handle(24), &mut events).map(|read| read.events),
+        Err(rt::CallError::Method(ks::KeyboardReadError::LoanEnded))
+    );
+    let log = with(|m| m.calls.clone());
+    assert!(log.contains(&"keyboard_read 24 4 8".to_string()), "{log:?}");
     assert!(log.contains(&"handle_duplicate 5 3".to_string()), "{log:?}");
     assert!(log.contains(&"channel_write 3 [97, 98, 99] [4, 5]".to_string()), "{log:?}");
     assert!(log.contains(&"channel_read 3 8 2".to_string()), "{log:?}");

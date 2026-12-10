@@ -49,6 +49,7 @@ use origin_frame::sync::ports::Source;
 
 use crate::cpu::without_interrupts;
 use crate::event::Event;
+use crate::kbd::KeyboardObject;
 use crate::memory_object::MemoryObject;
 use crate::port::{Owner, PortHandle, PortRef, Ports};
 use crate::process::{Account, Process, ThreadObject};
@@ -69,6 +70,8 @@ pub(crate) enum Object {
     Event(ObjectRef<Event>),
     /// A port (C9).
     Port(PortHandle),
+    /// One loan of the keyboard (ADR-0022 I1).
+    Keyboard(ObjectRef<KeyboardObject>),
 }
 
 impl Typed for Object {
@@ -80,6 +83,7 @@ impl Typed for Object {
             Self::Memory(_) => ObjectType::MemoryObject,
             Self::Event(_) => ObjectType::Event,
             Self::Port(_) => ObjectType::Port,
+            Self::Keyboard(_) => ObjectType::Keyboard,
         }) as u32
     }
 }
@@ -98,6 +102,8 @@ pub(crate) enum Waitable {
     Thread(ObjectRef<ThreadObject>),
     /// An event.
     Event(ObjectRef<Event>),
+    /// One loan of the keyboard.
+    Keyboard(ObjectRef<KeyboardObject>),
 }
 
 impl Waitable {
@@ -109,6 +115,7 @@ impl Waitable {
             Object::Process(process) => Some(Self::Process(process.clone())),
             Object::Thread(thread) => Some(Self::Thread(thread.clone())),
             Object::Event(event) => Some(Self::Event(event.clone())),
+            Object::Keyboard(keyboard) => Some(Self::Keyboard(keyboard.clone())),
             Object::Memory(_) | Object::Port(_) => None,
         }
     }
@@ -122,6 +129,7 @@ impl Waitable {
             Self::Process(process) => process.termination().signals(),
             Self::Thread(thread) => thread.termination().signals(),
             Self::Event(event) => event.signals(),
+            Self::Keyboard(keyboard) => keyboard.signals(),
         }
     }
 
@@ -132,6 +140,7 @@ impl Waitable {
             Self::Process(process) => process.termination().waiters(),
             Self::Thread(thread) => thread.termination().waiters(),
             Self::Event(event) => event.waiters(),
+            Self::Keyboard(keyboard) => keyboard.waiters(),
         }
     }
 
@@ -151,6 +160,7 @@ impl Deref for Waitable {
             Self::Process(process) => process.termination().source(),
             Self::Thread(thread) => thread.termination().source(),
             Self::Event(event) => event.source(),
+            Self::Keyboard(keyboard) => keyboard.source(),
         }
     }
 }
@@ -827,7 +837,15 @@ pub(crate) fn handle_close(process: &Process, handle: Handle, need: Need) -> Res
         Object::Memory(object) => object.loan(),
         _ => None,
     };
+    // The keyboard's loan ends with its handle (ADR-0022 I2).
+    let keys = match &object {
+        Object::Keyboard(keyboard) => Some(keyboard.loan()),
+        _ => None,
+    };
     drop(object);
+    if let Some(keys) = keys {
+        crate::kbd::closed(keys);
+    }
     // The display goes back with its handle, its mapping with it (ADR-0021 G1 (b)): the one object
     // whose mapping does not outlive the handle (ADR-0005 Amendment 12).
     if let Some(loan) = loan {

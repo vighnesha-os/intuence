@@ -58,6 +58,8 @@ pub mod number {
     pub const CLOCK_READ: u64 = 19;
     /// `display_info`.
     pub const DISPLAY_INFO: u64 = 20;
+    /// `keyboard_read`.
+    pub const KEYBOARD_READ: u64 = 21;
 }
 
 /// One entry of the call table.
@@ -74,7 +76,7 @@ pub struct CallInfo {
 }
 
 /// Every call, in number order.
-pub const CALLS: [CallInfo; 21] = [
+pub const CALLS: [CallInfo; 22] = [
     CallInfo { number: 0, name: "thread_exit", registers: 1, reserved: false },
     CallInfo { number: 1, name: "debug_report", registers: 1, reserved: false },
     CallInfo { number: 2, name: "debug_write", registers: 2, reserved: false },
@@ -96,16 +98,17 @@ pub const CALLS: [CallInfo; 21] = [
     CallInfo { number: 18, name: "port_cancel", registers: 3, reserved: false },
     CallInfo { number: 19, name: "clock_read", registers: 1, reserved: false },
     CallInfo { number: 20, name: "display_info", registers: 2, reserved: false },
+    CallInfo { number: 21, name: "keyboard_read", registers: 4, reserved: false },
 ];
 
 /// The release fingerprint of the definition this was generated from: its description with
 /// the call numbers in it (§13). An `origin.core` generated from the same definition carries
 /// the same one, and the kernel is built only against that one (ADR-0011 L7).
 pub const RELEASE_FINGERPRINT: [u8; 32] = [
-    0xff, 0x60, 0x79, 0x8e, 0x2d, 0x70, 0xa5, 0x24,
-    0xfc, 0x69, 0x20, 0xf7, 0xaa, 0xa0, 0xf2, 0x5d,
-    0x12, 0xfd, 0x10, 0x62, 0x3a, 0xb9, 0x3e, 0x2e,
-    0xf0, 0x14, 0xc9, 0xdb, 0x63, 0xee, 0x15, 0x4e,
+    0x9f, 0x3b, 0x10, 0xf2, 0xf2, 0x80, 0x80, 0xaf,
+    0x81, 0xcb, 0x6e, 0x61, 0x3f, 0x47, 0x05, 0xed,
+    0xaf, 0x29, 0x85, 0xaf, 0x6a, 0x62, 0x1c, 0xc1,
+    0x12, 0x1e, 0xe7, 0x1b, 0x99, 0x4d, 0x15, 0x48,
 ];
 
 /// Where `origin.core` holds each call's one `syscall` instruction: its offset from the
@@ -154,12 +157,14 @@ pub struct Pins {
     pub clock_read: u64,
     /// `display_info`.
     pub display_info: u64,
+    /// `keyboard_read`.
+    pub keyboard_read: u64,
 }
 
 impl Pins {
     /// Every call's number with the offset of its `syscall` instruction, in number order.
     #[must_use]
-    pub const fn each(&self) -> [(u64, u64); 21] {
+    pub const fn each(&self) -> [(u64, u64); 22] {
         [
             (number::THREAD_EXIT, self.thread_exit),
             (number::DEBUG_REPORT, self.debug_report),
@@ -182,6 +187,7 @@ impl Pins {
             (number::PORT_CANCEL, self.port_cancel),
             (number::CLOCK_READ, self.clock_read),
             (number::DISPLAY_INFO, self.display_info),
+            (number::KEYBOARD_READ, self.keyboard_read),
         ]
     }
 }
@@ -213,6 +219,7 @@ pub const fn pinned(oidl_pins: &Pins, oidl_number: u64, oidl_offset: u64) -> boo
         number::PORT_CANCEL => oidl_offset == oidl_pins.port_cancel,
         number::CLOCK_READ => oidl_offset == oidl_pins.clock_read,
         number::DISPLAY_INFO => oidl_offset == oidl_pins.display_info,
+        number::KEYBOARD_READ => oidl_offset == oidl_pins.keyboard_read,
         _ => false,
     }
 }
@@ -1101,6 +1108,59 @@ impl rt::MethodError for DisplayInfoError {
     }
 }
 
+/// What `keyboard_read` can fail with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum KeyboardReadError {
+    /// `BAD_HANDLE`.
+    BadHandle,
+    /// `WRONG_TYPE`.
+    WrongType,
+    /// `ACCESS_DENIED`.
+    AccessDenied,
+    /// `INVALID_ARGS`.
+    InvalidArgs,
+    /// `FAULT`.
+    Fault,
+    /// `SHOULD_WAIT`.
+    ShouldWait,
+    /// `LOAN_ENDED`.
+    LoanEnded,
+}
+
+impl KeyboardReadError {
+    /// The status this error is reported as.
+    pub const fn error(self) -> Error {
+        match self {
+            Self::BadHandle => Error::BadHandle,
+            Self::WrongType => Error::WrongType,
+            Self::AccessDenied => Error::AccessDenied,
+            Self::InvalidArgs => Error::InvalidArgs,
+            Self::Fault => Error::Fault,
+            Self::ShouldWait => Error::ShouldWait,
+            Self::LoanEnded => Error::LoanEnded,
+        }
+    }
+}
+
+impl rt::MethodError for KeyboardReadError {
+    fn from_status(status: i64) -> Option<Self> {
+        match Error::from_raw(status)? {
+            Error::BadHandle => Some(Self::BadHandle),
+            Error::WrongType => Some(Self::WrongType),
+            Error::AccessDenied => Some(Self::AccessDenied),
+            Error::InvalidArgs => Some(Self::InvalidArgs),
+            Error::Fault => Some(Self::Fault),
+            Error::ShouldWait => Some(Self::ShouldWait),
+            Error::LoanEnded => Some(Self::LoanEnded),
+            _ => None,
+        }
+    }
+    fn status(self) -> i64 {
+        self.error().raw()
+    }
+}
+
 /// What a call left to do on its way out of the kernel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
@@ -1217,6 +1277,14 @@ pub trait Calls {
     /// the same for as long as the handle is open, also after the kernel took the display back:
     /// changing its mode is not decided. wrong_type: the object is not the display.
     fn display_info(&self, display: rt::HandleArg, info: rt::UserRef<DisplayInfo>) -> Result<(), DisplayInfoError>;
+    /// Takes up to the buffer's capacity of key events out of the keyboard's queue, oldest first
+    /// (ADR-0022 I1, I7). It never blocks: wait for readable with wait_one or a port.
+    /// A capacity above keyboard_read_max is taken as keyboard_read_max, as every result vector's
+    /// is (OIDL.md §10), channel_read's among them. should_wait: the loan is on and nothing is
+    /// queued. loan_ended: this handle's loan has ended, and nothing is read after that.
+    /// invalid_args: the capacity is 0. fault: if the copy faults after events were taken out,
+    /// they are lost, to this caller only.
+    fn keyboard_read(&self, keyboard: rt::HandleArg, events: rt::UserBuffer<KeyEvent>, sizes: rt::UserRef<KeyboardReadSizes>) -> Result<(), KeyboardReadError>;
 }
 
 /// Decodes and runs one system call: the number and its six arguments.
@@ -1247,6 +1315,7 @@ pub fn dispatch<C: Calls + ?Sized>(oidl_calls: &C, oidl_number: u64, oidl_args: 
         number::PORT_CANCEL => match call_port_cancel(oidl_calls, oidl_args) { Ok(()) => 0, Err(oidl_e) => oidl_e.error().raw() },
         number::CLOCK_READ => match call_clock_read(oidl_calls, oidl_args) { Ok(()) => 0, Err(oidl_e) => oidl_e.error().raw() },
         number::DISPLAY_INFO => match call_display_info(oidl_calls, oidl_args) { Ok(()) => 0, Err(oidl_e) => oidl_e.error().raw() },
+        number::KEYBOARD_READ => match call_keyboard_read(oidl_calls, oidl_args) { Ok(()) => 0, Err(oidl_e) => oidl_e.error().raw() },
         _ => Error::NotSupported.raw(),
     };
     Outcome::Status(oidl_status)
@@ -1414,5 +1483,13 @@ fn call_display_info<C: Calls + ?Sized>(oidl_calls: &C, oidl_args: [u64; 6]) -> 
     let display = rt::HandleArg::from_reg(oidl_a0, 0x4, 3);
     let info = rt::UserRef::new(oidl_a1);
     oidl_calls.display_info(display, info)
+}
+
+fn call_keyboard_read<C: Calls + ?Sized>(oidl_calls: &C, oidl_args: [u64; 6]) -> Result<(), KeyboardReadError> {
+    let [oidl_a0, oidl_a1, oidl_a2, oidl_a3, _, _] = oidl_args;
+    let keyboard = rt::HandleArg::from_reg(oidl_a0, 0x1, 8);
+    let events = rt::UserBuffer::<KeyEvent>::new(oidl_a1, oidl_a2, 64);
+    let sizes = rt::UserRef::new(oidl_a3);
+    oidl_calls.keyboard_read(keyboard, events, sizes)
 }
 

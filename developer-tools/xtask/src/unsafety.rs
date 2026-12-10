@@ -191,6 +191,7 @@ pub(crate) const RING3_CRATES: &[&str] = &[
     "tests/kernel/first-frame",
     "tests/kernel/first-program",
     "tests/kernel/pin-program",
+    "tests/kernel/typed-keys",
 ];
 
 /// The ring-3 files that may hold `unsafe`, and what each needs it for. A file comes onto this list
@@ -245,6 +246,7 @@ const RING3_ROOTS: &[&str] = &[
     "tests/kernel/first-frame/src/main.rs",
     "tests/kernel/first-program/src/main.rs",
     "tests/kernel/pin-program/src/main.rs",
+    "tests/kernel/typed-keys/src/main.rs",
 ];
 /// What each of [`RING3_ROOTS`] carries.
 const DENY: &str = "#![deny(unsafe_code)]";
