@@ -16497,7 +16497,7 @@ Numbered by the coordinating session on 2026-12-09. Contract (`t296-contract.md`
 | Required dependencies | TASKS items 289 (K3) and 297/298 (`main` at `7a44578f`) |
 | Security invariants | The I/O APIC's DMA stays blocked; only its own DeviceID reaches its table; a PCI function sharing a special DeviceID is refused; the redirection entry carries only an index; the pass bits are the firmware's, read back; no new `unsafe` |
 | Performance constraints | None on any path after boot: IRQ 1 takes the IRTE lookup every MSI already takes; `sched.rs`, `runqueue.rs` and `shootdown.rs` unchanged |
-| Required tests | Host tests for the IVRS lookups, the index rule and the indexed redirection entry; xtask's marker tests; controls C296-1 to C296-10, each in a scratch copy, compiling and passing Clippy, never committed; then `ci-control/t296` under KVM |
+| Required tests | Host tests for the IVRS lookups, the index rule and the indexed redirection entry; xtask's marker tests; controls C296-1 to C296-11, each in a scratch copy, compiling and passing Clippy, never committed; then `ci-control/t296` under KVM |
 | Actual deliverables | The files above, and the records this entry names |
 | Acceptance | The host tests, the controls, the kernel's Clippy, the 31 quick gates, `check`, `boot-test`, `ORIGIN_QEMU_IOMMU=amd boot-test`, `boot-matrix` and `package-test`; then `ci-control/t296`'s KVM boots |
 
@@ -16564,6 +16564,25 @@ C296-1 to C296-7 are the contract's, C296-8 is F2's and C296-9 is F2's reading's
 - `package-test`: passed in 65 s.
 
 A first gate turn on `cb7b3231` was stopped after its host tests (all passed) to add the lend's guard; its results are not counted.
+
+**After the code's read: the keyboard's guard, R1 and R2, 2026-12-10.** The code is unchanged since `757c865f`; `d343806d`, `868643f5` and the commit that records these results are records. On the development Mac (AC power):
+- **At `d343806d`,** 13:11 to 13:24 UTC, in one turn of the lock:
+  - `cargo xtask build` passed;
+  - the kernel's Clippy on its target and on the host, and `origin-frame`'s on both, passed;
+  - the kernel's host tests: 806 passed and 1 ignored; its doc tests: 3; `origin-frame`'s: 487 passed and 1 ignored;
+  - `boot-test` passed 20 of 20 scenarios, under VT-d and with `ORIGIN_QEMU_IOMMU=amd`, and the typed scenario passed under each.
+  - Three quick gates (`progress`, `gate-progress` and `gate-roadmap`) and ten of xtask's tests failed for one reason: rows A07-P1 to A07-P7 were in no milestone. `868643f5` places them under M5 and regenerates the progress page.
+- **At `868643f5`,** 13:28 to 13:32 UTC, in one turn: the 31 quick gates all passed, and xtask's host tests passed, 1000 and 2 ignored.
+- **The controls,** each in a throwaway clone, compiling and passing `origin-frame`'s Clippy on both targets and the kernel's on its target:
+
+| Control | Plant | Result |
+|---|---|---|
+| C296-7, at `d343806d` | `routes_ioapic_pins` as before this task, false under AMD-Vi | **Caught by both guards:** the keyboard said "not supported: IRQ 1 is not routed: the IOMMU remaps interrupts, but routes no I/O APIC pin", and the pin proof "the IOMMU remaps interrupts, but routes no I/O APIC pin, so the PIT's pin stays masked: I/O APIC failed". At `841040be`, before the guards, it showed only the failure: a compatibility-format route, and no key |
+| C296-10, at `d343806d` | `write_irte` without the lend's guard | **Failed** as before: step 4 "a rewrite of IRTE 65 refused while lent: false … consistent false" |
+| C296-11, at `868643f5` | `return_table` fails after its first entry write. The plant also asks for the pin's release at once and prints whether it was refused, since the boot stops at step 4's failure, before step 5's release | **Failed** at step 4 ("table returned (not read back: …)"), and "the pin's release after a failed return refused: **true**": the guard held |
+| C296-11b, at `868643f5` | C296-11 with R1's fix undone: the lend taken before the write-back | **Failed** the same way, and "refused: **false**": without R1, the release was accepted |
+
+C296-11 and C296-11b first ran at `d343806d` without the release probe. Both failed at step 4, alike, since QEMU is stopped at the first failure line, before step 5's release. So the probe was added.
 
 **The run under KVM (Q5).** The control commit `4c8fdb52`, on `841040be`, holds ci.yml's `boot-real-cpu` job alone, run by a push to `ci-control/t296`, a branch that never lands. Its `boot-matrix` boots the AMD-Vi machines under KVM on both runner images. xtask's KVM markers take steps 3 and 4 to show what VT-d's do under KVM's split irqchip, the interrupts let through with nothing recorded, with the rest of each line holding. That is a hypothesis (the contract's U3). If those lines read as under the software processor instead, the boots fail, and that finding goes to the Founder session before anything changes. The coordinating session pushed the branch on 2026-12-10 at `4c8fdb52`, once, after its identifier scan of every commit and added line from `7a44578f`. **It passed:** `ci-control/t296`, run 48543370117, jobs 149140981144 (ubuntu-24.04) and 149140981492 (ubuntu-26.04), each on an AMD EPYC 9V74 (family 25, model 17) with 4 processors. All 14 AMD-Vi boots, 7 on each runner, read alike. Steps 3 and 4 had 10 interrupts arrive, with no fault recorded and every other clause true: both entries restored, the copy cleared, the rewrite refused, and the interrupts back. Each line read "consistent false" and was forgiven by `is_pin_limit`, so the hypothesis holds. **Under KVM the I/O APIC's interrupts bypass QEMU's AMD-Vi.** The source check of steps 3 and 4 is therefore proved only under the software processor (TCG): the local runs and the batch's software-processor job. KVM shows the lend, the guard, the return and the read-back alone, as ADR-0013 records for VT-d.
 
