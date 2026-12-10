@@ -664,18 +664,18 @@ fn cargo_s_aliases_are_cargo_run() {
 fn a_library_s_dependencies_are_read_from_every_table_that_reaches_it() {
     let manifest = "[package]\nname = \"x\"\n\n[dependencies]\norigin-crypto.workspace = true\nonbf-format = { path = \"../f\" }\n\"quoted\" = \"1\"\n\n[build-dependencies]\nbuilder = \"1\"\n\n[target.'cfg(unix)'.dependencies]\nunix-only = \"1\"\n\n[target.x86_64-apple-darwin.build-dependencies]\nmac-build = \"1\"\n\n[dependencies.tabled]\npath = \"../t\"\n\n[dev-dependencies]\ntest-only = \"1\"\n\n[target.'cfg(unix)'.dev-dependencies]\nunix-test = \"1\"\n\n[lints]\nworkspace = true\n";
     let found: Vec<String> = library_dependencies(manifest).into_iter().collect();
-    assert_eq!(
-        found,
-        [
-            "builder",
-            "mac-build",
-            "onbf-format",
-            "origin-crypto",
-            "quoted",
-            "tabled",
-            "unix-only"
-        ]
-    );
+    let mut want = [
+        "builder",
+        "mac-build",
+        "onbf-format",
+        "origin-crypto",
+        "quoted",
+        "tabled",
+        "unix-only",
+    ];
+    // Sorted here, so the order rests on no crate's name (the rename's rehearsal, TASKS item 263).
+    want.sort_unstable();
+    assert_eq!(found, want);
     assert_eq!(
         library_dependencies("dependencies.top = { path = \"../t\" }\n[package]\nname = \"x\"\n"),
         BTreeSet::from(["top".to_string()])

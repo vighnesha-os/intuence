@@ -225,6 +225,15 @@ pub(super) const KEPT: &[Keep] = &[
             end: End::Any,
         },
     },
+    // And the extension its results are read back under, which its writer spells as the word.
+    Keep {
+        name: "the AML oracle's own results, whose declarations read as the word",
+        scope: Scope::Form {
+            text: "\"origin\")",
+            files: &["developer-tools/xtask/src/aml_oracle.rs"],
+            end: End::Any,
+        },
+    },
     // The public index says once what the project was called before, and its test counts those
     // names there (the rehearsal, 2026-12-10).
     Keep {
@@ -457,6 +466,41 @@ pub(super) const KEPT: &[Keep] = &[
             text: "ORIGIN NVME LBA",
             files: &[],
             end: End::Any,
+        },
+    },
+    // The GPT partitions' names, 36 UTF-16 units: "Origin system A" cannot take the full name
+    // ("system" twice), and "Origin boot-proof scratch" with it would not fit (the rehearsal,
+    // 2026-12-10). The three are named together, by a decision.
+    Keep {
+        name: FIXED_WIDTH,
+        scope: Scope::Form {
+            text: "Origin system A",
+            files: &[],
+            end: End::NotWord,
+        },
+    },
+    Keep {
+        name: FIXED_WIDTH,
+        scope: Scope::Form {
+            text: "Origin data",
+            files: &[],
+            end: End::NotWord,
+        },
+    },
+    Keep {
+        name: FIXED_WIDTH,
+        scope: Scope::Form {
+            text: "Origin \\u{263A} data",
+            files: &[],
+            end: End::NotWord,
+        },
+    },
+    Keep {
+        name: FIXED_WIDTH,
+        scope: Scope::Form {
+            text: "Origin boot-proof scratch",
+            files: &[],
+            end: End::NotWord,
         },
     },
     Keep {
@@ -770,6 +814,14 @@ pub(super) const JUDGED_OURS: &[&str] = &[
     "policy of Origin",
 ];
 
+/// The matrix files whose rows quote CLAUDE.md's statements word for word, and the name their
+/// quotes are kept under. CLAUDE.md is not this tool's (7.11 is its own pull request), and the
+/// requirements gate holds each quote to it, so the quotes change with it (the rehearsal,
+/// 2026-12-10).
+pub(super) const QUOTES: &[&str] = &["docs/requirements/directive-*.md"];
+pub(super) const QUOTES_NAME: &str =
+    "the directive's statements, quoted in the matrix: they change with CLAUDE.md 7.11";
+
 /// The hand fixes (215's contract §2.4): tests and texts that assert letters or lengths of the
 /// name. TASKS item 263 starts with none: 215's were written for ORIGINS' lengths, and each is
 /// made again from the rehearsal's failures.
@@ -793,6 +845,13 @@ pub(super) const FIXES: &[Fix] = &[
         old: "| origin | ADR-0011 |",
         new: "| intuence | ADR-0011 |",
         why: "the specifications' kind for the system's own, as the list in specifications.rs now spells it: the interface language's row",
+    },
+    // The prefixes the package test compares are cut at a width that held the old prefix.
+    Fix {
+        path: "developer-tools/xtask/src/package_test.rs",
+        old: "m.get(..38).unwrap_or(m.as_str())",
+        new: "m.get(..40).unwrap_or(m.as_str())",
+        why: "the package test's marker prefixes, two bytes longer with the name",
     },
 ];
 
@@ -845,8 +904,8 @@ pub(super) const BYTES: &[Bytes] = &[
     Bytes {
         what: "the product's name in the version crate, which the banner prints",
         files: &["runtime/version/*"],
-        forms: &["\"Origin OS\""],
-        vectors: "every test and boot marker that reads the banner",
+        forms: &["\"Origin OS\"", "\"Arnava OS\""],
+        vectors: "every test and boot marker that reads the banner, and the alpha's two pages (80 columns by 25 rows), laid out again for the longer name",
     },
     Bytes {
         what: "the random-number generator's two seeding labels (ADR-0016; items 218 and 219)",
@@ -907,13 +966,15 @@ pub(super) const BYTES: &[Bytes] = &[
         vectors: "the committed Ed25519 and ML-DSA vectors made from them; one independent AI review",
     },
     Bytes {
-        what: "the GPT partitions' names (36 UTF-16 units)",
-        files: &[
-            "framekernel/src/gpt.rs",
-            "developer-tools/xtask/src/disk.rs",
+        what: "kept, fixed width: the GPT partitions' names (36 UTF-16 units)",
+        files: &[],
+        forms: &[
+            "Origin system A",
+            "Origin data",
+            "Origin \\u{263A} data",
+            "Origin boot-proof scratch",
         ],
-        forms: &["Origin system"],
-        vectors: "the disk images and the GPT tests; on the reword list (\"system\" twice)",
+        vectors: "none until a decision (\"system\" twice, and 36 units); then the disk images and the GPT tests",
     },
     Bytes {
         what: "the boot volume's directory",

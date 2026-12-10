@@ -308,7 +308,40 @@ fn regions(path: &str, bytes: &[u8]) -> Result<Vec<(Range<usize>, &'static str)>
             out.push((from..at, "the rename's own record (ruling Q9)"));
         }
     }
+    if table::QUOTES
+        .iter()
+        .any(|pattern| matches_path(pattern, path))
+    {
+        out.extend(quoted_cells(&text));
+    }
     Ok(out)
+}
+
+/// The requirement cells of a matrix's rows, which quote CLAUDE.md word for word: the second
+/// cell of each row whose first is an ID (`S3-57`, `H-14`). The other cells name paths and
+/// crates, which follow the rename.
+fn quoted_cells(text: &str) -> Vec<(Range<usize>, &'static str)> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    for line in text.split_inclusive('\n') {
+        let start = at;
+        at += line.len();
+        let Some(id_end) = line.strip_prefix("| ").and_then(|row| row.find(" | ")) else {
+            continue;
+        };
+        let id = &line[2..2 + id_end];
+        if !(id.starts_with(|c: char| c.is_ascii_uppercase())
+            && id.contains('-')
+            && id.bytes().any(|b| b.is_ascii_digit()))
+        {
+            continue;
+        }
+        let from = 2 + id_end + 3;
+        if let Some(len) = line[from..].find(" | ") {
+            out.push((start + from..start + from + len, table::QUOTES_NAME));
+        }
+    }
+    out
 }
 
 /// What the occurrence at `i` is.

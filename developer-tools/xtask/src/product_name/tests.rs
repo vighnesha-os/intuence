@@ -344,7 +344,7 @@ fn a_sentence_that_cannot_take_the_full_name_is_left_for_a_person() {
             "in capitals among capitals: fixed-width bytes or a heading",
         ),
         (
-            "Origin system A",
+            "the Origin system tools",
             "before \"system\": the full name would say it twice",
         ),
         (
@@ -425,6 +425,19 @@ fn the_kept_forms_stay() {
             "match origin.load {",
         ),
         (
+            "developer-tools/xtask/src/aml_oracle.rs",
+            "parse_x(&read(stem, \"origin\")?)",
+        ),
+        (
+            "framekernel/src/gpt.rs",
+            "(2, 3000, DISK - 34, \"Origin data\"),",
+        ),
+        ("x/a.md", "the partition \"Origin system A\""),
+        (
+            "developer-tools/xtask/src/disk.rs",
+            "\"Origin boot-proof scratch\",",
+        ),
+        (
             "developer-tools/public-index/build.py",
             "first called Origin OS and then ORIGINS. The repository's address",
         ),
@@ -470,6 +483,37 @@ fn a_kept_form_applies_only_where_it_is_listed() {
     assert_eq!(
         renamed("x/a.rs", "match origin.load {"),
         "match intuence.load {"
+    );
+}
+
+#[test]
+fn the_directives_quoted_statements_wait_for_its_own_change() {
+    let s = "| ID | Requirement | Kind | Implementation |\n\
+             |---|---|---|---|\n\
+             | S3-02 | ORIGINS-owned implementations of Origin's loader. | rule | src/originfs.rs |\n";
+    let path = "docs/requirements/directive-02-original-source-policy.md";
+    assert!(left(path, s).is_empty(), "{:?}", judged(path, s));
+    let out = renamed(path, s);
+    assert!(
+        out.contains("| ORIGINS-owned implementations of Origin's loader. |"),
+        "{out}"
+    );
+    assert!(out.contains("| src/intuencefs.rs |"), "{out}");
+    // Elsewhere the same sentence is the reword list's.
+    assert!(!left("docs/requirements/adr-0001.md", s).is_empty());
+}
+
+#[test]
+fn the_package_tests_prefixes_grow_with_the_name() {
+    let s = ".map(|m| m.get(..38).unwrap_or(m.as_str()))\n\"origin-kernel: x\"\n";
+    let out = renamed("developer-tools/xtask/src/package_test.rs", s);
+    assert_eq!(
+        out,
+        ".map(|m| m.get(..40).unwrap_or(m.as_str()))\n\"intuence-kernel: x\"\n"
+    );
+    assert_eq!(
+        renamed("developer-tools/xtask/src/package_test.rs", &out),
+        out
     );
 }
 
