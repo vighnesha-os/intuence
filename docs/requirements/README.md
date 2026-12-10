@@ -221,6 +221,8 @@ Every answered item of `docs/engineering/OWNER_DECISIONS.md` is named in the "De
 | 526, 527 | owed | The formats' brand-free set (VNBF; `.program`, `.shlib`, `.sealedapp`, `.installer`, `.drvpkg`, `.vnbf`, `.syms`, `.iface`): the owner's words; and the Founder session's rules that go with it. ADR-0001 Amendment 2, which the rename writes, holds them, and rows A01-N1 to A01-N4 then name them. |
 | 528 | owed | The rename's rulings: the order of its records, VCBOR-1, VKC and VSUITE-1, its keeps, brand-free fixed bytes, no shortened name in identifiers, possessives, `vnbf/1/vkc`, VIDL, and `system.*` interface names: the Founder session's, under item 440. ADR-0001 Amendment 2, which the rename writes, holds them. |
 | 529 | owed | IntuenceFS's on-disk magic becomes `NATIVEFS`, replacing item 427's: the owner's words. ADR-0006 Amendment 2, which the rename writes, holds it. |
+| 531 | none | The public site says Intuence Operating System now, before the rename runs: the owner's words. Carried out by pull request 328. A decision about the public site, which no row carries. |
+| 532 | none | Until the weekly reset on 2026-12-16, no session checks usage before a step: the owner's words. A rule of working for one week, which no row carries. |
 
 ## Scope changes
 

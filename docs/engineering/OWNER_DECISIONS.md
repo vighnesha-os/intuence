@@ -3476,6 +3476,40 @@ TASKS item 297's start on GitHub's Mac came to the Founder session, which chose 
 - **Performance cost** (ADR-0018 V3): none on any scheduler path, by construction. The change is in the proof's own code, and it reads nothing new.
 - **Where it is written:** ADR-0020's note of 2026-12-10 under S23; rows A20-S14 and A20-S23 name it.
 
+### The public site says Intuence Operating System now (item 531): your words, 2026-12-10
+
+The Founder session asked you on 2026-12-10 whether the public site should change to the new name now, before the rename (TASKS item 263) runs. You answered it:
+
+> "Yes, update the site"
+
+| # | Question | Answer |
+|---|---|---|
+| 531, answered | Should the public site say Intuence Operating System now, before the rename runs? | **"Yes, update the site"** |
+
+- **Carried out** by the Founder session's pull request 328 (`docs/site-intuence`), merged under item 430 on 2026-12-10 as `083fab10`. The site's title, pages and social card say "Intuence Operating System", with the Intuence wordmark and icon. Its one sentence on the earlier names now names Arnava OS too (ruling 528 (4)). The site's deploy from `main` passed the same day.
+- **What it does not change:** the rename itself still runs as TASKS item 263. The Arnava image files stay in the repository (the rename's rule 6); the site no longer publishes them.
+- **Performance cost** (ADR-0018 V3): none, by construction. It is a change to the public site.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions"); items 430, 519 to 522 and 528. The coordinating session wrote this entry from the Founder session's message, which quotes your words; it has not read them where you gave them. The answer is yours, quoted word for word; no person has reviewed this entry.
+- **Where it is written:** this sheet; the list of items without rows in `docs/requirements/README.md`.
+
+### Keep working this week without checking usage (item 532): your words, 2026-12-10
+
+You told the Founder session in person, at about 09:30 UTC on 2026-12-10:
+
+> "keep working, don't check usage this week"
+
+| # | What | Answer |
+|---|---|---|
+| 532, answered | (your instruction, not a question) | **Your words above.** The Founder session made them a rule for the week the same day, under item 440 |
+
+- **What it sets aside, until the weekly reset on 2026-12-16 at 16:00 UTC:** item 484's reading of the weekly and 5-hour figures before each step, and its 80% and 88% points. No session checks usage before a step this week.
+- **What still holds:** the critical path comes first, and no work is started only to fill the week. At most three working sessions run besides the coordinating and Founder sessions.
+- **After the reset,** item 484's rule returns as written, unless you say otherwise.
+- **Usage past the weekly limit:** the Founder session reported that you gave these words knowing it is enabled for your account. Item 484 says it is never used without your word; the Founder session reads these words as that word for this week. The coordinating session asked you on 2026-12-10, in its own chat, to confirm that reading, and no answer is recorded.
+- **Performance cost** (ADR-0018 V3): none, by construction. It is a rule of working.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Coordinate bounded work"), §79, and §80 ("Do not silently incur external expenses"); items 440, 442 and 484. The coordinating session wrote this entry from the Founder session's message, which quotes your words; it has not read them where you gave them. The words are yours, quoted word for word; no person has reviewed this entry.
+- **Where it is written:** this sheet; the list of items without rows in `docs/requirements/README.md`. `docs/engineering/CONTEXT_PROTOCOL.md` §2 is unchanged, since the rule lapses at the reset.
+
 ### AMD-Vi's routing of I/O APIC pins (item 533): decided by the Founder session, 2026-12-10
 
 TASKS item 296's contract (lane A's `t296-contract.md`, 2026-12-10) came to the Founder session, which ruled on its six questions on your behalf (item 440).

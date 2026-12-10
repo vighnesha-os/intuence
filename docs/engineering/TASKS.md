@@ -16759,3 +16759,27 @@ W4 and W4 with C298-1 differ in the check alone: this task is what lets the whol
 **Known limits.**
 - The two lines where a mark is allowed are found by their text: the result's line as `told` writes it, and the line that starts "  FAILED: ". A start file that wrote either otherwise would have its mark heard, and be refused, never passed.
 - `heard` takes item 500's marks only out of words a start file prints; the page's own text is held by the page test, as before.
+
+### 299. AMD-Vi's interrupt tables reach memory before the IOMMU reads them, where the IOMMU is not coherent (ADR-0007 I8 and Amendment 3; TASKS item 296; CLAUDE.md §1's driver contract, §32)
+
+Numbered by the coordinating session on 2026-12-10, from a follow-up the Founder session named in its read of TASKS item 296's code. **Not assigned.** Low priority: AMD's recent platforms likely report a coherent IOMMU, though none in scope has been seen to. No commits without the coordinating session's word. No person has reviewed this entry.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 299 |
+| Objective | Where an AMD IOMMU does not snoop the processor's caches, every structure it reads from memory is flushed from the caches after the kernel writes it and before the IOMMU is told, as the device table already is |
+| Source ownership | `framekernel/frame/src/iommu/amd.rs`: `write_irte`, and the I/O APIC table's copy and clearing (TASKS item 296); the device table's existing flush in `set_dte` and at bring-up is the pattern |
+| Architecture contract | ADR-0007 I8 and Amendment 3; `CLAUDE.md` §1's driver contract ("DMA coherency, memory barriers, descriptor ownership") |
+| Relevant specifications | AMD I/O Virtualization Technology (IOMMU) Specification, 48882 rev. 3.11, read under item 474: in memory, never quoted, paraphrased only |
+| Required dependencies | TASKS item 296, on `main` |
+| Security invariants | An interrupt table entry the IOMMU reads is the one the kernel last wrote and invalidated: never a stale, present entry after a release, and never a half-written one |
+| Performance constraints | None on a coherent IOMMU. On one that is not, one cache-line flush per entry written, off every hot path |
+| Required tests | Host tests of which writes flush on a unit read as not coherent; a planted control that drops one flush and is caught; boot-test under AMD-Vi |
+| Actual deliverables | The flushes 48882 requires, the tests, and the records |
+| Acceptance | The host tests, the control, the kernel's Clippy, the 31 quick gates, `check` and `boot-test` with AMD-Vi |
+
+**What was found.** On `main`, AMD-Vi flushes the processor's cache after a device-table write when the unit is not coherent (bring-up and `set_dte`), but not after an interrupt-table write (`write_irte`). TASKS item 296's copy of the I/O APIC's table and its clearing follow `write_irte`'s pattern.
+
+**First step.** Read 48882 for which structures the IVHD's Coherent flag covers: the device table, the interrupt tables, the command buffer, the event log and the I/O page tables. Then flush where it requires, and record the reading in the project's own words.
+
+**Known limits.** If QEMU's AMD-Vi reports a coherent unit (the boot's line does not say yet; the task's first step checks), no emulated boot runs the new flushes, and only the host tests and a control show them until a physical platform whose unit is not coherent is in scope (`CLAUDE.md` §74).
