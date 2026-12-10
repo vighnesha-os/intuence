@@ -34,10 +34,10 @@
 #![deny(unsafe_code)]
 
 use intuence_abi::start::role;
-use intuence_kernel_client::vidl_rt::{CallError, Handle};
 use intuence_kernel_client::system_kernel::kernel::client;
 use intuence_kernel_client::system_kernel::kernel::server::KeyboardReadError;
 use intuence_kernel_client::system_kernel::types::{KeyEvent, Rights, Signals};
+use intuence_kernel_client::vidl_rt::{CallError, Handle};
 use intuence_rt::Start;
 
 intuence_rt::main!(main);

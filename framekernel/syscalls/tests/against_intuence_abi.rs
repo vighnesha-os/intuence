@@ -7,9 +7,9 @@
 
 use std::cell::Cell;
 
-use intuence_syscalls::vidl_rt as rt;
 use intuence_syscalls::system_kernel::kernel::server::{self, Calls, number};
 use intuence_syscalls::system_kernel::types as generated;
+use intuence_syscalls::vidl_rt as rt;
 
 #[test]
 fn the_statuses_are_the_same() {
@@ -212,7 +212,10 @@ fn the_start_record_is_the_same() {
         generated::PROCESS_RIGHTS.bits(),
         intuence_abi::rights::PROCESS
     );
-    assert_eq!(generated::THREAD_RIGHTS.bits(), intuence_abi::rights::THREAD);
+    assert_eq!(
+        generated::THREAD_RIGHTS.bits(),
+        intuence_abi::rights::THREAD
+    );
 }
 
 #[test]

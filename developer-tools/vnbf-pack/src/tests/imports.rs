@@ -423,8 +423,12 @@ fn a_program_that_imports_is_refused_when_no_library_is_named() {
     // And a program that imports nothing says so in its description.
     let plain = describe(&TestElf::kernel().bytes()).unwrap();
     assert!(plain.imports.is_empty() && plain.core.is_none());
-    let text =
-        String::from_utf8(plain.rust("plain", "INTUENCE_CARRIED").unwrap()[0].1.clone()).unwrap();
+    let text = String::from_utf8(
+        plain.rust("plain", "INTUENCE_CARRIED").unwrap()[0]
+            .1
+            .clone(),
+    )
+    .unwrap();
     assert!(
         text.contains("    imports: &[\n    ],\n    core: None,\n};\n"),
         "{text}"

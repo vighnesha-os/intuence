@@ -55,10 +55,10 @@ pub mod elf;
 pub mod exe;
 mod image;
 pub mod krn;
-pub mod vcbor;
 pub mod relr;
 pub mod sign;
 pub mod toolchain;
+pub mod vcbor;
 
 use core::fmt;
 

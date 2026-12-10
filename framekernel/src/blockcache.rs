@@ -1333,7 +1333,10 @@ mod tests {
             assert!(holds_pattern(xtask::BLOCKS, BS, area(&image)));
             assert_eq!(test_disk::BLOCKS, xtask::BLOCKS);
             assert_eq!(u64::from(BS), xtask::BLOCK);
-            assert_eq!(test_disk::MARK.0, xtask::guid(xtask::INTUENCE_PROOF_SCRATCH));
+            assert_eq!(
+                test_disk::MARK.0,
+                xtask::guid(xtask::INTUENCE_PROOF_SCRATCH)
+            );
             assert_eq!(
                 std::format!("{}", test_disk::MARK),
                 xtask::INTUENCE_PROOF_SCRATCH

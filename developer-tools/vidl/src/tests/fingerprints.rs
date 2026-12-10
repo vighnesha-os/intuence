@@ -448,7 +448,10 @@ fn interface_ids_differ_by_name_and_are_stable() {
     let c = fingerprint::interface_id("intuence.fixture.calls", "echo");
     assert_ne!(a, b);
     assert_ne!(a, c);
-    assert_eq!(a, fingerprint::interface_id("intuence.fixture.echo", "echo"));
+    assert_eq!(
+        a,
+        fingerprint::interface_id("intuence.fixture.echo", "echo")
+    );
 }
 
 /// One interface identifier held to a value computed outside this crate (TASKS item 218; §7.7):

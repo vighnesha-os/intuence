@@ -46,14 +46,14 @@ pub mod dhcp;
 pub mod mldsa;
 pub mod network;
 pub mod nvme;
-pub mod vcbor;
-pub mod vnbf;
 pub mod pci;
 pub mod signature;
 pub mod spcr;
 pub mod tftp;
+pub mod vcbor;
 pub mod virtio;
 pub mod virtqueue;
+pub mod vnbf;
 
 /// Panics unless integer overflow panics in this build.
 ///

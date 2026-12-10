@@ -601,7 +601,8 @@ fn direct_target(operands: &str) -> Option<u64> {
 /// and the `stackdepth` rules), which the normal and bench loaders do not hold: its frames, the
 /// calibration's 64 KiB among them, are left out of the chain.
 fn is_measurement(mangled: &str) -> bool {
-    mangled.contains("13intuence_boot7measure") || mangled.contains("18intuence_boot_uefi10stackdepth")
+    mangled.contains("13intuence_boot7measure")
+        || mangled.contains("18intuence_boot_uefi10stackdepth")
 }
 
 /// Whether the function named `mangled` is a stack probe: it walks down a frame its caller is
@@ -1038,7 +1039,10 @@ intuence-boot: stack measure: P6 the page tables and the table walks: 9000 bytes
                 ),
             ]
         );
-        assert_eq!(demangle(&symbols[2].1), "intuence_boot_uefi::kernel::verify");
+        assert_eq!(
+            demangle(&symbols[2].1),
+            "intuence_boot_uefi::kernel::verify"
+        );
         assert_eq!(
             demangle("_ZN4core3fmt5write17h0123456789abcdefE"),
             "core::fmt::write"

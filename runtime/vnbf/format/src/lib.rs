@@ -50,11 +50,11 @@ mod execute;
 mod header;
 mod image;
 mod manifest;
-pub mod vcbor;
 mod read;
 mod relocs;
 mod section;
 pub mod signature;
+pub mod vcbor;
 
 pub use error::{Error, SectionError};
 pub use execute::{ExecutableError, executable_pages};
@@ -83,12 +83,12 @@ mod tests;
 #[cfg(test)]
 mod tests_exe;
 #[cfg(test)]
-mod tests_vcbor;
-#[cfg(test)]
 mod tests_signature;
 #[cfg(test)]
 mod tests_soak_image;
 #[cfg(test)]
+mod tests_soak_signature;
+#[cfg(test)]
 mod tests_soak_vcbor;
 #[cfg(test)]
-mod tests_soak_signature;
+mod tests_vcbor;

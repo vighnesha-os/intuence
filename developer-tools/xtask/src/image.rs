@@ -734,7 +734,10 @@ mod tests {
 
     #[test]
     fn a_return_at_the_end_of_a_section_fails() {
-        let found = read(&listing(&[("intuence_frame::cpu::probe_recover", &["ret"])]));
+        let found = read(&listing(&[(
+            "intuence_frame::cpu::probe_recover",
+            &["ret"],
+        )]));
         assert_eq!(found.problems.len(), 1);
         assert!(found.problems[0].contains("has nothing after it"));
     }

@@ -11,14 +11,14 @@
 //! still reach the checks behind the digests.
 
 use arbitrary::{Result, Unstructured};
+use intuence_boot_info::{KernelSegment, MAX_KERNEL_SEGMENTS};
+use intuence_boot_uefi::{kernel, place, trust::STORE};
+use intuence_crypto::{Sha256, Sha512};
 use vnbf_format::{
     ExeManifest, Flags, Image, Integrity, Kind, KrnManifest, ParseOptions, Profile, Section,
     read_relocs,
 };
 use vnbf_merkle::{NoCache, Shape};
-use intuence_boot_info::{KernelSegment, MAX_KERNEL_SEGMENTS};
-use intuence_boot_uefi::{kernel, place, trust::STORE};
-use intuence_crypto::{Sha256, Sha512};
 
 use crate::vcbor::{ExeFields, KrnFields, exe_manifest, krn_manifest};
 

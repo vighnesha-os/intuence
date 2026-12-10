@@ -6916,7 +6916,10 @@ fn small_partition_scenario(settings: &Settings) -> Scenario {
     swap_markers(
         &mut scenario,
         &["intuence-kernel: boot verdict: ".into()],
-        vec!["intuence-kernel: boot verdict: ".into(), "degraded: ".into()],
+        vec![
+            "intuence-kernel: boot verdict: ".into(),
+            "degraded: ".into(),
+        ],
     );
     match scenario
         .markers
@@ -10407,7 +10410,8 @@ mod screen_start_tests {
         // After a processor that did not answer: what was said meanwhile is not on the screen, and
         // the line that it is over begins it.
         let waits = "intuence-kernel: display: process 9 ended, but CPU 2 did not answer\n";
-        let over = format!("intuence-kernel: display: none can reach it any more; {SCREEN_AGAIN}\n");
+        let over =
+            format!("intuence-kernel: display: none can reach it any more; {SCREEN_AGAIN}\n");
         let log = format!("{FIRST}a\n{waits}b\n{over}c\n");
         assert_eq!(shown(&log), format!("{over}c\n"));
     }
@@ -11082,8 +11086,9 @@ mod pit_routed_tests {
         assert!(markers.iter().all(|m| !m.starts_with("xtask: the marker")));
         assert!(!markers.contains(&PIT_ROUTED));
         assert!(
-            markers
-                .contains(&"intuence-kernel: I/O APIC: routing not proven: the 8254 is not counting")
+            markers.contains(
+                &"intuence-kernel: I/O APIC: routing not proven: the 8254 is not counting"
+            )
         );
         let boot = "intuence-kernel: I/O APIC: routing not proven: the 8254 is not counting on this machine (absent or gated), so there are no PIT interrupts to route\n";
         assert_eq!(counts_hold(boot, &markers), Ok(()));

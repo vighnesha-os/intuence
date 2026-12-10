@@ -337,9 +337,15 @@ include!(concat!(
     "/first_program.rs"
 ));
 #[cfg(target_os = "none")]
-include!(concat!(env!("INTUENCE_CARRIED_PROGRAMS"), "/pin_program.rs"));
+include!(concat!(
+    env!("INTUENCE_CARRIED_PROGRAMS"),
+    "/pin_program.rs"
+));
 #[cfg(target_os = "none")]
-include!(concat!(env!("INTUENCE_CARRIED_PROGRAMS"), "/first_frame.rs"));
+include!(concat!(
+    env!("INTUENCE_CARRIED_PROGRAMS"),
+    "/first_frame.rs"
+));
 #[cfg(target_os = "none")]
 include!(concat!(env!("INTUENCE_CARRIED_PROGRAMS"), "/typed_keys.rs"));
 #[cfg(target_os = "none")]

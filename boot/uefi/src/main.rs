@@ -21,7 +21,10 @@
 #[cfg(all(intuence_bench_minimal, intuence_bench_bisect))]
 compile_error!("a bench loader is built in the minimal mode or the bisection mode, not both");
 // TASKS item 133: the kernel-entry mode is a mode of its own as well.
-#[cfg(all(intuence_bench_kernel, any(intuence_bench_minimal, intuence_bench_bisect)))]
+#[cfg(all(
+    intuence_bench_kernel,
+    any(intuence_bench_minimal, intuence_bench_bisect)
+))]
 compile_error!("a bench loader is built in the kernel-entry mode alone, not with another mode");
 
 use core::ffi::c_void;

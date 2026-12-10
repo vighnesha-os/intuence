@@ -2077,7 +2077,8 @@ fn compare_with(dir: &Path, listed: &[Listed], too_long: &[(&str, &str)]) -> Res
                 println!(
                     "xtask: aml-oracle: {stem}: {}",
                     if t.blocks_left_out == 1 {
-                        "left out, as the system's host refused something during its load".to_string()
+                        "left out, as the system's host refused something during its load"
+                            .to_string()
                     } else {
                         format!(
                             "{} names of {} agree, {} evaluations of {} agree, {} left out",
@@ -2927,7 +2928,9 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
     #[test]
     fn a_load_that_differs_or_was_left_out_stops_the_block_s_comparison() {
         let theirs = acpi(&[("\\A___", Kind::Code(1))], &[]);
-        let failed = ok(parse_intuence("width 64\nload failed\neval \\A___ failed\n"));
+        let failed = ok(parse_intuence(
+            "width 64\nload failed\neval \\A___ failed\n",
+        ));
         let (found, t) = ok(compare_block("b", &failed, &theirs, &[]));
         assert_eq!(found.len(), 1);
         assert_eq!(

@@ -468,7 +468,11 @@ fn with(
     let drew = match draw(com1, memory, launcher, cpu, tsc_hz) {
         Ok(drew) => drew,
         Err(why) => {
-            let _ = writeln!(com1, "intuence-kernel: first frame: {why}{}", verdict(false));
+            let _ = writeln!(
+                com1,
+                "intuence-kernel: first frame: {why}{}",
+                verdict(false)
+            );
             return false;
         }
     };

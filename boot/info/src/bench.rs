@@ -26,7 +26,8 @@ pub const fn register(port: u16) -> u64 {
 /// R112-3).
 pub fn port(register: u64) -> Option<u16> {
     let port = (register & 0xFFFF) as u16;
-    (register >> 16 == MAGIC && port != 0 && intuence_spcr::port_block_allowed(port)).then_some(port)
+    (register >> 16 == MAGIC && port != 0 && intuence_spcr::port_block_allowed(port))
+        .then_some(port)
 }
 
 #[cfg(test)]

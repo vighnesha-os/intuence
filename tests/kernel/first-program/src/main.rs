@@ -32,8 +32,8 @@ mod relocated;
 use core::hint::black_box;
 
 use intuence_abi::start::role;
-use intuence_kernel_client::vidl_rt::Handle;
 use intuence_kernel_client::system_kernel::kernel::client;
+use intuence_kernel_client::vidl_rt::Handle;
 use intuence_rt::Start;
 
 intuence_rt::main!(main);

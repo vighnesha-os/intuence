@@ -12,15 +12,15 @@
 
 use std::collections::BTreeMap;
 
+use intuence_crypto::{Sha256, Sha512};
 use vnbf_format::{Flags, Image, Kind, NO_MERKLE, ParseOptions, Profile, Section};
 use vnbf_merkle::Shape;
-use intuence_crypto::{Sha256, Sha512};
 
 use crate::container::{self, SectionSpec};
 use crate::krn::{VerifiedSegment, VerifyError};
-use crate::vcbor::Value;
 use crate::relr;
 use crate::toolchain::Toolchain;
+use crate::vcbor::Value;
 use crate::{Error, LayoutError};
 
 /// Section kinds `vnbf-pack` writes (VNBF §4.4).

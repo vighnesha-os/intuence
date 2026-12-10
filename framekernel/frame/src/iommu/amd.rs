@@ -734,7 +734,10 @@ pub(super) fn init(
         match probe(u) {
             Ok(p) => probes.push(p),
             Err(why) => {
-                let _ = writeln!(com1, "intuence-kernel: IOMMU: unit {i}: {why}: IOMMU failed");
+                let _ = writeln!(
+                    com1,
+                    "intuence-kernel: IOMMU: unit {i}: {why}: IOMMU failed"
+                );
                 return false;
             }
         }
@@ -798,7 +801,10 @@ pub(super) fn init(
                 for u in &running {
                     u.disable();
                 }
-                let _ = writeln!(com1, "intuence-kernel: IOMMU: unit {i}: {why}: IOMMU failed");
+                let _ = writeln!(
+                    com1,
+                    "intuence-kernel: IOMMU: unit {i}: {why}: IOMMU failed"
+                );
                 return false;
             }
         }

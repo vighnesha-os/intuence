@@ -24,12 +24,12 @@ use core::fmt::Write;
 use intuence_abi::{
     Error, OK, ObjectType, read_sizes, received_handle, rights, signals, syscall as sys,
 };
-use intuence_directory::vidl_rt::{self as rt, CallError, Handle, RecvHandle};
 use intuence_directory::system_directory::directory::client::DirectoryClient;
 use intuence_directory::system_directory::directory::server::{
     self as stub, ConnectError, ConnectRequest, ConnectRequestArgs, ConnectResponse,
     ConnectResponseArgs, DirectoryServer, INTERFACE_ID,
 };
+use intuence_directory::vidl_rt::{self as rt, CallError, Handle, RecvHandle};
 use intuence_frame::objref::ObjectRef;
 use intuence_frame::proof_programs::{self, DATA, STACK};
 

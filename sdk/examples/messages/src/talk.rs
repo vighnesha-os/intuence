@@ -2,10 +2,10 @@
 
 use core::fmt::{self, Write};
 
-use intuence_kernel_client::vidl_rt::{CallError, Handle};
 use intuence_kernel_client::system_kernel::Signals;
 use intuence_kernel_client::system_kernel::kernel::client;
 use intuence_kernel_client::system_kernel::kernel::server::ChannelReadError;
+use intuence_kernel_client::vidl_rt::{CallError, Handle};
 
 /// How long a program waits for the other one: 5 seconds, in nanoseconds. A message that never
 /// comes is then reported, and nothing waits for ever.

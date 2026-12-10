@@ -366,7 +366,8 @@ fn names_raw_write(tokens: &[Token<'_>]) -> bool {
 fn names_call_numbers(tokens: &[Token<'_>]) -> bool {
     let colon = |t: Option<&Token<'_>>| t.is_some_and(|t| t.kind == Kind::Punct && t.text == ":");
     tokens.iter().enumerate().any(|(i, token)| {
-        if !token.is_ident("intuence_abi") || !colon(tokens.get(i + 1)) || !colon(tokens.get(i + 2)) {
+        if !token.is_ident("intuence_abi") || !colon(tokens.get(i + 1)) || !colon(tokens.get(i + 2))
+        {
             return false;
         }
         match tokens.get(i + 3) {

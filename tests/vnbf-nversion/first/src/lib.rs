@@ -31,14 +31,14 @@
 
 use core::fmt::Write as _;
 
+use intuence_boot_uefi::place;
+use intuence_crypto::{Sha256, Sha512};
 use vnbf_format::signature::{Entry, SignatureBlock};
 use vnbf_format::{
     Compression, ExeManifest, Image, Integrity, Kind, KrnManifest, NO_MERKLE, ParseOptions,
-    Profile, Section, Toolchain, vcbor, read_relocs,
+    Profile, Section, Toolchain, read_relocs, vcbor,
 };
 use vnbf_verify::{BlockError, verify_krn_block};
-use intuence_boot_uefi::place;
-use intuence_crypto::{Sha256, Sha512};
 
 /// A KRN image whose segments span more than this many bytes is not placed, so its `relocs`
 /// stage is `unimplemented` (VERDICT §3.3, case U3): 32 MiB.

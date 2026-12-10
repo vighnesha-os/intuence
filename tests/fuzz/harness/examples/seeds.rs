@@ -15,13 +15,13 @@
 //! than [`LARGEST`] bytes.
 
 use arbitrary::Unstructured;
-use vnbf_format::signature::SignatureBlock;
-use vnbf_format::{ExeManifest, Image, KrnManifest, ParseOptions};
 use intuence_aml::{Config, DefinitionBlock, IntegerWidth, Interpreter, Limits};
 use intuence_boot_uefi::{kernel, trust::STORE};
 use intuence_fuzz_harness::aml::{FuzzHost, RAW_PREFIX};
-use intuence_fuzz_harness::{aml, fixed_bytes, mldsa, vcbor, vnbf, signature};
+use intuence_fuzz_harness::{aml, fixed_bytes, mldsa, signature, vcbor, vnbf};
 use std::path::{Path, PathBuf};
+use vnbf_format::signature::SignatureBlock;
+use vnbf_format::{ExeManifest, Image, KrnManifest, ParseOptions};
 
 /// Seeds per target.
 const PER_TARGET: usize = 8;

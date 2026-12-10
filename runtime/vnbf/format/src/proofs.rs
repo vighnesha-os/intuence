@@ -65,10 +65,10 @@
 #![forbid(unsafe_code)]
 
 use crate::header::{Header, Profile};
-use crate::vcbor::{self, Cursor};
 use crate::read::{align_up, slice};
 use crate::section::{SectionEntry, merkle_hash_blocks};
 use crate::signature::{SignatureBlock, SignatureError};
+use crate::vcbor::{self, Cursor};
 use core::str::Utf8Error;
 
 /// A little-endian field of `bytes` at `at`, read here from the specification's tables; the

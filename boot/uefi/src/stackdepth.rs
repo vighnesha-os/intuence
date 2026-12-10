@@ -527,7 +527,10 @@ mod tests {
                 depth: Depth::Bytes(8),
             }
             .to_string();
-            assert!(line.starts_with("intuence-boot: stack measure: P"), "{line}");
+            assert!(
+                line.starts_with("intuence-boot: stack measure: P"),
+                "{line}"
+            );
         }
         assert!(Summary::NotPainted.to_string().contains(MARKER));
     }

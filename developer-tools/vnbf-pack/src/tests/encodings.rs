@@ -4,8 +4,8 @@ use std::collections::{BTreeMap, HashMap};
 
 use vnbf_format::vcbor::{self, Cursor, Item};
 
-use crate::vcbor::Value;
 use crate::relr::{self, RelrError};
+use crate::vcbor::Value;
 use crate::{Toolchain, ToolchainError};
 
 // ------------------------------------------------------------- RELR

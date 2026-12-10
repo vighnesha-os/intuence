@@ -1,8 +1,8 @@
 //! Placing a verified KRN image in memory: segment contents, zero-filled tails and RELR
 //! relocations (ADR-0002 B3; VNBF §6.1).
 
-use vnbf_format::{Flags, Image, Kind};
 use intuence_boot_info::{KernelSegment, SEGMENT_EXECUTE, SEGMENT_READ, SEGMENT_WRITE};
+use vnbf_format::{Flags, Image, Kind};
 
 /// Why an image could not be placed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -212,10 +212,10 @@ pub fn place(image: &Image<'_>, dest: &mut [u8], base: u64) -> Result<u64, Place
 mod tests {
     use super::*;
     use core::sync::atomic::AtomicU64;
-    use vnbf_format::ParseOptions;
     use intuence_boot_info::{MemoryRegion, RegionKind, SEGMENT_READ};
     use intuence_paging::layout::{self, Placement};
     use intuence_paging::{Table, TablePool};
+    use vnbf_format::ParseOptions;
 
     const BASE: u64 = 0x20_0000;
 

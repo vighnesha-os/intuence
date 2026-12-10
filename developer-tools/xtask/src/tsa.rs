@@ -720,7 +720,11 @@ global_asm!(
         assert_ne!(sti_first, EXIT_GOOD);
         fails(&sti_first, PARK_GOOD, "", "right before its HLT");
         // A park loop without its VERW.
-        let park = PARK_GOOD.replacen("    \"verw intuence_ap_trampoline_selector(%rip)\",\n", "", 1);
+        let park = PARK_GOOD.replacen(
+            "    \"verw intuence_ap_trampoline_selector(%rip)\",\n",
+            "",
+            1,
+        );
         fails(EXIT_GOOD, &park, "", "the park loop must halt once");
         // A HLT anywhere else.
         fails(

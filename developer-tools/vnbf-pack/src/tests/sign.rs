@@ -10,13 +10,13 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::rc::Rc;
 
+use intuence_crypto::Sha512;
 use vnbf_format::signature::{Role, SignatureBlock};
 use vnbf_format::{Image, ParseOptions};
 use vnbf_verify::{
     BlockError, PublicKey, TrustedKey, VerifyError, key_id, verify_entry, verify_krn_block,
     verify_program_block,
 };
-use intuence_crypto::Sha512;
 
 use super::elf_writer::TestElf;
 use super::{exe, options};

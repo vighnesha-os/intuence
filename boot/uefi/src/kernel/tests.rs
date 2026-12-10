@@ -2,10 +2,10 @@
 //! `runtime/vnbf/verify/tools/make_fixture.py` signed with the independent Python references.
 //! The boot tests prove the whole path; here each refusal is pinned, with its own message.
 
+use intuence_crypto::Sha256;
 use vnbf_format::signature::{Role, SignatureBlock};
 use vnbf_format::{Flags, Image, ParseOptions, Profile};
 use vnbf_verify::{BlockError, PublicKey, TrustedKey, VerifyError};
-use intuence_crypto::Sha256;
 
 use super::{KernelError, check_signature, verify};
 use crate::image::{SectionFault, check_sections};

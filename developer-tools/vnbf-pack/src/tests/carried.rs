@@ -247,7 +247,11 @@ fn names_are_checked() {
             Err(CarriedError::Variable(bad.to_string()))
         );
     }
-    assert!(carried.rust("first_program_2", "INTUENCE_CARRIED_2").is_ok());
+    assert!(
+        carried
+            .rust("first_program_2", "INTUENCE_CARRIED_2")
+            .is_ok()
+    );
 }
 
 /// What `stale` is given for a directory: its file names, and its description's bytes.

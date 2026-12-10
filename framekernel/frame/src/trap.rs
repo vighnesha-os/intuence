@@ -549,7 +549,9 @@ pub fn hooks() -> Option<&'static Hooks> {
 mod tests {
     use super::*;
     use alloc::format;
-    use intuence_paging::layout::{Bases, DIRECT_MAP_WINDOW, KERNEL_WINDOW, stack_region_base, tell};
+    use intuence_paging::layout::{
+        Bases, DIRECT_MAP_WINDOW, KERNEL_WINDOW, stack_region_base, tell,
+    };
 
     /// Slid bases, as `told.rs`'s test makes them.
     fn bases() -> Bases {

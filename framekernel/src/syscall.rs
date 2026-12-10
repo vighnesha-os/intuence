@@ -50,9 +50,9 @@ use intuence_frame::nospec;
 use intuence_frame::once::SetOnce;
 use intuence_frame::sync::ports::{Kind, Packet};
 use intuence_frame::trap::{SyscallOutcome, UserFault};
-use intuence_syscalls::vidl_rt as rt;
 use intuence_syscalls::system_kernel::kernel::server;
 use intuence_syscalls::system_kernel::types as vidl;
+use intuence_syscalls::vidl_rt as rt;
 
 use crate::channel::Identity;
 use crate::console::Console;

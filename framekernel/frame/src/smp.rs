@@ -681,7 +681,10 @@ pub fn start(
     let (map, disagreeing) = match discover(info.acpi_rsdp, bsp) {
         Ok(found) => found,
         Err(e) => {
-            let _ = writeln!(com1, "intuence-kernel: ACPI processor discovery failed: {e}");
+            let _ = writeln!(
+                com1,
+                "intuence-kernel: ACPI processor discovery failed: {e}"
+            );
             return online;
         }
     };

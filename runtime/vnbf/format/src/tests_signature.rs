@@ -87,10 +87,7 @@ fn a_valid_block_parses_with_the_exact_statement_bytes() {
     assert_eq!(k.sig_mldsa.len(), 4627);
     assert_eq!(entries[1].suite, Suite::Oss1);
     assert_eq!(Role::Kernel.context(), b"vnbf/1/system-kernel");
-    assert_eq!(
-        Role::DriverAttest.context(),
-        b"vnbf/1/system-driver-attest"
-    );
+    assert_eq!(Role::DriverAttest.context(), b"vnbf/1/system-driver-attest");
     assert_eq!(Suite::Oss1.mldsa_public_key_len(), 1952);
 }
 

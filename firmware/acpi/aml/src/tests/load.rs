@@ -1892,8 +1892,10 @@ fn cl41_table_check_cost() {
         for _ in 0..7 {
             let start = std::time::Instant::now();
             for _ in 0..rounds {
-                let r =
-                    intuence_acpi_tables::header::check_signature(std::hint::black_box(&t), b"SSDT");
+                let r = intuence_acpi_tables::header::check_signature(
+                    std::hint::black_box(&t),
+                    b"SSDT",
+                );
                 std::hint::black_box(r.is_ok());
             }
             times.push(start.elapsed().as_nanos() as f64 / rounds as f64);

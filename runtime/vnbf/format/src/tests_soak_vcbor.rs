@@ -9,10 +9,10 @@
 //! A failure is reproduced by its seed and case number; `INTUENCE_MUTATION_SCALE` scales the
 //! case counts.
 
-use crate::vcbor::{self, Cursor, Item, MAX_DOCUMENT, VcborErrorKind as K};
 use crate::testing::{Reached, Rng, cases, mutate};
 use crate::tests_exe::{encode_exe, exe_entries};
 use crate::tests_vcbor::{encode_krn, krn_entries};
+use crate::vcbor::{self, Cursor, Item, MAX_DOCUMENT, VcborErrorKind as K};
 use crate::*;
 
 // ------------------------------------------------------------------ the value tree

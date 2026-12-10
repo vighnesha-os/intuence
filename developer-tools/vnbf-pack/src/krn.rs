@@ -16,15 +16,15 @@
 
 use core::fmt;
 
-use vnbf_format::{ExecutableError, Flags, Kind, KrnManifest, ManifestError, Profile};
 use intuence_crypto::Sha256;
+use vnbf_format::{ExecutableError, Flags, Kind, KrnManifest, ManifestError, Profile};
 
 use crate::elf::{self, Elf, LoadSegment, Permissions};
 pub use crate::image::kind;
 use crate::image::{self, SegmentSpec};
-use crate::vcbor::Value;
 use crate::relr::{self, RelrError};
 use crate::toolchain::Toolchain;
+use crate::vcbor::Value;
 use crate::{Error, LayoutError};
 
 /// Every CPU feature bit the registry defines (`docs/spec/VNBF-manifest-keys.md`, K3).

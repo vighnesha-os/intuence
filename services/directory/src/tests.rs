@@ -8,12 +8,12 @@ extern crate std;
 use core::cell::Cell;
 use std::vec::Vec;
 
-use intuence_directory::vidl_rt::{self as rt, CallError, Handle, RecvHandle};
 use intuence_directory::system_directory::directory::client::DirectoryClient;
 use intuence_directory::system_directory::directory::server::{
     ConnectError, ConnectRequestArgs, ConnectResponse, INTERFACE_ID, dispatch, ordinal,
 };
 use intuence_directory::system_kernel::{CHANNEL_RIGHTS, Error, ObjectType, Rights};
+use intuence_directory::vidl_rt::{self as rt, CallError, Handle, RecvHandle};
 
 use super::*;
 

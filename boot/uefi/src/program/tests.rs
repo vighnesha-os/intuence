@@ -4,17 +4,17 @@
 
 use std::collections::BTreeMap;
 
+use intuence_boot_info::CitRootKind;
+use intuence_crypto::{Sha256, Sha512};
 use vnbf_format::signature::Role;
 use vnbf_format::{
     Error as FormatError, ExecutableError, Flags, MAGIC, ManifestError, NO_MERKLE, Profile,
     SectionError,
 };
-use vnbf_pack::vcbor::Value;
 use vnbf_pack::sign::sign_to_be_refused;
+use vnbf_pack::vcbor::Value;
 use vnbf_pack::{HostKey, Random, RandomError, SignOptions, Signer};
 use vnbf_verify::{BlockError, PublicKey, TrustedKey, VerifyError};
-use intuence_boot_info::CitRootKind;
-use intuence_crypto::{Sha256, Sha512};
 
 use super::{MAX_FILE, ProgramError, verify};
 use crate::file::FileError;

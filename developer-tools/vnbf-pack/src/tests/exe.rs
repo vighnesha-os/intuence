@@ -4,12 +4,12 @@
 
 use std::collections::BTreeMap;
 
+use intuence_crypto::Sha256;
 use vnbf_format::signature::Role;
 use vnbf_format::{
     ExeManifest, ExecutableError, Flags, Image, Kind, MAX_IMAGE_SPAN, ParseOptions, Profile,
     read_relocs,
 };
-use intuence_crypto::Sha256;
 
 use super::elf_writer::{Load, PT_GNU_RELRO, PT_LOAD, Phdr, R, RELATIVE, RW, RX, TestElf, text};
 use super::imports;

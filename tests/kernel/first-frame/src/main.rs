@@ -25,9 +25,9 @@
 mod mapped;
 
 use intuence_abi::start::role;
-use intuence_kernel_client::vidl_rt::Handle;
 use intuence_kernel_client::system_kernel::kernel::client;
 use intuence_kernel_client::system_kernel::types::{DisplayInfo, PixelFormat, Signals};
+use intuence_kernel_client::vidl_rt::Handle;
 use intuence_rendering::{Surface, first_frame};
 use intuence_rt::Start;
 

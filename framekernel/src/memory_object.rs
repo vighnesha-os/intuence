@@ -385,7 +385,11 @@ fn put(
             // or with randomness withheld, a kernel-chosen place is `not_supported`.
             without_interrupts(|| target.mappings.lock().room())?;
             // Eight draws that all land on something mapped are `limit` (the note on D5).
-            mapping::place_at_random(asked.pages, || intuence_frame::random::next_u64().ok(), take)
+            mapping::place_at_random(
+                asked.pages,
+                || intuence_frame::random::next_u64().ok(),
+                take,
+            )
         }
     }
 }

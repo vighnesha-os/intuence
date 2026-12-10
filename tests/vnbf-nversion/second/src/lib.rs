@@ -31,12 +31,12 @@ mod bytes;
 pub mod container;
 pub mod manifest;
 pub mod merkle;
-mod vcbor;
 mod relocs;
 mod render;
 mod semver;
 pub mod sha2;
 pub mod sigblock;
+mod vcbor;
 
 #[cfg(test)]
 mod tests;

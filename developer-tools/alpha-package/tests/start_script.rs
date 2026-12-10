@@ -815,8 +815,9 @@ fn a_full_screen_that_is_stopped_ends_the_machine_and_tells_of_its_result() {
                     ended.said
                 );
                 assert!(!tester.folder().join("run/process").exists());
-                let told =
-                    format!("{ITS_RESULT}The full record is in intuence-log.txt, in this folder.\n");
+                let told = format!(
+                    "{ITS_RESULT}The full record is in intuence-log.txt, in this folder.\n"
+                );
                 if result {
                     assert_eq!(ended.status, Some(0), "{how:?}: {}", ended.said);
                     assert!(ended.said.ends_with(&told), "{how:?}: {}", ended.said);

@@ -675,9 +675,10 @@ mod tests {
     #[test]
     fn a_table_that_names_itself_wrongly_fails() {
         let mut t = tree(&[]);
-        t[2].1 = t[2]
-            .1
-            .replace("intuence_frame::tlb::RECORDS", "intuence_frame::tlb::RECORD");
+        t[2].1 = t[2].1.replace(
+            "intuence_frame::tlb::RECORDS",
+            "intuence_frame::tlb::RECORD",
+        );
         t[4].1 = t[4].1.replace("\"framekernel::sched::QUEUES\", ", "");
         let problems = check(&t);
         assert_eq!(problems.len(), 2, "{problems:?}");

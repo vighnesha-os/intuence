@@ -13,11 +13,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use intuence_crypto::{Sha256, Sha512};
 use vnbf_format::{Flags, Image, Kind, KrnManifest, NO_MERKLE, ParseOptions, Section};
 use vnbf_merkle::Shape;
 use vnbf_pack::elf::ElfError;
 use vnbf_pack::{Error, KrnOptions, Toolchain, krn, relr};
-use intuence_crypto::{Sha256, Sha512};
 
 const PROGRAM: &str = r#"
 #![no_std]
@@ -638,9 +638,9 @@ fn mode(path: &Path) -> u32 {
 /// (`src/tests/sign.rs`), run through the binary.
 #[test]
 fn command_line_keys() {
+    use std::os::unix::fs::PermissionsExt;
     use vnbf_format::signature::Role;
     use vnbf_verify::{PublicKey, TrustedKey, key_id, verify_krn_block};
-    use std::os::unix::fs::PermissionsExt;
 
     let dir = TempDir::new("cli-keys");
     let elf = compile(&dir, "kernel", KERNEL_LINK_FLAGS);

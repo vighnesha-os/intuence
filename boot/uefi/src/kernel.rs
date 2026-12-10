@@ -2,9 +2,9 @@
 
 use core::fmt;
 
+use intuence_crypto::Sha256;
 use vnbf_format::{Error as FormatError, Image, KrnManifest, ManifestError, ParseOptions, Profile};
 use vnbf_verify::{BlockError, TrustedKey, verify_krn_block};
-use intuence_crypto::Sha256;
 
 use crate::image::{self, SectionFault, check_sections, sha512};
 

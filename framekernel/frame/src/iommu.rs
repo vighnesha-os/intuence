@@ -1008,7 +1008,10 @@ fn bring_up_all(
                 for u in &running {
                     u.shut_down();
                 }
-                let _ = writeln!(com1, "intuence-kernel: IOMMU: unit {i}: {why}: IOMMU failed");
+                let _ = writeln!(
+                    com1,
+                    "intuence-kernel: IOMMU: unit {i}: {why}: IOMMU failed"
+                );
                 return Failed;
             }
         }

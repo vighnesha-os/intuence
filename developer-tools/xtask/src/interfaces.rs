@@ -23,7 +23,7 @@ use std::path::Path;
 use vidl::codegen::{self, Output};
 use vidl::model::Compilation;
 
-use crate::{VIDL_PACKAGE, Result, collect_files, read_file, repo_root};
+use crate::{Result, VIDL_PACKAGE, collect_files, read_file, repo_root};
 
 /// Where `version compatibility "..."` is read from.
 const VERSIONS: &str = "intuence-version.toml";

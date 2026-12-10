@@ -26,13 +26,13 @@ use core::cell::RefCell;
 use core::fmt;
 use std::collections::BTreeMap;
 
+use intuence_crypto::{MLDSA87_SIGNATURE_BYTES, Sha256, Sha512};
 use vnbf_format::signature::{self, Role, Suite};
 use vnbf_format::{Image, ParseOptions, Profile, SMALL_ALIGN, vcbor};
 use vnbf_sign::{ed25519, mldsa87, wipe};
 use vnbf_verify::{
     BlockError, PublicKey, TrustedKey, key_id, verify_krn_block, verify_program_block,
 };
-use intuence_crypto::{MLDSA87_SIGNATURE_BYTES, Sha256, Sha512};
 
 use crate::container::{align_up, put};
 use crate::exe;

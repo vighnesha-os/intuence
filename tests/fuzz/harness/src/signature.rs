@@ -11,13 +11,13 @@
 //! statement, so no input here passes ML-DSA-65's comparison of c̃ under that key either.
 
 use arbitrary::{Result, Unstructured};
-use vnbf_format::signature::{Entry, Role, SignatureBlock, Suite};
-use vnbf_verify::{TrustedKey, key_id, verify_entry, verify_krn_block, verify_program_block};
 use intuence_boot_uefi::trust::STORE;
 use intuence_crypto::{
     MLDSA65_SIGNATURE_BYTES, MLDSA87_PUBLIC_KEY_BYTES, MLDSA87_SIGNATURE_BYTES, MlDsaError,
     ed25519_verify, mldsa65_verify, mldsa87_verify,
 };
+use vnbf_format::signature::{Entry, Role, SignatureBlock, Suite};
+use vnbf_verify::{TrustedKey, key_id, verify_entry, verify_krn_block, verify_program_block};
 
 use crate::vcbor::{bytes, head, item, text, uint};
 

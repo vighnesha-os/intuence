@@ -3,9 +3,9 @@
 
 use core::fmt;
 
+use intuence_crypto::{Sha256, Sha512};
 use vnbf_format::{Compression, Image, Integrity, Kind, NO_MERKLE, Section};
 use vnbf_verify::{BlockError, VerifyError};
-use intuence_crypto::{Sha256, Sha512};
 
 /// Why a section's bytes are refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

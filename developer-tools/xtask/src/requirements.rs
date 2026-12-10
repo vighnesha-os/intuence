@@ -326,7 +326,9 @@ fn unquoted(text: &str) -> BTreeMap<u8, String> {
         .map(|(part, lines)| {
             (
                 part,
-                hex(&intuence_crypto::Sha256::digest(lines.join("\n").as_bytes())),
+                hex(&intuence_crypto::Sha256::digest(
+                    lines.join("\n").as_bytes(),
+                )),
             )
         })
         .collect()

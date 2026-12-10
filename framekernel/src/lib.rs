@@ -160,6 +160,7 @@ pub mod handles;
 pub mod hashmap;
 pub mod hpet;
 pub mod initramfs;
+pub mod intuencefs;
 pub mod ioapic;
 pub mod json;
 pub mod keyboard;
@@ -171,7 +172,6 @@ pub mod mapping;
 pub mod net;
 pub mod numa;
 pub mod nvme;
-pub mod intuencefs;
 pub mod pin;
 pub mod program;
 pub use intuence_frame::{
@@ -354,8 +354,8 @@ mod virtionet;
 mod wait;
 
 #[cfg(target_os = "none")]
+pub(crate) use intuence_frame::{cpu, firmware, iommu, memory, phys, smp, timer, vm};
+#[cfg(target_os = "none")]
 pub use kernel::kernel_main;
 #[cfg(target_os = "none")]
 pub(crate) use kernel::{COM1_BASE, INITRAMFS_IMAGE, check_initramfs};
-#[cfg(target_os = "none")]
-pub(crate) use intuence_frame::{cpu, firmware, iommu, memory, phys, smp, timer, vm};

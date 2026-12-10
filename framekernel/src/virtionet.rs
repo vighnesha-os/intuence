@@ -1879,7 +1879,10 @@ pub(crate) fn prove(
         match DeviceDma::attach(at) {
             Ok(d) => d,
             Err(why) => {
-                let _ = writeln!(com1, "intuence-kernel: virtio-net: {why}: virtio-net failed");
+                let _ = writeln!(
+                    com1,
+                    "intuence-kernel: virtio-net: {why}: virtio-net failed"
+                );
                 return Network::Failed;
             }
         }
@@ -1897,7 +1900,10 @@ pub(crate) fn prove(
             );
         }
         Err(why) => {
-            let _ = writeln!(com1, "intuence-kernel: virtio-net: {why}: virtio-net failed");
+            let _ = writeln!(
+                com1,
+                "intuence-kernel: virtio-net: {why}: virtio-net failed"
+            );
             return Network::Failed;
         }
     }

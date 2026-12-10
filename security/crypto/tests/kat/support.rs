@@ -40,9 +40,9 @@ pub(crate) fn same(got: &[u8], want: &[u8]) -> Result<(), String> {
 pub(crate) fn large_data_limit() -> u64 {
     const DEFAULT_GIB: u64 = 1;
     let gib = match std::env::var("INTUENCE_KAT_SCALE") {
-        Ok(value) => value
-            .parse::<u64>()
-            .unwrap_or_else(|_| panic!("INTUENCE_KAT_SCALE must be a number of GiB, not {value:?}")),
+        Ok(value) => value.parse::<u64>().unwrap_or_else(|_| {
+            panic!("INTUENCE_KAT_SCALE must be a number of GiB, not {value:?}")
+        }),
         Err(_) => DEFAULT_GIB,
     };
     gib.saturating_mul(GIB)

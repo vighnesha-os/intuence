@@ -2,9 +2,11 @@
 //! display. The only file of this program that may hold `unsafe` (`cargo xtask check`'s gate lists it). Each
 //! function here makes the mapping it gives out, so what it says of that memory it has asked for itself.
 
-use intuence_kernel_client::vidl_rt::Handle;
 use intuence_kernel_client::system_kernel::kernel::client;
-use intuence_kernel_client::system_kernel::types::{MapAccess, MapFlags, MapRequest, ObjectRequest};
+use intuence_kernel_client::system_kernel::types::{
+    MapAccess, MapFlags, MapRequest, ObjectRequest,
+};
+use intuence_kernel_client::vidl_rt::Handle;
 
 use crate::Step;
 

@@ -6,11 +6,11 @@
 //! are written unsigned: `signature_block_offset` and `_size` are 0 (C4), and the file ends
 //! with the last section.
 
+use intuence_crypto::Sha512;
 use vnbf_format::{
     ARCH_X86_64, ENTRY_SIZE, FORMAT_MAJOR, Flags, HEADER_SIZE, MAGIC, MAX_SECTIONS, PAGE_SIZE,
     Profile, SMALL_ALIGN,
 };
-use intuence_crypto::Sha512;
 
 use crate::LayoutError;
 

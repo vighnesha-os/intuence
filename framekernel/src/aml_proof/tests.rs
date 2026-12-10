@@ -911,7 +911,9 @@ fn a_device_that_fails_other_than_by_a_refusal_fails_the_proof() {
         "{out}"
     );
     assert!(
-        out.contains("intuence-kernel: aml: walk: \\_SB_.BAD0 failed other than by a refusal: Type"),
+        out.contains(
+            "intuence-kernel: aml: walk: \\_SB_.BAD0 failed other than by a refusal: Type"
+        ),
         "{out}"
     );
     assert_eq!(found.walked.failed, 1);

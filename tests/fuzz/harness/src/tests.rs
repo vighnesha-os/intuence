@@ -5,12 +5,12 @@
 //! before it fuzzes.
 
 use arbitrary::Unstructured;
-use vnbf_format::signature::SignatureBlock;
-use vnbf_format::{
-    ExeManifest, Image, Kind, KrnManifest, ParseOptions, Profile, vcbor, read_relocs,
-};
 use intuence_aml::{Config, DefinitionBlock, IntegerWidth, Interpreter, Limits};
 use intuence_boot_uefi::{kernel, trust::STORE};
+use vnbf_format::signature::SignatureBlock;
+use vnbf_format::{
+    ExeManifest, Image, Kind, KrnManifest, ParseOptions, Profile, read_relocs, vcbor,
+};
 
 use crate::aml::FuzzHost;
 use crate::fixed_bytes;

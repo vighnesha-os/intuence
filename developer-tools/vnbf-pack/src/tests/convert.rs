@@ -2,12 +2,12 @@
 //! (container, digests, manifest), `vnbf-merkle` (roots, MERKLE sections and per-block
 //! verification) and the RELR decoder.
 
+use intuence_crypto::{Sha256, Sha512};
 use vnbf_format::{
     Compression, Flags, Image, Integrity, Kind, KrnManifest, NO_MERKLE, ParseOptions, Profile,
     Section,
 };
 use vnbf_merkle::{NoCache, Shape};
-use intuence_crypto::{Sha256, Sha512};
 
 use super::elf_writer::{
     Load, PT_DYNAMIC, PT_GNU_STACK, PT_LOAD, Phdr, R, READ_ONLY_DATA, RELATIVE, RW, RX, RawElf,

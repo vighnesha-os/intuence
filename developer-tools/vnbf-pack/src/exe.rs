@@ -21,21 +21,21 @@
 //! The same ELF and options give the same image and the same table, byte for byte (VNBF-R9). The
 //! image is unsigned (developer mode); [`crate::sign::sign_program`] signs it.
 
+use intuence_crypto::Sha256;
+use std::collections::BTreeMap;
 use vnbf_format::{
     ExeManifest, Flags, Kind, MAX_IMAGE_SPAN, MAX_SEGMENTS_EXE_LIB, PAGE_SIZE, Profile,
     executable_pages, read_relocs,
 };
-use intuence_crypto::Sha256;
-use std::collections::BTreeMap;
 
 use crate::carried::{self, Access, Carried, CarriedError, CarriedImport};
 use crate::corelib::Listing;
 use crate::image::{self, SegmentSpec};
 use crate::krn::{KNOWN_CPU_FEATURES, VerifiedSegment, VerifyError};
-use crate::vcbor::Value;
 use crate::relr;
 use crate::sign::hex;
 use crate::toolchain::Toolchain;
+use crate::vcbor::Value;
 use crate::{Error, LayoutError};
 
 /// The first thread's stack (manifest key 8), in bytes: each a whole number of pages and at most

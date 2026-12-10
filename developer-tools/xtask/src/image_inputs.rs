@@ -975,7 +975,9 @@ mod tests {
             ring3::CORE_PACKAGE,
         );
         assert!(
-            message.contains("libintuence_core.so is still there after `cargo clean` of intuence-core"),
+            message.contains(
+                "libintuence_core.so is still there after `cargo clean` of intuence-core"
+            ),
             "{message}"
         );
         let words = |target: &str, packages: &[&str]| -> Vec<String> {

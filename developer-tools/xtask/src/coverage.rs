@@ -55,8 +55,8 @@ use crate::json::Json;
 use crate::lex::{self, Kind, Token};
 use crate::{
     ALPHA_PACKAGE, FRAMEWORK_PACKAGE, FREESTANDING_LIBS, KERNEL_PACKAGE, LOADER_PACKAGE,
-    NVERSION_FIRST_PACKAGE, VIDL_PACKAGE, PACK_PACKAGE, RESERVED_PACKAGE, Result, SERVICE_LIBS,
-    SIGN_PACKAGE, VERSION_PACKAGE, cargo, host_tools, llvm_tool, repo_root, ring3, run_step,
+    NVERSION_FIRST_PACKAGE, PACK_PACKAGE, RESERVED_PACKAGE, Result, SERVICE_LIBS, SIGN_PACKAGE,
+    VERSION_PACKAGE, VIDL_PACKAGE, cargo, host_tools, llvm_tool, repo_root, ring3, run_step,
     target_dir, toolchain,
 };
 use host_tools::literal;

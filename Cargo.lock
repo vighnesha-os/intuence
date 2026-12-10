@@ -50,7 +50,6 @@ dependencies = [
 name = "framekernel"
 version = "0.0.0"
 dependencies = [
- "vnbf-merkle",
  "intuence-abi",
  "intuence-acpi-tables",
  "intuence-aml",
@@ -63,80 +62,7 @@ dependencies = [
  "intuence-spcr",
  "intuence-syscalls",
  "intuence-version",
-]
-
-[[package]]
-name = "vidl"
-version = "0.0.0"
-dependencies = [
- "intuence-abi",
- "intuence-crypto",
-]
-
-[[package]]
-name = "vnbf-first"
-version = "0.0.0"
-dependencies = [
- "vnbf-format",
  "vnbf-merkle",
- "vnbf-verify",
- "intuence-boot-uefi",
- "intuence-crypto",
-]
-
-[[package]]
-name = "vnbf-format"
-version = "0.0.0"
-dependencies = [
- "intuence-crypto",
- "intuence-version",
-]
-
-[[package]]
-name = "vnbf-merkle"
-version = "0.0.0"
-dependencies = [
- "vnbf-format",
- "intuence-crypto",
-]
-
-[[package]]
-name = "vnbf-nversion"
-version = "0.0.0"
-dependencies = [
- "vnbf-first",
- "vnbf-second",
-]
-
-[[package]]
-name = "vnbf-pack"
-version = "0.0.0"
-dependencies = [
- "vnbf-format",
- "vnbf-merkle",
- "vnbf-sign",
- "vnbf-verify",
- "intuence-crypto",
- "intuence-version",
-]
-
-[[package]]
-name = "vnbf-second"
-version = "0.0.0"
-
-[[package]]
-name = "vnbf-sign"
-version = "0.0.0"
-dependencies = [
- "intuence-crypto",
-]
-
-[[package]]
-name = "vnbf-verify"
-version = "0.0.0"
-dependencies = [
- "vnbf-format",
- "intuence-crypto",
 ]
 
 [[package]]
@@ -169,10 +95,6 @@ dependencies = [
 name = "intuence-boot-uefi"
 version = "0.0.0"
 dependencies = [
- "vnbf-format",
- "vnbf-merkle",
- "vnbf-pack",
- "vnbf-verify",
  "intuence-acpi-tables",
  "intuence-boot-info",
  "intuence-crypto",
@@ -180,6 +102,10 @@ dependencies = [
  "intuence-random",
  "intuence-spcr",
  "intuence-version",
+ "vnbf-format",
+ "vnbf-merkle",
+ "vnbf-pack",
+ "vnbf-verify",
 ]
 
 [[package]]
@@ -301,20 +227,94 @@ dependencies = [
 ]
 
 [[package]]
+name = "vidl"
+version = "0.0.0"
+dependencies = [
+ "intuence-abi",
+ "intuence-crypto",
+]
+
+[[package]]
+name = "vnbf-first"
+version = "0.0.0"
+dependencies = [
+ "intuence-boot-uefi",
+ "intuence-crypto",
+ "vnbf-format",
+ "vnbf-merkle",
+ "vnbf-verify",
+]
+
+[[package]]
+name = "vnbf-format"
+version = "0.0.0"
+dependencies = [
+ "intuence-crypto",
+ "intuence-version",
+]
+
+[[package]]
+name = "vnbf-merkle"
+version = "0.0.0"
+dependencies = [
+ "intuence-crypto",
+ "vnbf-format",
+]
+
+[[package]]
+name = "vnbf-nversion"
+version = "0.0.0"
+dependencies = [
+ "vnbf-first",
+ "vnbf-second",
+]
+
+[[package]]
+name = "vnbf-pack"
+version = "0.0.0"
+dependencies = [
+ "intuence-crypto",
+ "intuence-version",
+ "vnbf-format",
+ "vnbf-merkle",
+ "vnbf-sign",
+ "vnbf-verify",
+]
+
+[[package]]
+name = "vnbf-second"
+version = "0.0.0"
+
+[[package]]
+name = "vnbf-sign"
+version = "0.0.0"
+dependencies = [
+ "intuence-crypto",
+]
+
+[[package]]
+name = "vnbf-verify"
+version = "0.0.0"
+dependencies = [
+ "intuence-crypto",
+ "vnbf-format",
+]
+
+[[package]]
 name = "xtask"
 version = "0.0.0"
 dependencies = [
  "alpha-package",
  "framekernel",
- "vidl",
- "vnbf-format",
- "vnbf-merkle",
- "vnbf-nversion",
- "vnbf-pack",
  "intuence-acpi-tables",
  "intuence-aml",
  "intuence-boot-info",
  "intuence-crypto",
  "intuence-test-reserved-memory",
  "intuence-version",
+ "vidl",
+ "vnbf-format",
+ "vnbf-merkle",
+ "vnbf-nversion",
+ "vnbf-pack",
 ]

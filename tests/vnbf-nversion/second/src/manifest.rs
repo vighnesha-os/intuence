@@ -3,8 +3,8 @@
 
 use crate::Refusal;
 use crate::container::{Image, PAGE, flag, kind, profile, stored};
-use crate::vcbor::{self, Fields, Item};
 use crate::sha2::Sha256;
+use crate::vcbor::{self, Fields, Item};
 
 /// Errata G1's eleven DWARF section names.
 const DWARF_NAMES: [&str; 11] = [

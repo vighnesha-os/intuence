@@ -7,8 +7,8 @@
 
 use crate::header::Profile;
 use crate::image::Image;
-use crate::vcbor::{self, Cursor, Item, VcborError};
 use crate::section::{Flags, Kind, MAX_IMAGE_SPAN, PAGE_SIZE};
+use crate::vcbor::{self, Cursor, Item, VcborError};
 
 /// A manifest field: a top-level key, and a sub-key inside a nested map.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

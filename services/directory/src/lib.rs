@@ -27,10 +27,10 @@
     )
 )]
 
-use intuence_directory::vidl_rt::Handle;
 use intuence_directory::system_directory::directory::server::{
     ConnectError, ConnectRequest, ConnectResponseArgs, DirectoryServer,
 };
+use intuence_directory::vidl_rt::Handle;
 
 #[cfg(test)]
 mod tests;

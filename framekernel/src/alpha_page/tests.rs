@@ -442,7 +442,9 @@ fn a_picture_that_failed_is_to_be_reported() {
             page.contains(&format!("\n\n  RESULT: {result}\n\n")),
             "{page}"
         );
-        assert!(page.contains("\n  Picture    FAILED. Intuence Operating System went on without it.\n"));
+        assert!(
+            page.contains("\n  Picture    FAILED. Intuence Operating System went on without it.\n")
+        );
         assert!(page.contains(&format!("\n  {record}\n")), "{page}");
         assert!(!page.contains("expected"), "{page}");
     }
@@ -895,7 +897,10 @@ fn each_line_says_what_the_boot_found() {
             Picture::NotTested,
             "Not tested. It has no screen that this picture can be drawn on.",
         ),
-        (Picture::Failed, "FAILED. Intuence Operating System went on without it."),
+        (
+            Picture::Failed,
+            "FAILED. Intuence Operating System went on without it.",
+        ),
     ] {
         assert!(line(Found { picture, ..WORKED }, "Picture").contains(says));
     }
@@ -911,7 +916,11 @@ fn each_line_says_what_the_boot_found() {
             "Messages",
             "FAILED. It did not show what it should. The system went on.",
         ),
-        (Proof::Nvme, "Disk", "FAILED. Intuence Operating System went on without it."),
+        (
+            Proof::Nvme,
+            "Disk",
+            "FAILED. Intuence Operating System went on without it.",
+        ),
         (
             Proof::NetworkCard,
             "Network",

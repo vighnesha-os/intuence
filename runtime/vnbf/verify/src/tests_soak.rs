@@ -11,8 +11,8 @@
 //! A failure is reproduced by its seed and case number; `INTUENCE_MUTATION_SCALE` scales the
 //! case counts.
 
-use vnbf_format::signature::{Role, SignatureBlock, SignatureError};
 use intuence_crypto::Sha256;
+use vnbf_format::signature::{Role, SignatureBlock, SignatureError};
 
 use super::tests::{Fixture, fixture};
 use super::*;

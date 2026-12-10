@@ -37,11 +37,11 @@
     )
 )]
 
-use vnbf_format::Profile;
-use vnbf_format::signature::{Entry, Role, SignatureBlock, SignatureError, Suite};
 use intuence_crypto::{
     Ed25519Error, MlDsaError, Sha256, ed25519_verify, mldsa65_verify, mldsa87_verify,
 };
+use vnbf_format::Profile;
+use vnbf_format::signature::{Entry, Role, SignatureBlock, SignatureError, Suite};
 
 /// A signer's public keys.
 #[derive(Clone, Copy, Debug)]

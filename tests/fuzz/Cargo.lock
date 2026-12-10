@@ -36,7 +36,6 @@ checksum = "1c66915cc5391097de7a2b0b972e8505aa33c0df401fd3a6811dbdb32881ba48"
 name = "framekernel"
 version = "0.0.0"
 dependencies = [
- "vnbf-merkle",
  "intuence-abi",
  "intuence-acpi-tables",
  "intuence-aml",
@@ -48,6 +47,7 @@ dependencies = [
  "intuence-spcr",
  "intuence-syscalls",
  "intuence-version",
+ "vnbf-merkle",
 ]
 
 [[package]]
@@ -59,54 +59,6 @@ dependencies = [
  "cfg-if",
  "libc",
  "r-efi",
-]
-
-[[package]]
-name = "jobserver"
-version = "0.1.35"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1c00acbd29eabad4a2392fa0e921c874934dbbf4194312ad20f04a0ed67a3cb3"
-dependencies = [
- "getrandom",
- "libc",
-]
-
-[[package]]
-name = "libc"
-version = "0.2.191"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
-
-[[package]]
-name = "libfuzzer-sys"
-version = "0.4.13"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a9fd2f41a1cba099f79a0b6b6c35656cf7c03351a7bae8ff0f28f25270f929d2"
-dependencies = [
- "arbitrary",
- "cc",
-]
-
-[[package]]
-name = "vnbf-format"
-version = "0.0.0"
-dependencies = [
- "intuence-version",
-]
-
-[[package]]
-name = "vnbf-merkle"
-version = "0.0.0"
-dependencies = [
- "intuence-crypto",
-]
-
-[[package]]
-name = "vnbf-verify"
-version = "0.0.0"
-dependencies = [
- "vnbf-format",
- "intuence-crypto",
 ]
 
 [[package]]
@@ -139,9 +91,6 @@ dependencies = [
 name = "intuence-boot-uefi"
 version = "0.0.0"
 dependencies = [
- "vnbf-format",
- "vnbf-merkle",
- "vnbf-verify",
  "intuence-acpi-tables",
  "intuence-boot-info",
  "intuence-crypto",
@@ -149,6 +98,9 @@ dependencies = [
  "intuence-random",
  "intuence-spcr",
  "intuence-version",
+ "vnbf-format",
+ "vnbf-merkle",
+ "vnbf-verify",
 ]
 
 [[package]]
@@ -175,8 +127,8 @@ dependencies = [
 name = "intuence-fuzz"
 version = "0.0.0"
 dependencies = [
- "libfuzzer-sys",
  "intuence-fuzz-harness",
+ "libfuzzer-sys",
 ]
 
 [[package]]
@@ -185,15 +137,15 @@ version = "0.0.0"
 dependencies = [
  "arbitrary",
  "framekernel",
- "vnbf-format",
- "vnbf-merkle",
- "vnbf-verify",
  "intuence-acpi-tables",
  "intuence-aml",
  "intuence-boot-info",
  "intuence-boot-uefi",
  "intuence-crypto",
  "intuence-spcr",
+ "vnbf-format",
+ "vnbf-merkle",
+ "vnbf-verify",
 ]
 
 [[package]]
@@ -231,6 +183,32 @@ name = "intuence-version"
 version = "0.0.0"
 
 [[package]]
+name = "jobserver"
+version = "0.1.35"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1c00acbd29eabad4a2392fa0e921c874934dbbf4194312ad20f04a0ed67a3cb3"
+dependencies = [
+ "getrandom",
+ "libc",
+]
+
+[[package]]
+name = "libc"
+version = "0.2.191"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
+
+[[package]]
+name = "libfuzzer-sys"
+version = "0.4.13"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a9fd2f41a1cba099f79a0b6b6c35656cf7c03351a7bae8ff0f28f25270f929d2"
+dependencies = [
+ "arbitrary",
+ "cc",
+]
+
+[[package]]
 name = "r-efi"
 version = "6.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -241,3 +219,25 @@ name = "shlex"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
+
+[[package]]
+name = "vnbf-format"
+version = "0.0.0"
+dependencies = [
+ "intuence-version",
+]
+
+[[package]]
+name = "vnbf-merkle"
+version = "0.0.0"
+dependencies = [
+ "intuence-crypto",
+]
+
+[[package]]
+name = "vnbf-verify"
+version = "0.0.0"
+dependencies = [
+ "intuence-crypto",
+ "vnbf-format",
+]

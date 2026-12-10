@@ -10,7 +10,9 @@ use std::cell::Cell;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
-use intuence_sync::ports::{Bound, Kernel, Port, Refused, Request, Reservation, Source, Unreserved};
+use intuence_sync::ports::{
+    Bound, Kernel, Port, Refused, Request, Reservation, Source, Unreserved,
+};
 use intuence_sync::wait::Scheduler;
 
 std::thread_local! {
