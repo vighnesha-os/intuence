@@ -5,261 +5,261 @@
 #       <vector> (0-based line among the data lines); field R or S (signature
 #       halves), A (public key) or M (message); bits are little-endian per byte.
 #   raw <expected> <public_key> <message|-> <signature> <label>
-mut 1 R 0 RNotOnCurve
+mut 1 R 0 EquationFailed
 mut 1 R 1 EquationFailed
 mut 1 R 2 RNotOnCurve
-mut 1 R 3 RNotOnCurve
-mut 1 R 4 RNotOnCurve
+mut 1 R 3 EquationFailed
+mut 1 R 4 EquationFailed
 mut 1 R 5 RNotOnCurve
 mut 1 R 6 EquationFailed
-mut 1 R 7 EquationFailed
-mut 1 R 8 RNotOnCurve
-mut 1 R 9 RNotOnCurve
+mut 1 R 7 RNotOnCurve
+mut 1 R 8 EquationFailed
+mut 1 R 9 EquationFailed
 mut 1 R 10 EquationFailed
 mut 1 R 11 RNotOnCurve
 mut 1 R 12 EquationFailed
 mut 1 R 13 RNotOnCurve
-mut 1 R 14 RNotOnCurve
+mut 1 R 14 EquationFailed
 mut 1 R 15 EquationFailed
-mut 1 R 16 RNotOnCurve
+mut 1 R 16 EquationFailed
 mut 1 R 17 RNotOnCurve
-mut 1 R 18 EquationFailed
-mut 1 R 19 RNotOnCurve
+mut 1 R 18 RNotOnCurve
+mut 1 R 19 EquationFailed
 mut 1 R 20 RNotOnCurve
-mut 1 R 21 EquationFailed
+mut 1 R 21 RNotOnCurve
 mut 1 R 22 RNotOnCurve
-mut 1 R 23 EquationFailed
-mut 1 R 24 EquationFailed
-mut 1 R 25 EquationFailed
+mut 1 R 23 RNotOnCurve
+mut 1 R 24 RNotOnCurve
+mut 1 R 25 RNotOnCurve
 mut 1 R 26 RNotOnCurve
-mut 1 R 27 EquationFailed
+mut 1 R 27 RNotOnCurve
 mut 1 R 28 EquationFailed
 mut 1 R 29 EquationFailed
 mut 1 R 30 EquationFailed
-mut 1 R 31 RNotOnCurve
-mut 1 R 32 EquationFailed
+mut 1 R 31 EquationFailed
+mut 1 R 32 RNotOnCurve
 mut 1 R 33 EquationFailed
 mut 1 R 34 EquationFailed
-mut 1 R 35 RNotOnCurve
+mut 1 R 35 EquationFailed
 mut 1 R 36 RNotOnCurve
 mut 1 R 37 RNotOnCurve
-mut 1 R 38 EquationFailed
-mut 1 R 39 EquationFailed
+mut 1 R 38 RNotOnCurve
+mut 1 R 39 RNotOnCurve
 mut 1 R 40 RNotOnCurve
-mut 1 R 41 RNotOnCurve
-mut 1 R 42 RNotOnCurve
+mut 1 R 41 EquationFailed
+mut 1 R 42 EquationFailed
 mut 1 R 43 RNotOnCurve
-mut 1 R 44 RNotOnCurve
+mut 1 R 44 EquationFailed
 mut 1 R 45 EquationFailed
 mut 1 R 46 RNotOnCurve
-mut 1 R 47 RNotOnCurve
-mut 1 R 48 RNotOnCurve
+mut 1 R 47 EquationFailed
+mut 1 R 48 EquationFailed
 mut 1 R 49 RNotOnCurve
 mut 1 R 50 EquationFailed
-mut 1 R 51 EquationFailed
-mut 1 R 52 RNotOnCurve
-mut 1 R 53 EquationFailed
+mut 1 R 51 RNotOnCurve
+mut 1 R 52 EquationFailed
+mut 1 R 53 RNotOnCurve
 mut 1 R 54 RNotOnCurve
-mut 1 R 55 RNotOnCurve
-mut 1 R 56 EquationFailed
+mut 1 R 55 EquationFailed
+mut 1 R 56 RNotOnCurve
 mut 1 R 57 EquationFailed
-mut 1 R 58 EquationFailed
+mut 1 R 58 RNotOnCurve
 mut 1 R 59 EquationFailed
 mut 1 R 60 RNotOnCurve
-mut 1 R 61 EquationFailed
-mut 1 R 62 RNotOnCurve
+mut 1 R 61 RNotOnCurve
+mut 1 R 62 EquationFailed
 mut 1 R 63 RNotOnCurve
 mut 1 R 64 RNotOnCurve
-mut 1 R 65 RNotOnCurve
+mut 1 R 65 EquationFailed
 mut 1 R 66 RNotOnCurve
 mut 1 R 67 EquationFailed
 mut 1 R 68 EquationFailed
-mut 1 R 69 EquationFailed
+mut 1 R 69 RNotOnCurve
 mut 1 R 70 EquationFailed
-mut 1 R 71 EquationFailed
-mut 1 R 72 RNotOnCurve
+mut 1 R 71 RNotOnCurve
+mut 1 R 72 EquationFailed
 mut 1 R 73 RNotOnCurve
-mut 1 R 74 EquationFailed
+mut 1 R 74 RNotOnCurve
 mut 1 R 75 EquationFailed
 mut 1 R 76 RNotOnCurve
 mut 1 R 77 RNotOnCurve
-mut 1 R 78 RNotOnCurve
+mut 1 R 78 EquationFailed
 mut 1 R 79 RNotOnCurve
-mut 1 R 80 RNotOnCurve
-mut 1 R 81 RNotOnCurve
+mut 1 R 80 EquationFailed
+mut 1 R 81 EquationFailed
 mut 1 R 82 RNotOnCurve
 mut 1 R 83 RNotOnCurve
-mut 1 R 84 RNotOnCurve
-mut 1 R 85 RNotOnCurve
-mut 1 R 86 RNotOnCurve
+mut 1 R 84 EquationFailed
+mut 1 R 85 EquationFailed
+mut 1 R 86 EquationFailed
 mut 1 R 87 RNotOnCurve
 mut 1 R 88 RNotOnCurve
-mut 1 R 89 RNotOnCurve
-mut 1 R 90 EquationFailed
+mut 1 R 89 EquationFailed
+mut 1 R 90 RNotOnCurve
 mut 1 R 91 EquationFailed
 mut 1 R 92 EquationFailed
-mut 1 R 93 RNotOnCurve
+mut 1 R 93 EquationFailed
 mut 1 R 94 EquationFailed
-mut 1 R 95 EquationFailed
+mut 1 R 95 RNotOnCurve
 mut 1 R 96 EquationFailed
-mut 1 R 97 EquationFailed
+mut 1 R 97 RNotOnCurve
 mut 1 R 98 EquationFailed
 mut 1 R 99 RNotOnCurve
-mut 1 R 100 EquationFailed
+mut 1 R 100 RNotOnCurve
 mut 1 R 101 EquationFailed
-mut 1 R 102 RNotOnCurve
+mut 1 R 102 EquationFailed
 mut 1 R 103 EquationFailed
-mut 1 R 104 RNotOnCurve
+mut 1 R 104 EquationFailed
 mut 1 R 105 EquationFailed
 mut 1 R 106 EquationFailed
-mut 1 R 107 RNotOnCurve
+mut 1 R 107 EquationFailed
 mut 1 R 108 RNotOnCurve
-mut 1 R 109 EquationFailed
-mut 1 R 110 RNotOnCurve
-mut 1 R 111 EquationFailed
-mut 1 R 112 RNotOnCurve
+mut 1 R 109 RNotOnCurve
+mut 1 R 110 EquationFailed
+mut 1 R 111 RNotOnCurve
+mut 1 R 112 EquationFailed
 mut 1 R 113 EquationFailed
 mut 1 R 114 RNotOnCurve
-mut 1 R 115 RNotOnCurve
+mut 1 R 115 EquationFailed
 mut 1 R 116 RNotOnCurve
-mut 1 R 117 EquationFailed
-mut 1 R 118 RNotOnCurve
+mut 1 R 117 RNotOnCurve
+mut 1 R 118 EquationFailed
 mut 1 R 119 EquationFailed
-mut 1 R 120 EquationFailed
+mut 1 R 120 RNotOnCurve
 mut 1 R 121 EquationFailed
-mut 1 R 122 RNotOnCurve
+mut 1 R 122 EquationFailed
 mut 1 R 123 EquationFailed
-mut 1 R 124 EquationFailed
+mut 1 R 124 RNotOnCurve
 mut 1 R 125 EquationFailed
-mut 1 R 126 EquationFailed
-mut 1 R 127 RNotOnCurve
-mut 1 R 128 RNotOnCurve
-mut 1 R 129 EquationFailed
-mut 1 R 130 EquationFailed
+mut 1 R 126 RNotOnCurve
+mut 1 R 127 EquationFailed
+mut 1 R 128 EquationFailed
+mut 1 R 129 RNotOnCurve
+mut 1 R 130 RNotOnCurve
 mut 1 R 131 RNotOnCurve
 mut 1 R 132 EquationFailed
-mut 1 R 133 RNotOnCurve
-mut 1 R 134 RNotOnCurve
-mut 1 R 135 RNotOnCurve
+mut 1 R 133 EquationFailed
+mut 1 R 134 EquationFailed
+mut 1 R 135 EquationFailed
 mut 1 R 136 RNotOnCurve
 mut 1 R 137 RNotOnCurve
 mut 1 R 138 EquationFailed
 mut 1 R 139 EquationFailed
 mut 1 R 140 EquationFailed
-mut 1 R 141 EquationFailed
+mut 1 R 141 RNotOnCurve
 mut 1 R 142 EquationFailed
 mut 1 R 143 EquationFailed
-mut 1 R 144 RNotOnCurve
+mut 1 R 144 EquationFailed
 mut 1 R 145 EquationFailed
-mut 1 R 146 RNotOnCurve
+mut 1 R 146 EquationFailed
 mut 1 R 147 RNotOnCurve
 mut 1 R 148 RNotOnCurve
-mut 1 R 149 RNotOnCurve
-mut 1 R 150 EquationFailed
+mut 1 R 149 EquationFailed
+mut 1 R 150 RNotOnCurve
 mut 1 R 151 EquationFailed
-mut 1 R 152 EquationFailed
+mut 1 R 152 RNotOnCurve
 mut 1 R 153 RNotOnCurve
 mut 1 R 154 EquationFailed
-mut 1 R 155 RNotOnCurve
-mut 1 R 156 RNotOnCurve
+mut 1 R 155 EquationFailed
+mut 1 R 156 EquationFailed
 mut 1 R 157 EquationFailed
-mut 1 R 158 EquationFailed
+mut 1 R 158 RNotOnCurve
 mut 1 R 159 EquationFailed
 mut 1 R 160 RNotOnCurve
-mut 1 R 161 RNotOnCurve
-mut 1 R 162 EquationFailed
+mut 1 R 161 EquationFailed
+mut 1 R 162 RNotOnCurve
 mut 1 R 163 EquationFailed
-mut 1 R 164 RNotOnCurve
-mut 1 R 165 RNotOnCurve
+mut 1 R 164 EquationFailed
+mut 1 R 165 EquationFailed
 mut 1 R 166 RNotOnCurve
 mut 1 R 167 EquationFailed
-mut 1 R 168 RNotOnCurve
-mut 1 R 169 EquationFailed
-mut 1 R 170 RNotOnCurve
+mut 1 R 168 EquationFailed
+mut 1 R 169 RNotOnCurve
+mut 1 R 170 EquationFailed
 mut 1 R 171 RNotOnCurve
 mut 1 R 172 RNotOnCurve
 mut 1 R 173 EquationFailed
-mut 1 R 174 EquationFailed
-mut 1 R 175 RNotOnCurve
-mut 1 R 176 EquationFailed
-mut 1 R 177 EquationFailed
-mut 1 R 178 RNotOnCurve
-mut 1 R 179 RNotOnCurve
-mut 1 R 180 RNotOnCurve
+mut 1 R 174 RNotOnCurve
+mut 1 R 175 EquationFailed
+mut 1 R 176 RNotOnCurve
+mut 1 R 177 RNotOnCurve
+mut 1 R 178 EquationFailed
+mut 1 R 179 EquationFailed
+mut 1 R 180 EquationFailed
 mut 1 R 181 RNotOnCurve
-mut 1 R 182 EquationFailed
+mut 1 R 182 RNotOnCurve
 mut 1 R 183 RNotOnCurve
 mut 1 R 184 RNotOnCurve
 mut 1 R 185 RNotOnCurve
 mut 1 R 186 EquationFailed
 mut 1 R 187 RNotOnCurve
-mut 1 R 188 RNotOnCurve
+mut 1 R 188 EquationFailed
 mut 1 R 189 EquationFailed
-mut 1 R 190 RNotOnCurve
+mut 1 R 190 EquationFailed
 mut 1 R 191 EquationFailed
 mut 1 R 192 RNotOnCurve
-mut 1 R 193 RNotOnCurve
-mut 1 R 194 EquationFailed
+mut 1 R 193 EquationFailed
+mut 1 R 194 RNotOnCurve
 mut 1 R 195 EquationFailed
 mut 1 R 196 RNotOnCurve
 mut 1 R 197 RNotOnCurve
-mut 1 R 198 EquationFailed
+mut 1 R 198 RNotOnCurve
 mut 1 R 199 RNotOnCurve
 mut 1 R 200 RNotOnCurve
-mut 1 R 201 EquationFailed
-mut 1 R 202 RNotOnCurve
-mut 1 R 203 EquationFailed
-mut 1 R 204 RNotOnCurve
+mut 1 R 201 RNotOnCurve
+mut 1 R 202 EquationFailed
+mut 1 R 203 RNotOnCurve
+mut 1 R 204 EquationFailed
 mut 1 R 205 RNotOnCurve
-mut 1 R 206 RNotOnCurve
-mut 1 R 207 RNotOnCurve
+mut 1 R 206 EquationFailed
+mut 1 R 207 EquationFailed
 mut 1 R 208 RNotOnCurve
 mut 1 R 209 RNotOnCurve
 mut 1 R 210 EquationFailed
-mut 1 R 211 RNotOnCurve
-mut 1 R 212 EquationFailed
-mut 1 R 213 EquationFailed
-mut 1 R 214 EquationFailed
+mut 1 R 211 EquationFailed
+mut 1 R 212 RNotOnCurve
+mut 1 R 213 RNotOnCurve
+mut 1 R 214 RNotOnCurve
 mut 1 R 215 RNotOnCurve
 mut 1 R 216 EquationFailed
-mut 1 R 217 RNotOnCurve
-mut 1 R 218 EquationFailed
-mut 1 R 219 RNotOnCurve
-mut 1 R 220 EquationFailed
-mut 1 R 221 RNotOnCurve
-mut 1 R 222 EquationFailed
+mut 1 R 217 EquationFailed
+mut 1 R 218 RNotOnCurve
+mut 1 R 219 EquationFailed
+mut 1 R 220 RNotOnCurve
+mut 1 R 221 EquationFailed
+mut 1 R 222 RNotOnCurve
 mut 1 R 223 RNotOnCurve
 mut 1 R 224 RNotOnCurve
-mut 1 R 225 EquationFailed
+mut 1 R 225 RNotOnCurve
 mut 1 R 226 RNotOnCurve
-mut 1 R 227 RNotOnCurve
-mut 1 R 228 EquationFailed
+mut 1 R 227 EquationFailed
+mut 1 R 228 RNotOnCurve
 mut 1 R 229 EquationFailed
 mut 1 R 230 RNotOnCurve
 mut 1 R 231 RNotOnCurve
 mut 1 R 232 RNotOnCurve
-mut 1 R 233 RNotOnCurve
+mut 1 R 233 EquationFailed
 mut 1 R 234 RNotOnCurve
 mut 1 R 235 EquationFailed
 mut 1 R 236 RNotOnCurve
-mut 1 R 237 EquationFailed
-mut 1 R 238 RNotOnCurve
-mut 1 R 239 EquationFailed
-mut 1 R 240 EquationFailed
+mut 1 R 237 RNotOnCurve
+mut 1 R 238 EquationFailed
+mut 1 R 239 RNotOnCurve
+mut 1 R 240 RNotOnCurve
 mut 1 R 241 EquationFailed
-mut 1 R 242 EquationFailed
+mut 1 R 242 RNotOnCurve
 mut 1 R 243 RNotOnCurve
-mut 1 R 244 EquationFailed
-mut 1 R 245 EquationFailed
-mut 1 R 246 RNotOnCurve
+mut 1 R 244 RNotOnCurve
+mut 1 R 245 RNotOnCurve
+mut 1 R 246 EquationFailed
 mut 1 R 247 EquationFailed
-mut 1 R 248 RNotOnCurve
+mut 1 R 248 EquationFailed
 mut 1 R 249 RNotOnCurve
-mut 1 R 250 EquationFailed
-mut 1 R 251 EquationFailed
-mut 1 R 252 EquationFailed
+mut 1 R 250 RNotOnCurve
+mut 1 R 251 RNotOnCurve
+mut 1 R 252 RNotOnCurve
 mut 1 R 253 EquationFailed
-mut 1 R 254 RNotOnCurve
+mut 1 R 254 EquationFailed
 mut 1 R 255 EquationFailed
 mut 1 S 0 EquationFailed
 mut 1 S 1 EquationFailed
@@ -517,242 +517,242 @@ mut 1 S 252 SNonCanonical
 mut 1 S 253 SNonCanonical
 mut 1 S 254 SNonCanonical
 mut 1 S 255 SNonCanonical
-mut 1 A 0 PublicKeyNotOnCurve
+mut 1 A 0 EquationFailed
 mut 1 A 1 EquationFailed
 mut 1 A 2 PublicKeyNotOnCurve
 mut 1 A 3 EquationFailed
 mut 1 A 4 PublicKeyNotOnCurve
-mut 1 A 5 EquationFailed
+mut 1 A 5 PublicKeyNotOnCurve
 mut 1 A 6 EquationFailed
 mut 1 A 7 EquationFailed
 mut 1 A 8 PublicKeyNotOnCurve
 mut 1 A 9 PublicKeyNotOnCurve
 mut 1 A 10 EquationFailed
-mut 1 A 11 PublicKeyNotOnCurve
-mut 1 A 12 PublicKeyNotOnCurve
+mut 1 A 11 EquationFailed
+mut 1 A 12 EquationFailed
 mut 1 A 13 PublicKeyNotOnCurve
 mut 1 A 14 EquationFailed
-mut 1 A 15 PublicKeyNotOnCurve
-mut 1 A 16 EquationFailed
-mut 1 A 17 EquationFailed
+mut 1 A 15 EquationFailed
+mut 1 A 16 PublicKeyNotOnCurve
+mut 1 A 17 PublicKeyNotOnCurve
 mut 1 A 18 PublicKeyNotOnCurve
-mut 1 A 19 PublicKeyNotOnCurve
+mut 1 A 19 EquationFailed
 mut 1 A 20 EquationFailed
-mut 1 A 21 EquationFailed
-mut 1 A 22 PublicKeyNotOnCurve
-mut 1 A 23 PublicKeyNotOnCurve
-mut 1 A 24 PublicKeyNotOnCurve
-mut 1 A 25 PublicKeyNotOnCurve
-mut 1 A 26 EquationFailed
+mut 1 A 21 PublicKeyNotOnCurve
+mut 1 A 22 EquationFailed
+mut 1 A 23 EquationFailed
+mut 1 A 24 EquationFailed
+mut 1 A 25 EquationFailed
+mut 1 A 26 PublicKeyNotOnCurve
 mut 1 A 27 PublicKeyNotOnCurve
 mut 1 A 28 PublicKeyNotOnCurve
-mut 1 A 29 EquationFailed
+mut 1 A 29 PublicKeyNotOnCurve
 mut 1 A 30 PublicKeyNotOnCurve
 mut 1 A 31 PublicKeyNotOnCurve
-mut 1 A 32 PublicKeyNotOnCurve
-mut 1 A 33 PublicKeyNotOnCurve
+mut 1 A 32 EquationFailed
+mut 1 A 33 EquationFailed
 mut 1 A 34 PublicKeyNotOnCurve
-mut 1 A 35 EquationFailed
-mut 1 A 36 PublicKeyNotOnCurve
+mut 1 A 35 PublicKeyNotOnCurve
+mut 1 A 36 EquationFailed
 mut 1 A 37 PublicKeyNotOnCurve
-mut 1 A 38 PublicKeyNotOnCurve
-mut 1 A 39 EquationFailed
+mut 1 A 38 EquationFailed
+mut 1 A 39 PublicKeyNotOnCurve
 mut 1 A 40 EquationFailed
 mut 1 A 41 EquationFailed
 mut 1 A 42 EquationFailed
-mut 1 A 43 PublicKeyNotOnCurve
-mut 1 A 44 EquationFailed
-mut 1 A 45 PublicKeyNotOnCurve
-mut 1 A 46 EquationFailed
-mut 1 A 47 EquationFailed
-mut 1 A 48 EquationFailed
+mut 1 A 43 EquationFailed
+mut 1 A 44 PublicKeyNotOnCurve
+mut 1 A 45 EquationFailed
+mut 1 A 46 PublicKeyNotOnCurve
+mut 1 A 47 PublicKeyNotOnCurve
+mut 1 A 48 PublicKeyNotOnCurve
 mut 1 A 49 EquationFailed
 mut 1 A 50 EquationFailed
 mut 1 A 51 PublicKeyNotOnCurve
-mut 1 A 52 EquationFailed
+mut 1 A 52 PublicKeyNotOnCurve
 mut 1 A 53 EquationFailed
 mut 1 A 54 PublicKeyNotOnCurve
 mut 1 A 55 EquationFailed
-mut 1 A 56 PublicKeyNotOnCurve
-mut 1 A 57 PublicKeyNotOnCurve
-mut 1 A 58 EquationFailed
+mut 1 A 56 EquationFailed
+mut 1 A 57 EquationFailed
+mut 1 A 58 PublicKeyNotOnCurve
 mut 1 A 59 PublicKeyNotOnCurve
 mut 1 A 60 EquationFailed
-mut 1 A 61 PublicKeyNotOnCurve
-mut 1 A 62 PublicKeyNotOnCurve
+mut 1 A 61 EquationFailed
+mut 1 A 62 EquationFailed
 mut 1 A 63 PublicKeyNotOnCurve
-mut 1 A 64 EquationFailed
-mut 1 A 65 EquationFailed
-mut 1 A 66 EquationFailed
-mut 1 A 67 EquationFailed
-mut 1 A 68 EquationFailed
+mut 1 A 64 PublicKeyNotOnCurve
+mut 1 A 65 PublicKeyNotOnCurve
+mut 1 A 66 PublicKeyNotOnCurve
+mut 1 A 67 PublicKeyNotOnCurve
+mut 1 A 68 PublicKeyNotOnCurve
 mut 1 A 69 PublicKeyNotOnCurve
 mut 1 A 70 PublicKeyNotOnCurve
-mut 1 A 71 EquationFailed
+mut 1 A 71 PublicKeyNotOnCurve
 mut 1 A 72 PublicKeyNotOnCurve
 mut 1 A 73 PublicKeyNotOnCurve
 mut 1 A 74 EquationFailed
-mut 1 A 75 EquationFailed
-mut 1 A 76 EquationFailed
+mut 1 A 75 PublicKeyNotOnCurve
+mut 1 A 76 PublicKeyNotOnCurve
 mut 1 A 77 PublicKeyNotOnCurve
 mut 1 A 78 PublicKeyNotOnCurve
 mut 1 A 79 EquationFailed
 mut 1 A 80 EquationFailed
-mut 1 A 81 EquationFailed
+mut 1 A 81 PublicKeyNotOnCurve
 mut 1 A 82 EquationFailed
-mut 1 A 83 PublicKeyNotOnCurve
+mut 1 A 83 EquationFailed
 mut 1 A 84 PublicKeyNotOnCurve
-mut 1 A 85 EquationFailed
-mut 1 A 86 EquationFailed
+mut 1 A 85 PublicKeyNotOnCurve
+mut 1 A 86 PublicKeyNotOnCurve
 mut 1 A 87 EquationFailed
-mut 1 A 88 PublicKeyNotOnCurve
+mut 1 A 88 EquationFailed
 mut 1 A 89 PublicKeyNotOnCurve
-mut 1 A 90 EquationFailed
-mut 1 A 91 PublicKeyNotOnCurve
-mut 1 A 92 EquationFailed
-mut 1 A 93 EquationFailed
-mut 1 A 94 EquationFailed
-mut 1 A 95 PublicKeyNotOnCurve
-mut 1 A 96 PublicKeyNotOnCurve
-mut 1 A 97 PublicKeyNotOnCurve
+mut 1 A 90 PublicKeyNotOnCurve
+mut 1 A 91 EquationFailed
+mut 1 A 92 PublicKeyNotOnCurve
+mut 1 A 93 PublicKeyNotOnCurve
+mut 1 A 94 PublicKeyNotOnCurve
+mut 1 A 95 EquationFailed
+mut 1 A 96 EquationFailed
+mut 1 A 97 EquationFailed
 mut 1 A 98 PublicKeyNotOnCurve
-mut 1 A 99 PublicKeyNotOnCurve
-mut 1 A 100 PublicKeyNotOnCurve
+mut 1 A 99 EquationFailed
+mut 1 A 100 EquationFailed
 mut 1 A 101 EquationFailed
 mut 1 A 102 PublicKeyNotOnCurve
 mut 1 A 103 EquationFailed
 mut 1 A 104 PublicKeyNotOnCurve
 mut 1 A 105 PublicKeyNotOnCurve
 mut 1 A 106 EquationFailed
-mut 1 A 107 PublicKeyNotOnCurve
+mut 1 A 107 EquationFailed
 mut 1 A 108 PublicKeyNotOnCurve
 mut 1 A 109 EquationFailed
 mut 1 A 110 EquationFailed
-mut 1 A 111 PublicKeyNotOnCurve
+mut 1 A 111 EquationFailed
 mut 1 A 112 PublicKeyNotOnCurve
 mut 1 A 113 PublicKeyNotOnCurve
-mut 1 A 114 PublicKeyNotOnCurve
+mut 1 A 114 EquationFailed
 mut 1 A 115 PublicKeyNotOnCurve
-mut 1 A 116 PublicKeyNotOnCurve
+mut 1 A 116 EquationFailed
 mut 1 A 117 PublicKeyNotOnCurve
 mut 1 A 118 EquationFailed
-mut 1 A 119 EquationFailed
-mut 1 A 120 PublicKeyNotOnCurve
+mut 1 A 119 PublicKeyNotOnCurve
+mut 1 A 120 EquationFailed
 mut 1 A 121 PublicKeyNotOnCurve
 mut 1 A 122 EquationFailed
 mut 1 A 123 PublicKeyNotOnCurve
-mut 1 A 124 PublicKeyNotOnCurve
-mut 1 A 125 EquationFailed
-mut 1 A 126 PublicKeyNotOnCurve
-mut 1 A 127 EquationFailed
-mut 1 A 128 PublicKeyNotOnCurve
-mut 1 A 129 PublicKeyNotOnCurve
+mut 1 A 124 EquationFailed
+mut 1 A 125 PublicKeyNotOnCurve
+mut 1 A 126 EquationFailed
+mut 1 A 127 PublicKeyNotOnCurve
+mut 1 A 128 EquationFailed
+mut 1 A 129 EquationFailed
 mut 1 A 130 EquationFailed
-mut 1 A 131 EquationFailed
-mut 1 A 132 PublicKeyNotOnCurve
+mut 1 A 131 PublicKeyNotOnCurve
+mut 1 A 132 EquationFailed
 mut 1 A 133 PublicKeyNotOnCurve
-mut 1 A 134 EquationFailed
+mut 1 A 134 PublicKeyNotOnCurve
 mut 1 A 135 PublicKeyNotOnCurve
-mut 1 A 136 EquationFailed
-mut 1 A 137 EquationFailed
-mut 1 A 138 PublicKeyNotOnCurve
-mut 1 A 139 EquationFailed
-mut 1 A 140 PublicKeyNotOnCurve
-mut 1 A 141 PublicKeyNotOnCurve
-mut 1 A 142 PublicKeyNotOnCurve
-mut 1 A 143 EquationFailed
+mut 1 A 136 PublicKeyNotOnCurve
+mut 1 A 137 PublicKeyNotOnCurve
+mut 1 A 138 EquationFailed
+mut 1 A 139 PublicKeyNotOnCurve
+mut 1 A 140 EquationFailed
+mut 1 A 141 EquationFailed
+mut 1 A 142 EquationFailed
+mut 1 A 143 PublicKeyNotOnCurve
 mut 1 A 144 EquationFailed
 mut 1 A 145 PublicKeyNotOnCurve
 mut 1 A 146 PublicKeyNotOnCurve
 mut 1 A 147 PublicKeyNotOnCurve
-mut 1 A 148 PublicKeyNotOnCurve
+mut 1 A 148 EquationFailed
 mut 1 A 149 PublicKeyNotOnCurve
-mut 1 A 150 EquationFailed
+mut 1 A 150 PublicKeyNotOnCurve
 mut 1 A 151 EquationFailed
 mut 1 A 152 EquationFailed
-mut 1 A 153 EquationFailed
+mut 1 A 153 PublicKeyNotOnCurve
 mut 1 A 154 PublicKeyNotOnCurve
 mut 1 A 155 PublicKeyNotOnCurve
-mut 1 A 156 EquationFailed
+mut 1 A 156 PublicKeyNotOnCurve
 mut 1 A 157 EquationFailed
-mut 1 A 158 PublicKeyNotOnCurve
+mut 1 A 158 EquationFailed
 mut 1 A 159 EquationFailed
 mut 1 A 160 EquationFailed
-mut 1 A 161 EquationFailed
+mut 1 A 161 PublicKeyNotOnCurve
 mut 1 A 162 EquationFailed
 mut 1 A 163 EquationFailed
 mut 1 A 164 EquationFailed
-mut 1 A 165 PublicKeyNotOnCurve
-mut 1 A 166 EquationFailed
-mut 1 A 167 PublicKeyNotOnCurve
-mut 1 A 168 EquationFailed
-mut 1 A 169 EquationFailed
-mut 1 A 170 EquationFailed
+mut 1 A 165 EquationFailed
+mut 1 A 166 PublicKeyNotOnCurve
+mut 1 A 167 EquationFailed
+mut 1 A 168 PublicKeyNotOnCurve
+mut 1 A 169 PublicKeyNotOnCurve
+mut 1 A 170 PublicKeyNotOnCurve
 mut 1 A 171 EquationFailed
-mut 1 A 172 EquationFailed
+mut 1 A 172 PublicKeyNotOnCurve
 mut 1 A 173 EquationFailed
 mut 1 A 174 EquationFailed
-mut 1 A 175 PublicKeyNotOnCurve
+mut 1 A 175 EquationFailed
 mut 1 A 176 EquationFailed
-mut 1 A 177 EquationFailed
+mut 1 A 177 PublicKeyNotOnCurve
 mut 1 A 178 PublicKeyNotOnCurve
-mut 1 A 179 EquationFailed
+mut 1 A 179 PublicKeyNotOnCurve
 mut 1 A 180 EquationFailed
-mut 1 A 181 EquationFailed
+mut 1 A 181 PublicKeyNotOnCurve
 mut 1 A 182 EquationFailed
-mut 1 A 183 PublicKeyNotOnCurve
-mut 1 A 184 PublicKeyNotOnCurve
-mut 1 A 185 PublicKeyNotOnCurve
+mut 1 A 183 EquationFailed
+mut 1 A 184 EquationFailed
+mut 1 A 185 EquationFailed
 mut 1 A 186 EquationFailed
 mut 1 A 187 PublicKeyNotOnCurve
 mut 1 A 188 EquationFailed
-mut 1 A 189 PublicKeyNotOnCurve
-mut 1 A 190 EquationFailed
+mut 1 A 189 EquationFailed
+mut 1 A 190 PublicKeyNotOnCurve
 mut 1 A 191 PublicKeyNotOnCurve
-mut 1 A 192 PublicKeyNotOnCurve
+mut 1 A 192 EquationFailed
 mut 1 A 193 EquationFailed
 mut 1 A 194 PublicKeyNotOnCurve
 mut 1 A 195 EquationFailed
-mut 1 A 196 EquationFailed
+mut 1 A 196 PublicKeyNotOnCurve
 mut 1 A 197 EquationFailed
 mut 1 A 198 PublicKeyNotOnCurve
-mut 1 A 199 EquationFailed
+mut 1 A 199 PublicKeyNotOnCurve
 mut 1 A 200 EquationFailed
-mut 1 A 201 PublicKeyNotOnCurve
-mut 1 A 202 EquationFailed
-mut 1 A 203 PublicKeyNotOnCurve
-mut 1 A 204 EquationFailed
+mut 1 A 201 EquationFailed
+mut 1 A 202 PublicKeyNotOnCurve
+mut 1 A 203 EquationFailed
+mut 1 A 204 PublicKeyNotOnCurve
 mut 1 A 205 PublicKeyNotOnCurve
 mut 1 A 206 EquationFailed
-mut 1 A 207 EquationFailed
+mut 1 A 207 PublicKeyNotOnCurve
 mut 1 A 208 EquationFailed
-mut 1 A 209 EquationFailed
-mut 1 A 210 EquationFailed
-mut 1 A 211 EquationFailed
+mut 1 A 209 PublicKeyNotOnCurve
+mut 1 A 210 PublicKeyNotOnCurve
+mut 1 A 211 PublicKeyNotOnCurve
 mut 1 A 212 EquationFailed
-mut 1 A 213 EquationFailed
+mut 1 A 213 PublicKeyNotOnCurve
 mut 1 A 214 EquationFailed
-mut 1 A 215 PublicKeyNotOnCurve
+mut 1 A 215 EquationFailed
 mut 1 A 216 PublicKeyNotOnCurve
 mut 1 A 217 EquationFailed
-mut 1 A 218 EquationFailed
-mut 1 A 219 EquationFailed
-mut 1 A 220 EquationFailed
-mut 1 A 221 PublicKeyNotOnCurve
+mut 1 A 218 PublicKeyNotOnCurve
+mut 1 A 219 PublicKeyNotOnCurve
+mut 1 A 220 PublicKeyNotOnCurve
+mut 1 A 221 EquationFailed
 mut 1 A 222 PublicKeyNotOnCurve
 mut 1 A 223 EquationFailed
-mut 1 A 224 PublicKeyNotOnCurve
-mut 1 A 225 EquationFailed
+mut 1 A 224 EquationFailed
+mut 1 A 225 PublicKeyNotOnCurve
 mut 1 A 226 PublicKeyNotOnCurve
-mut 1 A 227 EquationFailed
+mut 1 A 227 PublicKeyNotOnCurve
 mut 1 A 228 PublicKeyNotOnCurve
-mut 1 A 229 PublicKeyNotOnCurve
-mut 1 A 230 EquationFailed
-mut 1 A 231 PublicKeyNotOnCurve
+mut 1 A 229 EquationFailed
+mut 1 A 230 PublicKeyNotOnCurve
+mut 1 A 231 EquationFailed
 mut 1 A 232 EquationFailed
-mut 1 A 233 EquationFailed
+mut 1 A 233 PublicKeyNotOnCurve
 mut 1 A 234 PublicKeyNotOnCurve
-mut 1 A 235 EquationFailed
+mut 1 A 235 PublicKeyNotOnCurve
 mut 1 A 236 PublicKeyNotOnCurve
 mut 1 A 237 EquationFailed
 mut 1 A 238 PublicKeyNotOnCurve
@@ -762,15 +762,15 @@ mut 1 A 241 PublicKeyNotOnCurve
 mut 1 A 242 EquationFailed
 mut 1 A 243 PublicKeyNotOnCurve
 mut 1 A 244 PublicKeyNotOnCurve
-mut 1 A 245 EquationFailed
+mut 1 A 245 PublicKeyNotOnCurve
 mut 1 A 246 PublicKeyNotOnCurve
-mut 1 A 247 PublicKeyNotOnCurve
+mut 1 A 247 EquationFailed
 mut 1 A 248 EquationFailed
-mut 1 A 249 EquationFailed
+mut 1 A 249 PublicKeyNotOnCurve
 mut 1 A 250 EquationFailed
 mut 1 A 251 PublicKeyNotOnCurve
-mut 1 A 252 PublicKeyNotOnCurve
-mut 1 A 253 EquationFailed
+mut 1 A 252 EquationFailed
+mut 1 A 253 PublicKeyNotOnCurve
 mut 1 A 254 EquationFailed
 mut 1 A 255 EquationFailed
 mut 1 M 0 EquationFailed
@@ -787,32 +787,32 @@ mut 100 R 2 EquationFailed
 mut 100 R 3 EquationFailed
 mut 100 R 4 EquationFailed
 mut 100 R 5 RNotOnCurve
-mut 100 R 6 EquationFailed
+mut 100 R 6 RNotOnCurve
 mut 100 R 7 RNotOnCurve
-mut 100 R 8 EquationFailed
-mut 100 R 9 RNotOnCurve
-mut 100 R 10 RNotOnCurve
+mut 100 R 8 RNotOnCurve
+mut 100 R 9 EquationFailed
+mut 100 R 10 EquationFailed
 mut 100 R 11 RNotOnCurve
 mut 100 R 12 EquationFailed
 mut 100 R 13 EquationFailed
 mut 100 R 14 EquationFailed
 mut 100 R 15 EquationFailed
-mut 100 R 16 EquationFailed
-mut 100 R 17 RNotOnCurve
+mut 100 R 16 RNotOnCurve
+mut 100 R 17 EquationFailed
 mut 100 R 18 RNotOnCurve
 mut 100 R 19 EquationFailed
 mut 100 R 20 RNotOnCurve
 mut 100 R 21 RNotOnCurve
 mut 100 R 22 RNotOnCurve
-mut 100 R 23 RNotOnCurve
-mut 100 R 24 RNotOnCurve
+mut 100 R 23 EquationFailed
+mut 100 R 24 EquationFailed
 mut 100 R 25 RNotOnCurve
 mut 100 R 26 RNotOnCurve
-mut 100 R 27 EquationFailed
-mut 100 R 28 EquationFailed
+mut 100 R 27 RNotOnCurve
+mut 100 R 28 RNotOnCurve
 mut 100 R 29 RNotOnCurve
-mut 100 R 30 RNotOnCurve
-mut 100 R 31 EquationFailed
+mut 100 R 30 EquationFailed
+mut 100 R 31 RNotOnCurve
 mut 100 R 32 EquationFailed
 mut 100 R 33 RNotOnCurve
 mut 100 R 34 RNotOnCurve
@@ -821,184 +821,184 @@ mut 100 R 36 EquationFailed
 mut 100 R 37 RNotOnCurve
 mut 100 R 38 EquationFailed
 mut 100 R 39 EquationFailed
-mut 100 R 40 RNotOnCurve
-mut 100 R 41 RNotOnCurve
-mut 100 R 42 EquationFailed
+mut 100 R 40 EquationFailed
+mut 100 R 41 EquationFailed
+mut 100 R 42 RNotOnCurve
 mut 100 R 43 EquationFailed
 mut 100 R 44 EquationFailed
-mut 100 R 45 EquationFailed
+mut 100 R 45 RNotOnCurve
 mut 100 R 46 RNotOnCurve
-mut 100 R 47 RNotOnCurve
+mut 100 R 47 EquationFailed
 mut 100 R 48 RNotOnCurve
 mut 100 R 49 EquationFailed
 mut 100 R 50 RNotOnCurve
-mut 100 R 51 RNotOnCurve
-mut 100 R 52 EquationFailed
-mut 100 R 53 RNotOnCurve
+mut 100 R 51 EquationFailed
+mut 100 R 52 RNotOnCurve
+mut 100 R 53 EquationFailed
 mut 100 R 54 EquationFailed
 mut 100 R 55 RNotOnCurve
-mut 100 R 56 RNotOnCurve
-mut 100 R 57 EquationFailed
+mut 100 R 56 EquationFailed
+mut 100 R 57 RNotOnCurve
 mut 100 R 58 RNotOnCurve
-mut 100 R 59 RNotOnCurve
+mut 100 R 59 EquationFailed
 mut 100 R 60 EquationFailed
-mut 100 R 61 RNotOnCurve
+mut 100 R 61 EquationFailed
 mut 100 R 62 EquationFailed
-mut 100 R 63 EquationFailed
-mut 100 R 64 RNotOnCurve
-mut 100 R 65 EquationFailed
-mut 100 R 66 RNotOnCurve
-mut 100 R 67 EquationFailed
+mut 100 R 63 RNotOnCurve
+mut 100 R 64 EquationFailed
+mut 100 R 65 RNotOnCurve
+mut 100 R 66 EquationFailed
+mut 100 R 67 RNotOnCurve
 mut 100 R 68 EquationFailed
-mut 100 R 69 EquationFailed
-mut 100 R 70 EquationFailed
+mut 100 R 69 RNotOnCurve
+mut 100 R 70 RNotOnCurve
 mut 100 R 71 RNotOnCurve
-mut 100 R 72 RNotOnCurve
+mut 100 R 72 EquationFailed
 mut 100 R 73 EquationFailed
-mut 100 R 74 EquationFailed
+mut 100 R 74 RNotOnCurve
 mut 100 R 75 EquationFailed
 mut 100 R 76 EquationFailed
 mut 100 R 77 RNotOnCurve
 mut 100 R 78 RNotOnCurve
 mut 100 R 79 RNotOnCurve
-mut 100 R 80 EquationFailed
+mut 100 R 80 RNotOnCurve
 mut 100 R 81 EquationFailed
-mut 100 R 82 RNotOnCurve
+mut 100 R 82 EquationFailed
 mut 100 R 83 EquationFailed
 mut 100 R 84 RNotOnCurve
 mut 100 R 85 RNotOnCurve
-mut 100 R 86 EquationFailed
+mut 100 R 86 RNotOnCurve
 mut 100 R 87 RNotOnCurve
 mut 100 R 88 EquationFailed
-mut 100 R 89 RNotOnCurve
-mut 100 R 90 EquationFailed
-mut 100 R 91 EquationFailed
-mut 100 R 92 EquationFailed
-mut 100 R 93 RNotOnCurve
-mut 100 R 94 RNotOnCurve
+mut 100 R 89 EquationFailed
+mut 100 R 90 RNotOnCurve
+mut 100 R 91 RNotOnCurve
+mut 100 R 92 RNotOnCurve
+mut 100 R 93 EquationFailed
+mut 100 R 94 EquationFailed
 mut 100 R 95 EquationFailed
 mut 100 R 96 RNotOnCurve
-mut 100 R 97 EquationFailed
-mut 100 R 98 EquationFailed
+mut 100 R 97 RNotOnCurve
+mut 100 R 98 RNotOnCurve
 mut 100 R 99 EquationFailed
 mut 100 R 100 RNotOnCurve
 mut 100 R 101 EquationFailed
-mut 100 R 102 RNotOnCurve
+mut 100 R 102 EquationFailed
 mut 100 R 103 RNotOnCurve
-mut 100 R 104 RNotOnCurve
+mut 100 R 104 EquationFailed
 mut 100 R 105 EquationFailed
-mut 100 R 106 EquationFailed
-mut 100 R 107 EquationFailed
-mut 100 R 108 RNotOnCurve
-mut 100 R 109 EquationFailed
+mut 100 R 106 RNotOnCurve
+mut 100 R 107 RNotOnCurve
+mut 100 R 108 EquationFailed
+mut 100 R 109 RNotOnCurve
 mut 100 R 110 RNotOnCurve
 mut 100 R 111 EquationFailed
 mut 100 R 112 RNotOnCurve
 mut 100 R 113 EquationFailed
 mut 100 R 114 RNotOnCurve
 mut 100 R 115 EquationFailed
-mut 100 R 116 RNotOnCurve
-mut 100 R 117 RNotOnCurve
-mut 100 R 118 EquationFailed
-mut 100 R 119 RNotOnCurve
+mut 100 R 116 EquationFailed
+mut 100 R 117 EquationFailed
+mut 100 R 118 RNotOnCurve
+mut 100 R 119 EquationFailed
 mut 100 R 120 EquationFailed
-mut 100 R 121 RNotOnCurve
+mut 100 R 121 EquationFailed
 mut 100 R 122 RNotOnCurve
-mut 100 R 123 EquationFailed
-mut 100 R 124 RNotOnCurve
-mut 100 R 125 EquationFailed
+mut 100 R 123 RNotOnCurve
+mut 100 R 124 EquationFailed
+mut 100 R 125 RNotOnCurve
 mut 100 R 126 RNotOnCurve
 mut 100 R 127 RNotOnCurve
 mut 100 R 128 RNotOnCurve
-mut 100 R 129 EquationFailed
+mut 100 R 129 RNotOnCurve
 mut 100 R 130 RNotOnCurve
-mut 100 R 131 EquationFailed
+mut 100 R 131 RNotOnCurve
 mut 100 R 132 EquationFailed
 mut 100 R 133 RNotOnCurve
 mut 100 R 134 EquationFailed
 mut 100 R 135 EquationFailed
 mut 100 R 136 EquationFailed
-mut 100 R 137 EquationFailed
-mut 100 R 138 EquationFailed
-mut 100 R 139 EquationFailed
+mut 100 R 137 RNotOnCurve
+mut 100 R 138 RNotOnCurve
+mut 100 R 139 RNotOnCurve
 mut 100 R 140 RNotOnCurve
 mut 100 R 141 EquationFailed
-mut 100 R 142 RNotOnCurve
+mut 100 R 142 EquationFailed
 mut 100 R 143 EquationFailed
 mut 100 R 144 EquationFailed
-mut 100 R 145 RNotOnCurve
-mut 100 R 146 EquationFailed
+mut 100 R 145 EquationFailed
+mut 100 R 146 RNotOnCurve
 mut 100 R 147 RNotOnCurve
-mut 100 R 148 EquationFailed
-mut 100 R 149 RNotOnCurve
-mut 100 R 150 EquationFailed
+mut 100 R 148 RNotOnCurve
+mut 100 R 149 EquationFailed
+mut 100 R 150 RNotOnCurve
 mut 100 R 151 RNotOnCurve
-mut 100 R 152 EquationFailed
+mut 100 R 152 RNotOnCurve
 mut 100 R 153 RNotOnCurve
 mut 100 R 154 EquationFailed
-mut 100 R 155 RNotOnCurve
-mut 100 R 156 EquationFailed
-mut 100 R 157 EquationFailed
-mut 100 R 158 EquationFailed
-mut 100 R 159 RNotOnCurve
-mut 100 R 160 EquationFailed
-mut 100 R 161 RNotOnCurve
+mut 100 R 155 EquationFailed
+mut 100 R 156 RNotOnCurve
+mut 100 R 157 RNotOnCurve
+mut 100 R 158 RNotOnCurve
+mut 100 R 159 EquationFailed
+mut 100 R 160 RNotOnCurve
+mut 100 R 161 EquationFailed
 mut 100 R 162 RNotOnCurve
-mut 100 R 163 RNotOnCurve
-mut 100 R 164 EquationFailed
+mut 100 R 163 EquationFailed
+mut 100 R 164 RNotOnCurve
 mut 100 R 165 RNotOnCurve
-mut 100 R 166 EquationFailed
-mut 100 R 167 RNotOnCurve
-mut 100 R 168 EquationFailed
-mut 100 R 169 RNotOnCurve
-mut 100 R 170 EquationFailed
-mut 100 R 171 RNotOnCurve
-mut 100 R 172 EquationFailed
-mut 100 R 173 RNotOnCurve
-mut 100 R 174 RNotOnCurve
+mut 100 R 166 RNotOnCurve
+mut 100 R 167 EquationFailed
+mut 100 R 168 RNotOnCurve
+mut 100 R 169 EquationFailed
+mut 100 R 170 RNotOnCurve
+mut 100 R 171 EquationFailed
+mut 100 R 172 RNotOnCurve
+mut 100 R 173 EquationFailed
+mut 100 R 174 EquationFailed
 mut 100 R 175 RNotOnCurve
-mut 100 R 176 RNotOnCurve
+mut 100 R 176 EquationFailed
 mut 100 R 177 EquationFailed
-mut 100 R 178 EquationFailed
-mut 100 R 179 RNotOnCurve
+mut 100 R 178 RNotOnCurve
+mut 100 R 179 EquationFailed
 mut 100 R 180 EquationFailed
 mut 100 R 181 RNotOnCurve
 mut 100 R 182 EquationFailed
-mut 100 R 183 EquationFailed
-mut 100 R 184 RNotOnCurve
+mut 100 R 183 RNotOnCurve
+mut 100 R 184 EquationFailed
 mut 100 R 185 RNotOnCurve
 mut 100 R 186 EquationFailed
 mut 100 R 187 RNotOnCurve
 mut 100 R 188 EquationFailed
-mut 100 R 189 RNotOnCurve
-mut 100 R 190 EquationFailed
-mut 100 R 191 RNotOnCurve
-mut 100 R 192 EquationFailed
+mut 100 R 189 EquationFailed
+mut 100 R 190 RNotOnCurve
+mut 100 R 191 EquationFailed
+mut 100 R 192 RNotOnCurve
 mut 100 R 193 RNotOnCurve
 mut 100 R 194 RNotOnCurve
-mut 100 R 195 EquationFailed
-mut 100 R 196 EquationFailed
+mut 100 R 195 RNotOnCurve
+mut 100 R 196 RNotOnCurve
 mut 100 R 197 RNotOnCurve
 mut 100 R 198 RNotOnCurve
-mut 100 R 199 EquationFailed
+mut 100 R 199 RNotOnCurve
 mut 100 R 200 EquationFailed
-mut 100 R 201 EquationFailed
+mut 100 R 201 RNotOnCurve
 mut 100 R 202 RNotOnCurve
-mut 100 R 203 EquationFailed
+mut 100 R 203 RNotOnCurve
 mut 100 R 204 EquationFailed
 mut 100 R 205 RNotOnCurve
 mut 100 R 206 EquationFailed
-mut 100 R 207 EquationFailed
+mut 100 R 207 RNotOnCurve
 mut 100 R 208 RNotOnCurve
 mut 100 R 209 EquationFailed
 mut 100 R 210 EquationFailed
-mut 100 R 211 RNotOnCurve
+mut 100 R 211 EquationFailed
 mut 100 R 212 EquationFailed
-mut 100 R 213 EquationFailed
+mut 100 R 213 RNotOnCurve
 mut 100 R 214 EquationFailed
-mut 100 R 215 RNotOnCurve
+mut 100 R 215 EquationFailed
 mut 100 R 216 EquationFailed
-mut 100 R 217 EquationFailed
+mut 100 R 217 RNotOnCurve
 mut 100 R 218 RNotOnCurve
 mut 100 R 219 EquationFailed
 mut 100 R 220 RNotOnCurve
@@ -1009,32 +1009,32 @@ mut 100 R 224 EquationFailed
 mut 100 R 225 RNotOnCurve
 mut 100 R 226 RNotOnCurve
 mut 100 R 227 RNotOnCurve
-mut 100 R 228 EquationFailed
+mut 100 R 228 RNotOnCurve
 mut 100 R 229 RNotOnCurve
-mut 100 R 230 EquationFailed
+mut 100 R 230 RNotOnCurve
 mut 100 R 231 EquationFailed
-mut 100 R 232 RNotOnCurve
+mut 100 R 232 EquationFailed
 mut 100 R 233 RNotOnCurve
-mut 100 R 234 EquationFailed
-mut 100 R 235 RNotOnCurve
+mut 100 R 234 RNotOnCurve
+mut 100 R 235 EquationFailed
 mut 100 R 236 RNotOnCurve
-mut 100 R 237 EquationFailed
+mut 100 R 237 RNotOnCurve
 mut 100 R 238 EquationFailed
 mut 100 R 239 RNotOnCurve
 mut 100 R 240 RNotOnCurve
-mut 100 R 241 RNotOnCurve
-mut 100 R 242 RNotOnCurve
+mut 100 R 241 EquationFailed
+mut 100 R 242 EquationFailed
 mut 100 R 243 EquationFailed
-mut 100 R 244 RNotOnCurve
-mut 100 R 245 RNotOnCurve
-mut 100 R 246 EquationFailed
-mut 100 R 247 EquationFailed
+mut 100 R 244 EquationFailed
+mut 100 R 245 EquationFailed
+mut 100 R 246 RNotOnCurve
+mut 100 R 247 RNotOnCurve
 mut 100 R 248 RNotOnCurve
-mut 100 R 249 RNotOnCurve
-mut 100 R 250 RNotOnCurve
-mut 100 R 251 RNotOnCurve
-mut 100 R 252 RNotOnCurve
-mut 100 R 253 EquationFailed
+mut 100 R 249 EquationFailed
+mut 100 R 250 EquationFailed
+mut 100 R 251 EquationFailed
+mut 100 R 252 EquationFailed
+mut 100 R 253 RNotOnCurve
 mut 100 R 254 RNotOnCurve
 mut 100 R 255 EquationFailed
 mut 100 S 0 EquationFailed
@@ -1294,8 +1294,8 @@ mut 100 S 253 SNonCanonical
 mut 100 S 254 SNonCanonical
 mut 100 S 255 SNonCanonical
 mut 100 A 0 PublicKeyNotOnCurve
-mut 100 A 1 EquationFailed
-mut 100 A 2 EquationFailed
+mut 100 A 1 PublicKeyNotOnCurve
+mut 100 A 2 PublicKeyNotOnCurve
 mut 100 A 3 EquationFailed
 mut 100 A 4 EquationFailed
 mut 100 A 5 EquationFailed
@@ -1303,251 +1303,251 @@ mut 100 A 6 PublicKeyNotOnCurve
 mut 100 A 7 PublicKeyNotOnCurve
 mut 100 A 8 PublicKeyNotOnCurve
 mut 100 A 9 PublicKeyNotOnCurve
-mut 100 A 10 PublicKeyNotOnCurve
+mut 100 A 10 EquationFailed
 mut 100 A 11 EquationFailed
 mut 100 A 12 PublicKeyNotOnCurve
 mut 100 A 13 EquationFailed
 mut 100 A 14 EquationFailed
 mut 100 A 15 EquationFailed
-mut 100 A 16 PublicKeyNotOnCurve
-mut 100 A 17 PublicKeyNotOnCurve
-mut 100 A 18 PublicKeyNotOnCurve
+mut 100 A 16 EquationFailed
+mut 100 A 17 EquationFailed
+mut 100 A 18 EquationFailed
 mut 100 A 19 PublicKeyNotOnCurve
-mut 100 A 20 EquationFailed
+mut 100 A 20 PublicKeyNotOnCurve
 mut 100 A 21 PublicKeyNotOnCurve
 mut 100 A 22 EquationFailed
-mut 100 A 23 EquationFailed
+mut 100 A 23 PublicKeyNotOnCurve
 mut 100 A 24 EquationFailed
-mut 100 A 25 PublicKeyNotOnCurve
-mut 100 A 26 EquationFailed
+mut 100 A 25 EquationFailed
+mut 100 A 26 PublicKeyNotOnCurve
 mut 100 A 27 PublicKeyNotOnCurve
-mut 100 A 28 PublicKeyNotOnCurve
+mut 100 A 28 EquationFailed
 mut 100 A 29 EquationFailed
-mut 100 A 30 EquationFailed
+mut 100 A 30 PublicKeyNotOnCurve
 mut 100 A 31 EquationFailed
-mut 100 A 32 EquationFailed
+mut 100 A 32 PublicKeyNotOnCurve
 mut 100 A 33 EquationFailed
 mut 100 A 34 PublicKeyNotOnCurve
-mut 100 A 35 EquationFailed
+mut 100 A 35 PublicKeyNotOnCurve
 mut 100 A 36 PublicKeyNotOnCurve
 mut 100 A 37 PublicKeyNotOnCurve
 mut 100 A 38 PublicKeyNotOnCurve
-mut 100 A 39 PublicKeyNotOnCurve
-mut 100 A 40 EquationFailed
+mut 100 A 39 EquationFailed
+mut 100 A 40 PublicKeyNotOnCurve
 mut 100 A 41 PublicKeyNotOnCurve
 mut 100 A 42 EquationFailed
 mut 100 A 43 PublicKeyNotOnCurve
-mut 100 A 44 PublicKeyNotOnCurve
+mut 100 A 44 EquationFailed
 mut 100 A 45 PublicKeyNotOnCurve
-mut 100 A 46 EquationFailed
+mut 100 A 46 PublicKeyNotOnCurve
 mut 100 A 47 EquationFailed
-mut 100 A 48 EquationFailed
-mut 100 A 49 PublicKeyNotOnCurve
+mut 100 A 48 PublicKeyNotOnCurve
+mut 100 A 49 EquationFailed
 mut 100 A 50 EquationFailed
-mut 100 A 51 EquationFailed
-mut 100 A 52 PublicKeyNotOnCurve
-mut 100 A 53 EquationFailed
+mut 100 A 51 PublicKeyNotOnCurve
+mut 100 A 52 EquationFailed
+mut 100 A 53 PublicKeyNotOnCurve
 mut 100 A 54 EquationFailed
-mut 100 A 55 EquationFailed
-mut 100 A 56 PublicKeyNotOnCurve
+mut 100 A 55 PublicKeyNotOnCurve
+mut 100 A 56 EquationFailed
 mut 100 A 57 EquationFailed
 mut 100 A 58 PublicKeyNotOnCurve
 mut 100 A 59 EquationFailed
 mut 100 A 60 EquationFailed
-mut 100 A 61 EquationFailed
-mut 100 A 62 PublicKeyNotOnCurve
+mut 100 A 61 PublicKeyNotOnCurve
+mut 100 A 62 EquationFailed
 mut 100 A 63 EquationFailed
 mut 100 A 64 PublicKeyNotOnCurve
-mut 100 A 65 PublicKeyNotOnCurve
-mut 100 A 66 PublicKeyNotOnCurve
+mut 100 A 65 EquationFailed
+mut 100 A 66 EquationFailed
 mut 100 A 67 PublicKeyNotOnCurve
 mut 100 A 68 EquationFailed
 mut 100 A 69 EquationFailed
 mut 100 A 70 PublicKeyNotOnCurve
 mut 100 A 71 PublicKeyNotOnCurve
-mut 100 A 72 PublicKeyNotOnCurve
-mut 100 A 73 EquationFailed
+mut 100 A 72 EquationFailed
+mut 100 A 73 PublicKeyNotOnCurve
 mut 100 A 74 PublicKeyNotOnCurve
 mut 100 A 75 EquationFailed
 mut 100 A 76 EquationFailed
-mut 100 A 77 PublicKeyNotOnCurve
-mut 100 A 78 EquationFailed
-mut 100 A 79 PublicKeyNotOnCurve
+mut 100 A 77 EquationFailed
+mut 100 A 78 PublicKeyNotOnCurve
+mut 100 A 79 EquationFailed
 mut 100 A 80 EquationFailed
-mut 100 A 81 EquationFailed
+mut 100 A 81 PublicKeyNotOnCurve
 mut 100 A 82 PublicKeyNotOnCurve
-mut 100 A 83 EquationFailed
+mut 100 A 83 PublicKeyNotOnCurve
 mut 100 A 84 PublicKeyNotOnCurve
-mut 100 A 85 PublicKeyNotOnCurve
+mut 100 A 85 EquationFailed
 mut 100 A 86 PublicKeyNotOnCurve
-mut 100 A 87 PublicKeyNotOnCurve
-mut 100 A 88 PublicKeyNotOnCurve
+mut 100 A 87 EquationFailed
+mut 100 A 88 EquationFailed
 mut 100 A 89 PublicKeyNotOnCurve
-mut 100 A 90 PublicKeyNotOnCurve
+mut 100 A 90 EquationFailed
 mut 100 A 91 PublicKeyNotOnCurve
-mut 100 A 92 PublicKeyNotOnCurve
+mut 100 A 92 EquationFailed
 mut 100 A 93 PublicKeyNotOnCurve
 mut 100 A 94 EquationFailed
 mut 100 A 95 EquationFailed
-mut 100 A 96 EquationFailed
-mut 100 A 97 EquationFailed
-mut 100 A 98 PublicKeyNotOnCurve
+mut 100 A 96 PublicKeyNotOnCurve
+mut 100 A 97 PublicKeyNotOnCurve
+mut 100 A 98 EquationFailed
 mut 100 A 99 PublicKeyNotOnCurve
 mut 100 A 100 EquationFailed
 mut 100 A 101 EquationFailed
 mut 100 A 102 PublicKeyNotOnCurve
-mut 100 A 103 PublicKeyNotOnCurve
-mut 100 A 104 PublicKeyNotOnCurve
+mut 100 A 103 EquationFailed
+mut 100 A 104 EquationFailed
 mut 100 A 105 PublicKeyNotOnCurve
-mut 100 A 106 EquationFailed
-mut 100 A 107 EquationFailed
+mut 100 A 106 PublicKeyNotOnCurve
+mut 100 A 107 PublicKeyNotOnCurve
 mut 100 A 108 PublicKeyNotOnCurve
-mut 100 A 109 PublicKeyNotOnCurve
-mut 100 A 110 EquationFailed
-mut 100 A 111 PublicKeyNotOnCurve
+mut 100 A 109 EquationFailed
+mut 100 A 110 PublicKeyNotOnCurve
+mut 100 A 111 EquationFailed
 mut 100 A 112 PublicKeyNotOnCurve
 mut 100 A 113 PublicKeyNotOnCurve
 mut 100 A 114 EquationFailed
 mut 100 A 115 PublicKeyNotOnCurve
-mut 100 A 116 PublicKeyNotOnCurve
+mut 100 A 116 EquationFailed
 mut 100 A 117 EquationFailed
 mut 100 A 118 PublicKeyNotOnCurve
-mut 100 A 119 PublicKeyNotOnCurve
-mut 100 A 120 EquationFailed
+mut 100 A 119 EquationFailed
+mut 100 A 120 PublicKeyNotOnCurve
 mut 100 A 121 EquationFailed
 mut 100 A 122 EquationFailed
-mut 100 A 123 EquationFailed
-mut 100 A 124 EquationFailed
-mut 100 A 125 EquationFailed
-mut 100 A 126 PublicKeyNotOnCurve
-mut 100 A 127 PublicKeyNotOnCurve
-mut 100 A 128 EquationFailed
-mut 100 A 129 EquationFailed
-mut 100 A 130 PublicKeyNotOnCurve
+mut 100 A 123 PublicKeyNotOnCurve
+mut 100 A 124 PublicKeyNotOnCurve
+mut 100 A 125 PublicKeyNotOnCurve
+mut 100 A 126 EquationFailed
+mut 100 A 127 EquationFailed
+mut 100 A 128 PublicKeyNotOnCurve
+mut 100 A 129 PublicKeyNotOnCurve
+mut 100 A 130 EquationFailed
 mut 100 A 131 PublicKeyNotOnCurve
 mut 100 A 132 PublicKeyNotOnCurve
-mut 100 A 133 PublicKeyNotOnCurve
+mut 100 A 133 EquationFailed
 mut 100 A 134 PublicKeyNotOnCurve
-mut 100 A 135 EquationFailed
-mut 100 A 136 EquationFailed
-mut 100 A 137 EquationFailed
-mut 100 A 138 EquationFailed
-mut 100 A 139 EquationFailed
+mut 100 A 135 PublicKeyNotOnCurve
+mut 100 A 136 PublicKeyNotOnCurve
+mut 100 A 137 PublicKeyNotOnCurve
+mut 100 A 138 PublicKeyNotOnCurve
+mut 100 A 139 PublicKeyNotOnCurve
 mut 100 A 140 PublicKeyNotOnCurve
-mut 100 A 141 PublicKeyNotOnCurve
+mut 100 A 141 EquationFailed
 mut 100 A 142 PublicKeyNotOnCurve
 mut 100 A 143 EquationFailed
-mut 100 A 144 PublicKeyNotOnCurve
+mut 100 A 144 EquationFailed
 mut 100 A 145 EquationFailed
 mut 100 A 146 PublicKeyNotOnCurve
 mut 100 A 147 PublicKeyNotOnCurve
-mut 100 A 148 PublicKeyNotOnCurve
+mut 100 A 148 EquationFailed
 mut 100 A 149 PublicKeyNotOnCurve
-mut 100 A 150 PublicKeyNotOnCurve
-mut 100 A 151 PublicKeyNotOnCurve
+mut 100 A 150 EquationFailed
+mut 100 A 151 EquationFailed
 mut 100 A 152 EquationFailed
 mut 100 A 153 PublicKeyNotOnCurve
 mut 100 A 154 EquationFailed
-mut 100 A 155 EquationFailed
-mut 100 A 156 EquationFailed
+mut 100 A 155 PublicKeyNotOnCurve
+mut 100 A 156 PublicKeyNotOnCurve
 mut 100 A 157 EquationFailed
-mut 100 A 158 PublicKeyNotOnCurve
-mut 100 A 159 EquationFailed
-mut 100 A 160 EquationFailed
-mut 100 A 161 PublicKeyNotOnCurve
-mut 100 A 162 PublicKeyNotOnCurve
+mut 100 A 158 EquationFailed
+mut 100 A 159 PublicKeyNotOnCurve
+mut 100 A 160 PublicKeyNotOnCurve
+mut 100 A 161 EquationFailed
+mut 100 A 162 EquationFailed
 mut 100 A 163 EquationFailed
-mut 100 A 164 PublicKeyNotOnCurve
+mut 100 A 164 EquationFailed
 mut 100 A 165 PublicKeyNotOnCurve
 mut 100 A 166 PublicKeyNotOnCurve
 mut 100 A 167 PublicKeyNotOnCurve
-mut 100 A 168 PublicKeyNotOnCurve
+mut 100 A 168 EquationFailed
 mut 100 A 169 PublicKeyNotOnCurve
-mut 100 A 170 PublicKeyNotOnCurve
-mut 100 A 171 EquationFailed
+mut 100 A 170 EquationFailed
+mut 100 A 171 PublicKeyNotOnCurve
 mut 100 A 172 PublicKeyNotOnCurve
-mut 100 A 173 EquationFailed
+mut 100 A 173 PublicKeyNotOnCurve
 mut 100 A 174 EquationFailed
 mut 100 A 175 PublicKeyNotOnCurve
 mut 100 A 176 EquationFailed
-mut 100 A 177 EquationFailed
-mut 100 A 178 PublicKeyNotOnCurve
+mut 100 A 177 PublicKeyNotOnCurve
+mut 100 A 178 EquationFailed
 mut 100 A 179 PublicKeyNotOnCurve
-mut 100 A 180 PublicKeyNotOnCurve
+mut 100 A 180 EquationFailed
 mut 100 A 181 EquationFailed
 mut 100 A 182 PublicKeyNotOnCurve
 mut 100 A 183 PublicKeyNotOnCurve
-mut 100 A 184 PublicKeyNotOnCurve
+mut 100 A 184 EquationFailed
 mut 100 A 185 EquationFailed
 mut 100 A 186 EquationFailed
 mut 100 A 187 PublicKeyNotOnCurve
 mut 100 A 188 EquationFailed
-mut 100 A 189 PublicKeyNotOnCurve
-mut 100 A 190 EquationFailed
+mut 100 A 189 EquationFailed
+mut 100 A 190 PublicKeyNotOnCurve
 mut 100 A 191 EquationFailed
 mut 100 A 192 PublicKeyNotOnCurve
-mut 100 A 193 PublicKeyNotOnCurve
-mut 100 A 194 PublicKeyNotOnCurve
+mut 100 A 193 EquationFailed
+mut 100 A 194 EquationFailed
 mut 100 A 195 PublicKeyNotOnCurve
-mut 100 A 196 EquationFailed
-mut 100 A 197 EquationFailed
-mut 100 A 198 EquationFailed
+mut 100 A 196 PublicKeyNotOnCurve
+mut 100 A 197 PublicKeyNotOnCurve
+mut 100 A 198 PublicKeyNotOnCurve
 mut 100 A 199 EquationFailed
 mut 100 A 200 PublicKeyNotOnCurve
 mut 100 A 201 EquationFailed
-mut 100 A 202 PublicKeyNotOnCurve
-mut 100 A 203 EquationFailed
-mut 100 A 204 EquationFailed
-mut 100 A 205 PublicKeyNotOnCurve
+mut 100 A 202 EquationFailed
+mut 100 A 203 PublicKeyNotOnCurve
+mut 100 A 204 PublicKeyNotOnCurve
+mut 100 A 205 EquationFailed
 mut 100 A 206 PublicKeyNotOnCurve
-mut 100 A 207 PublicKeyNotOnCurve
+mut 100 A 207 EquationFailed
 mut 100 A 208 PublicKeyNotOnCurve
 mut 100 A 209 PublicKeyNotOnCurve
 mut 100 A 210 PublicKeyNotOnCurve
-mut 100 A 211 PublicKeyNotOnCurve
-mut 100 A 212 PublicKeyNotOnCurve
-mut 100 A 213 PublicKeyNotOnCurve
+mut 100 A 211 EquationFailed
+mut 100 A 212 EquationFailed
+mut 100 A 213 EquationFailed
 mut 100 A 214 EquationFailed
 mut 100 A 215 EquationFailed
 mut 100 A 216 PublicKeyNotOnCurve
-mut 100 A 217 EquationFailed
+mut 100 A 217 PublicKeyNotOnCurve
 mut 100 A 218 EquationFailed
-mut 100 A 219 PublicKeyNotOnCurve
-mut 100 A 220 EquationFailed
+mut 100 A 219 EquationFailed
+mut 100 A 220 PublicKeyNotOnCurve
 mut 100 A 221 PublicKeyNotOnCurve
 mut 100 A 222 PublicKeyNotOnCurve
 mut 100 A 223 PublicKeyNotOnCurve
-mut 100 A 224 EquationFailed
-mut 100 A 225 EquationFailed
+mut 100 A 224 PublicKeyNotOnCurve
+mut 100 A 225 PublicKeyNotOnCurve
 mut 100 A 226 EquationFailed
 mut 100 A 227 PublicKeyNotOnCurve
 mut 100 A 228 EquationFailed
 mut 100 A 229 PublicKeyNotOnCurve
-mut 100 A 230 PublicKeyNotOnCurve
+mut 100 A 230 EquationFailed
 mut 100 A 231 PublicKeyNotOnCurve
 mut 100 A 232 EquationFailed
 mut 100 A 233 EquationFailed
 mut 100 A 234 PublicKeyNotOnCurve
 mut 100 A 235 EquationFailed
 mut 100 A 236 PublicKeyNotOnCurve
-mut 100 A 237 EquationFailed
+mut 100 A 237 PublicKeyNotOnCurve
 mut 100 A 238 PublicKeyNotOnCurve
 mut 100 A 239 EquationFailed
-mut 100 A 240 PublicKeyNotOnCurve
+mut 100 A 240 EquationFailed
 mut 100 A 241 EquationFailed
 mut 100 A 242 PublicKeyNotOnCurve
-mut 100 A 243 PublicKeyNotOnCurve
-mut 100 A 244 EquationFailed
-mut 100 A 245 PublicKeyNotOnCurve
+mut 100 A 243 EquationFailed
+mut 100 A 244 PublicKeyNotOnCurve
+mut 100 A 245 EquationFailed
 mut 100 A 246 EquationFailed
 mut 100 A 247 EquationFailed
-mut 100 A 248 PublicKeyNotOnCurve
+mut 100 A 248 EquationFailed
 mut 100 A 249 EquationFailed
 mut 100 A 250 PublicKeyNotOnCurve
-mut 100 A 251 PublicKeyNotOnCurve
+mut 100 A 251 EquationFailed
 mut 100 A 252 EquationFailed
 mut 100 A 253 EquationFailed
-mut 100 A 254 PublicKeyNotOnCurve
+mut 100 A 254 EquationFailed
 mut 100 A 255 EquationFailed
 mut 100 M 0 EquationFailed
 mut 100 M 1 EquationFailed
@@ -1613,160 +1613,160 @@ mut 100 M 796 EquationFailed
 mut 100 M 797 EquationFailed
 mut 100 M 798 EquationFailed
 mut 100 M 799 EquationFailed
-raw SNonCanonical cabe462ef11c5175d9aa0b8a288486e2f5c62ff65a1b85ab69c13bdcb8efffa8 - bd41dc5a55c25a9194d11c3322c667d4b100aa238ffd1c896e0ec5866c43bb3f7fccd311a5c8b4f3a8724af2aaae144eec6c36078e364d6109b3d40cecc10c1f S+L(vector-0)
-raw SNonCanonical ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484be0ac1e59719b9bfdc85b65aced2e9afdc88b880095db8f353b59730f678d8d1a S+L(vector-7)
-raw SNonCanonical cbeb6d2277a13b956c03cf53b180e49916b5b18d7402c50df5582f0f4e560de0 6ac8171f46b292cf16f6af5d78b611f9a2b52c420d02ef90a6116f032fd8171ecd20f794ea8f0c8d36e86ffa55cd85a1001f61830e6626a5b603d05d269c1827 36af6b3402884d6248cfce634c03124fefbf96c7d4011b7263fd378d0ebd648f8d5c2d82185feba2f8b8a319cc6f95080f77b0cc0594b628fa59f77ad8089411 S+L(vector-64)
-raw SNonCanonical 4fb4268e493701f5f86d6822e393481ef52d249e59e9159e9edb526a6f21bf56 37f819f69f5c981b25fbf209abb01f0bc195873b790f6c689d94c8ac99646eee2910bb600b456dd55b04ee414fe8d3f7d8b0c45557c98151ac0aa872b39d553ae9ec9c7b99884c84cad3e7d54ea17c308f04f2908d0d96edcd4b0fd446ff3f952fc171115bf502109d73c41d736fcacdcd44380211ff18ac49bb6e5cd69d64ad8bf096b01b005a4ccbe5d43ce7dc5b89f155edbb57780704db53d7e210a2c30a6884e0f62e7b3bc2ad45398f771981038a501df787f29403ac6bedcbdc59db3524c7e904659f275bdd905c33141897bfb7d6e185417a659cf6c4b7e8f16d06f3e813db79dd92393f063060442ff36dd4666990027c80f417380645964e0b85 49309bfbee15b97bf55ac1c9c5963138ee11e3a72e16c8b2b59723d03d475aaab1662872fb69effc20b0a5f9ab78330c8ea0633abce37a78a77c025334ebc016 S+L(vector-255)
-raw SNonCanonical 4071ee9d56f455e8015b08f0d4b037a1fd749e4f2d664dc7611cbbbff489ffa3 288bbd219a417ecac01d1eaf62de86466c52a4a315199f49c516f0c89a4c2c2ac7f2b63f12f7e6588091c811713b152ee718063e09fac4a90299dcdf8d77767dee33c168d3c9a426f665ace31e852a2037f3b8f7ab4e9f1f3df1660ce324ddbc574ec2d5d60b747c10bdd1a961b8b8330f9cd2940a63251616f80f66e2d2a8e872e210642866146036a426692552afc0a47a7d50fca637a9ff917af00a3a400aed79ab7049ae1391fe90a4dd8a0a8bf36bbed5297ca7d2f73702c667953e3c1b9fc034200cc607d9d94dad96273a8bf81e2be04b9c7397a69ab9c77e66075e71cf237109fbed399becfc939e99cad0e05831634a0e7ca9b49ae2730f2c31459b4ff7736a0910423a494c44d81f6b32f5c91f62cf5cca7b0380c81524bae4d3594cec46ec43f379f48272bbb0936bf34f6bac5dd2b03c6b5b75c18702527510fa1ab0bc3a0f43c4560e200bc6086e8ea05e67036df778d75ccc5d28f2634b1bca96f8581acc0b473c5e482447b8545b7fbf33efc4fee7468744b3b8f63604df0396a1b836b846f1070b009d2e33cc0e30b3747582fd9475586e7ff3718b8511db3b53c19a3959858f611f6d43cec029bf547eee5415802f4e7b7dc2bff7a5063d2cdbe1073c4e95317b7e21e8c005193ab757ef27409143d7d9a39b519bbfa4f7c74c8c437e3c1b9044e2df118f81eeaef3b39ff63eb0a3fbad64d3942156e833182b9bda9157cd77f935e0dd17fc7a5e82d113b969ae3dbb3ddf334df19a895d2fd81be5cfdd9a8bcc958b621d73a088ac2e47ddee0d43cbd53012b9a4795fa55e2a5b704864fd5eeab3045e86a09b314d97c2f22d0c4755023b8e154a01cf7a72fc954671ce858e1c9a801244ffc732123557b94ec358b98e835ad769e378acbeed595c18818d83c133ce891700fbc42cda573b2fe4fb1f1db2aa4c63d9819d5d7e3d3a375c7b4885b2c6011e5d4776bbd3c54a13df0b2b6faf45b56789a6146751cd3818c34d89ea542bad73367dfcb24b40e773eed9588f10f7e5bf144be10aa5fbdceb592cf363e96d4098dfec1da939eddcd3ce381499a097fcf0b4c3dedf2c73a6ae640dcbdb37c03c1677c860f6fda7ccaa0dfc0193858c2697328176b78a4b9f0a9b09fc9c23c0172aa2091179f441556eef10e9a558850132dd4b932527be41b76d3e4a0c6cbf69aed741c501b00a44884b9bfff29b9db55e56153197f7874697ca049c9be799f2d376de3f152eeec375cbaaf03b7d22a5dbc31797204cbd8308b0c420d29109efb0135bc6d8cb00e08687a0c971951fdb16c0d976cf9fa5cc3da0f2035749f1235ddbb7ad9877357f9efc06daf7020617940c0d77c7c8bab026e1d1ac9ad113d1cddc1c213c82ffceae26ca89ffab43dbd58d000da9e2b526f044ae6d7958cc5dafaed7bdf561662201a9af39cca10687144b19138bec6600b86d83423966d8c75cffc56564e8d299b9f69fc4a65a59f6745c67decd72d6625e1713a5d9e6ef052dae23442a7801fe127d0ce1f44d7424f140f8ae63e1a4a3e4834213165a0665d3eac198357679a17fbd2a5352143f0090eacc5bd136666e7d9b9c7d8310b4329ba7e2c2f2aa6f6b4d8b119a6e106e6d20348c846e108e5e251f81460dc59ebd8e79441473051c93a8d1886878984980af638445e475d9ec51955b9834694e54f31f363129f7122d6f93de6376c0b8aa0358f64ab8a6cb2b8c7d380b7602234215b2ab397c3e87b0da55442718856fbafb2742a7279b9e6af814e20310f34c37e3ce42526483985b25110f64ac00f724faad8807f9adc0069723232d8fb2dd194afd0fc635d8e5c1ea2e7d9c901b9f276172d094ec6fdeecdf3e78f6f844dc8765dea0e6ddac38ad3e7059f2e857f1179ad98bde2f3b0b329963bb46ddca40321434c764e86bdef57e1e525e92b97ee05437e21cffdeddf3ee6e43e4326d1a7cb1f233b6a1e91fc045d7b11e3b0a4aa3372116514c8423b213608efc4e946de6fe6376a770590877de5224ee572706797e17e022d626b101997693928211dce1af5429a218f282fb21b099a6d0b622387d5dde58cf6f397c93738ca7404a068da9f015f42418d8892b5499d67e748772062db125e202550e34313d8fa39bbc6ab51989a5af8def27809ac9a577720348b8cfaa532a979289c6d064f73ee6e0c6c545f55609bbb55d39b9efcf9ffe45835304d61109f5ccf9df5c05634aa19d4a055dac3648cf39318f46a87d61157615ec5694af84ceec1951f622489feacc9a5fa916f905fea958bf35284f20d40f676a2b7ba50138f14f03fd2b96999a3552b1c8227a4a4d9c1aaa4a886ad51886a1a9db03486cca3dd72acb7648b156d0c47d5c32d958a039bcb0160084549e9a5cfd9c625b5311f042bf964ed4d9cb5737e95d2fa8f8a57bc49c50efa29fe737741880c97cdb2a59480d3b7027a757af21941a63bfc2b945716956ef15d7a4b33344528f13a6d8ef5bf173688b0339b70b284dd71647c7103552f100e2c7b35a67c1eb1b6f696abcf5df82a0f29f039ab8200b5ad8b2339cdae069f721ab3b7eeb893ceab487be8f2155d5c55cc18d8d2e771c505bd75d00a659fb30f585a22f07680d3bb8c009619d5f249caccceeb3bc8163bf7690223c8cb7fcf229f548b95cbad56d86ffd2e1e9b128d270bf0737195621f7199ba2fef8734cfb1430cdb620fb34b3bc08f5fafd4e6703fa95d61bc0e0eb746ee82728b5cfc23fff3d61902c9143b70f50f7aa60f03639361458ee5df29f8c96bb068149a94792c4df97c91c1e7d197b66f3a639fdf871d1afac1a55673e3ee101136934be77f317425af06d4f152c0a573f13b1895cd518faae14e1dd0dc0edbe6f9267840961cb622793e2862d8163525175c10f9080909d43091d0df76f1a162830fd3a6a7e0b508166c39c909caca6983d5b0353b82a01f3aeb60090d117559038c08136b6495d5754d1493a9617031a4ea17fda8ba292e19242e20b42c78797782e463138ceaac01d3540cd1fec2c13c6b2656fe0950e4e9dd667617fa8def5dd1e582ed78b5731f8b0c818a48f02e18bea197441f3519ba5c43cda01894a7a1c06ec2f4626045278f4995961e258b61a66c7e9fdd0c6ca5124236fce1708542b7e1d2bf302507272fe8c034c85d25717744ee1ee5ec54943facd496877f827b171dbf81d2caf8416569dc0ece42682a0e0176300f96ac831d1aaac1261a6fef34608bbb4a21befbcdd8c2ef7a6baccf5ec7ea685a504dcc64a80b14649b26cf990dd737c8009ebe144b43ac5b7caea68c0bee075e3c5dd8355a401310db15da91ff867e8cc7888835a6f7dab062d339b05b6c80597615c92c91295df4a2935924e83c710900597656da2b6ed76ab280dd596cb21fc15d3a1335485e705bd8e40cc06f5e3679ba783253bad70f60120a796352cfa56f4395cc239f4e478ae88f091da5521e6c73ce4b1458f90ee826ea2503e42e6e150d6e1816e20fa9b3b7091dbced514236b053d7940078923e4668ca180889714cfce4caa870f922d5628bc8bf6366fa86b8f72805be4a6c5e23269434173feead63265e67d5ff709edf7f6a7dca1f0fe17a31e337a267f849555889c909c58106349dc86a7bde971430603f0a47db6348bca07dd9dfd833b98612ac5c221a90db6a3578a8e93769c9e1910843149d29680ff666282cc2af277362d53f7671b4e11988654db7a25056bc2dfb1c883c167686bc3881ff4c8331bfcfbfec6805e925e362d6afe25ccd8e25e2973b8cdb9638a956a4b50120995cc0e702cf925a8b75c3528075ac37317f9b087698fb375aa61bfaf1a737b2bbf9a19f3113bf46b698766f7f74d8a649421f67edd7045c8db90d840b63386727c4a1db350522a2243ea7afdeec4d6dd427a4d88d7af388b9fc21dc73b25341d2b797b71ada751545ea87475d20c99dd11efabc31d2791de421b2f810a6d738ede0c9caa2eea3d4d4693431db0bfcdd75a57f03b6084a90b44e39b0b3dcf1b9ce998743db270b01f31c3525570a88f5ea9f3ff7a758b41c1fd1c5dd48c30e31e300f34712855108660c7acb5077a1caa5c2dc4337334b166c3a7e00f4edf6d712cbae985c45315493f7f45bde0b93b2f17c7b68dcb965a1d71c8cc9020f7481fe5e06b0572141d3a3cf3197578bb8213f50d490f7d3995333481b7f20020aa803afa14401868fc241f11c688d9274530a0f771f3bdd3a4ab5ec8664a35e5d053c84a1db82f990e8f7f7fa4b1a6ffd54a468c5fe15ad135ce22bc4cb76d92c19b5c7d92faaedc4694907ca5b425f49e4e00458d30f14eb8edfca7567f3b26f2635b2cc193fde836a11ff2d0dc67075f69e7ea9d3ba9b82a578785d9dfbc1639dab5fa53d87b456457f66013ccc13ae523d56974df4e8592cbd6d23d12eeb9dd9ccbd22794bee4c45c8a872606870b5871ac643f1b90949f602c262009081dc9fab08d60867503a63e15cb3ea851e55b947fcb244962229a761a1a63da5543dca6ca56873c5690ab1854da22c1d430ac1624862b8c59ae3381c640ab52d94c87f1aefa6aa995fefad3e1629dcc2577694385bc1d0f9221ed342022009d5ab7d2c387dc03c98346a771283e690789286992ba8e295bf8eb3d684fb905215138703575f06b14cbd83e7f7d9569d9f8e07edbfe90c4e917d76582a518c68cd70e09cb3411d86c176003bed5b3e96c760d1593e2aafcea67cd38c7d071ad9f71bc09691d424c04e449ee98b5729ee0949d7932aed8451bd01d4dce965dde08da4037c81c79cd73b8b39915696f879d96ef79e6fac52be2dd76c2374cfa3a3738b688c0a89dacd8a5a5c8d169278d32c70d433b72ddd36626f168055d3ecfffc6d01fc5d06406527d76f674710186ad611edc45a71387177069739c80d7bf816b17fc59bec6f977b395ae9f4c8983904e135d51744bdd3eae28a0a8a3a61a318e04f262cf08b4818fa5b972826299e5233eb05c01f199f9848ef956fe8e40213347f20656af8ccd979c0331bbee559ea4fec660f3064e74f0313d35ec668db58098e313d5383bda81a469c5ab37e08ffe3e3c750c28d0742c1494ec2130bd0c624568f95d416314bf7b89f332bc104ea514abd485ca531c9c3a753c8727007922254d51bfea21b874057bf08d2c7bc89bece7c466e681e915b95a23612687c2a8107a6067373a27d1709f57db350a7eb452edd054b94d49b52cfc1ab08aca99f882bc7a27d1a45d7b28d081b286aaade4df0ec627aca4a6831983e4c98ef06d9b0342241fc888d58ffa1e02dbdcb90917c8e71d4b020ad0d9fdd956975e96f98be7d83986b4dd5bda2ab40655ac1f36ee3964abde3860e0f0d7afd8c0596810a1c5bd05a483125f61daec04690f686bac34f29a5b76feab39fd152fb1db36fb465c5682a72480cb8ea3620aae64066e8738b5377ded21951abaad892e5cc72bcae1b54f0eb2a057a01ecd751f42021b7480f88b416c4ad366ef1473c21e3e7a35a2d194bfb8b9bb2f23ccb0f4865369d06f258f9f9dd4f6187b00898d2193ea4f788ccf9e6213b9667b6084cb783b76bd98be46cfd55f07b566fd59998959afe3e45443b273762a05acc6aacddfd4ea025b4d006f3912d66324c328672f4f43e672e089433457f58bea758df2ef276cb354a1e7835756f18fddfe1411e8597ea9c3ff74a5a5662c0e45fd30ee5217f90a9001d2fb82a6f9ffd0ccd69bbf7aa266c366e885a19108701da9dc3c4970b22477845489f6e61f02972c713b9888da4a3989145e 2f55feadf897726274653be99e13ca6c506f5ab8fe46f26c148ee15954c486fa6bae35d024fefc5f0dd1ed008ae7070a1c478690bc84f10a05de4754b74b6311 S+L(vector-299)
-raw SNonCanonical ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bcd8014b68bfead559ff85c4fcc287912c98b880095db8f353b59730f678d8d2a S+2L
-raw SNonCanonical ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bedd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010 S=L
-raw SNonCanonical ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484beed3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010 S=L+1
-raw SNonCanonical ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff S=2^256-1
-raw SNonCanonical ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484b0000000000000000000000000000000000000000000000000000000000000020 S=2^253
-raw EquationFailed ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484becd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010 S=L-1
-raw EquationFailed ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484b0000000000000000000000000000000000000000000000000000000000000000 S=0
-raw EquationFailed ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484b0100000000000000000000000000000000000000000000000000000000000000 S=1
-raw PublicKeyNonCanonical edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:y=p+0,sign=0
-raw RNonCanonical ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7ff3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:y=p+0,sign=0
-raw PublicKeyNonCanonical edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:y=p+0,sign=1
-raw RNonCanonical ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 edfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:y=p+0,sign=1
-raw PublicKeyNonCanonical eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:y=p+1,sign=0
-raw RNonCanonical ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7ff3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:y=p+1,sign=0
-raw PublicKeyNonCanonical eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:y=p+1,sign=1
-raw RNonCanonical ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 eefffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:y=p+1,sign=1
-raw PublicKeyNonCanonical efffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:y=p+2,sign=0
-raw RNonCanonical ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 efffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7ff3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:y=p+2,sign=0
-raw PublicKeyNonCanonical efffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:y=p+2,sign=1
-raw RNonCanonical ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 effffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:y=p+2,sign=1
-raw PublicKeyNonCanonical f0ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:y=p+3,sign=0
-raw RNonCanonical ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 f0ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7ff3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:y=p+3,sign=0
-raw PublicKeyNonCanonical f0ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:y=p+3,sign=1
-raw RNonCanonical ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 f0fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:y=p+3,sign=1
-raw PublicKeyNonCanonical f1ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:y=p+4,sign=0
-raw RNonCanonical ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 f1ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7ff3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:y=p+4,sign=0
-raw PublicKeyNonCanonical f1ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:y=p+4,sign=1
-raw RNonCanonical ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 f1fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:y=p+4,sign=1
-raw PublicKeyNonCanonical f2ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:y=p+5,sign=0
-raw RNonCanonical ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 f2ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7ff3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:y=p+5,sign=0
-raw PublicKeyNonCanonical f2ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:y=p+5,sign=1
-raw RNonCanonical ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 f2fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:y=p+5,sign=1
-raw PublicKeyNonCanonical f3ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:y=p+6,sign=0
-raw RNonCanonical ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 f3ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7ff3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:y=p+6,sign=0
-raw PublicKeyNonCanonical f3ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:y=p+6,sign=1
-raw RNonCanonical ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 f3fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:y=p+6,sign=1
-raw PublicKeyNonCanonical f4ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:y=p+7,sign=0
-raw RNonCanonical ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 f4ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7ff3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:y=p+7,sign=0
-raw PublicKeyNonCanonical f4ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:y=p+7,sign=1
-raw RNonCanonical ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 f4fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:y=p+7,sign=1
-raw PublicKeyNonCanonical f5ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:y=p+8,sign=0
-raw RNonCanonical ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 f5ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7ff3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:y=p+8,sign=0
-raw PublicKeyNonCanonical f5ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:y=p+8,sign=1
-raw RNonCanonical ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 f5fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:y=p+8,sign=1
-raw PublicKeyNonCanonical f6ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:y=p+9,sign=0
-raw RNonCanonical ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 f6ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7ff3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:y=p+9,sign=0
-raw PublicKeyNonCanonical f6ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:y=p+9,sign=1
-raw RNonCanonical ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 f6fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:y=p+9,sign=1
-raw PublicKeyNonCanonical f7ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:y=p+10,sign=0
-raw RNonCanonical ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 f7ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7ff3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:y=p+10,sign=0
-raw PublicKeyNonCanonical f7ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:y=p+10,sign=1
-raw RNonCanonical ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 f7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:y=p+10,sign=1
-raw PublicKeyNonCanonical f8ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:y=p+11,sign=0
-raw RNonCanonical ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 f8ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7ff3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:y=p+11,sign=0
-raw PublicKeyNonCanonical f8ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:y=p+11,sign=1
-raw RNonCanonical ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 f8fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:y=p+11,sign=1
-raw PublicKeyNonCanonical f9ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:y=p+12,sign=0
-raw RNonCanonical ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 f9ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7ff3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:y=p+12,sign=0
-raw PublicKeyNonCanonical f9ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:y=p+12,sign=1
-raw RNonCanonical ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 f9fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:y=p+12,sign=1
-raw PublicKeyNonCanonical faffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:y=p+13,sign=0
-raw RNonCanonical ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 faffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7ff3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:y=p+13,sign=0
-raw PublicKeyNonCanonical faffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:y=p+13,sign=1
-raw RNonCanonical ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 fafffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:y=p+13,sign=1
-raw PublicKeyNonCanonical fbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:y=p+14,sign=0
-raw RNonCanonical ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 fbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7ff3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:y=p+14,sign=0
-raw PublicKeyNonCanonical fbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:y=p+14,sign=1
-raw RNonCanonical ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 fbfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:y=p+14,sign=1
-raw PublicKeyNonCanonical fcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:y=p+15,sign=0
-raw RNonCanonical ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 fcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7ff3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:y=p+15,sign=0
-raw PublicKeyNonCanonical fcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:y=p+15,sign=1
-raw RNonCanonical ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 fcfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:y=p+15,sign=1
-raw PublicKeyNonCanonical fdffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:y=p+16,sign=0
-raw RNonCanonical ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 fdffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7ff3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:y=p+16,sign=0
-raw PublicKeyNonCanonical fdffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:y=p+16,sign=1
-raw RNonCanonical ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 fdfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:y=p+16,sign=1
-raw PublicKeyNonCanonical feffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:y=p+17,sign=0
-raw RNonCanonical ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 feffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7ff3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:y=p+17,sign=0
-raw PublicKeyNonCanonical feffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:y=p+17,sign=1
-raw RNonCanonical ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 fefffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:y=p+17,sign=1
-raw PublicKeyNonCanonical ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:y=p+18,sign=0
-raw RNonCanonical ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7ff3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:y=p+18,sign=0
-raw PublicKeyNonCanonical ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:y=p+18,sign=1
-raw RNonCanonical ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:y=p+18,sign=1
-raw PublicKeyNonCanonical 0100000000000000000000000000000000000000000000000000000000000080 ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:x=0,sign=1,y=1
-raw RNonCanonical ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 0100000000000000000000000000000000000000000000000000000000000080f3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:x=0,sign=1,y=1
-raw PublicKeyNonCanonical ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:x=0,sign=1,y=p-1
-raw RNonCanonical ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 ecfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:x=0,sign=1,y=p-1
-raw PublicKeyNotOnCurve 0200000000000000000000000000000000000000000000000000000000000000 ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:off-curve,y=2,sign=0
-raw RNotOnCurve ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 0200000000000000000000000000000000000000000000000000000000000000f3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:off-curve,y=2,sign=0
-raw PublicKeyNotOnCurve 0200000000000000000000000000000000000000000000000000000000000080 ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:off-curve,y=2,sign=1
-raw RNotOnCurve ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 0200000000000000000000000000000000000000000000000000000000000080f3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:off-curve,y=2,sign=1
-raw PublicKeyNotOnCurve 0700000000000000000000000000000000000000000000000000000000000000 ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:off-curve,y=7,sign=0
-raw RNotOnCurve ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 0700000000000000000000000000000000000000000000000000000000000000f3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:off-curve,y=7,sign=0
-raw PublicKeyNotOnCurve 0700000000000000000000000000000000000000000000000000000000000080 ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:off-curve,y=7,sign=1
-raw RNotOnCurve ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 0700000000000000000000000000000000000000000000000000000000000080f3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:off-curve,y=7,sign=1
-raw PublicKeyNotOnCurve 0800000000000000000000000000000000000000000000000000000000000000 ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:off-curve,y=8,sign=0
-raw RNotOnCurve ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 0800000000000000000000000000000000000000000000000000000000000000f3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:off-curve,y=8,sign=0
-raw PublicKeyNotOnCurve 0800000000000000000000000000000000000000000000000000000000000080 ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:off-curve,y=8,sign=1
-raw RNotOnCurve ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 0800000000000000000000000000000000000000000000000000000000000080f3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:off-curve,y=8,sign=1
-raw PublicKeyNotOnCurve 0b00000000000000000000000000000000000000000000000000000000000000 ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:off-curve,y=11,sign=0
-raw RNotOnCurve ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 0b00000000000000000000000000000000000000000000000000000000000000f3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:off-curve,y=11,sign=0
-raw PublicKeyNotOnCurve 0b00000000000000000000000000000000000000000000000000000000000080 ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:off-curve,y=11,sign=1
-raw RNotOnCurve ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 0b00000000000000000000000000000000000000000000000000000000000080f3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:off-curve,y=11,sign=1
-raw PublicKeyNotOnCurve 0c00000000000000000000000000000000000000000000000000000000000000 ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:off-curve,y=12,sign=0
-raw RNotOnCurve ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 0c00000000000000000000000000000000000000000000000000000000000000f3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:off-curve,y=12,sign=0
-raw PublicKeyNotOnCurve 0c00000000000000000000000000000000000000000000000000000000000080 ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:off-curve,y=12,sign=1
-raw RNotOnCurve ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 0c00000000000000000000000000000000000000000000000000000000000080f3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:off-curve,y=12,sign=1
-raw PublicKeyNotOnCurve 0d00000000000000000000000000000000000000000000000000000000000000 ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:off-curve,y=13,sign=0
-raw RNotOnCurve ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 0d00000000000000000000000000000000000000000000000000000000000000f3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:off-curve,y=13,sign=0
-raw PublicKeyNotOnCurve 0d00000000000000000000000000000000000000000000000000000000000080 ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:off-curve,y=13,sign=1
-raw RNotOnCurve ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 0d00000000000000000000000000000000000000000000000000000000000080f3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:off-curve,y=13,sign=1
-raw PublicKeyNotOnCurve 1100000000000000000000000000000000000000000000000000000000000000 ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:off-curve,y=17,sign=0
-raw RNotOnCurve ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 1100000000000000000000000000000000000000000000000000000000000000f3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:off-curve,y=17,sign=0
-raw PublicKeyNotOnCurve 1100000000000000000000000000000000000000000000000000000000000080 ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:off-curve,y=17,sign=1
-raw RNotOnCurve ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 1100000000000000000000000000000000000000000000000000000000000080f3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:off-curve,y=17,sign=1
-raw PublicKeyNotOnCurve 1400000000000000000000000000000000000000000000000000000000000000 ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:off-curve,y=20,sign=0
-raw RNotOnCurve ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 1400000000000000000000000000000000000000000000000000000000000000f3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:off-curve,y=20,sign=0
-raw PublicKeyNotOnCurve 1400000000000000000000000000000000000000000000000000000000000080 ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:off-curve,y=20,sign=1
-raw RNotOnCurve ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 1400000000000000000000000000000000000000000000000000000000000080f3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:off-curve,y=20,sign=1
-raw PublicKeyNotOnCurve ebffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:off-curve,y=p-2,sign=0
-raw RNotOnCurve ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 ebffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7ff3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:off-curve,y=p-2,sign=0
-raw PublicKeyNotOnCurve ebffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:off-curve,y=p-2,sign=1
-raw RNotOnCurve ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 ebfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:off-curve,y=p-2,sign=1
-raw PublicKeySmallOrder 0100000000000000000000000000000000000000000000000000000000000000 ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:small-order(1)
-raw RSmallOrder ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 0100000000000000000000000000000000000000000000000000000000000000f3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:small-order(1)
-raw PublicKeySmallOrder ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:small-order(2)
-raw RSmallOrder ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7ff3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:small-order(2)
-raw PublicKeySmallOrder 0000000000000000000000000000000000000000000000000000000000000000 ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:small-order(4)
-raw RSmallOrder ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 0000000000000000000000000000000000000000000000000000000000000000f3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:small-order(4)
-raw PublicKeySmallOrder 0000000000000000000000000000000000000000000000000000000000000080 ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:small-order(4)
-raw RSmallOrder ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 0000000000000000000000000000000000000000000000000000000000000080f3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:small-order(4)
-raw PublicKeySmallOrder 26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05 ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:small-order(8)
-raw RSmallOrder ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05f3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:small-order(8)
-raw PublicKeySmallOrder 26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc85 ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:small-order(8)
-raw RSmallOrder ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc85f3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:small-order(8)
-raw PublicKeySmallOrder c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:small-order(8)
-raw RSmallOrder ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037af3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:small-order(8)
-raw PublicKeySmallOrder c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac03fa ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a A:small-order(8)
-raw RSmallOrder ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac03faf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a R:small-order(8)
-raw PublicKeyNonCanonical eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f ed28b708c5a494 eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7ff3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a order:A-noncanonical+R-noncanonical
-raw PublicKeySmallOrder 26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05 ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bedd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010 order:A-small+S>=L
-raw RSmallOrder ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05edd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010 order:R-small+S>=L
-raw RNotOnCurve ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 0200000000000000000000000000000000000000000000000000000000000000edd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010 order:R-off-curve+S>=L
-raw EquationFailed ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a49400 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a message+0x00
-raw EquationFailed ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a4 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a message-truncated
-raw EquationFailed 9e252eb73eea3044cadc07adb5ba8b2b6e360579b59420a5d28acee0b95cd28f ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a other-key
-raw EquationFailed ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 e927543c8896aa9a52665fa5b406510c433aa206b9113930c60ab1ff3ccc0b0ff3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a other-R
-raw EquationFailed ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b08e ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d7298048cbf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a negated-R
-raw EquationFailed ef26c02445d02aa4ba9449edd797b7db4bc1fd23e7b2bc649953ae1f8c30b00e ed28b708c5a494 6ec95fa70f442f2996511bf1ecb97096468927eb7046a8cd76e434d72980484bf3d828fc563889a5f2be6d090f35bbe8c88b880095db8f353b59730f678d8d0a negated-A
-raw EquationFailed 2b27e4b6de649c58975ac262cf10106e3a926ffd04289910b1376ef5ba8485f0 ec6eab54108d850fbd298e6f4c3f126a 93472d1a03313c7a1aff3bb367c6ac26a93914fe2c3cd0678a70c5a1ac7f5d4990ecd7ed253428aecbb712e9daefb735b8850fdb59cfedd834f95be7dce2300e mixed-order-key,k%8=7
-raw ok 2b27e4b6de649c58975ac262cf10106e3a926ffd04289910b1376ef5ba8485f0 bf1c9ac7ed9b09fd1f2f12fe30699972 53301e962af396ffd5ec9ea453e13a99c3f4bd7b1ae073be152cd18a0dced72cc22e8db6dcf34722d69a719062af877383985ec055608247b4caaa2b38b1d209 mixed-order-key,k%8=0
+raw SNonCanonical 6aa013d6acb847425f94aa2c83f1ec11f927e66029deb11c9cea61bcd85a84ae - ff9c08a3a93aa2120255c2b6a69dc2dacefa4bc3f9dfa2d13551faf2b2595135a968fb75eba28aa1454fca56d6a4e1ce603dafb3656912ffddb2fae283537619 S+L(vector-0)
+raw SNonCanonical 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705ae6a66068122229e9fc328a15bed974057cc22d2281fdc2c80ce6d7b3b24e241b S+L(vector-7)
+raw SNonCanonical 1f23f80ebcdc43f77f33eec80670b5c061095175a8fd973745667aeca640a5d2 f4d9272c0148725f3ed51f3e7eeaf2cc2e3c54f7d7195309a75a734cfc0981ba77c982cf17df0c443931b7f5290e52b2aaca0c040e1cb352777174b92f89307e d08868dbd7b87cacc2ed436b39e272021b0c70e7c2f7f9cbc3b0a8b87b67a2ce2764621d8c47c88dd36806c495569677404b436449da4fb83efc6ce5e4669f1d S+L(vector-64)
+raw SNonCanonical fdc3004672ea5effc7115af7dcea50bb1a4f5696101efab60d9ed423bb5e2f94 1258cc84ce23341a7518e7e9d196b273b8863aff5f8bcf6298fcc3069d88a4ce9d2bc92f6c5e33aba3049e28426b0e897e280bfdc6a43c3df08d7e674bbac4220c5d973b8452afa55f88d795c571cf5cbc12dd2115d16fe207e1c65328e4e9d3141e9b719d70168ce5f3f3b1d4091800b1dadb44678756ebf9e4a111c822faab75e1c1ce61e9b0626d2b30481540f0ae5a7918ec0de8ac397ec71b2da0e2e0e355a8452054d33e8a1a4690a65e178d02894720d0ef085eb376ecac08d6bafd308b461dea7bbbe3b7e5347fd53c68d95495f32781f9e12be6c621f428f8c74d5de03f42fa0b8842b2811a67c0fdde03d22a084b98e37a9ca5490e17f29a6b9b 58189fe6ae2ee3527d68798d1b90900bc4ac3345eb52847a11ec811cd1c325c0c845443c2adf905f5bc7f9fa67adb26ae538aa21149e5785292bb0c61da2b610 S+L(vector-255)
+raw SNonCanonical b26055fab8576e5f7976c6bfc7106a312b93b98f55c484460a1223cf024a3512 962f10a90b174a2188b1fd53f022ff9a3399fd41836723ddb312f5b72eb46d768df33277f4f1b9bb589a7b0fb3d757fc9842f1e230bbf9245afbc5e217bb7caebed3df6df1cc5b891a5cb6811049d2fbe8e7484534e1b5a93d8c0335330eddbba068be7adea343f0ea05a64d6261e2fff5d3d8e30da2f4c5677fd95ae29cc76af2abe7d008410d91876564bfe866337c49438f0f18b1b73a0f8e1d0f825b8942d9833a3a93001c21f7734482696d019c88b7782ccb0ded60283e696153d60fc8a1fdbd90ff04671f218fed7277de9e6ce964a0d5dde978d1daf1862259257ae340ede1dddbd2f391a3f50d382da55be2513bfb05fae081c5048db19afb861560b62824253feab0f2eb96df1544f4368d083f28a35a51e8f81ba67e310f941d5c24b3c5dd4ed8bcf32b0f7d603cc21c9fc39a22ef8b2811027c951f775f873ee4b27cd56c96e74f2b543ba1efde740176f6698cc1aad59fd89322e329665c59565ce1d8f16423285d563221f225535fc0c5da34d3a22fb5237bc9a08f2e8a7e25f1a32ee43d7b4b4a5b3b13f741980d088332a441dfb959054c32acbcae34a2b341793e339c61c6c5d6f30745e21bdb37f9320f154fbec80526402af65435c0e6f6aab7f8eeb10eef8c5b216e1210c729a9e3ae5feeda40c56937781cb4192d71f7aa53429c68cc421337a89163b531f93666558530424b47e9949a2fe18c9c223b147140ecc194aff9033e81e2ae3eca8f593d6e9341c76d522a5b32a89bfe933af0869729db72c8ae42f57bcb82a1bb7ad333409c51235b4ff8984fd06907c9359a5075dbaeebd44c13da63d2daa30d31358210d2354f9e5e9800aaca53ed8dda0e05931f6af2707101cf5d1706aed4934db93ee2a6a50d9438f458aacdbe6f3f715a17752a3f0137c5446b1d81f1ec1738a118fe518a110212bc8adf81b6448249232f811ee5f81a81db14ddfa17157b228283914b040c9100633bc86001b5e9b165f1d20759b02442d98038fac7f378420840ce264b012c5ba1cbc1f734f32ebc76b1da901de495830fba8c78a41e634c3ebc01a9004d67667be2b44b2c1e3d16b366c09030c55399b8cda0a1cad58d82d24560a5e3160ef6e3a8f39a5cb3a6ed8647e3cfc5a04f77990038311577ced4ad2de6113f02dc2ad85f1003572b52fff6d987759ccde68e621269d90f63a8b4dd027615c882ff564647388c35dbad44b439617ff6f742efa1d7a2219825764dcdedcf96b8c5fb20a455c176b3118326ea77a9980258334f9fc34f682382b073f4a174f25608dc62e66c19482b6f3bfcc3b07a075e8df34a42a891f68125bd695690c894ee1db8bd116ca4b39b0a3155b78c7ad15c43f9708d5d72f2f7d7328b7c2abce8766b3686382bd63ce804330efb2e8c185118cf9f0ffe4e01ca9e80835506f6fee4a939addf718c65fd56b1796999f395baf9c26b6be38eeda0ec948070b09c814ca6a37c4e9e02062129522d050a830c7dd590f3af3c178d54924d6bb5383d9d46bc7787a3979d6f6930b8d2a89cea25ec0bba15b000b391cdacf745959addee72c60e75d15e584d229ab42ed963566c01ef7ad0a9b383448fad128ffe2c926c4a56b628b5e46bcb0eb905a5873c86c5bfb3bd3acc5a9a423151a756e21700a02a1675e3a8e99ed81bf9273b484abe7230b51abb825eada5505d6ac55c6403f5005f05ace7be86198a01f397c20e229b9438e92c5259f5f7aade95bf9ac81c60ce5dbb47a4adfb654871944c9165adef146230ee50706cafbda86ef2d37eda3fa483dced870598b24778a35ab709ee4bce27a018e349388b9c40ea8bd53d803ae1b68a3f0994ec61d4e4810ed603ebfe31ed7bd7ed12202e748e5e2ae50fa87d0d14ea8f7d1c74ea4439e3d3216f7a28e07e32452762f3f90ae3fa37dedc5b010f12bb4295478135a0c88aefb33433452118130ba29b6f7ff9093df94d762f5b5c2af7c4a6a861a958a1b909bd87cadc4ab7d211907d30dbaa54651a169c0fec93df443a1ecd70d3805d35b92e2c22e76ef7c7fe7c22a33e16005457abd69749f7f51ab6104e1116cacb295da43b2613168303dbd8c3d4866cfe6cfbd5ed99d6825b06153b13b9d78a7cecb3803389f07f38ce0acef2d712ae06e158bc5feff0d18c5ce343ee98a5a490a47799b154a98ddfb5e4f4fa7d9a915284793563d179e80beab8b99e401ad1e1610fc48f4a459e4507fd3edc6fc9aff833d7db4f05f491048557a4eed85c7af7a73daeab4aabbed3b50b555dd5901046069766b10f80d91677d8c513962c25e88cc2a1f2f479c9e70cf389ace5e480203b25bcf3f6854c44f33341d37c1522e00fe37a678b492f83fa669e89ab115061c1d636c0df64aad5a205c964839b2825922bac236edfbdbab9c59d846873e67064e0a75dbcaab1fd971a3c3f9b9edd93ec40effc42bca9e246ba8f6f40aa05b495178da21476d51d87052d2554a312ac34dd51e368bac85a19df77f265c821bf0e5a5945e96f6106e2ccc637b9e76fd5cd2e8eb95ac94d91c2cc44f62a286e4c4af83804ef89a719c5f9756b5a4882326ca3978867bad4856ef5d342892e9cc0ba4759efb3d9ed6f68ce8bf6d8579c3616a5a0aff41b75637967b94a1223bc42c800e576ee8bd49311c1fda2861246d5b15888c03093b7796e1c04072f72823079c28d536d7600876e628ff561bf36e3d7fa0c274461881ce9f6850f314ff708b56569a44a789e93777bfadacab51ff1044db68d3d7b947702b443a4f13292943262e08d5db05d07de5705cb052a9bae94cb264f8869aa8a17626bd723361f574c7e96d86bb7670960bd5b7e806f570df7d0360591eb9463895c9e66866718ab0f315164606cd13f321d728991f82dea7c07faff66a5c9c1dddb05f6bd19141b2e7909daf5d46376f49cd2066753d154a6cc733693f7ccf62db956b2aefc22a40d23759aa3321ddbf294cca5c0f5fc1bc3211c1a08809fb1d8f152eea8a66a0163f50a9c217b241ebd8d9ffec7d5a3e59b3cba0bfcdd2b76d7403888c91bd1f049d957a6d0cf74d8b0a5478610daf07c33aca73a7ceb2098e7dcaa1cef69a9262134853f77d6ae7a187edcc39999d8dae1f665d4c4177209ed9d696d0c8e8fd5c99f7638bc2d66de15a47b262808ccd8e1cf84b7fa5d3c57ed4452a6a17b3383b718fe728626f75e3202f02c0ca34ef79ef0cc6e365d3fd55b8bd58e17395e41763a00501add73a0f950605e7ea1a5334ace5a82669836603936cf3d3b49be2280185878a13734f8be74b4f3dd5f607da3fc388f2bc2b0c67dd94f24008a7574a89a546c7ff05d73de768ac9050002c4c45dca5c709cddb7a713bafddfcb7a8703bab7f21fd24bf7a7f34fa01ae9fe88cac7bfb9408b6316e2aa3ba315d2bc9898cac5561b9eed5f827edce16ed1642af2ad3b822aa60bf94277a659305575e1ae795631d51464def3fb0a0278308a43a644fa805f5afde7602ed266a59e3f42c948ce6be2293a5846ed6626804bfbf813737261a5cfb924e60102d8c505cebb82ec1d669231b80955fb862c9860a048fdadd1bcbd7b4e27c6b953fb60ec12bc55230b26c1f0dfc5949179cb2a76af11f419bbb84e62ae2f0cb12b57ab3a1c0ab5d520a3c229d517092d07ca413843ce3a7e306015cb0e74f729b5c85a92e2c5c79aa834e3c0097ee5f1f8cdbd3cca197d017a3d81789d5a743f4ca7171024c24348d304b4c6d56e6613588436c7a33176fab54b0231295538a4b97bf24c2e7ee0d13ce054a4e00250d3c1ee23fdfc5a2527f448eea8f4e8d73317848288217841b292c3a433a8c5b524e31b41e4464796a828c51af05f57bad6e6bba0c13323a37480ae778cf70f350f85d1177d7ce4ab36e5ea8f33f0077d6348404f18402e4a2d1799cb66940ed89f74947759837c469449167efb05dade6184ec441546fab6a767d16425ac8597bc9b9f53997158cf69c4ca043568784d36d2696d1f254c97d3f8023e05a33e50f6be07086651eab41b48b84fb68f77fcb4d287b9d1b8a320e34fd0734a29bb9a41c6974ee02fa9832b8694042aab1c8b72455280846d6e2ad8ebfac04f32ddeb160311c1cc279be42617c8497f55b1b489f8e1f77e536b1254142d736708854fd32eba9180dbb33cc028c3be628f3eb9c5dc9aa9b5765744f6a2969b6e55eb25f948609e7c015b9ce24167605854c4ae7c5ddd68fe7d04f8b2db90878c9577f90bec4ad28fa15ddefa4370c341948bc111dc7c2c01072294a3a3347385054a3af6afe861886f2c4f0e77fcff67a16196d3a26abaaf75f41136e563294de7711ece125f1fb3cb80a6dec3e30330b6526105b226dac7ff28aea57dff14d9534bcf891777631ab9cf3f2ff82c4afd8ade2c930d259bc24754ee21c61b0a0b0124e956c0aca59a27e7172b58132530b7e12cce9bb8fbe1d910b6ee10920e2e8e3230ca1beaed5b904a98533fe6a0afb9636e23fda83bad3f75356f3d3df9040b9b2228da2f01bfefff8616e46e1762d69251f58e30e42c2c1de54dbccd5619744e13b061c0e2861b40e7cf3efc20122e61f521f9ab513d773346a94cf14bfc6519acf87c886fafec0ddd1a9b54326ef788f534134a4e86a6ca002c817ccfbed445cf1e63144e34ca74224156a337a066a376736b14cd27753ddc0a5dbc9f27e1ac07d384225df424752c532ae76aec93113d4cee01c456e60d0614273d84ad5bcc80014809cc7bb449a4af9fa393a31c88a3c828d493eb753f82d8ad7f04ea178c1099c6a00eab61d2f814d42a4d0a9bd8e2b4b2e4ffea79aa52ce0a880642f759c539fcf13b3cee782eb6caaedc52e85fd352bdbce628a1519bb91a6b5a5ead715c589c8dbd64d83e93af5b429107a0047d45dcfad0d5df295429734303ffda77bed528d89809d17a9be17f0454091eac0e6cebe8e1ed9bc32ff524edb9865a6b16fe287373026164476d9fb104b4a9add54bdc32e0fa65efbffcd875731a19189e8652e2bfa541ffabdafbff2f850665f2e67f5e5cdc8d83f2f0063f56bc33b8b3801cdd8e0eecd2600e9d76b5c9158a58688a24252b2c64b7ef2bc0ef30ad41c000edf683ce019689dad91d7a7357492b980cbb106693f4ef91832e401ed8b15de7eb8103c67212104076e99837f00d816cf597ed44dbfe17c0d48df9b6b8a388d24cd2c3f31a7d00498f83d69c0413ed4f36ded60ed6d1904ee54f552124f2bcb3544a8f7a54043ca49095c22c029a4f192fee180c783e66fa1e98397c13c44a2d8dfeb1de8161fd57c4dee17d1416a9922f30130ff32072cab8c1eb66d08ecc2a16e015b1364207101c7c2328ba75c57e90a70eae12ce5ec9547a24b851d78e37b13be73164ea0c27edfa55ad314ab37081e4f55af9b353cfe98a3c6e473b2d89fab5c443f90f1a11eef087569033716d4e5145ca5890873f53edf12354af3b49b52336d03b4325c790b35f67136d573357189386cfa3d2effa09859091beb961b666f1db8e80e3ebb97e6f4bed3887fe53cfa20fa452be36668cf7ba1b60852c2367b543b84f2ab0d7ef0c7ce89241651efa1b1b37699b278b808c16ff1d1420859354630292149606bfff6211d7746b77d4deedfa402d993442bf7c7d472b3b5c4925ccc0eb5cf9c92df2dca7f805698206dd5dc3dad8c3153c91a33431a494c81f92ec0bd81708c38105ade27e5dc95638d5d57accb205c9f612c3bb776b21ad8bec1e3bd8aff915fa3f82f997c375d226f5815090a0b5dcfde15fa0e9fe855f4d07879342 4b9008666bc3ed0581adb6c7d342a0b932259c04d275c4a24540379ef6237eb28bb2ab7fe1765888c81c50ab9284c8e3330b2c2fe642e4de35766d8a06b04811 S+L(vector-299)
+raw SNonCanonical 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705ad37a56c52c853b41d3cf81b89cd3531a7cc22d2281fdc2c80ce6d7b3b24e242b S+2L
+raw SNonCanonical 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705aedd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010 S=L
+raw SNonCanonical 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705aeed3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010 S=L+1
+raw SNonCanonical 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705affffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff S=2^256-1
+raw SNonCanonical 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705a0000000000000000000000000000000000000000000000000000000000000020 S=2^253
+raw EquationFailed 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705aecd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010 S=L-1
+raw EquationFailed 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705a0000000000000000000000000000000000000000000000000000000000000000 S=0
+raw EquationFailed 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705a0100000000000000000000000000000000000000000000000000000000000000 S=1
+raw PublicKeyNonCanonical edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:y=p+0,sign=0
+raw RNonCanonical 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7ff9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:y=p+0,sign=0
+raw PublicKeyNonCanonical edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:y=p+0,sign=1
+raw RNonCanonical 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 edfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:y=p+0,sign=1
+raw PublicKeyNonCanonical eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:y=p+1,sign=0
+raw RNonCanonical 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7ff9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:y=p+1,sign=0
+raw PublicKeyNonCanonical eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:y=p+1,sign=1
+raw RNonCanonical 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 eefffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:y=p+1,sign=1
+raw PublicKeyNonCanonical efffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:y=p+2,sign=0
+raw RNonCanonical 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 efffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7ff9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:y=p+2,sign=0
+raw PublicKeyNonCanonical efffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:y=p+2,sign=1
+raw RNonCanonical 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 effffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:y=p+2,sign=1
+raw PublicKeyNonCanonical f0ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:y=p+3,sign=0
+raw RNonCanonical 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 f0ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7ff9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:y=p+3,sign=0
+raw PublicKeyNonCanonical f0ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:y=p+3,sign=1
+raw RNonCanonical 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 f0fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:y=p+3,sign=1
+raw PublicKeyNonCanonical f1ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:y=p+4,sign=0
+raw RNonCanonical 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 f1ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7ff9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:y=p+4,sign=0
+raw PublicKeyNonCanonical f1ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:y=p+4,sign=1
+raw RNonCanonical 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 f1fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:y=p+4,sign=1
+raw PublicKeyNonCanonical f2ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:y=p+5,sign=0
+raw RNonCanonical 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 f2ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7ff9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:y=p+5,sign=0
+raw PublicKeyNonCanonical f2ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:y=p+5,sign=1
+raw RNonCanonical 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 f2fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:y=p+5,sign=1
+raw PublicKeyNonCanonical f3ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:y=p+6,sign=0
+raw RNonCanonical 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 f3ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7ff9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:y=p+6,sign=0
+raw PublicKeyNonCanonical f3ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:y=p+6,sign=1
+raw RNonCanonical 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 f3fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:y=p+6,sign=1
+raw PublicKeyNonCanonical f4ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:y=p+7,sign=0
+raw RNonCanonical 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 f4ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7ff9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:y=p+7,sign=0
+raw PublicKeyNonCanonical f4ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:y=p+7,sign=1
+raw RNonCanonical 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 f4fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:y=p+7,sign=1
+raw PublicKeyNonCanonical f5ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:y=p+8,sign=0
+raw RNonCanonical 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 f5ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7ff9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:y=p+8,sign=0
+raw PublicKeyNonCanonical f5ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:y=p+8,sign=1
+raw RNonCanonical 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 f5fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:y=p+8,sign=1
+raw PublicKeyNonCanonical f6ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:y=p+9,sign=0
+raw RNonCanonical 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 f6ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7ff9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:y=p+9,sign=0
+raw PublicKeyNonCanonical f6ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:y=p+9,sign=1
+raw RNonCanonical 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 f6fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:y=p+9,sign=1
+raw PublicKeyNonCanonical f7ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:y=p+10,sign=0
+raw RNonCanonical 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 f7ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7ff9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:y=p+10,sign=0
+raw PublicKeyNonCanonical f7ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:y=p+10,sign=1
+raw RNonCanonical 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 f7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:y=p+10,sign=1
+raw PublicKeyNonCanonical f8ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:y=p+11,sign=0
+raw RNonCanonical 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 f8ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7ff9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:y=p+11,sign=0
+raw PublicKeyNonCanonical f8ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:y=p+11,sign=1
+raw RNonCanonical 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 f8fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:y=p+11,sign=1
+raw PublicKeyNonCanonical f9ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:y=p+12,sign=0
+raw RNonCanonical 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 f9ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7ff9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:y=p+12,sign=0
+raw PublicKeyNonCanonical f9ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:y=p+12,sign=1
+raw RNonCanonical 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 f9fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:y=p+12,sign=1
+raw PublicKeyNonCanonical faffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:y=p+13,sign=0
+raw RNonCanonical 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 faffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7ff9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:y=p+13,sign=0
+raw PublicKeyNonCanonical faffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:y=p+13,sign=1
+raw RNonCanonical 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 fafffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:y=p+13,sign=1
+raw PublicKeyNonCanonical fbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:y=p+14,sign=0
+raw RNonCanonical 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 fbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7ff9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:y=p+14,sign=0
+raw PublicKeyNonCanonical fbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:y=p+14,sign=1
+raw RNonCanonical 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 fbfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:y=p+14,sign=1
+raw PublicKeyNonCanonical fcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:y=p+15,sign=0
+raw RNonCanonical 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 fcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7ff9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:y=p+15,sign=0
+raw PublicKeyNonCanonical fcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:y=p+15,sign=1
+raw RNonCanonical 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 fcfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:y=p+15,sign=1
+raw PublicKeyNonCanonical fdffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:y=p+16,sign=0
+raw RNonCanonical 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 fdffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7ff9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:y=p+16,sign=0
+raw PublicKeyNonCanonical fdffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:y=p+16,sign=1
+raw RNonCanonical 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 fdfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:y=p+16,sign=1
+raw PublicKeyNonCanonical feffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:y=p+17,sign=0
+raw RNonCanonical 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 feffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7ff9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:y=p+17,sign=0
+raw PublicKeyNonCanonical feffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:y=p+17,sign=1
+raw RNonCanonical 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 fefffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:y=p+17,sign=1
+raw PublicKeyNonCanonical ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:y=p+18,sign=0
+raw RNonCanonical 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7ff9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:y=p+18,sign=0
+raw PublicKeyNonCanonical ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:y=p+18,sign=1
+raw RNonCanonical 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:y=p+18,sign=1
+raw PublicKeyNonCanonical 0100000000000000000000000000000000000000000000000000000000000080 d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:x=0,sign=1,y=1
+raw RNonCanonical 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 0100000000000000000000000000000000000000000000000000000000000080f9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:x=0,sign=1,y=1
+raw PublicKeyNonCanonical ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:x=0,sign=1,y=p-1
+raw RNonCanonical 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 ecfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:x=0,sign=1,y=p-1
+raw PublicKeyNotOnCurve 0200000000000000000000000000000000000000000000000000000000000000 d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:off-curve,y=2,sign=0
+raw RNotOnCurve 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 0200000000000000000000000000000000000000000000000000000000000000f9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:off-curve,y=2,sign=0
+raw PublicKeyNotOnCurve 0200000000000000000000000000000000000000000000000000000000000080 d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:off-curve,y=2,sign=1
+raw RNotOnCurve 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 0200000000000000000000000000000000000000000000000000000000000080f9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:off-curve,y=2,sign=1
+raw PublicKeyNotOnCurve 0700000000000000000000000000000000000000000000000000000000000000 d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:off-curve,y=7,sign=0
+raw RNotOnCurve 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 0700000000000000000000000000000000000000000000000000000000000000f9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:off-curve,y=7,sign=0
+raw PublicKeyNotOnCurve 0700000000000000000000000000000000000000000000000000000000000080 d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:off-curve,y=7,sign=1
+raw RNotOnCurve 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 0700000000000000000000000000000000000000000000000000000000000080f9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:off-curve,y=7,sign=1
+raw PublicKeyNotOnCurve 0800000000000000000000000000000000000000000000000000000000000000 d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:off-curve,y=8,sign=0
+raw RNotOnCurve 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 0800000000000000000000000000000000000000000000000000000000000000f9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:off-curve,y=8,sign=0
+raw PublicKeyNotOnCurve 0800000000000000000000000000000000000000000000000000000000000080 d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:off-curve,y=8,sign=1
+raw RNotOnCurve 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 0800000000000000000000000000000000000000000000000000000000000080f9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:off-curve,y=8,sign=1
+raw PublicKeyNotOnCurve 0b00000000000000000000000000000000000000000000000000000000000000 d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:off-curve,y=11,sign=0
+raw RNotOnCurve 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 0b00000000000000000000000000000000000000000000000000000000000000f9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:off-curve,y=11,sign=0
+raw PublicKeyNotOnCurve 0b00000000000000000000000000000000000000000000000000000000000080 d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:off-curve,y=11,sign=1
+raw RNotOnCurve 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 0b00000000000000000000000000000000000000000000000000000000000080f9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:off-curve,y=11,sign=1
+raw PublicKeyNotOnCurve 0c00000000000000000000000000000000000000000000000000000000000000 d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:off-curve,y=12,sign=0
+raw RNotOnCurve 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 0c00000000000000000000000000000000000000000000000000000000000000f9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:off-curve,y=12,sign=0
+raw PublicKeyNotOnCurve 0c00000000000000000000000000000000000000000000000000000000000080 d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:off-curve,y=12,sign=1
+raw RNotOnCurve 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 0c00000000000000000000000000000000000000000000000000000000000080f9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:off-curve,y=12,sign=1
+raw PublicKeyNotOnCurve 0d00000000000000000000000000000000000000000000000000000000000000 d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:off-curve,y=13,sign=0
+raw RNotOnCurve 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 0d00000000000000000000000000000000000000000000000000000000000000f9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:off-curve,y=13,sign=0
+raw PublicKeyNotOnCurve 0d00000000000000000000000000000000000000000000000000000000000080 d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:off-curve,y=13,sign=1
+raw RNotOnCurve 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 0d00000000000000000000000000000000000000000000000000000000000080f9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:off-curve,y=13,sign=1
+raw PublicKeyNotOnCurve 1100000000000000000000000000000000000000000000000000000000000000 d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:off-curve,y=17,sign=0
+raw RNotOnCurve 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 1100000000000000000000000000000000000000000000000000000000000000f9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:off-curve,y=17,sign=0
+raw PublicKeyNotOnCurve 1100000000000000000000000000000000000000000000000000000000000080 d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:off-curve,y=17,sign=1
+raw RNotOnCurve 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 1100000000000000000000000000000000000000000000000000000000000080f9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:off-curve,y=17,sign=1
+raw PublicKeyNotOnCurve 1400000000000000000000000000000000000000000000000000000000000000 d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:off-curve,y=20,sign=0
+raw RNotOnCurve 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 1400000000000000000000000000000000000000000000000000000000000000f9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:off-curve,y=20,sign=0
+raw PublicKeyNotOnCurve 1400000000000000000000000000000000000000000000000000000000000080 d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:off-curve,y=20,sign=1
+raw RNotOnCurve 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 1400000000000000000000000000000000000000000000000000000000000080f9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:off-curve,y=20,sign=1
+raw PublicKeyNotOnCurve ebffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:off-curve,y=p-2,sign=0
+raw RNotOnCurve 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 ebffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7ff9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:off-curve,y=p-2,sign=0
+raw PublicKeyNotOnCurve ebffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:off-curve,y=p-2,sign=1
+raw RNotOnCurve 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 ebfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:off-curve,y=p-2,sign=1
+raw PublicKeySmallOrder 0100000000000000000000000000000000000000000000000000000000000000 d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:small-order(1)
+raw RSmallOrder 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 0100000000000000000000000000000000000000000000000000000000000000f9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:small-order(1)
+raw PublicKeySmallOrder ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:small-order(2)
+raw RSmallOrder 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7ff9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:small-order(2)
+raw PublicKeySmallOrder 0000000000000000000000000000000000000000000000000000000000000000 d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:small-order(4)
+raw RSmallOrder 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 0000000000000000000000000000000000000000000000000000000000000000f9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:small-order(4)
+raw PublicKeySmallOrder 0000000000000000000000000000000000000000000000000000000000000080 d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:small-order(4)
+raw RSmallOrder 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 0000000000000000000000000000000000000000000000000000000000000080f9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:small-order(4)
+raw PublicKeySmallOrder 26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05 d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:small-order(8)
+raw RSmallOrder 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05f9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:small-order(8)
+raw PublicKeySmallOrder 26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc85 d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:small-order(8)
+raw RSmallOrder 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc85f9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:small-order(8)
+raw PublicKeySmallOrder c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:small-order(8)
+raw RSmallOrder 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:small-order(8)
+raw PublicKeySmallOrder c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac03fa d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b A:small-order(8)
+raw RSmallOrder 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac03faf9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b R:small-order(8)
+raw PublicKeyNonCanonical eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f d07b392d322b42 eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7ff9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b order:A-noncanonical+R-noncanonical
+raw PublicKeySmallOrder 26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05 d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705aedd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010 order:A-small+S>=L
+raw RSmallOrder 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05edd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010 order:R-small+S>=L
+raw RNotOnCurve 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 0200000000000000000000000000000000000000000000000000000000000000edd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010 order:R-off-curve+S>=L
+raw EquationFailed 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b4200 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b message+0x00
+raw EquationFailed 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b message-truncated
+raw EquationFailed 2ece339029512080a53cf0b0fd035e43322371e1fb499a12bfb9dc5d82fae15e d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b other-key
+raw EquationFailed 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 1297a62545ac4dc498987ee582dcbb38407a6e71f9e0790be9c89810f30763b6f9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b other-R
+raw EquationFailed 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6698 d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f70daf9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b negated-R
+raw EquationFailed 7877ff2b331d6440a3f1b800e638e8174b2793f0402b0bc39a222689402f6618 d07b392d322b42 d3876430ffa52d837128e6562dcec65af67e9850e069246bc6b7b91b8c4f705af9d26a0bf8be169126969272dfdf95f07bc22d2281fdc2c80ce6d7b3b24e240b negated-A
+raw EquationFailed 72ec63d3f5af2d9d2e1f997d039a9a602af7c0d6aedefa326a1bd413a55ede6e b80816ea9fdc0e7bd3baa188bd1531fc dec7bb49f43a9f96e40be6f45f938d8fb6b3f6e235e29e28ee9d9a0b6f2c9cb8e6f1fe70c59641369a1b01fc245e3309bb9e3936a38e8559f7c0d935e31dae04 mixed-order-key,k%8=7
+raw ok 72ec63d3f5af2d9d2e1f997d039a9a602af7c0d6aedefa326a1bd413a55ede6e fdbc90acc39b2bccf9f779126783f76c d73f711daf3f11c2b5949c9d62ba70d16546ea6f42c84768c91ed8c767c795529e9cd1616b96535c549d1551c8108935e8ca54411b0b143dccd7719309b6560d mixed-order-key,k%8=0
