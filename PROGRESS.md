@@ -1,6 +1,6 @@
 # Origin OS progress
 
-**3.4% of 1,728 requirements are done.** Done is the only state that counts as complete.
+**3.3% of 1,735 requirements are done.** Done is the only state that counts as complete.
 
 A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of an accepted ADR.
 
@@ -8,11 +8,11 @@ A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of a
 
 | State | Requirements | Share |
 |---|--:|--:|
-| Done | 58 | 3.4% |
-| Built | 402 | 23.3% |
+| Done | 58 | 3.3% |
+| Built | 409 | 23.6% |
 | In progress | 284 | 16.4% |
-| Not started | 984 | 56.9% |
-| **Total** | **1,728** | **100.0%** |
+| Not started | 984 | 56.7% |
+| **Total** | **1,735** | **100.0%** |
 
 ## What the states mean
 
@@ -27,8 +27,8 @@ A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of a
 
 | Environment | Requirements |
 |---|--:|
-| The development host | 239 |
-| An emulator (QEMU) | 181 |
+| The development host | 241 |
+| An emulator (QEMU) | 186 |
 | A virtual machine on a real processor | 284 |
 | Physical hardware | 0 |
 | No evidence yet | 1,024 |
@@ -44,7 +44,7 @@ Each milestone counts the requirements that [`docs/ROADMAP.md`](docs/ROADMAP.md)
 | M2. CPU and memory | built | 44 | 0.0% | 75.0% | 22.7% | 2.3% |
 | M3. SMP and scheduler | partial | 109 | 0.9% | 46.8% | 30.3% | 22.0% |
 | M4. Processes and IPC | partial | 141 | 0.7% | 69.5% | 17.0% | 12.8% |
-| M5. Storage | partial | 116 | 0.0% | 42.2% | 17.3% | 40.5% |
+| M5. Storage | partial | 123 | 0.0% | 45.5% | 16.3% | 38.2% |
 | M6. Native runtime | partial | 141 | 0.0% | 14.2% | 29.8% | 56.0% |
 | M7. Native packaging | not started | 80 | 2.5% | 3.7% | 13.8% | 80.0% |
 | M8. Native graphics | not started | 105 | 0.0% | 14.3% | 1.9% | 83.8% |
@@ -96,8 +96,8 @@ Each specification, standard and protocol the project relies on, with the requir
 | NVM Express Base 2.4 | 16 | 0.0% | 50.0% | 12.5% | 37.5% |
 | NVM Express NVM Command Set 1.3 | 3 | 0.0% | 66.7% | 33.3% | 0.0% |
 | NVM Express over PCIe Transport 1.4 | 7 | 0.0% | 85.7% | 0.0% | 14.3% |
-| Intel Virtualization Technology for Directed I/O (VT-d) 5.20 | 33 | 0.0% | 90.9% | 0.0% | 9.1% |
-| AMD I/O Virtualization Technology (IOMMU), document 48882 3.11 | 33 | 0.0% | 90.9% | 0.0% | 9.1% |
+| Intel Virtualization Technology for Directed I/O (VT-d) 5.20 | 40 | 0.0% | 92.5% | 0.0% | 7.5% |
+| AMD I/O Virtualization Technology (IOMMU), document 48882 3.11 | 40 | 0.0% | 92.5% | 0.0% | 7.5% |
 | USB4 v2.0, November 2025 edition | 11 | 0.0% | 0.0% | 0.0% | 100.0% |
 | USB Type-C and USB Power Delivery Power Delivery 3.3 version 1.0; Type-C: the relevant revisions | 3 | 0.0% | 0.0% | 0.0% | 100.0% |
 | Thunderbolt 4 and 5 (not public; Intel licence required) | 3 | 0.0% | 0.0% | 0.0% | 100.0% |
@@ -305,7 +305,7 @@ The requirements of each accepted ADR, one for each of its decisions.
 | ADR-0004: Virtual address-space layout, higher-half kernel and KASLR | 11 | 0.0% | 81.8% | 18.2% | 0.0% |
 | ADR-0005: Process ABI, capability handles and IPC | 89 | 0.0% | 67.4% | 10.1% | 22.5% |
 | ADR-0006: OriginFS v0, the native filesystem on-disk format | 7 | 0.0% | 0.0% | 71.4% | 28.6% |
-| ADR-0007: DMA isolation and interrupt remapping with the IOMMU (Intel VT-d and AMD-Vi) | 28 | 0.0% | 96.4% | 0.0% | 3.6% |
+| ADR-0007: DMA isolation and interrupt remapping with the IOMMU (Intel VT-d and AMD-Vi) | 35 | 0.0% | 97.1% | 0.0% | 2.9% |
 | ADR-0008: Dense CPU indexes for per-CPU state; APIC IDs only as addresses | 14 | 7.1% | 92.9% | 0.0% | 0.0% |
 | ADR-0009: Hardware target scope and the first test machines | 9 | 0.0% | 11.1% | 11.1% | 77.8% |
 | ADR-0010: An early console that does not need a 16550 at 0x3F8 | 10 | 0.0% | 100.0% | 0.0% | 0.0% |
@@ -793,7 +793,7 @@ Named in CLAUDE.md §17. §17 baseline: S17-09. Implemented in: `framekernel`.
 </details>
 
 <details>
-<summary>SP-11. Intel Virtualization Technology for Directed I/O (VT-d) 5.20: 33 requirements</summary>
+<summary>SP-11. Intel Virtualization Technology for Directed I/O (VT-d) 5.20: 40 requirements</summary>
 
 Named in ADR-0007. §17 baseline: none. Implemented in: `framekernel`, `origin-frame`.
 
@@ -827,6 +827,13 @@ Named in ADR-0007. §17 baseline: none. Implemented in: `framekernel`, `origin-f
 | A07-R4: What an IVMD's flags give | built |
 | A07-R5: Which devices an IVMD covers | built |
 | A07-R6: A never-map type-20h IVMD applies to every device in the system | built |
+| A07-P1: The I/O APIC's DeviceID comes from its IVRS special device entry | built |
+| A07-P2: Its device table entry remaps through a table of its own | built |
+| A07-P3: The IRTE's index is the pin's vector, in the I/O APIC's own table | built |
+| A07-P4: The redirection entry stays in compatibility format | built |
+| A07-P5: Only edge-triggered pins are routed | built |
+| A07-P6: A PCI function that shares a special device's DeviceID is refused | built |
+| A07-P7: The boot proof's step 4 lends the I/O APIC's table to another DeviceID | built |
 | S32-06: Support: DMA. | built |
 | S32-07: Support: Intel VT-d. | built |
 | S32-09: Support: Interrupt remapping. | built |
@@ -836,7 +843,7 @@ Named in ADR-0007. §17 baseline: none. Implemented in: `framekernel`, `origin-f
 </details>
 
 <details>
-<summary>SP-12. AMD I/O Virtualization Technology (IOMMU), document 48882 3.11: 33 requirements</summary>
+<summary>SP-12. AMD I/O Virtualization Technology (IOMMU), document 48882 3.11: 40 requirements</summary>
 
 Named in ADR-0007. §17 baseline: none. Implemented in: `framekernel`, `origin-frame`.
 
@@ -870,6 +877,13 @@ Named in ADR-0007. §17 baseline: none. Implemented in: `framekernel`, `origin-f
 | A07-R4: What an IVMD's flags give | built |
 | A07-R5: Which devices an IVMD covers | built |
 | A07-R6: A never-map type-20h IVMD applies to every device in the system | built |
+| A07-P1: The I/O APIC's DeviceID comes from its IVRS special device entry | built |
+| A07-P2: Its device table entry remaps through a table of its own | built |
+| A07-P3: The IRTE's index is the pin's vector, in the I/O APIC's own table | built |
+| A07-P4: The redirection entry stays in compatibility format | built |
+| A07-P5: Only edge-triggered pins are routed | built |
+| A07-P6: A PCI function that shares a special device's DeviceID is refused | built |
+| A07-P7: The boot proof's step 4 lends the I/O APIC's table to another DeviceID | built |
 | S32-06: Support: DMA. | built |
 | S32-08: Support: AMD IOMMU. | built |
 | S32-09: Support: Interrupt remapping. | built |
@@ -1724,7 +1738,7 @@ The milestone, feature-area and specification tables, with the number of require
 | M2. CPU and memory | 44 | 0 | 33 | 10 | 1 |
 | M3. SMP and scheduler | 109 | 1 | 51 | 33 | 24 |
 | M4. Processes and IPC | 141 | 1 | 98 | 24 | 18 |
-| M5. Storage | 116 | 0 | 49 | 20 | 47 |
+| M5. Storage | 123 | 0 | 56 | 20 | 47 |
 | M6. Native runtime | 141 | 0 | 20 | 42 | 79 |
 | M7. Native packaging | 80 | 2 | 3 | 11 | 64 |
 | M8. Native graphics | 105 | 0 | 15 | 2 | 88 |
@@ -1764,8 +1778,8 @@ The milestone, feature-area and specification tables, with the number of require
 | NVM Express Base 2.4 | 16 | 0 | 8 | 2 | 6 |
 | NVM Express NVM Command Set 1.3 | 3 | 0 | 2 | 1 | 0 |
 | NVM Express over PCIe Transport 1.4 | 7 | 0 | 6 | 0 | 1 |
-| Intel Virtualization Technology for Directed I/O (VT-d) 5.20 | 33 | 0 | 30 | 0 | 3 |
-| AMD I/O Virtualization Technology (IOMMU), document 48882 3.11 | 33 | 0 | 30 | 0 | 3 |
+| Intel Virtualization Technology for Directed I/O (VT-d) 5.20 | 40 | 0 | 37 | 0 | 3 |
+| AMD I/O Virtualization Technology (IOMMU), document 48882 3.11 | 40 | 0 | 37 | 0 | 3 |
 | USB4 v2.0, November 2025 edition | 11 | 0 | 0 | 0 | 11 |
 | USB Type-C and USB Power Delivery Power Delivery 3.3 version 1.0; Type-C: the relevant revisions | 3 | 0 | 0 | 0 | 3 |
 | Thunderbolt 4 and 5 (not public; Intel licence required) | 3 | 0 | 0 | 0 | 3 |

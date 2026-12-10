@@ -3475,3 +3475,45 @@ TASKS item 297's start on GitHub's Mac came to the Founder session, which chose 
 - **Built** by lane A in TASKS item 297, on `claude/lane-a-t297`. Not on `main`.
 - **Performance cost** (ADR-0018 V3): none on any scheduler path, by construction. The change is in the proof's own code, and it reads nothing new.
 - **Where it is written:** ADR-0020's note of 2026-12-10 under S23; rows A20-S14 and A20-S23 name it.
+
+### AMD-Vi's routing of I/O APIC pins (item 533): decided by the Founder session, 2026-12-10
+
+TASKS item 296's contract (lane A's `t296-contract.md`, 2026-12-10) came to the Founder session, which ruled on its six questions on your behalf (item 440).
+
+| # | Question | Answer |
+|---|---|---|
+| 533, answered | Under AMD-Vi no I/O APIC pin is routed, so the keyboard's IRQ 1 is "not supported" there: how are the pins routed through AMD-Vi, and how is it shown (Q1 to Q6)? | **As recommended, Q1 to Q6, with conditions F1 to F6** |
+
+- **The answers:**
+    1. Q1: the IRTE's index is the pin's vector, in an interrupt table of the I/O APIC's own DeviceID, taken from its IVRS special device entry. An allocator was refused.
+    2. Q2: a level-triggered pin is refused, with its reason. Its end of interrupt would need RqEoi and the vector mapped back to the pin.
+    3. Q3: a PCI function that shares a special device's DeviceID, by its own or by its alias, is refused attach and interrupts. The pin route goes ahead.
+    4. Q4: the boot proof's step 4 lends the I/O APIC's table to another DeviceID, and no PIT interrupt may arrive.
+    5. Q5: a run under KVM on a control branch, `ci-control/t296`, which the coordinating session pushes once after the identifier scan. It never lands and is never deleted.
+    6. Q6: an amendment to ADR-0007, and a dated note on ADR-0022 I5.
+- **The conditions:**
+    - **F1.** The redirection entry's destination 0 does name a real target: APIC ID 0 is usually the boot processor. Under IntCtl 10b the IOMMU takes the destination from the IRTE. Were the entry ever not remapping, its message would reach APIC ID 0 with 0x41 or 0x45, vectors the kernel handles. This goes in the code's comment, the amendment and threat T18.
+    - **F2.** Each device table entry changes in one 64-bit write. Then the entries and the interrupt tables of both DeviceIDs are invalidated, ending with COMPLETION_WAIT, before the 100 ms window opens. After the return, the lent DeviceID's whole 256-bit entry must read back equal to what it held before, and the line says so. Control C296-8 leaves that DeviceID remapping after the return, and the read-back catches it.
+    - **F3.** If no DeviceID qualifies, step 4 fails with its reason. It is never skipped, and never "not measured".
+    - **F4.** T18 records the forged requester ID window as a limit for hardware qualification, and the hand-over says which builds run the pin proof.
+    - **F5.** The amendment says where the pass bits come from (the IVRS's DTE setting byte), which ones QEMU's setting leaves, and what passing NMI, INIT and ExtInt messages would mean. The proof's first line reads the pass bits back.
+    - **F6.** The amendment and I5's note are drafted as files, with the code's hand-over.
+- **F2's reading, the Founder session's, 2026-12-10.** Lane A found that blocking the I/O APIC's own entry for step 4's window would drop a key's interrupt and stop the keyboard controller for the rest of the boot, since IRQ 1 is routed before the proof. So step 4 takes form (a): the I/O APIC's own entry remaps through a second table, a copy without the pin's IRTE, while the original is lent. Its claim is the source check itself: the I/O APIC's messages are served only by its own DeviceID's table, which lacks the pin's IRTE, while a table that holds it present hangs off another DeviceID. With these conditions:
+    - the copy is made, compared and switched in under the pin-routing lock, and no route changes while the table is lent;
+    - the I/O APIC's entry is restored, with its 256-bit read-back;
+    - control C296-9: a copy that keeps the pin's IRTE fails the proof;
+    - the second table is never freed, and its size (4 KiB) is stated;
+    - after the restore, the copy's IRTEs are cleared, and both DeviceIDs' entries and tables are invalidated with COMPLETION_WAIT;
+    - F4 widened: the lent table holds the keyboard's IRTE 69 as well, so T18 names vectors 0x45 and 0x41;
+    - the pin's route, its rewrite and its release always name the original table, never the copy.
+
+  The relayed reading reached lane A late. Lane A had built to it from the coordinating session's notes, then checked the code against the relayed text. For "no route changes", it added a guard: while a table is lent, no IRTE of it and neither DeviceID's entry is written, and step 4 shows a rewrite refused.
+- **The code's read, the Founder session's, 2026-12-10.** It read the code under item 440 and accepted it in substance, with lane A's departures from the contract, on three conditions:
+    - **R1.** A lend or return that fails part-way keeps the lend's guard, unless both entries are known written back and invalidated. Control C296-11 shows it.
+    - **R2.** Neither the keyboard's route nor the pin proof may claim a compatibility-format route where the IOMMU remaps: each refuses, and the proof fails. Control C296-7 shows it.
+    - **R3.** This entry's wording.
+
+  Under F6 it accepted Amendment 3, with one sentence added for R1, and the note on I5 as drafted.
+- **Built** by lane A in TASKS item 296, on `claude/lane-a-t296`. Not on `main`.
+- **Performance cost** (ADR-0018 V3): none after boot. IRQ 1 under AMD-Vi takes the one IRTE lookup every MSI already takes. The I/O APIC's table and the copy are 4 KiB each, kept for ever.
+- **Where it is written:** ADR-0007 Amendment 3 and a dated note on ADR-0022 I5, committed with the code; rows A07-A7, A22-I5, S24-05 and S32-08 name it; THREAT_MODEL_IOMMU T18. Lane A drafted this entry from the coordinating session's messages and notes, for that session to check. No person has reviewed it.
