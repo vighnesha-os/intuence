@@ -193,6 +193,55 @@ impl RemappableEntry {
     }
 }
 
+/// Compatibility format, low dword bit 11: the destination mode (0 physical).
+const LOGICAL: u32 = 1 << 11;
+
+/// A redirection entry for a pin whose interrupts an AMD IOMMU remaps (48882 §2.2.5 and Table
+/// 19; ADR-0007 I8 under AMD-Vi; TASKS item 296). AMD-Vi has no remappable format: the entry is
+/// in compatibility format, and the IOMMU takes the IRTE's index from the message's data bits
+/// 10:0, which are the entry's vector field and its delivery mode. So the vector field holds the
+/// index and the delivery mode is fixed (000b), and the index stays below 256. The kernel makes
+/// the index equal to the vector it delivers (owner item 533, Q1), so a vector below 16 is no
+/// index either.
+///
+/// The destination mode is physical and the destination 0. Under IntCtl 10b the IOMMU takes the
+/// destination from the IRTE, so the entry's is unused. Were the I/O APIC's device table entry
+/// ever not remapping, the message would reach APIC ID 0, usually the boot processor, with the
+/// index as its vector: one the kernel already handles (item 533, F1). Edge-triggered only (Q2):
+/// a level-triggered pin is not routed under AMD-Vi.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct IndexedEntry {
+    /// The IRTE's index in the I/O APIC's own interrupt table, and the vector it delivers.
+    pub index: u8,
+    /// The pin is active-low (else active-high).
+    pub active_low: bool,
+    pub masked: bool,
+}
+
+impl IndexedEntry {
+    /// The entry's `(low, high)` register values; `None` for an index below 16.
+    pub fn encode(&self) -> Option<(u32, u32)> {
+        (self.index >= 16)
+            .then(|| redirection_entry(self.index, 0, self.active_low, false, self.masked))
+    }
+
+    /// The entry read back from its `(low, high)` register values. `None` unless it is in
+    /// compatibility format with fixed delivery, physical destination mode, destination 0,
+    /// edge trigger, no reserved bit set and an index of 16 or more. The read-only status bits
+    /// (delivery status, remote IRR) are ignored.
+    pub fn decode(low: u32, high: u32) -> Option<Self> {
+        if high != 0 || low & (LOW_RESERVED | LOGICAL | DELIVERY_BITS | TRIGGER) != 0 {
+            return None;
+        }
+        let index = (low & 0xFF) as u8;
+        (index >= 16).then_some(Self {
+            index,
+            active_low: low & POLARITY != 0,
+            masked: low & MASK != 0,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -436,5 +485,70 @@ mod tests {
         assert!(level.agrees_with_irte(0x41, true));
         assert!(!level.agrees_with_irte(0x50, true));
         assert!(!level.agrees_with_irte(0x41, false));
+    }
+
+    /// TASKS item 296: under AMD-Vi the pin's entry is in compatibility format, its vector field
+    /// the IRTE's index, which equals the vector delivered; the IOMMU reads the index from data
+    /// bits 10:0 of the message the I/O APIC forms.
+    #[test]
+    fn an_indexed_entry_selects_the_irte_its_vector_names() {
+        let pit = IndexedEntry {
+            index: 0x41,
+            active_low: false,
+            masked: false,
+        };
+        let (low, high) = pit.encode().unwrap();
+        assert_eq!(
+            (low, high),
+            (0x41, 0),
+            "fixed, physical, destination 0, edge"
+        );
+        assert_eq!((low, high), redirection_entry(0x41, 0, false, false, false));
+        assert_eq!(IndexedEntry::decode(low, high), Some(pit));
+        for index in [16u8, 0x41, 0x45, 0xFF] {
+            for (active_low, masked) in [(false, false), (true, false), (false, true), (true, true)]
+            {
+                let e = IndexedEntry {
+                    index,
+                    active_low,
+                    masked,
+                };
+                let (low, high) = e.encode().unwrap();
+                assert_eq!(IndexedEntry::decode(low, high), Some(e));
+                // The read-only status bits are ignored.
+                assert_eq!(IndexedEntry::decode(low | 1 << 12 | 1 << 14, high), Some(e));
+                let m = message(low, high);
+                assert_eq!(crate::amdvi::msi_index(m), Some(u16::from(index)));
+                assert_eq!(m.address, 0xFEE0_0000, "destination 0, physical");
+            }
+        }
+    }
+
+    #[test]
+    fn indexed_entry_refusals() {
+        for index in [0u8, 1, 15] {
+            let e = IndexedEntry {
+                index,
+                active_low: false,
+                masked: false,
+            };
+            assert_eq!(e.encode(), None, "no vector below 16 is an index");
+            assert_eq!(IndexedEntry::decode(u32::from(index), 0), None);
+        }
+        let (low, high) = redirection_entry(0x41, 0, false, false, false);
+        assert!(IndexedEntry::decode(low, high).is_some());
+        // Another destination, logical mode, another delivery mode, level trigger, a reserved
+        // bit, remappable format: none is an indexed entry.
+        assert_eq!(IndexedEntry::decode(low, 1 << 24), None);
+        assert_eq!(IndexedEntry::decode(low | LOGICAL, high), None);
+        assert_eq!(
+            IndexedEntry::decode(low | delivery::LOWEST_PRIORITY << 8, high),
+            None
+        );
+        assert_eq!(IndexedEntry::decode(low | TRIGGER, high), None);
+        assert_eq!(IndexedEntry::decode(low | 1 << 17, high), None);
+        assert_eq!(IndexedEntry::decode(low, high | 1), None);
+        let (low, high) = PIT.encode().unwrap();
+        assert_eq!(IndexedEntry::decode(low, high), None);
     }
 }

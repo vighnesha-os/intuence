@@ -14,7 +14,7 @@
 //! (ADR-0022 KB7; never TCP), at five of the kernel's lines ([`TYPING`]): the sequence, x held for
 //! [`HOLD`] ms, control, alt and delete, y, which its holder leaves unread, and z, which its holder reads
 //! before the keyboard thread's round (TASKS item 289's U1). On a machine whose keyboard
-//! has nothing to prove (no 8042, or IRQ 1 not routed, as under AMD's IOMMU) the kernel prints none of
+//! has nothing to prove (no 8042, or IRQ 1 not routed) the kernel prints none of
 //! those lines, nothing is typed, and the boot is judged as `boot-test`'s own.
 
 use std::path::PathBuf;
@@ -223,29 +223,25 @@ mod tests {
     /// Whether the boot types is the machine's description, not the kernel's answer: on a machine that routes
     /// IRQ 1, the typed scenario expects every typed line and not the keyboard's "not supported", so a kernel
     /// that answered "not supported" there would fail on the first typed line it never printed, and xtask,
-    /// which types only at those lines, would type nothing. Only a machine described as unable to route IRQ 1
-    /// (AMD-Vi) drops the typed lines, and then expects the "not supported" answer in their place.
+    /// which types only at those lines, would type nothing. Both IOMMUs route IRQ 1 (AMD-Vi since TASKS item
+    /// 296), so both machines type; only one described without an 8042 drops the typed lines.
     #[test]
-    fn only_a_machine_that_cannot_route_irq_1_boots_without_typing() {
-        let typed = scenario(&Settings::default());
-        for line in markers() {
-            assert!(typed.markers.contains(&line), "{line:?}");
+    fn every_machine_that_routes_irq_1_boots_typing() {
+        for iommu in [crate::Iommu::Intel, crate::Iommu::Amd] {
+            let typed = scenario(&Settings {
+                iommu: iommu.clone(),
+                ..Settings::default()
+            });
+            for line in markers() {
+                assert!(typed.markers.contains(&line), "{iommu:?}: {line:?}");
+            }
+            assert!(
+                !typed
+                    .markers
+                    .iter()
+                    .any(|m| m.contains("keyboard: not supported")),
+                "{iommu:?}"
+            );
         }
-        assert!(
-            !typed
-                .markers
-                .iter()
-                .any(|m| m.contains("keyboard: not supported"))
-        );
-        let amd = scenario(&Settings {
-            iommu: crate::Iommu::Amd,
-            ..Settings::default()
-        });
-        assert!(!amd.markers.iter().any(|m| markers().contains(m)));
-        assert!(
-            amd.markers
-                .iter()
-                .any(|m| m.contains("keyboard: not supported: IRQ 1 is not routed"))
-        );
     }
 }

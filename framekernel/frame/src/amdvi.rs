@@ -726,6 +726,24 @@ pub fn msi_index(m: MsiMessage) -> Option<u16> {
     Some((m.data & 0x1FF) as u16)
 }
 
+/// The IRTE index of an I/O APIC pin under AMD-Vi (TASKS item 296; owner item 533, Q1 and
+/// Q2): the pin's vector, in the I/O APIC's own interrupt table. Its redirection entry stays in
+/// compatibility format with the index in its vector field and fixed delivery, so the message's
+/// data bits 10:8 are 0 and its bits 7:0 the index (Table 19, Figure 14). Refused: a vector below
+/// 16, which no redirection entry is given, and a level-triggered pin, whose end of interrupt
+/// needs RqEoi and the delivered vector mapped back to the pin (Table 20), which nothing builds yet.
+pub fn ioapic_pin_index(vector: u8, level: bool) -> Result<u16, &'static str> {
+    if level {
+        return Err(
+            "a level-triggered pin is not routed under AMD-Vi: its end of interrupt needs RqEoi and the vector mapped back to the pin, which nothing builds yet",
+        );
+    }
+    if vector < 16 {
+        return Err("vectors below 16 are reserved, and no redirection entry carries one");
+    }
+    Ok(u16::from(vector))
+}
+
 /// How much of the address space an IOMMU page invalidation covers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pages {
@@ -981,6 +999,27 @@ pub fn event_name(code: u8) -> &'static str {
 mod tests {
     use super::*;
     use std::collections::BTreeMap;
+
+    /// An I/O APIC pin's IRTE index is its vector, edge-triggered only (TASKS item 296, C296-5).
+    #[test]
+    fn a_level_triggered_pin_is_refused_under_amd_vi() {
+        assert_eq!(ioapic_pin_index(0x41, false), Ok(0x41));
+        assert_eq!(ioapic_pin_index(0x45, false), Ok(0x45));
+        assert_eq!(ioapic_pin_index(0xFF, false), Ok(0xFF));
+        assert_eq!(ioapic_pin_index(16, false), Ok(16));
+        assert!(ioapic_pin_index(0x41, true).is_err());
+        assert!(ioapic_pin_index(15, false).is_err());
+        assert!(ioapic_pin_index(0, false).is_err());
+        // The index selects the IRTE the redirection entry's message names: data bits 10:0.
+        for v in [16u8, 0x41, 0x45, 0xFF] {
+            let index = ioapic_pin_index(v, false).unwrap();
+            let m = MsiMessage {
+                address: INTERRUPT_HEAD,
+                data: u32::from(v),
+            };
+            assert_eq!(msi_index(m), Some(index));
+        }
+    }
 
     #[test]
     fn registers_and_capabilities_decode() {
