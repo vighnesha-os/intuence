@@ -3498,7 +3498,7 @@ TASKS item 296's contract (lane A's `t296-contract.md`, 2026-12-10) came to the 
     - **F4.** T18 records the forged requester ID window as a limit for hardware qualification, and the hand-over says which builds run the pin proof.
     - **F5.** The amendment says where the pass bits come from (the IVRS's DTE setting byte), which ones QEMU's setting leaves, and what passing NMI, INIT and ExtInt messages would mean. The proof's first line reads the pass bits back.
     - **F6.** The amendment and I5's note are drafted as files, with the code's hand-over.
-- **F2's reading, the Founder session's, 2026-12-10.** Lane A found that blocking the I/O APIC's own entry for step 4's window would drop a key's interrupt and stop the keyboard controller for the rest of the boot, since IRQ 1 is routed before the proof. So step 4 takes form (a): the I/O APIC's own entry remaps through a second table, a copy without the pin's IRTE, while the original is lent. Its claim is the source check itself: the I/O APIC's messages are served only by its own DeviceID's table, which lacks the pin's IRTE, while a table that holds it present hangs off another DeviceID. With it:
+- **F2's reading, the Founder session's, 2026-12-10.** Lane A found that blocking the I/O APIC's own entry for step 4's window would drop a key's interrupt and stop the keyboard controller for the rest of the boot, since IRQ 1 is routed before the proof. So step 4 takes form (a): the I/O APIC's own entry remaps through a second table, a copy without the pin's IRTE, while the original is lent. Its claim is the source check itself: the I/O APIC's messages are served only by its own DeviceID's table, which lacks the pin's IRTE, while a table that holds it present hangs off another DeviceID. With these conditions:
     - the copy is made, compared and switched in under the pin-routing lock, and no route changes while the table is lent;
     - the I/O APIC's entry is restored, with its 256-bit read-back;
     - control C296-9: a copy that keeps the pin's IRTE fails the proof;
@@ -3508,6 +3508,12 @@ TASKS item 296's contract (lane A's `t296-contract.md`, 2026-12-10) came to the 
     - the pin's route, its rewrite and its release always name the original table, never the copy.
 
   The relayed reading reached lane A late. Lane A had built to it from the coordinating session's notes, then checked the code against the relayed text. For "no route changes", it added a guard: while a table is lent, no IRTE of it and neither DeviceID's entry is written, and step 4 shows a rewrite refused.
+- **The code's read, the Founder session's, 2026-12-10.** It read the code under item 440 and accepted it in substance, with lane A's departures from the contract, on three conditions:
+    - **R1.** A lend or return that fails part-way keeps the lend's guard, unless both entries are known written back and invalidated. Control C296-11 shows it.
+    - **R2.** Neither the keyboard's route nor the pin proof may claim a compatibility-format route where the IOMMU remaps: each refuses, and the proof fails. Control C296-7 shows it.
+    - **R3.** This entry's wording.
+
+  Under F6 it accepted Amendment 3, with one sentence added for R1, and the note on I5 as drafted.
 - **Built** by lane A in TASKS item 296, on `claude/lane-a-t296`. Not on `main`.
 - **Performance cost** (ADR-0018 V3): none after boot. IRQ 1 under AMD-Vi takes the one IRTE lookup every MSI already takes. The I/O APIC's table and the copy are 4 KiB each, kept for ever.
-- **Where it is written:** ADR-0007 Amendment 3 and a dated note on ADR-0022 I5, both drafts with the hand-over, to land when accepted; rows A07-A7, A22-I5, S24-05 and S32-08 name it; THREAT_MODEL_IOMMU T18. Lane A drafted this entry from the coordinating session's messages and notes, for that session to check. No person other than you has reviewed it.
+- **Where it is written:** ADR-0007 Amendment 3 and a dated note on ADR-0022 I5, committed with the code; rows A07-A7, A22-I5, S24-05 and S32-08 name it; THREAT_MODEL_IOMMU T18. Lane A drafted this entry from the coordinating session's messages and notes, for that session to check. No person has reviewed it.

@@ -109,6 +109,16 @@ The secure attention key (§52, decision item 116) is the chord **Control, Alt a
 
 - **The controller translates.** Its start sets the translation bit, so that set 1 arrives, which `ps2.rs` decodes, in place of clearing it. K3's boot test shows which set arrives, since it sends known keys.
 - **The interrupt takes the route that exists.** The keyboard's interrupt (ISA IRQ 1, through any override the firmware's tables give) takes the same I/O APIC route as the kernel's other I/O APIC interrupts, which `irq.rs` proves with the timer's IRQ 0: once a VT-d unit remaps interrupts, a remappable entry through `iommu::route_ioapic_pin` (ADR-0007 I8), and before that, a compatibility-format entry. It takes no route of its own. Under AMD-Vi the I/O APIC's pins are not routed yet (`iommu::routes_ioapic_pins`), so there the keyboard's interrupt waits for that work; `boot-test`'s q35 machine has a VT-d unit.
+
+  *Note (2026-12-10; TASKS item 296; owner item 533, Q6).* AMD-Vi now routes the I/O APIC's pins (ADR-0007 Amendment 3):
+  - The keyboard's IRQ 1 goes through IRTE 69 of the I/O APIC's own interrupt table. 69 is its vector, 0x45, and the table belongs to the I/O APIC's DeviceID, taken from its IVRS special device entry.
+  - Its redirection entry stays in compatibility format, with that index in its vector field.
+  - `iommu::routes_ioapic_pins` is now true wherever interrupts are remapped, under either IOMMU.
+  - `ORIGIN_QEMU_IOMMU=amd boot-test` therefore runs the typed boot and types the same keys as the VT-d boot.
+  - The pin proof leaves IRQ 1 live. While its step 4 lends the I/O APIC's table to another DeviceID, the I/O APIC's own entry remaps through a copy of the table that keeps IRTE 69 (form (a) of item 533's F2).
+
+  The sentence above, "Under AMD-Vi the I/O APIC's pins are not routed yet …", described the state before that task.
+
 - **Its vector is fixed in the kernel's table of vectors,** `origin_frame::cpu`, as a constant of its own beside `NET_VECTOR` (`0x45` is the next free value on every branch on 2026-12-07). It goes to the boot processor, which alone touches the controller's ports. The handler reads at most one byte for each interrupt, and only while the status register says a byte is waiting. A byte that the status register marks as coming from the controller's second port, the mouse's, is never decoded as a key (KB4).
 - **The decoder maps to usages.** `ps2.rs` keeps its scan code tables and gains one table from its keys to page 0x07's usages. The extended (`E0`) forms are decoded as they are today. The Pause key's whole sequence becomes one key, Pause (`0x48`), from the published set-1 assignments that `ps2.rs` was written from. None of its bytes is read as another key. A byte or sequence it does not know becomes no event, and is counted. Its state stays bounded: the six-byte Pause sequence is the longest it holds (KB11).
 - **Repeats come from the keyboard.** A PS/2 keyboard sends a key's code again while it is held. The kernel sends a code for a key that is already down as kind 3. A USB keyboard does not repeat, so at M10 the kernel makes repeats itself, with the same kind, and the interface does not change.

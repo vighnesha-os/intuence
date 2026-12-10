@@ -8308,10 +8308,10 @@ Written by batch 13's lane D session on 2026-11-30: the session that wrote `onbf
 - **Review:** AI review: none so far. No person has reviewed this change.
 - **Known limits:** in TASKS item 298's entry.
 
-## TASKS item 296: AMD-Vi's routing of I/O APIC pins (owner item 533; ADR-0007 I8 and A7, its Amendment 3 (draft); ADR-0022 I5; CLAUDE.md §32, §56, §72; 2026-12-10)
+## TASKS item 296: AMD-Vi's routing of I/O APIC pins (owner item 533; ADR-0007 I8 and A7, its Amendment 3; ADR-0022 I5; CLAUDE.md §32, §56, §72; 2026-12-10)
 - **Modules:**
-  - **`origin-frame`:** `ivrs.rs`: `Ivrs::io_apic`, `is_special` and `function`, with four host tests. `amdvi.rs`: `ioapic_pin_index`, with a host test. `iommu.rs`: `PinEntry`, the pin functions under AMD-Vi, `pin_device`, `lend_pin_table` and `return_pin_table`. `iommu/amd.rs`: the pin route, its read-back, the spare DeviceID, the lend and the return, the copy's helpers, and the guard that keeps the lent table and both entries unchanged until the table returns.
-  - **`framekernel`:** `ioapic.rs`: `IndexedEntry`, with two host tests. `irq.rs`: the pin proof under AMD-Vi, steps 1, 3 and 4; the VT-d lines unchanged.
+  - **`origin-frame`:** `ivrs.rs`: `Ivrs::io_apic`, `is_special` and `function`, with four host tests. `amdvi.rs`: `ioapic_pin_index`, with a host test. `iommu.rs`: `PinEntry`, the pin functions under AMD-Vi, `pin_device`, `lend_pin_table` and `return_pin_table`. `iommu/amd.rs`: the pin route, its read-back, the spare DeviceID, the lend and the return, the copy's helpers, and the guard that keeps the lent table and both entries unchanged until the table returns, and is kept through a lend or a return that fails part-way.
+  - **`framekernel`:** `ioapic.rs`: `IndexedEntry`, with two host tests. `irq.rs`: the pin proof under AMD-Vi, steps 1, 3 and 4; the VT-d lines unchanged; the keyboard's route and the pin proof refusing where the IOMMU remaps and no pin is routed.
   - **`xtask`:** `main.rs`: `amd_iommu_markers`, `amd_pin_markers`, `kvm_markers`, `kvm_amd_pin_markers` and `is_pin_limit`, with host tests. `typed_keys.rs`: the module's doc and one test.
 - **Authoring agent:** lane A's side session (Claude Opus 5.5), 2026-12-10, on the contract the Founder session ruled under item 440 as owner item 533, and its reading of F2. Every line was written by that session (CLAUDE.md §3).
 - **Specifications:** AMD I/O Virtualization Technology (IOMMU) Specification, 48882 Rev 3.11, the owner's copy, read in memory (item 474: section numbers and paraphrase only, no text kept): §2.2.2.1 and Tables 7, 9 and 10; §2.2.2.2; §2.2.5 and Table 19; §2.2.5.1 and Table 20; §2.2.5.2; §2.4.1, §2.4.2 and §2.4.5; §2.5.3 and Table 44; §2.5.9 and Table 64; chapter 5, Tables 107 to 109. QEMU's behaviour only from the research ledger and from the boots.
@@ -8320,8 +8320,8 @@ Written by batch 13's lane D session on 2026-11-30: the session that wrote `onbf
 - **`unsafe`:** none added. The device table, the interrupt tables and the copy are written through the existing `Region` and `Page` accessors.
 - **Dependencies:** none added.
 - **Licensing:** MIT OR Apache-2.0 (the workspace's `license`). **Firmware and data:** the firmware's IVRS and MADT, read at boot; none shipped.
-- **Test evidence:** the host tests; controls C296-1 to C296-10; the gates; `ci-control/t296` under KVM. All in TASKS item 296's entry.
-- **Review:** AI review: none so far. No person has reviewed this change.
+- **Test evidence:** the host tests; controls C296-1 to C296-11; the gates; `ci-control/t296` under KVM. All in TASKS item 296's entry.
+- **Review:** AI review: the Founder session's read of the code at `97f5dab7` (2026-12-10, under item 440), accepted in substance with R1 to R3. No person has reviewed this change.
 - **Known limits:** in TASKS item 296's entry.
 
 ## TASKS item 289, K1: keys as usages, Pause whole, and the US layout above the kernel (ADR-0022 I3, I5, KB9 to KB11; owner items 501 to 510; CLAUDE.md §56, §72; 2026-12-07)
