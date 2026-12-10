@@ -919,8 +919,9 @@ pub(super) const PAGE_FIXES: &[(&[&str], Fix)] = &[
         },
     ),
     // The alpha page's row for an example that showed the wrong thing: with the full name it
-    // ran to 87 columns of the page's 80. "It did not show what it should" becomes "Its output
-    // was wrong", and the row keeps the name.
+    // ran to 87 columns of the page's 80. The row keeps its first sentence, and "The system
+    // went on" stands for the name: 72 columns. ("Wrong" is a word a failure page may not use:
+    // the package test's CALMING.)
     (
         &[
             "framekernel/src/alpha_page/tests.rs",
@@ -929,7 +930,7 @@ pub(super) const PAGE_FIXES: &[(&[&str], Fix)] = &[
         Fix {
             path: "",
             old: "FAILED. It did not show what it should. Intuence Operating System went on.",
-            new: "FAILED. Its output was wrong. Intuence Operating System went on.",
+            new: "FAILED. It did not show what it should. The system went on.",
             why: "the alpha page's row for a wrong output, within 80 columns",
         },
     ),
@@ -1022,7 +1023,7 @@ pub(super) const FIXES: &[Fix] = &[
     Fix {
         path: "framekernel/src/alpha_page.rs",
         old: "\"FAILED. It did not show what it should. <name> went on.\"",
-        new: "\"FAILED. Its output was wrong. <name> went on.\"",
+        new: "\"FAILED. It did not show what it should. The system went on.\"",
         why: "the alpha page's row for a wrong output, within 80 columns",
     },
     // The page's module must not hold the name it takes from the one constant (its test says so).
