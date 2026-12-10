@@ -219,6 +219,12 @@ pub(super) const BY_FUNCTION: &[ByFunction] = &[
         new: "\"TSTOEM7\"",
         files: SIX_BYTE_FILES,
     },
+    // The SPCR test table's 8-byte OEM table ID beside its OEM ID: TSTSPCR and a space.
+    ByFunction {
+        old: "slice(b\"ORIGINSP\")",
+        new: "slice(b\"TSTSPCR \")",
+        files: &["firmware/acpi/spcr/src/lib.rs"],
+    },
     ByFunction {
         old: "ORIGINFUZZTBL",
         new: "TSTOEMFUZZTBL",
@@ -886,6 +892,32 @@ pub(super) const PAGE_FIXES: &[(&[&str], Fix)] = &[
             why: "the last page's second row of text, within 80 columns",
         },
     ),
+    // Two kernel lines whose widest form, every figure at its cap, stays under the console's
+    // 160-byte line (the review's T66-R7) only if the longer `intuence-kernel:` prefix is paid
+    // for inside them: a word each, chosen from what no other reader of the log looks for.
+    // The calibration line, 161 bytes at its widest, gives "least" for "min".
+    (
+        &[
+            "framekernel/frame/src/apic.rs",
+            "developer-tools/xtask/src/package_test.rs",
+        ],
+        Fix {
+            path: "",
+            old: "); least ",
+            new: "); min ",
+            why: "the calibration line's least widths, within the console's 160 bytes",
+        },
+    ),
+    // The timer's count line, 160 bytes at its widest, says "spoilt" for "spoiled".
+    (
+        &["framekernel/frame/src/apic.rs"],
+        Fix {
+            path: "",
+            old: "us; spoiled: ",
+            new: "us; spoilt: ",
+            why: "the count line's spoiled edges, within the console's 160 bytes",
+        },
+    ),
 ];
 
 pub(super) const FIXES: &[Fix] = &[
@@ -930,6 +962,35 @@ pub(super) const FIXES: &[Fix] = &[
         old: "0x64b9_0f06_950b_5a55",
         new: "0x2cb4_a8d4_49ba_87e2",
         why: "the directory's interface ID, its known answer",
+    },
+    // The generator lists a crate's files in path order, and the new names sort differently:
+    // `intuence_…` before `lib.rs`, `system_…` and `vidl_rt.rs` after it.
+    Fix {
+        path: "developer-tools/oidl/tests/generated.rs",
+        old: "            \"lib.rs\",\n            \"vidl_rt.rs\",\n            \"intuence_fixture_other/mod.rs\",\n            \"intuence_fixture_other/other/client.rs\",\n            \"intuence_fixture_other/other/mod.rs\",\n            \"intuence_fixture_other/other/server.rs\",\n            \"intuence_fixture_other/types.rs\",\n            \"system_kernel/mod.rs\",\n            \"system_kernel/types.rs\",\n",
+        new: "            \"intuence_fixture_other/mod.rs\",\n            \"intuence_fixture_other/other/client.rs\",\n            \"intuence_fixture_other/other/mod.rs\",\n            \"intuence_fixture_other/other/server.rs\",\n            \"intuence_fixture_other/types.rs\",\n            \"lib.rs\",\n            \"system_kernel/mod.rs\",\n            \"system_kernel/types.rs\",\n            \"vidl_rt.rs\",\n",
+        why: "the generated crate's files, in the order the generator lists them",
+    },
+    // The start record's test: its first argument's 6 bytes are counted into the record's size
+    // and offsets, so it takes a word of the same length that names nothing.
+    Fix {
+        path: "runtime/abi/src/lib.rs",
+        old: "[b\"intuence\", b\"\", b\"seven b\"]",
+        new: "[b\"sample\", b\"\", b\"seven b\"]",
+        why: "the start record test's first argument, brand-free at its old length",
+    },
+    Fix {
+        path: "runtime/abi/src/lib.rs",
+        old: "first_arg + 10], b\"intuence\");",
+        new: "first_arg + 10], b\"sample\");",
+        why: "where the start record test finds its first argument",
+    },
+    // The count line's widest form in its test, where the string breaks before the word.
+    Fix {
+        path: "framekernel/frame/src/apic.rs",
+        old: "\n             spoiled: 99+ gap,",
+        new: "\n             spoilt: 99+ gap,",
+        why: "the count line's widest form, pinned in its test",
     },
     // The packer's test program: its read-only data keeps its 21 bytes (exe.rs counts them),
     // with a word that names nothing.

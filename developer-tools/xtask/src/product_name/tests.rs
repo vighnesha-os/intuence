@@ -497,13 +497,14 @@ fn the_directives_quoted_statements_wait_for_its_own_change() {
 
 #[test]
 fn the_package_tests_prefixes_grow_with_the_name() {
+    // The calibration line's sample takes the kernel's word for its least widths, a hand fix.
     let s = ".map(|m| m.get(..38).unwrap_or(m.as_str()))\n\"origin-kernel: x\"\n\
-             HALT_LINE.get(..38).unwrap(),\n";
+             HALT_LINE.get(..38).unwrap(),\n(limit 100); least 43\n";
     let out = renamed("developer-tools/xtask/src/package_test.rs", s);
     assert_eq!(
         out,
         ".map(|m| m.get(..40).unwrap_or(m.as_str()))\n\"intuence-kernel: x\"\n\
-         HALT_LINE.get(..40).unwrap(),\n"
+         HALT_LINE.get(..40).unwrap(),\n(limit 100); min 43\n"
     );
     assert_eq!(
         renamed("developer-tools/xtask/src/package_test.rs", &out),
