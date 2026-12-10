@@ -196,6 +196,7 @@ pub(crate) fn scenario(settings: &Settings) -> Scenario {
         picture: Some(Looks {
             during: &DURING,
             end: shows_last,
+            typed: &[],
         }),
         check: Some(check),
         built: Some(target()),

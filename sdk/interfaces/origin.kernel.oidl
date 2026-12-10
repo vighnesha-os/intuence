@@ -9,6 +9,7 @@
 //
 // Minor 0.9 is the sealed image's (TASKS item 244). The calls that make a process from one (TASKS
 // item 246) join it if no release carries 0.9 by then, and are a minor of their own otherwise.
+// Minor 0.10 is the keyboard's (ADR-0022 I1 to I3; TASKS item 289, K3).
 
 /// The Framekernel's system calls: what the kernel offers a process (ADR-0005).
 /// Everything here reaches a program only through origin.core (ADR-0011 N5); the numbers are
@@ -52,6 +53,9 @@ enum status: i64 {
     /// interface and major asked for (ADR-0005 C11), or a port holds no binding or packet for
     /// the object and key port_cancel names (ADR-0005 Amendment 7, F4).
     @since(0.4) not_found = -14;
+    /// The loan a keyboard handle was made for has ended: nothing is read through it after that
+    /// (ADR-0022 I1, I2).
+    @since(0.10) loan_ended = -15;
 }
 
 /// Handle rights (ADR-0005 P2). A right can be removed, never added.
@@ -107,6 +111,12 @@ const display_rights: rights = map;
 @since(0.9)
 const sealed_image_rights: rights = read | map | execute;
 
+/// The rights of a handle to the keyboard (ADR-0022 I1): its events can be read and it can be
+/// waited on, and it can be neither duplicated nor sent. The kernel makes every such handle, one
+/// object for each loan; no call makes one.
+@since(0.10)
+const keyboard_rights: rights = read | wait;
+
 /// The rights of a new event (ADR-0005 C6; Amendment 7, F6).
 @since(0.6)
 const event_rights: rights = wait | signal | duplicate | transfer;
@@ -151,6 +161,8 @@ enum object_type: u32 {
     port = 6;
     /// A timer.
     timer = 7;
+    /// One loan of the keyboard (ADR-0022 I1).
+    @since(0.10) keyboard = 8;
 }
 
 /// Most bytes in one channel message (ADR-0005 P8).
@@ -227,6 +239,42 @@ enum start_role: u32 {
     /// entry.
     @since(0.9)
     image = 7;
+    /// The keyboard, lent to this process with the display: its entry's type is keyboard and its
+    /// rights are keyboard_rights (ADR-0022 I1). A process that was not lent it has no such entry.
+    @since(0.10)
+    keyboard = 8;
+}
+
+/// Most events one keyboard_read takes (ADR-0022 I1, I7): the kernel's whole queue.
+@since(0.10)
+const keyboard_read_max: u32 = 64;
+
+/// One key event, version 1 (ADR-0022 I3): 16 bytes, every byte written by the kernel.
+@since(0.10)
+struct key_event {
+    /// When the key's last byte arrived: microseconds of the monotonic clock clock_read gives,
+    /// rounded down. A later event never has an earlier time.
+    time: u64;
+    /// The usage page: 0x07, the keyboard and keypad page, in this version.
+    page: u16;
+    /// The usage on that page: 0x04 to 0xE7 on page 0x07.
+    usage: u16;
+    /// 1 pressed, 2 released, 3 repeated.
+    kind: u8;
+    /// The modifier keys down after this event that were pressed during this loan: bit n for
+    /// usage 0xE0 + n.
+    modifiers: u8;
+    /// Bit 0: events were dropped since the last one read. The other bits are zero.
+    flags: u8;
+    /// Zero.
+    reserved: u8;
+}
+
+/// What keyboard_read reports.
+@since(0.10)
+sized struct keyboard_read_sizes {
+    /// The events written.
+    events: u32;
 }
 
 /// The start record's header (ADR-0005 P6, C4). The kernel writes the record before a process's
@@ -645,4 +693,22 @@ interface kernel {
         /// What it is; set size before the call.
         info: display_info,
     ) errors(bad_handle, wrong_type, access_denied, invalid_args, fault) requires none;
+
+    /// Takes up to the buffer's capacity of key events out of the keyboard's queue, oldest first
+    /// (ADR-0022 I1, I7). It never blocks: wait for readable with wait_one or a port.
+    /// A capacity above keyboard_read_max is taken as keyboard_read_max, as every result vector's
+    /// is (OIDL.md §10), channel_read's among them. should_wait: the loan is on and nothing is
+    /// queued. loan_ended: this handle's loan has ended, and nothing is read after that.
+    /// invalid_args: the capacity is 0. fault: if the copy faults after events were taken out,
+    /// they are lost, to this caller only.
+    @since(0.10)
+    method keyboard_read = 21 (
+        /// The keyboard.
+        keyboard: handle<keyboard, read>,
+    ) -> (
+        /// Filled with the events, oldest first.
+        @count(sizes.events) events: vector<key_event, keyboard_read_max>,
+        /// How many were written; set size before the call.
+        sizes: keyboard_read_sizes,
+    ) errors(bad_handle, wrong_type, access_denied, invalid_args, fault, should_wait, loan_ended) requires none;
 }

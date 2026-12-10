@@ -1736,7 +1736,7 @@ fn gen_sys_client_method(g: &Gen<'_>, t: &mut Text, method: &Method) {
                 .iter()
                 .map(|e| format!("{error}::{}", pascal(e)))
                 .collect();
-            let value = sys_client_result_value(g, result, false);
+            let value = sys_client_result_value(g, &returned, result, false);
             t.line(format!(
                 "let {name} = if matches!(oidl_error, {patterns}) {{ {value}.ok() }} else {{ None }};",
                 name = result.name,
@@ -1775,7 +1775,7 @@ fn gen_sys_client_method(g: &Gen<'_>, t: &mut Text, method: &Method) {
             let name = &result.name;
             t.line(format!(
                 "let oidl_{name}_count = {}.min({name}.len()).min({bound});",
-                result_count(result)
+                result_count(g, &returned, result)
             ));
             t.line(format!(
                 "rt::decode_elements(&oidl_raw_{name}, {name}, oidl_{name}_count, u16::MAX).map_err(rt::CallError::Protocol)?;"
@@ -1785,13 +1785,13 @@ fn gen_sys_client_method(g: &Gen<'_>, t: &mut Text, method: &Method) {
     match returned.as_slice() {
         [] => t.line("Ok(())"),
         [single] if !matches!(single.ty, Type::Vector(..) | Type::String(_)) => {
-            let value = sys_client_result_value(g, single, true);
+            let value = sys_client_result_value(g, &returned, single, true);
             t.line(format!("Ok({value})"));
         }
         _ => {
             let mut fields = Vec::new();
             for result in &returned {
-                let value = sys_client_result_value(g, result, true);
+                let value = sys_client_result_value(g, &returned, result, true);
                 fields.push(format!("{}: {value}", result.name));
             }
             t.line(format!("Ok({base_name}Out {{ {} }})", fields.join(", ")));
@@ -1801,14 +1801,34 @@ fn gen_sys_client_method(g: &Gen<'_>, t: &mut Text, method: &Method) {
     t.blank();
 }
 
-/// The count a `vector` or `string` result reports through its `@count` field.
-fn result_count(r: &Param) -> String {
+/// The count a `vector` or `string` result reports through its `@count` field. A field the generated code
+/// holds as an `Option` ([`count_is_optional`]) is absent only from a reply too short to hold it. Such a
+/// reply is malformed, so the call fails with the client's error for one, `WireError::Size`, rather than
+/// take 0 and drop what was written (TASKS item 289, K3; the coordinating session's ruling of 2026-12-08).
+fn result_count(g: &Gen<'_>, returned: &[&Param], r: &Param) -> String {
     match &r.count {
         Some((result, field)) => {
-            format!("usize::try_from(oidl_{result}_decoded.{field}).unwrap_or(usize::MAX)")
+            let value = format!("oidl_{result}_decoded.{field}");
+            let value = if count_is_optional(g, returned, result, field) {
+                format!("{value}.ok_or(rt::WireError::Size).map_err(rt::CallError::Protocol)?")
+            } else {
+                value
+            };
+            format!("usize::try_from({value}).unwrap_or(usize::MAX)")
         }
         None => "0".to_string(),
     }
+}
+
+/// Whether the result `result`'s field `field` is an `Option` in the generated code: a field of a sized
+/// struct that is newer than its library's base ([`gen_sized_struct`]).
+fn count_is_optional(g: &Gen<'_>, returned: &[&Param], result: &str, field: &str) -> bool {
+    returned.iter().any(|p| {
+        p.name == result
+            && matches!(&p.ty, Type::Struct(s) if s.sized
+                && g.comp.libraries.iter().any(|lib| lib.name == s.library
+                    && s.fields.iter().any(|f| f.name == field && f.since > base(lib.version))))
+    })
 }
 
 fn sys_client_value(p: &Param) -> String {
@@ -1838,7 +1858,7 @@ fn sys_client_value(p: &Param) -> String {
 
 /// The expression for a result value after a call. With `checked` a decode failure returns a
 /// protocol error; otherwise the expression is a `Result` for `.ok()`.
-fn sys_client_result_value(g: &Gen<'_>, r: &Param, checked: bool) -> String {
+fn sys_client_result_value(g: &Gen<'_>, returned: &[&Param], r: &Param, checked: bool) -> String {
     let local = format!("oidl_{}", r.name);
     let finish = |expr: String| {
         if checked {
@@ -1888,7 +1908,11 @@ fn sys_client_result_value(g: &Gen<'_>, r: &Param, checked: bool) -> String {
         }
         Type::Vector(elem, _) if record_size(elem).is_some() => format!("oidl_{}_count", r.name),
         Type::Vector(..) | Type::String(_) => {
-            format!("{}.min({name}.len())", result_count(r), name = r.name)
+            format!(
+                "{}.min({name}.len())",
+                result_count(g, returned, r),
+                name = r.name
+            )
         }
         Type::Bool => finish(format!(
             "rt::decode_bool({local}).ok_or(rt::WireError::Bool)"

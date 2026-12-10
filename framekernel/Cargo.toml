@@ -43,5 +43,10 @@ origin-rendering = { path = "../ui/rendering" }
 origin-syscalls = { path = "syscalls" }
 origin-version.workspace = true
 
+[dev-dependencies]
+# The US layout above the kernel, so the decoder's tests can type from end to end (TASKS item 289,
+# K1). Host tests only: the kernel itself never makes a character (ADR-0022 I3).
+origin-keys = { path = "../runtime/keys" }
+
 [lints]
 workspace = true

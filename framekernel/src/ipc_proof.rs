@@ -498,6 +498,7 @@ const LIMITS: Limits = Limits {
     channels: 32,
     message_bytes: 1 << 20,
     debug_calls: true,
+    keyboard: false,
     memory: MemoryLimits::NONE,
     objects: ObjectLimits::NONE,
     // The most threads a process made with these runs at once: two, where a proof has one
@@ -1769,6 +1770,7 @@ fn quotas(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -> bool {
         channels: 4,
         message_bytes: 1 << 20,
         debug_calls: true,
+        keyboard: false,
         memory: MemoryLimits::NONE,
         objects: ObjectLimits::NONE,
         threads: 1,
@@ -1828,6 +1830,7 @@ fn byte_quota(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz: u64)
         channels: 4,
         message_bytes: 64,
         debug_calls: true,
+        keyboard: false,
         memory: MemoryLimits::NONE,
         objects: ObjectLimits::NONE,
         threads: 1,
@@ -2215,6 +2218,7 @@ fn abi_and_entry(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -> bool {
     let nodebug = proof_programs::nodebug();
     let limits = Limits {
         debug_calls: false,
+        keyboard: false,
         ..LIMITS
     };
     let Some(process) = start_program(
@@ -3135,6 +3139,7 @@ fn launch_one(creator: &Process, cpu: CpuIndex, tsc_hz: u64) -> Option<Launch> {
         bootstrap: Some(boot_child),
         directory: Some(dir_child),
         display: None,
+        keyboard: None,
         args: &LAUNCH_ARGS,
         env: &LAUNCH_ENV,
     };
@@ -3243,6 +3248,7 @@ fn refused_launches(creator: &Process) -> (bool, bool) {
             bootstrap: Some(child_end),
             directory: None,
             display: None,
+            keyboard: None,
             args,
             env: &[],
         };

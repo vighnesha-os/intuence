@@ -205,7 +205,7 @@ pub unsafe fn init() {
     for (vector, (gate, stub)) in idt.0.iter_mut().zip(STUBS.iter()).enumerate() {
         *gate = d::interrupt_gate(*stub as usize as u64, KERNEL_CODE, ist_of(vector as u64));
     }
-    let interrupts: [(u8, extern "sysv64" fn()); 13] = [
+    let interrupts: [(u8, extern "sysv64" fn()); 14] = [
         (TIMER_VECTOR, timer_stub),
         (SPURIOUS_VECTOR, spurious_stub),
         (YIELD_VECTOR, yield_stub),
@@ -219,6 +219,7 @@ pub unsafe fn init() {
         (NET_TX_VECTOR, net_tx_stub),
         (IOAPIC_VECTOR, ioapic_stub),
         (THERMAL_VECTOR, thermal_stub),
+        (KEYBOARD_VECTOR, keyboard_stub),
     ];
     for (vector, stub) in interrupts {
         if let Some(gate) = idt.0.get_mut(usize::from(vector)) {
@@ -1200,6 +1201,9 @@ pub const NET_TX_VECTOR: u8 = 0x43;
 /// The thermal LVT's interrupt: the HFI's notifications, core thermal transitions and HWP's
 /// (`crate::hfi`; TASKS item 106).
 pub const THERMAL_VECTOR: u8 = 0x44;
+/// The keyboard's interrupt: the i8042's first port, IRQ 1, through the I/O APIC to the boot
+/// processor (ADR-0022 I5; TASKS item 289, K3).
+pub const KEYBOARD_VECTOR: u8 = 0x45;
 
 /// The vector in a system call's frame (no gate has it: `syscall` builds the frame itself,
 /// and `int 0x80` from ring 3 faults).
@@ -3412,6 +3416,7 @@ soft_stub!(net_stub, NET_VECTOR);
 soft_stub!(net_tx_stub, NET_TX_VECTOR);
 soft_stub!(ioapic_stub, IOAPIC_VECTOR);
 soft_stub!(thermal_stub, THERMAL_VECTOR);
+soft_stub!(keyboard_stub, KEYBOARD_VECTOR);
 
 /// Entry stub of the spurious-interrupt vector.
 #[unsafe(naked)]

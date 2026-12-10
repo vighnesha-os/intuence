@@ -57,6 +57,7 @@ dependencies = [
  "origin-boot-info",
  "origin-directory",
  "origin-frame",
+ "origin-keys",
  "origin-paging",
  "origin-rendering",
  "origin-spcr",
@@ -217,6 +218,10 @@ name = "origin-kernel-client"
 version = "0.0.0"
 
 [[package]]
+name = "origin-keys"
+version = "0.0.0"
+
+[[package]]
 name = "origin-paging"
 version = "0.0.0"
 dependencies = [
@@ -279,6 +284,15 @@ version = "0.0.0"
 
 [[package]]
 name = "pin-program"
+version = "0.0.0"
+dependencies = [
+ "origin-abi",
+ "origin-kernel-client",
+ "origin-rt",
+]
+
+[[package]]
+name = "typed-keys"
 version = "0.0.0"
 dependencies = [
  "origin-abi",

@@ -412,6 +412,16 @@ impl server::Calls for UserContext {
     ) -> Result<(), server::DisplayInfoError> {
         display_info(self, display, info).map_err(declared(server::DisplayInfoError::InvalidArgs))
     }
+
+    fn keyboard_read(
+        &self,
+        keyboard: rt::HandleArg,
+        events: rt::UserBuffer<oidl::KeyEvent>,
+        sizes: rt::UserRef<oidl::KeyboardReadSizes>,
+    ) -> Result<(), server::KeyboardReadError> {
+        keyboard_read(self, keyboard, events, sizes)
+            .map_err(declared(server::KeyboardReadError::InvalidArgs))
+    }
 }
 
 /// A pointer and length, checked against the caller's tables.
@@ -802,6 +812,72 @@ fn display_info(
     // `limit` comes from the `size` the caller wrote: it stays within `fields`.
     let end = nospec::length(limit as usize, fields.len()).ok_or(Error::Fault)?;
     copy_out(p, to, fields.get(first..end).ok_or(Error::Fault)?)
+}
+
+/// The decoder clamps `keyboard_read`'s capacity to `keyboard_read_max`, as it does every result
+/// vector's (OIDL.md §10), and the core's queue holds no more: one bound for both.
+const _: () = assert!(crate::keyboard::CAPACITY == oidl::KEYBOARD_READ_MAX as usize);
+
+/// `keyboard_read` (ADR-0022 I1): the capacity and the out pointers are checked first. The decoder
+/// has clamped the capacity to `keyboard_read_max`, so only 0 is refused here (TASKS item 289's U2).
+/// The events are taken under the keyboard's lock into this frame's buffer, 64 events at most, and
+/// once the lock is released their bytes, 1 KiB at most, are written into a second and copied out
+/// in one copy, as `copy_out_handles` does (U3), since a copy can fault (KB10, S11). If the copy
+/// faults after events were taken, they are lost, to this caller only.
+fn keyboard_read(
+    p: &UserContext,
+    keyboard: rt::HandleArg,
+    events: rt::UserBuffer<oidl::KeyEvent>,
+    out_sizes: rt::UserRef<oidl::KeyboardReadSizes>,
+) -> Result<(), Error> {
+    use crate::keyboard::{CAPACITY, EVENT_BYTES, Event as Key, Kind as KeyKind};
+    let capacity = events.capacity();
+    if capacity == 0 {
+        return Err(Error::InvalidArgs);
+    }
+    checked(p, events.addr(), events.byte_len(), UserAccess::Write)?;
+    let size = read_u32(p, out_sizes.addr())?;
+    if !oidl::KeyboardReadSizes::accepts_result_size(size) {
+        return Err(Error::InvalidArgs);
+    }
+    // The fields the caller knows, and never its own `size`, as `channel_read` does.
+    let limit = oidl::KeyboardReadSizes::writable(size);
+    let first = oidl::KeyboardReadSizes::EVENTS_AT;
+    let sizes_to = out_sizes
+        .addr()
+        .checked_add(first as u64)
+        .ok_or(Error::Fault)?;
+    checked(
+        p,
+        sizes_to,
+        u64::from(limit) - first as u64,
+        UserAccess::Write,
+    )?;
+    let mut taken = [Key {
+        time: 0,
+        usage: 0,
+        kind: KeyKind::Released,
+        modifiers: 0,
+        dropped_before: false,
+    }; CAPACITY];
+    let room = taken.get_mut(..capacity).ok_or(Error::InvalidArgs)?;
+    let n = crate::kbd::read(&p.process, keyboard.value(), need(keyboard), room)?;
+    let mut bytes = [0; EVENT_BYTES * CAPACITY];
+    let filled = bytes.get_mut(..EVENT_BYTES * n).ok_or(Error::Fault)?;
+    let (chunks, _) = filled.as_chunks_mut::<EVENT_BYTES>();
+    for (chunk, event) in chunks.iter_mut().zip(&taken) {
+        *chunk = event.to_bytes();
+    }
+    copy_out(p, events.addr(), filled)?;
+    let mut fields = [0; oidl::KeyboardReadSizes::SIZE as usize];
+    oidl::KeyboardReadSizes {
+        events: Some(n as u32),
+    }
+    .encode_fields(&mut fields, limit)
+    .map_err(|_| Error::Fault)?;
+    // `limit` comes from the `size` the caller wrote: it stays within `fields`.
+    let end = nospec::length(limit as usize, fields.len()).ok_or(Error::Fault)?;
+    copy_out(p, sizes_to, fields.get(first..end).ok_or(Error::Fault)?)
 }
 
 /// A call that makes one object and returns a handle to it with `rights` (ADR-0005 Amendment 7,

@@ -98,6 +98,10 @@ const PROOF_PROCESS_FILES: &[(&str, &str)] = &[
         "the creator of the first-frame program's launches, which never runs",
     ),
     (
+        "framekernel/src/keyboard_proof.rs",
+        "the creator of the typed-keys program's launches, and the processes it is refused for, which never run",
+    ),
+    (
         "framekernel/src/ipc_proof/kernel_bound.rs",
         "the kernel-wide bound's creator and holder, which never run, and a process made only to be paid for and dropped",
     ),
@@ -171,6 +175,14 @@ const IDENTIFIERS: &[Identifier] = &[
                 "framekernel/src/frame_proof.rs",
                 "the first-frame proof lends it to the carried program that draws on it",
             ),
+            (
+                "framekernel/src/keyboard_proof.rs",
+                "the keyboard proof lends it to the carried program it lends the keyboard, and to a process it refuses the keyboard",
+            ),
+            (
+                "framekernel/src/keyboard_proof/typed.rs",
+                "the typed build's part of the keyboard proof asks that it be refused to a process the secure attention key escaped from",
+            ),
         ],
     },
     Identifier {
@@ -231,6 +243,68 @@ const IDENTIFIERS: &[Identifier] = &[
             SERVES_TOUCHES,
             "the first touch of the page, which compared it",
         )],
+    },
+    Identifier {
+        name: "lend_keyboard",
+        does: "gives a process every key typed while it holds the display (ADR-0022 I1, I2, KB2)",
+        files: &[
+            (
+                "framekernel/src/kbd.rs",
+                "defines it, and refuses a process that was not granted it or does not hold the display",
+            ),
+            (
+                "framekernel/src/keyboard_proof.rs",
+                "the keyboard proof lends it to its own program, and asks for its refusals",
+            ),
+            (
+                "framekernel/src/keyboard_proof/typed.rs",
+                "the typed build's part lends it to a second copy of the program, and asks that it be refused after the secure attention key",
+            ),
+        ],
+    },
+    Identifier {
+        name: "hold_thread",
+        does: "holds the keyboard thread's rounds off, so that a read can come before the round that follows it (TASKS item 289's U1)",
+        files: &[
+            (
+                "framekernel/src/kbd.rs",
+                "defines it, and keeps the held rounds' work",
+            ),
+            (
+                "framekernel/src/keyboard_proof.rs",
+                "the keyboard proof's reads that answer loan_ended before the round",
+            ),
+            (
+                "framekernel/src/keyboard_proof/typed.rs",
+                "the typed build's read of one key before the round",
+            ),
+        ],
+    },
+    Identifier {
+        name: "from_controller",
+        does: "writes a byte into the keyboard's core as if it were typed (ADR-0022 I5)",
+        files: &[
+            (
+                "framekernel/src/kbd.rs",
+                "defines it, under the core's lock",
+            ),
+            (
+                "framekernel/src/i8042.rs",
+                "IRQ 1's handler, with the byte the controller gave",
+            ),
+        ],
+    },
+    Identifier {
+        name: "write_key",
+        does: "writes a key into the keyboard's core (ADR-0022 I5, I7)",
+        files: &[
+            ("framekernel/src/keyboard.rs", "defines it"),
+            ("framekernel/src/keyboard/tests.rs", "the core's host tests"),
+            (
+                "framekernel/src/keystroke.rs",
+                "the step from a byte to a key, which only `kbd::from_controller` takes",
+            ),
+        ],
     },
 ];
 

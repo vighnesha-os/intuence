@@ -483,6 +483,12 @@ These tests need a keyboard and a pointer: ADR-0014 S3 has the GUI take input fr
 | A05-Am14 | The keyboard object, for typed input (ADR-0005 Amendment 14) |
 | A22-I1 to A22-I7 | Typed input from the keyboard: the object and its read, one holder, the event, the secure attention key, PS/2 first, keys held across a loan's end, and the bounded queue (ADR-0022) |
 
+**One more row placed here (item 525, 2026-12-10).** Built by TASKS item 289 with the rows above, in no exit test, and it changes none.
+
+| Rows | Subject |
+|---|---|
+| A22-Am1 | Where the loan's record may be dropped (ADR-0022 Amendment 1) |
+
 **One more row placed here (item 463, 2026-12-03).** In no exit test, and it changes none.
 
 | Rows | Subject |

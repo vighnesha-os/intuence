@@ -137,6 +137,8 @@ fn hand_written(call: u64, a: [u64; 6], debug_calls: bool) -> Verdict {
         19 => Ok(()),
         // display_info (TASKS item 239, ADR-0005 Amendment 12): the handle, then a pointer.
         20 => handle_arg(a0).map(|_| ()),
+        // keyboard_read (TASKS item 289, ADR-0022 I1): the handle; the capacity is the method's to judge.
+        21 => handle_arg(a0).map(|_| ()),
         // Every other number: the catch-all.
         _ => Err(NOT_SUPPORTED),
     };
@@ -290,6 +292,14 @@ impl s::Calls for Reached {
     ) -> Result<(), s::DisplayInfoError> {
         Ok(())
     }
+    fn keyboard_read(
+        &self,
+        _keyboard: rt::HandleArg,
+        _events: rt::UserBuffer<k::KeyEvent>,
+        _sizes: rt::UserRef<k::KeyboardReadSizes>,
+    ) -> Result<(), s::KeyboardReadError> {
+        Ok(())
+    }
 }
 
 fn generated(call: u64, a: [u64; 6], debug_calls: bool) -> Verdict {
@@ -354,7 +364,7 @@ fn main() {
     let mut mismatches = 0usize;
     let mut cases = 0u64;
     // Every call number the kernel knows and several it does not.
-    for call in (0..=22u64).chain([65_535, 1 << 32, u64::MAX]) {
+    for call in (0..=23u64).chain([65_535, 1 << 32, u64::MAX]) {
         for debug_calls in [false, true] {
             // Every edge in the first three registers, with the rest at the extremes.
             for &a0 in &EDGES {
