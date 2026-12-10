@@ -555,12 +555,20 @@ pub(crate) fn prove_remapped(
         );
         return true;
     }
-    if !crate::iommu::routes_ioapic_pins() {
+    if !crate::iommu::remapping() {
         let _ = writeln!(
             com1,
             "origin-kernel: I/O APIC: remapped: interrupts are not remapped, so the I/O APIC keeps compatibility format"
         );
         return true;
+    }
+    // Never a passing line where the IOMMU remaps and no pin can be routed through it.
+    if !crate::iommu::routes_ioapic_pins() {
+        let _ = writeln!(
+            com1,
+            "origin-kernel: I/O APIC: remapped: the IOMMU remaps interrupts, but routes no I/O APIC pin, so the PIT's pin stays masked: I/O APIC failed"
+        );
+        return false;
     }
     // The boot flow's processor, a value read under its witness (TASKS item 93).
     let bsp = cpu::this_cpu(flow.here()).index();
@@ -968,6 +976,7 @@ fn probes_amd(com1: &mut Console, route: &PinRoute, at: &Target<'_>) -> ([Probe;
         resumed,
     };
     let b_ok = held && b.arrived == 0 && blocked_record(b.fault) && b.restored && b.resumed;
+    // "read back equal: true" is a literal: the lend returns `Err` for a copy that does not.
     let _ = writeln!(
         com1,
         "origin-kernel: I/O APIC: IRTE {}'s table lent to DeviceID {to:#06x}, DeviceID {dev:#06x}'s entry on a copy without IRTE {} that holds the table's {copied} other present IRTE(s), read back equal: true, a rewrite of IRTE {} refused while lent: {held}: {} interrupts arrived in {BLOCKED_MS} ms; fault recorded: {}{}; table returned{}, DeviceID {to:#06x}'s entry restored: {lent_back}, DeviceID {dev:#06x}'s entry restored: {own_back}, the copy cleared: {cleared}; IRTE {} of DeviceID {dev:#06x}'s table again, {RESUME_TICKS} interrupts arrived on {named} again: {resumed}; consistent {b_ok}{}",

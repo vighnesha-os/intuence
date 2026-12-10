@@ -207,7 +207,10 @@ struct AmdVi {
 
 /// The pin proof's lend (TASKS item 296; item 533's reading of F2): interrupt table `table` hangs
 /// off DeviceID `to`'s device table entry, whose four words were `before`, while the table's own
-/// DeviceID, `device`, whose four words were `own_before`, remaps through the copy.
+/// DeviceID, `device`, whose four words were `own_before`, remaps through the copy. Kept, and with
+/// it the lend's guard, until both entries are known written back and invalidated: a lend or a
+/// return that fails part-way keeps it for the rest of the boot (the Founder session's R1).
+#[derive(Clone, Copy)]
 struct Lent {
     table: usize,
     device: u16,
@@ -1407,6 +1410,9 @@ impl AmdVi {
     /// changes in one 64-bit write, its interrupt word (§2.2.2.2), and INVALIDATE_DEVTAB_ENTRY
     /// and INVALIDATE_INTERRUPT_TABLE for both DeviceIDs end with a COMPLETION_WAIT, before this
     /// returns. Returns the DeviceID lent to and how many present IRTEs the copy holds.
+    ///
+    /// A lend that fails part-way writes both entries back. If that write-back completes, the
+    /// copy is cleared; if it does not, the lend is recorded, so its guard holds for the boot.
     fn lend_table(
         &mut self,
         ti: usize,
@@ -1465,25 +1471,35 @@ impl AmdVi {
             Command::InvalidateDevice { device: to },
             Command::InvalidateInterrupts { device: to },
         ];
-        if let Err(why) = unit
-            .set_dte(device, own)
-            .and_then(|()| unit.set_dte(to, lent))
-            .and_then(|()| unit.submit(&flush))
-        {
-            // Both back as they were, as far as the IOMMU still takes commands; the copy stays
-            // kept, since an entry may have named it.
-            let _ = unit.set_dte(to, lent_was);
-            let _ = unit.set_dte(device, own_was);
-            let _ = unit.submit(&flush);
-            return Err(why);
-        }
-        self.lent = Some(Lent {
+        let held = Lent {
             table: ti,
             device,
             to,
             before,
             own_before,
-        });
+        };
+        if let Err(why) = unit
+            .set_dte(device, own)
+            .and_then(|()| unit.set_dte(to, lent))
+            .and_then(|()| unit.submit(&flush))
+        {
+            // Both back as they were, as far as the IOMMU still takes commands. Only once both
+            // are known written back and invalidated is the copy cleared, so an unused copy
+            // holds no present IRTE; clearing it while an entry may still name it would drop the
+            // keyboard. Otherwise the lend stands, and with it the guard, for the boot.
+            let rolled_back = unit
+                .set_dte(to, lent_was)
+                .and_then(|()| unit.set_dte(device, own_was))
+                .and_then(|()| unit.submit(&flush));
+            if rolled_back.is_ok() {
+                clear_table(copy, unit.wide);
+                let _ = unit.submit(&flush);
+            } else {
+                self.lent = Some(held);
+            }
+            return Err(why);
+        }
+        self.lent = Some(held);
         Ok((to, copied))
     }
 
@@ -1493,10 +1509,13 @@ impl AmdVi {
     /// copy's IRTEs cleared, and both DeviceIDs invalidated again, with a COMPLETION_WAIT. Returns
     /// what was read back: each entry whole, all 256 bits, against its words before the lend, and
     /// the copy.
+    ///
+    /// The lend, and with it the guard, is kept until both entries are written back and the first
+    /// invalidation has completed. An error before that returns with the lend still held, so no
+    /// route changes on an entry whose state is unknown (the Founder session's R1).
     fn return_table(&mut self, ti: usize) -> Result<Returned, &'static str> {
-        let lent = self.lent.take().ok_or("no table is lent")?;
+        let lent = *self.lent.as_ref().ok_or("no table is lent")?;
         if lent.table != ti {
-            self.lent = Some(lent);
             return Err("another table is lent");
         }
         let ui = self.interrupts.get(ti).ok_or("no interrupt table")?.unit;
@@ -1516,6 +1535,7 @@ impl AmdVi {
         unit.set_dte(to, was)?;
         unit.set_dte(device, own)?;
         unit.submit(&flush)?;
+        self.lent = None;
         clear_table(copy, unit.wide);
         unit.submit(&flush)?;
         Ok(Returned {
