@@ -437,7 +437,7 @@ Root rotation uses TUF-style chained root metadata: each new root is signed by a
 | Tier | How a publisher gets it | What its software may do |
 |---|---|---|
 | Verified | Free registration. The Publisher CA checks identity; the certificate binds the publisher's ID namespace. | Everything its capabilities declare, through the normal install sheet |
-| Notarized | Verified, plus an Intuence Operating System notary counter-signature after automated checks | The same, with the "Notarized" badge |
+| Notarized | Verified, plus the system's notary counter-signature after automated checks | The same, with the "Notarized" badge |
 | Unverified | A self-generated key with no Intuence Operating System certificate | Installs only after an explicit consent screen, per-user scope only. Always sandboxed: no system services, drivers, extension handlers or `codegen.jit`. Updates must be signed by the same key, which is pinned at first install. |
 
 Drivers (`.drvpkg`) are never accepted from the Unverified tier, and they always need the system-driver-attest signature. Tier policy is signed data, so it can be tightened or relaxed without changing the format.

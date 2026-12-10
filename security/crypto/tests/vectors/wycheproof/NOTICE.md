@@ -5,7 +5,7 @@
 Apache License 2.0 (`LICENSE` beside this file, unmodified from that commit).
 
 It is test data for the host-only tests in `security/crypto/tests/kat/`, and is not part of the
-Intuence Operating System runtime.
+system's runtime.
 
 ## What Intuence Operating System changed
 

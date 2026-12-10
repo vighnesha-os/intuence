@@ -1,4 +1,4 @@
-# Try the Intuence Operating System alpha: a guide for testers
+# Try Intuence Operating System's alpha: a guide for testers
 
 **There is nothing to download yet,** and no date is set. When there is, the address and the file's checksum will stand here.
 

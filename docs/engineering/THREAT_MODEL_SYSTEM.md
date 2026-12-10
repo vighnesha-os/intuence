@@ -131,7 +131,7 @@ Each says what the product does not promise, so each was the owner's to make. **
 
 | # | What is accepted | Accepted as | Why | Item |
 |---|---|---|---|---|
-| AC1 | The platform firmware, system management mode and the processor's microcode are trusted. So is the hypervisor under an Intuence Operating System guest, and the baseboard controller of a server | **Accepted** | Nothing above them can check them. Measured boot is the answer to a changed firmware, and it detects without preventing | 133 |
+| AC1 | The platform firmware, system management mode and the processor's microcode are trusted. So is the hypervisor when the system runs as a guest, and the baseboard controller of a server | **Accepted** | Nothing above them can check them. Measured boot is the answer to a changed firmware, and it detects without preventing | 133 |
 | AC2 | While a machine is locked or asleep, its secrets are in memory, and someone who can read memory with equipment gets them | **Accepted for now; decided again in the storage-encryption ADR** | The two covers each have a price: a locked machine that cannot touch its own encrypted data, or a requirement on the hardware. Neither has been researched | 134 |
 | AC3 | Tampering with tools: implants, debug ports, bus probes, chips rewritten off the board, and anything measured at the machine | **Accepted** | No software defence exists | 135 |
 | AC4 | A program that induces faults in memory hardware | **Accepted; revisited when the list of declared machines exists** | The defences are in the memory and the platform. Whether declared server machines must have error-correcting memory is a hardware decision (ADR-0009) | 136 |

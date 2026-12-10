@@ -45,7 +45,7 @@ Executable and package formats are long-lived ABI commitments. Every binary a th
 
 **Alternatives.**
 - (b) Intuence Operating System builds vendor kernel source. This conflicts with CLAUDE.md §3 and §5, which forbid third-party driver code in the runtime.
-- (c) Binary kernel drivers with an Intuence Operating System signature, as Windows does.
+- (c) Binary kernel drivers with the system's signature, as Windows does.
 
 **Evidence.**
 - A binary loaded into ring 0 cannot show that it was compiled as safe Rust, so it voids the framekernel's TCB argument (R1).

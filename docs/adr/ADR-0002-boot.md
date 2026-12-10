@@ -270,7 +270,7 @@ These are reads only: one FCH register behind the gate that already admits the p
 
 1. **Its first lines:** the system table checked, the console opened and the banner printed, as now.
 2. **The memory map,** read into a buffer that is static in the image and translated into regions in another static array. It makes no `AllocatePages` or `AllocatePool` call.
-3. **Only the walks Amendment 4 needs:** the RSDP and XSDT to the SPCR, the FADT and the DSDT; then Amendment 4's step 1 and its addition's `SMIxC0` read, behind the same gate. Under QEMU, which has no FCH, stand-in values come from a small ACPI table with an Intuence Operating System signature that only `xtask` plants; the loader finds it in the same walk, with reads only.
+3. **Only the walks Amendment 4 needs:** the RSDP and XSDT to the SPCR, the FADT and the DSDT; then Amendment 4's step 1 and its addition's `SMIxC0` read, behind the same gate. Under QEMU, which has no FCH, stand-in values come from a small ACPI table with a signature of the system's own that only `xtask` plants; the loader finds it in the same walk, with reads only.
 4. **The branch, on the FCH's record of the last reset (`PMxC0`):**
    - **A shutdown** (bit 23): the run makes the call.
    - **Another cause:** the boot's first run, the control. It prints a line, masks interrupts and triple-faults, and makes no call. This needs both bits that let a shutdown reset the system (`PMx74` bit 17 and `PMx08` bit 20). With either clear, the run says so and makes the call with no control.

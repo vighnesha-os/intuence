@@ -127,11 +127,11 @@ struct Findings {
 /// prebuilt if it is a method of a primitive type (`<u128>::_fmt_inner`), which only the core
 /// libraries can define, or one of [`PREBUILT_SYMBOLS`].
 ///
-/// Every function defined in an Intuence Operating System crate names that crate, so none is taken for prebuilt.
-/// The reverse can happen: a generic function of `core` that an Intuence Operating System crate instantiates with
+/// Every function defined in one of the system's crates names that crate, so none is taken for prebuilt.
+/// The reverse can happen: a generic function of `core` that one of the system's crates instantiates with
 /// `core`'s own types (`<&u8 as core::fmt::Debug>::fmt`) names no Intuence Operating System crate and is counted
 /// with the libraries, though this build compiled it. That hides nothing: if the option
-/// stopped working, the functions that do name an Intuence Operating System crate would fail the gate.
+/// stopped working, the functions that do name one of the system's crates would fail the gate.
 fn prebuilt(name: &str) -> bool {
     let crates = leading_crates(name);
     if crates.is_empty() {
