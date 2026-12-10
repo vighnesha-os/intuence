@@ -140,7 +140,7 @@ Two cells move the figure by themselves. A row marked `info` leaves the count, a
 
 ## Decision items
 
-Every answered item of `docs/engineering/OWNER_DECISIONS.md` is named in the "Decided by" cell of at least one row, or is listed here (item 191). `none` means the item asks for nothing that a row could carry. `owed` means its rows are owed: the text that holds its decision is not in this tree yet (the owner accepted this kind of entry as decision item 222). Items 523, 526 and 527 are owed: ADR-0001 Amendment 2, which the rename writes (TASKS item 263), holds them.
+Every answered item of `docs/engineering/OWNER_DECISIONS.md` is named in the "Decided by" cell of at least one row, or is listed here (item 191). `none` means the item asks for nothing that a row could carry. `owed` means its rows are owed: the text that holds its decision is not in this tree yet (the owner accepted this kind of entry as decision item 222). Items 523 and 526 to 529 are owed. The rename (TASKS item 263) holds them: ADR-0001 Amendment 2 for 523 and 526 to 528, and ADR-0006 Amendment 2 for 529.
 
 | Item | Rows | Why |
 |---|---|---|
@@ -219,6 +219,8 @@ Every answered item of `docs/engineering/OWNER_DECISIONS.md` is named in the "De
 | 523 | owed | The native formats get names that carry no product name, replacing item 461's set: the owner's words. ADR-0001 Amendment 2, which the rename writes (TASKS item 263), holds it, and rows A01-N1 to A01-N4 then name it. |
 | 524 | none | The repository's address becomes `vighnesha-os/intuence`, renamed by the owner after batch 25: the owner's words. A decision of naming, which no row carries. |
 | 526, 527 | owed | The formats' brand-free set (VNBF; `.program`, `.shlib`, `.sealedapp`, `.installer`, `.drvpkg`, `.vnbf`, `.syms`, `.iface`): the owner's words; and the Founder session's rules that go with it. ADR-0001 Amendment 2, which the rename writes, holds them, and rows A01-N1 to A01-N4 then name them. |
+| 528 | owed | The rename's rulings: the order of its records, VCBOR-1, VKC and VSUITE-1, its keeps, brand-free fixed bytes, no shortened name in identifiers, possessives, `vnbf/1/vkc`, VIDL, and `system.*` interface names: the Founder session's, under item 440. ADR-0001 Amendment 2, which the rename writes, holds them. |
+| 529 | owed | IntuenceFS's on-disk magic becomes `NATIVEFS`, replacing item 427's: the owner's words. ADR-0006 Amendment 2, which the rename writes, holds it. |
 
 ## Scope changes
 
