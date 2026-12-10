@@ -2220,6 +2220,8 @@ fn other_network_verdict(serial: &str) -> Result {
 fn kvm_markers(scenario: &mut Scenario, vt_d: bool) {
     if vt_d {
         kvm_pin_markers(scenario);
+    } else {
+        kvm_amd_pin_markers(scenario);
     }
     scenario
         .markers
@@ -2264,6 +2266,51 @@ fn kvm_pin_markers(scenario: &mut Scenario) {
         _ => scenario
             .markers
             .push(format!("xtask: the VT-d marker {first:?} is missing")),
+    }
+}
+
+/// The AMD-Vi pin proof's two probes under KVM (TASKS item 296), held to what the VT-d ones show
+/// there ([`kvm_pin_markers`]): the IRTE not present, then the table lent to another DeviceID, each
+/// expected to stop the interrupts, which KVM's split irqchip is taken to let through as it does under
+/// VT-d, with nothing recorded. The rest of each line must hold: the lent DeviceID's entry restored, the
+/// table back and the interrupts arriving again. A CI run under KVM is what shows it (the
+/// `ci-control/t296` run): the Mac has no KVM.
+fn kvm_amd_pin_markers(scenario: &mut Scenario) {
+    let failed = " again: true; consistent false: I/O APIC failed";
+    // Each probe: the first of its markers under the software processor, how many there are, and
+    // what replaces them.
+    let probes: [(&str, usize, Vec<&str>); 2] = [
+        (
+            "origin-kernel: I/O APIC: IRTE 65 of DeviceID 0x00a0's table not present: ",
+            1,
+            vec![
+                "origin-kernel: I/O APIC: IRTE 65 of DeviceID 0x00a0's table not present: ",
+                "; fault recorded: none; IRTE restored, ",
+                failed,
+            ],
+        ),
+        (
+            AMD_LENT,
+            2,
+            vec![
+                AMD_LENT,
+                " other present IRTE(s), read back equal: true: ",
+                "; fault recorded: none; table returned, DeviceID 0x00a1's entry restored: true, DeviceID 0x00a0's entry restored: true, the copy cleared: true; IRTE 65 of DeviceID 0x00a0's table again, ",
+                failed,
+            ],
+        ),
+    ];
+    for (head, n, pieces) in probes {
+        match scenario.markers.iter().position(|m| m.starts_with(head)) {
+            Some(at) if at + n <= scenario.markers.len() => {
+                scenario
+                    .markers
+                    .splice(at..at + n, pieces.into_iter().map(String::from));
+            }
+            _ => scenario
+                .markers
+                .push(format!("xtask: the AMD-Vi marker {head:?} is missing")),
+        }
     }
 }
 
@@ -2386,13 +2433,20 @@ fn is_uneven_fair_share(line: &str) -> bool {
     }
 }
 
-/// The two lines of [`kvm_pin_markers`], exactly as KVM leaves them: the interrupts came through
-/// where they had to be stopped, no fault was recorded, and they came back.
+/// The two lines of [`kvm_pin_markers`], or of [`kvm_amd_pin_markers`], exactly as KVM leaves them:
+/// the interrupts came through where they had to be stopped, no fault was recorded, and they came
+/// back; under AMD-Vi, the lent DeviceID's entry was restored as well.
 fn is_pin_limit(line: &str) -> bool {
+    let probe = ((line.contains(" not present: ") || line.contains(" checking source ID "))
+        && line.contains("; fault recorded: none; IRTE restored, "))
+        || (line.contains("'s table lent to DeviceID ")
+            && line.contains(" other present IRTE(s), read back equal: true: ")
+            && line.contains("; fault recorded: none; table returned, DeviceID ")
+            && line.matches("'s entry restored: true, ").count() == 2
+            && line.contains(", the copy cleared: true; IRTE "));
     line.starts_with("origin-kernel: I/O APIC: IRTE ")
-        && (line.contains(" not present: ") || line.contains(" checking source ID "))
+        && probe
         && number_before(line, " interrupts arrived in ").is_some_and(|came| came > 0)
-        && line.contains("; fault recorded: none; IRTE restored, ")
         && line.ends_with(" again: true; consistent false: I/O APIC failed")
 }
 
@@ -2869,8 +2923,15 @@ fn amd_iommu_markers(scenario: &mut Scenario, machine: &Machine, settings: &Sett
             *m = "bus/pci/count=8, block/nvme0/size_mib=16; read back pci count Some(8)".into();
         }
     }
-    // The I/O APIC's pins are routed through IRTEs under VT-d only: under AMD-Vi the kernel
-    // reports that they stay masked, in one line, where the VT-d proof's lines were.
+    // The I/O APIC's pins under AMD-Vi (TASKS item 296; owner item 533): the PIT's IRQ0 through
+    // IRTE 0x41 of DeviceID 0x00a0's own interrupt table, the redirection entry in compatibility
+    // format with that index as its vector field, the device table entry read back whole with the
+    // pass bits QEMU's IVRS asks for (none); then the IRTE not present, and the table lent to
+    // DeviceID 0x00a1, where it serves nothing the I/O APIC sends. QEMU records no interrupt
+    // fault (ADR-0007 A10), so none is expected.
+    let target = machine.named(cpus.min(2) - 1);
+    // The keyboard's IRTE 69 is in the same table, and step 4's copy holds it.
+    let keyboard = scenario.markers.iter().any(|m| m == KEYBOARD_FIRST);
     let first = "origin-kernel: I/O APIC: remapped: the PIT's IRQ0 (GSI 2, edge-triggered, active-high) through IRTE ";
     let start = scenario.markers.iter().position(|m| m == first);
     let end = start.and_then(|s| {
@@ -2881,27 +2942,61 @@ fn amd_iommu_markers(scenario: &mut Scenario, machine: &Machine, settings: &Sett
     });
     match (start, end) {
         (Some(s), Some(e)) => {
-            scenario.markers.splice(
-                s..=e,
-                ["origin-kernel: I/O APIC: remapped: not under AMD-Vi yet: the I/O APIC's device table entry blocks its fixed interrupts until it has an interrupt table, so its pins stay masked".into()],
-            );
+            scenario
+                .markers
+                .splice(s..=e, amd_pin_markers(&target, keyboard));
         }
         _ => scenario
             .markers
             .push(format!("xtask: the VT-d marker {first:?} is missing")),
     }
-    // QEMU reports the probe interrupt it blocked (its IRTE has RemapEn clear) on its stderr.
+    // QEMU reports the NVMe probe interrupt it blocked (its IRTE has RemapEn clear) on its stderr.
+    // It prints nothing for the I/O APIC's messages it refuses in the pin proof's steps 3 and 4
+    // (TASKS item 296's first boot, QEMU 11.1.3).
     scenario
         .stderr
         .push("failed to remap interrupt from devid 0x10");
-    // The I/O APIC's pins are not routed under AMD-Vi, IRQ 1's no more than the PIT's, and the keyboard
-    // proof says so (TASKS item 289, K3).
-    swap_keyboard(
-        scenario,
-        &[
-            "origin-kernel: keyboard: not supported: IRQ 1 is not routed: I/O APIC pins are not routed through AMD-Vi interrupt tables yet",
-        ],
-    );
+    // IRQ 1 is routed the same way, through IRTE 0x45 of the I/O APIC's table, so the keyboard
+    // proof runs as under VT-d (TASKS item 289, K3; item 296), and the typed boot types.
+    match scenario.markers.iter().position(|m| m == KEYBOARD_FIRST) {
+        Some(at) => scenario.markers.insert(at + 1, AMD_KEYBOARD_ROUTE.into()),
+        None => scenario
+            .markers
+            .push(format!("xtask: the marker {KEYBOARD_FIRST:?} is missing")),
+    }
+}
+
+/// How the keyboard's line names IRQ 1's route under AMD-Vi (TASKS item 296).
+const AMD_KEYBOARD_ROUTE: &str = "remapped through IRTE 69 of DeviceID 0x00a0's interrupt table";
+
+/// Step 4 of the pin proof under AMD-Vi (TASKS item 296; item 533's reading of F2, form (a)), up to
+/// the number of present IRTEs the copy holds: the I/O APIC's table lent to DeviceID 0x00a1, while
+/// the I/O APIC's own entry remaps through a copy without the PIT's IRTE.
+const AMD_LENT: &str = "origin-kernel: I/O APIC: IRTE 65's table lent to DeviceID 0x00a1, DeviceID 0x00a0's entry on a copy without IRTE 65 that holds the table's ";
+
+/// The pin proof's lines under AMD-Vi on QEMU's q35 (TASKS item 296), its interrupts sent to
+/// `target`; with the keyboard's IRTE in the I/O APIC's table where `keyboard`. The numbers the
+/// kernel measures are left out.
+fn amd_pin_markers(target: &str, keyboard: bool) -> Vec<String> {
+    vec![
+        "origin-kernel: I/O APIC: remapped: the PIT's IRQ0 (GSI 2, edge-triggered, active-high) through IRTE ".into(),
+        format!(
+            "65 of DeviceID 0x00a0's interrupt table (I/O APIC 0's, from the IVRS): the redirection entry reads back in compatibility format with vector field 0x41, the IRTE's index and its vector, fixed delivery, destination 0 and mask clear: true; the IRTE reads back vector 0x41 to {target}: true; DeviceID 0x00a0's device table entry blocks DMA and remaps fixed interrupts through that table: true; its pass bits read back INITPass 0, EIntPass 0, NMIPass 0, Lint0Pass 0, Lint1Pass 0 and SysMgt 0, as the IVRS's DTE setting 0x00 asks: true; "
+        ),
+        "origin-kernel: I/O APIC: remapped: ".into(),
+        format!(" PIT interrupts arrived on {target} through IRTE 65 in "),
+        ", 0 on other CPUs; fault recorded: none; consistent true".into(),
+        format!(
+            "origin-kernel: I/O APIC: IRTE 65 of DeviceID 0x00a0's table not present: 0 interrupts arrived in 100 ms; fault recorded: none; IRTE restored, 5 interrupts arrived on {target} again: true; consistent true"
+        ),
+        AMD_LENT.into(),
+        format!(
+            "{} other present IRTE(s), read back equal: true: 0 interrupts arrived in 100 ms; fault recorded: none; table returned, DeviceID 0x00a1's entry restored: true, DeviceID 0x00a0's entry restored: true, the copy cleared: true; IRTE 65 of DeviceID 0x00a0's table again, 5 interrupts arrived on {target} again: true; consistent true",
+            u8::from(keyboard)
+        ),
+        "origin-kernel: I/O APIC: remapped: the entry masked, the PIT stopped and IRTE ".into(),
+        " released: true".into(),
+    ]
 }
 
 /// "load balancing"'s verdict line on a machine of `cpus` processors, every one taking part, as a
@@ -12042,18 +12137,32 @@ origin-kernel: a long run 0xffffc00000000000123 is no address\n";
                 .any(|m| m.contains("00:05.0 1022:1419 class 08:06:00 IOMMU"))
         );
         assert_eq!(s.stderr, ["failed to remap interrupt from devid 0x10"]);
-        // The I/O APIC's VT-d proof gives way to one line saying its pins stay masked (the
-        // proof that runs before the IOMMU is up keeps its lines).
-        let remapped: Vec<&String> = s
-            .markers
-            .iter()
-            .filter(|m| {
-                m.starts_with("origin-kernel: I/O APIC: remapped")
-                    || m.starts_with("origin-kernel: I/O APIC: IRTE")
-            })
-            .collect();
-        assert_eq!(remapped.len(), 1);
-        assert!(remapped[0].contains("not under AMD-Vi yet"));
+        // The I/O APIC's VT-d proof gives way to its AMD-Vi form (TASKS item 296), in the same
+        // place (the proof that runs before the IOMMU is up keeps its lines).
+        let target = m.named(m.cpus().min(2) - 1);
+        let pins = amd_pin_markers(&target, true);
+        let first = s.markers.iter().position(|x| *x == pins[0]).unwrap();
+        assert_eq!(s.markers[first..first + pins.len()], pins[..]);
+        assert!(
+            pins[1].starts_with(
+                "65 of DeviceID 0x00a0's interrupt table (I/O APIC 0's, from the IVRS)"
+            )
+        );
+        assert!(pins.iter().all(|p| !p.contains("not under AMD-Vi")));
+        assert!(
+            pins.iter()
+                .any(|p| p.contains("DeviceID 0x00a1's entry restored: true"))
+        );
+        // IRQ 1 is routed too: the keyboard's proof and its program's lines stay, with the AMD-Vi
+        // route named after the keyboard's first marker.
+        let key = s.markers.iter().position(|x| x == KEYBOARD_FIRST).unwrap();
+        assert_eq!(s.markers[key + 1], AMD_KEYBOARD_ROUTE);
+        assert!(s.markers.iter().any(|x| x == KEYBOARD_LENT));
+        assert!(
+            !s.markers
+                .iter()
+                .any(|x| x.contains("keyboard: not supported"))
+        );
     }
 
     /// The QEMU options each IOMMU adds (what `ORIGIN_QEMU_IOMMU` selects is read in
@@ -12488,6 +12597,86 @@ origin-kernel: a long run 0xffffc00000000000123 is no address\n";
     /// As the kernel printed them on a real AMD EPYC (Actions run 42547942738).
     const KVM_NOT_PRESENT: &str = "origin-kernel: I/O APIC: IRTE 5 not present: 10 interrupts arrived in 100 ms; fault recorded: none; IRTE restored, 5 interrupts arrived on CPU 1 (APIC ID 1) again: true; consistent false: I/O APIC failed";
     const KVM_WRONG_SOURCE: &str = "origin-kernel: I/O APIC: IRTE 5 checking source ID 0xff01 instead of 0xff00: 10 interrupts arrived in 100 ms; fault recorded: none; IRTE restored, 5 interrupts arrived on CPU 1 (APIC ID 1) again: true; consistent false: I/O APIC failed";
+
+    /// The AMD-Vi pin proof's two probes as KVM is taken to leave them (TASKS item 296): the
+    /// interrupts came through, nothing was recorded, and everything was restored.
+    const KVM_AMD_NOT_PRESENT: &str = "origin-kernel: I/O APIC: IRTE 65 of DeviceID 0x00a0's table not present: 10 interrupts arrived in 100 ms; fault recorded: none; IRTE restored, 5 interrupts arrived on CPU 1 (APIC ID 1) again: true; consistent false: I/O APIC failed";
+    const KVM_AMD_LENT: &str = "origin-kernel: I/O APIC: IRTE 65's table lent to DeviceID 0x00a1, DeviceID 0x00a0's entry on a copy without IRTE 65 that holds the table's 1 other present IRTE(s), read back equal: true: 10 interrupts arrived in 100 ms; fault recorded: none; table returned, DeviceID 0x00a1's entry restored: true, DeviceID 0x00a0's entry restored: true, the copy cleared: true; IRTE 65 of DeviceID 0x00a0's table again, 5 interrupts arrived on CPU 1 (APIC ID 1) again: true; consistent false: I/O APIC failed";
+
+    #[test]
+    fn kvm_forgives_the_amd_vi_probes_only_when_all_else_held() {
+        assert!(kvm_forgives(KVM_AMD_NOT_PRESENT));
+        assert!(kvm_forgives(KVM_AMD_LENT));
+        for line in [
+            KVM_AMD_NOT_PRESENT.replace("again: true", "again: false"),
+            KVM_AMD_LENT.replace("again: true", "again: false"),
+            // An entry did not read back as it was, or the copy was not cleared: never forgiven.
+            KVM_AMD_LENT.replace("0x00a1's entry restored: true", "0x00a1's entry restored: false"),
+            KVM_AMD_LENT.replace("0x00a0's entry restored: true", "0x00a0's entry restored: false"),
+            KVM_AMD_LENT.replace("the copy cleared: true", "the copy cleared: false"),
+            KVM_AMD_LENT.replace("table returned,", "table returned (not read back: no table is lent),"),
+            KVM_AMD_NOT_PRESENT.replace("fault recorded: none", "fault recorded: DeviceID 0x00a0"),
+            KVM_AMD_LENT.replace("fault recorded: none", "fault recorded: DeviceID 0x00a0"),
+            KVM_AMD_NOT_PRESENT.replace(": 10 interrupts", ": 0 interrupts"),
+            KVM_AMD_LENT.replace(": 10 interrupts", ": 0 interrupts"),
+            // No DeviceID to lend to fails, and is not KVM's (owner item 533, F3).
+            "origin-kernel: I/O APIC: IRTE 65 of DeviceID 0x00a0's table not lent: no DeviceID in the device table is free to lend it to: I/O APIC failed".to_string(),
+        ] {
+            assert!(!kvm_forgives(&line), "{line}");
+        }
+    }
+
+    /// Under KVM the AMD-Vi boot's two probe lines are replaced by their KVM form, and nothing
+    /// else; the KVM form matches what KVM is taken to print, not what TCG prints.
+    #[test]
+    fn the_kvm_markers_replace_the_two_amd_vi_pin_steps() {
+        let settings = Settings::default();
+        let m = machine(&settings);
+        let mut s = boot_scenario_markers(&m, &settings);
+        amd_iommu_markers(&mut s, &m, &settings);
+        let (before, target) = (s.markers.clone(), m.named(m.cpus().min(2) - 1));
+        kvm_amd_pin_markers(&mut s);
+        assert!(
+            !s.markers
+                .iter()
+                .any(|m| m.starts_with("xtask: the AMD-Vi marker"))
+        );
+        // Three out, seven in.
+        assert_eq!(s.markers.len(), before.len() + 4);
+        let at = s
+            .markers
+            .iter()
+            .position(|m| {
+                m.starts_with(
+                    "origin-kernel: I/O APIC: IRTE 65 of DeviceID 0x00a0's table not present: ",
+                )
+            })
+            .unwrap();
+        let was = before
+            .iter()
+            .position(|m| {
+                m.starts_with(
+                    "origin-kernel: I/O APIC: IRTE 65 of DeviceID 0x00a0's table not present: ",
+                )
+            })
+            .unwrap();
+        assert_eq!(at, was);
+        assert_eq!(s.markers[..at], before[..at]);
+        assert_eq!(s.markers[at + 7..], before[at + 3..]);
+        let window: Vec<&str> = s.markers[at..at + 7].iter().map(String::as_str).collect();
+        let on_kvm = format!("{KVM_AMD_NOT_PRESENT}\n{KVM_AMD_LENT}\n");
+        assert!(serial::contains_in_order(&on_kvm, &window));
+        let pins = amd_pin_markers(&target, true);
+        let on_tcg = format!("{}\n{}{}\n", pins[5], pins[6], pins[7]);
+        assert!(serial::contains_in_order(
+            &on_tcg,
+            &before[at..at + 3]
+                .iter()
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+        ));
+        assert!(!serial::contains_in_order(&on_tcg, &window));
+    }
 
     #[test]
     fn kvm_forgives_only_the_two_lines_qemu_cannot_pass() {
