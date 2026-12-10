@@ -2624,10 +2624,10 @@ You then asked about the installer: "what about Arnava installer .ai or Arnava S
 
 | # | Question | Answer |
 |---|---|---|
-| 461, answered | Does every native file type get the extension in the table below, and the container the name ANBF (Arnava Native Binary Format), applied once, with the rename? And is a file whose name and contents disagree refused, with a clear message? | **Yes** ("Yes, accept the set") |
+| 461, answered | Does every native file type get the extension in the table below, and the container the name ANBF (Arnava Native Binary Format), applied once, with the rename? And is a file whose name and contents disagree refused, with a clear message? | **Yes** ("Yes, accept the set"). *Replaced on 2026-12-10 by items 523 and 526: the formats get names that carry no product name* |
 | 462 (1), answered | Do the formats' magics follow the name in the same run? | **Yes.** The header's `ONBF` becomes `ANBF`, and `ONBFSIG1`, `ONBFKEY1` and `ONBFTKEY` follow. Each keeps its length, so no offset moves. `format_major` stays 1, because nothing has shipped. Decided by the Founder session under item 440 |
 | 462 (2), answered | Do the second parser's documents and the first side's contract change in that run too? | **Yes,** by the same tool. Nobody opens the clean room's closed parts for it. Decided by the Founder session under item 440 |
-| 462 (3), answered | How does a new native file type get its extension? | It needs a written specification and a decision of its own. Its extension is "a" and then a clear English word or abbreviation, at least four characters in all, in lower case, checked against the public lists on the day. None is reserved in advance. Decided by the Founder session under item 440 |
+| 462 (3), answered | How does a new native file type get its extension? | It needs a written specification and a decision of its own. Its extension is "a" and then a clear English word or abbreviation, at least four characters in all, in lower case, checked against the public lists on the day. None is reserved in advance. Decided by the Founder session under item 440. *Falls with item 461 (item 523, 2026-12-10); the new rule is item 527 (2)* |
 | 462 (4), answered | What do the code, the tests, the alpha's package and `CLAUDE.md` call the formats until the rename runs? | Today's names. `CLAUDE.md`'s table of formats, §43, §45 to §47 and rule 13 change in the rename's own revision. Decided by the Founder session under item 440 |
 | 462 (5), answered | What is an `.ainst` file called for people? | "Arnava Software Installer", in your own words. Chosen as the type's name by the Founder session under item 440 |
 
@@ -3317,3 +3317,140 @@ You told the Founder session in person on 2026-12-09, in four steps:
 - **Performance cost** (ADR-0018 V3): none, by construction. It is a decision of naming.
 - **Checked against:** `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions") and §76; items 431, 432, 435, 436, 440, 449, 470, 475, 483 and 515. The coordinating session wrote this entry from the Founder session's reports of your words, which are quoted word for word. No person other than you has reviewed it.
 - **Where it is written:** this sheet; README; the list of items without rows in `docs/requirements/README.md`. TASKS item 263 carries the rename when it starts.
+
+### The formats' names and the repository's address (items 523 and 524): your words, 2026-12-10
+
+The Founder session put two points of the rename's contract (TASKS item 263) to you, and you answered it in person on 2026-12-10.
+
+| # | Question | Answer |
+|---|---|---|
+| 523, answered | Point 4 of the rename's contract: what are the native formats called after the rename? The Founder session recommended a set of names beginning with "i". | **"Brand-free names"** |
+| 524, answered | Point 9: which address does the repository take? The Founder session recommended `vighnesha-os/intuence`. | **"vighnesha-os/intuence"** |
+
+- **What it records:**
+  - **523:** the native formats get names that carry no product name, so a later rename of the product never changes a format again.
+    - It replaces item 461's set, which had replaced item 424 (6).
+    - Item 462 (3)'s rule for a new file type's extension falls with item 461. The new rule comes with the new set.
+    - The set is a new design, decided before the rename runs. The Chief Researcher gathers candidates checked against the public lists on the day, and the Founder session brings you a numbered recommendation.
+    - Until then, the rename's tool and its rehearsal take the formats' names as a parameter, and **the rename does not run on `main`**.
+  - **524:** the repository's address becomes `vighnesha-os/intuence`.
+    - You rename it yourself (item 440 part 4(e)), on a quiet `main` after batch 25 has landed. The pull request that changes the address in the tree follows at once.
+    - Neither `origins` nor `origin-os` is created again.
+- **What it does not change:**
+  - Today's formats, their names and their bytes stay as they are until the rename runs with the new set.
+  - Past decision entries stay as written, apart from the notes on items 461 and 462 (3) that point here.
+  - No session renames the repository or the organisation.
+- **Performance cost** (ADR-0018 V3): none, by construction. These are decisions of naming.
+- **Checked against:**
+  - `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions": ABI and format decisions are yours);
+  - items 424, 432, 440, 461, 462, 521 and 522.
+
+  The coordinating session wrote this entry from the Founder session's report of your answers, which are quoted word for word. No person other than you has reviewed it.
+- **Where it is written:** this sheet; the list of items without rows in `docs/requirements/README.md` (523 as owed, with item 526). TASKS item 263 carries the rename, and the set is item 526.
+
+### ADR-0022 Amendment 1: where the keyboard loan's record may be dropped (item 525): decided by the Founder session, 2026-12-10
+
+An independent AI reading of TASKS item 289's K3 fixes found that the code no longer matched one sentence of ADR-0022 I2. The Founder session decided the amendment on your behalf (item 440), as it decided items 501 to 509.
+
+| # | Question | Answer |
+|---|---|---|
+| 525, answered | ADR-0022 I2 says the kernel's record of a keyboard loan's object is dropped on the keyboard's thread. A loan that begins before that thread's round must close the ended loan's record itself (TASKS item 289, U1 (c)). Should I2's sentence say so? | **Yes, in the coordinating session's wording** |
+
+- **What it changes:**
+  - I2's sentence now reads that the record is dropped on the keyboard's thread, or, when a loan begins before the thread's round after the last loan's end, by the lender once its locks are released.
+  - ADR-0022 carries it as Amendment 1.
+- **Why:**
+  - Without that close, the ended loan's `readable` signal was never raised, and a program waiting on it slept for good.
+  - The lend already dropped a replaced record away from the thread before the fix (at `aac69892`), by overwriting it inside both of its locks with interrupts off. It now drops it after its locks, with interrupts on.
+- **What it keeps:** the substance of I2 and of P11. The interrupt handler never takes or drops a reference.
+  - It narrows where a record may be dropped, and does not reverse your yes (item 510) or items 501 to 509.
+- **The reading:** one AI agent, commissioned by the coordinating session, read the code by hand and ran nothing. It found no lost wake-up, double close, deadlock or copy fault. The Founder session read the same change and found nothing further. **No person has reviewed this change.**
+- **Performance cost** (ADR-0018 V3): None, by construction: each ended loan's record is closed once, by whichever of the thread's round and the next loan's lend takes it out, with the same store and wake (`close_record`). The lend's close runs at most once for each loan that begins before that round, after its locks are released. Nothing is added to the interrupt handler, the system-call entry, the scheduler's switch or the tick, so CL73 is unchanged.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Review sensitive boundaries independently"), §13 and §52; ADR-0022 I2, I4 and P11; items 440 and 501 to 510.
+- **Where it is written:** this sheet; ADR-0022's Amendment 1; the matrix's row A22-Am1 (`docs/requirements/adr-0022.md`); TASKS item 289's K3 entry.
+
+### The formats' brand-free set (item 526, yours; item 527, the Founder session's under item 440), 2026-12-10
+
+The Chief Researcher gathered candidates for item 523 and checked each against four public lists of file extensions and a web search, with its sources read on 2026-12-09 and 2026-12-10. The Founder session recommended the brief's set, with one change: `.drvpkg` for driver packages in place of the brief's `.driver`, because Apple's documentation uses `.driver` for Core Audio plug-in bundles. You were told why in the question, and answered it in person on 2026-12-10.
+
+| # | Question | Answer |
+|---|---|---|
+| 526, answered | Accept the brand-free set below for the native formats, with `.drvpkg` for driver packages? | **"Accept the set (Recommended)"** |
+| 527 (1), answered | The signatures' ML-DSA contexts? | `vnbf/1/<role>`, and the three roles that began "origin-" begin "system-", as the brief says. Decided by the Founder session under item 440 |
+| 527 (2), answered | How does a new native file type get its extension (item 462 (3)'s rule, which fell with item 461)? | As the brief's §4 says: no product name, at least four characters, in lower case, checked on the day against the four lists and a web search. Decided by the Founder session under item 440 |
+| 527 (3), answered | What are the container's tools and crates called? | They follow its letters: `vnbf-pack`, `vnbf-format`, `vnbf-merkle`, `vnbf-sig-1`. Decided by the Founder session under item 440 |
+| 527 (4), answered | Do OCBOR-1, OKC and OSS-1/OSS-1R lose the old letters too? | Yes. Lane C proposes names in the rename's rehearsal, checked as part (2) says, and the Founder session rules on them. Decided by the Founder session under item 440 |
+| 527 (5), answered | What are the types called for people? | Without a product name: Program, Shared Library, Application, Software Installer, Driver Package. Decided by the Founder session under item 440 |
+| 527 (6), answered | Where is the set written? | ADR-0001 Amendment 2, written by the rename, replaces Amendment 1's names in N1 to N3 and cites the brief, which comes to `docs/research` as its research. `CLAUDE.md` 7.11's table of formats uses the set, and its text comes to you first. Decided by the Founder session under item 440 |
+
+**The set:**
+
+| Profile | Today | The set |
+|---|---|---|
+| The container | ONBF | **VNBF**, "Verified Native Binary Format". Its header is `89 56 4E 42 46 0D 0A 1A` |
+| The magics and the label | `ONBFSIG1`, `ONBFKEY1`, `ONBFTKEY` | `VNBFSIG1`, `VNBFKEY1`, `VNBFTKEY`; the label `VNBF-MERKLE-1` |
+| EXE | `.ose` | `.program` |
+| LIB | `.osl` | `.shlib` |
+| APP | `.oapp` | `.sealedapp` |
+| PKG | `.osi` | `.installer` |
+| DRV | `.od` | `.drvpkg` |
+| KRN and SYS | `.onbf` | `.vnbf` |
+| SYM | `.osym` | `.syms` |
+| Interface sources | `.oidl` | `.iface` |
+
+- **What it keeps:**
+  - Every magic and header keeps its length, so no offset moves.
+  - `format_major` stays 1, because nothing has shipped.
+- **When:** the set is applied once, by the rename (TASKS item 263, under item 432's contract). Until then the code, the tests and the alpha's package use today's names.
+- **The four lists are incomplete,** as the brief's own controls show. So "no hit" is not proof that a name is unused, and each name also had a web search.
+- **Performance cost** (ADR-0018 V3): none, by construction. These are decisions of naming. Each magic keeps its length.
+- **Checked against:**
+  - `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions": format decisions are yours), and its table of native formats;
+  - ADR-0001 and its Amendment 1;
+  - items 424, 432, 440, 461, 462, 463 and 523.
+
+  The coordinating session wrote this entry from the Founder session's report, which quotes your answer word for word. No person other than you has reviewed it.
+- **Where it is written:** this sheet; the matrix's list of items without rows, as owed until ADR-0001 Amendment 2 is in the tree. Rows A01-N1 to A01-N4 then name it.
+
+### The rename's rulings (item 528, the Founder session's under item 440), and IntuenceFS's magic (item 529, yours), 2026-12-10
+
+Lane C rehearsed the rename (TASKS item 263) on scratch copies, with item 526's set. It found points the set leaves open, and the Founder session ruled on them under item 440. The last one, IntuenceFS's on-disk magic, replaces your item 427, so it came to you.
+
+| # | Question | Answer |
+|---|---|---|
+| 528 (1), answered | In what order do the rename's records land? | `CLAUDE.md` 7.11 with its matrix rows first, in a pull request of its own (item 106), after your reading. Then the run's pull request, after batch 26, your renaming of the repository (item 524) and the address pull request. Decided by the Founder session under item 440 |
+| 528 (2), answered | What do OCBOR-1, OKC and OSS-1/OSS-1R become (item 527 (4))? | **VCBOR-1** ("the VNBF CBOR profile"), **VKC** ("Key Certificate") and **VSUITE-1 / VSUITE-1R**: lane C's proposal, with a web search on 2026-12-10. Item 527 (2)'s lists and its four-character minimum are for file extensions only, not for these names. Decided by the Founder session under item 440 |
+| 528 (3), answered | What does OIDL become? | The Chief Researcher checked candidates first, and part (9) names it. Decided by the Founder session under item 440 |
+| 528 (4), answered | What does the rename keep? | (a) the QA reports' package file names, as records of the files tested; (b) the AML oracle's lower-case side, which reads as the English word; (c) the public index's sentence on the earlier names, reworded by hand to name Arnava OS too; (e) the directive's quoted statements in the matrix, until 7.11. Decided by the Founder session under item 440 |
+| 528 (5), answered | What happens to the fixed-width bytes that hold the old name? | Brand-free, chosen by function: the GPT partitions' names "System A", "System B" and "Boot-proof scratch"; the IPC proof's text and fill; the disk pattern; the AML oracle's OEM ID and the RSI breadcrumb, never a company's or product's name, nor QEMU's "BOCHS " or "OEMID ". IntuenceFS keeps its name, and its magic goes brand-free by your word (item 529). Every changed label is remade once, with one AI review of them all. Decided by the Founder session under item 440 |
+| 528 (6), answered | May an identifier read as the name shortened to "OS" (item 522)? | No. `ORIGIN_OS_TYPES_CONTROL` becomes `OS_MEMORY_TYPES_CONTROL`, ADR-0002 Amendment 7's term. After the run, the name's gate refuses the shortened name everywhere, with no exceptions: in prose, in capitals with an underscore, and in lower case with one. Decided by the Founder session under item 440 |
+| 528 (7), answered | How is the old name's possessive written? | "The system's" by default, and "the project's" where the subject is the project's work. No article stands before the full name. Lane C reads by hand the cases in `docs/engineering`, `docs/research` and `SOURCE_PROVENANCE.md`. Decided by the Founder session under item 440 |
+| 528 (8), answered | The key certificate's signing context, `vnbf/1/okc` (errata O2)? | `vnbf/1/vkc`, following its name, remade with the other labels. Decided by the Founder session under item 440 |
+| 528 (9), answered | What is the interface language called? | **VIDL**, "Versioned Interface Definition Language", from the Chief Researcher's brief. Its crate and tool are `vidl`, and its label is `vidl.interface.v1`, followed by the same NUL. `oidl_rt` becomes `vidl_rt`, and `oidl-fingerprint 2` becomes `vidl-fingerprint 2`. IFDL was refused: it is FIDL with two letters swapped, and Fuchsia is a reference only under `CLAUDE.md` §3. Decided by the Founder session under item 440 |
+| 528 (10), answered | What are the interface names called? | `system.kernel`, `system.directory` and `system.core`, in place of `origin.kernel`, `origin.directory` and `origin.core`. They are hashed into the interfaces' IDs, so a later rename must never change one, for item 523's reason. Other identifiers follow the rename's rule 3. Decided by the Founder session under item 440 |
+| 528 (11), answered | How are the changed labels, fingerprints and IDs made? | Once, in the run's remake, with the other labels and one AI review of them all. Decided by the Founder session under item 440 |
+| 529, answered | IntuenceFS's 8-byte magic, in place of item 427's `ORIGINSF`? | **"NATIVEFS (Recommended)"** |
+
+- **What 529 changes:**
+  - Only the magic's eight bytes change, by an amendment to ADR-0006. No field, offset or CRC range moves.
+  - Version 0 never ships, so nothing migrates.
+  - The filesystem keeps the name IntuenceFS.
+  - Your second choice was VOLUMEFS.
+- **The checks behind it** (the Chief Researcher's brief of 2026-12-10, as you were told):
+  - file(1)'s 2,858 tests at offset 0;
+  - Wikipedia's lists of file signatures and of filesystems;
+  - a web search.
+
+  As with item 526, "no hit" is not proof that a name is unused.
+- **When:** all of these are applied once, by the rename (TASKS item 263, under item 432's contract). Until then, the code and the tests keep today's names and bytes.
+- **Performance cost** (ADR-0018 V3): none, by construction. These are decisions of naming, and each fixed field keeps its length.
+- **Checked against:**
+  - `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions") and §3;
+  - ADR-0001 and its Amendment 1, ADR-0002 Amendment 7, ADR-0006 Amendment 1 and ADR-0011;
+  - items 427, 432, 440, 461, 522, 523, 526 and 527.
+
+  The coordinating session wrote this entry from the Founder session's reports, which quote your answer to 529 word for word. No person other than you has reviewed it.
+- **Where it is written:** this sheet, and the matrix's list of items without rows, as owed:
+  - 528 until ADR-0001 Amendment 2 is in the tree;
+  - 529 until ADR-0006 Amendment 2 is.
+

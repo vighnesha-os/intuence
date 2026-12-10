@@ -74,6 +74,7 @@ mod targetcfg;
 mod toolchain;
 mod tsa;
 mod turns;
+mod typed_keys;
 mod unsafety;
 
 use std::borrow::Cow;
@@ -110,7 +111,8 @@ commands:
   boot-test   boot under QEMU + OVMF: a signed kernel must start and report with developer
               mode off, an unsigned one in developer mode, and a loader with developer mode
               off must refuse an unsigned image, a wrong key, a tampered statement, a bad
-              signature and tampered content, each with its own message
+              signature and tampered content, each with its own message; and the keyboard's
+              typed boot (boot-typed-keys's, with its own kernel and Clippy)
   boot-matrix boot-test with each IOMMU (Intel VT-d, AMD-Vi) and 1, 2 and 4 processors,
               one after another, then boot-x2apic, boot-bridge, boot-other-network,
               boot-disk, boot-legacy-free,
@@ -161,6 +163,11 @@ commands:
               later (TASKS item 250): each must stop by itself, one finds no start-up slot left,
               and the other four must run to the verdict with every other proof passed; part of
               boot-matrix
+  boot-typed-keys  Clippy over the kernel built for it, that build, and boot-test's kernel boot
+              on it, in which xtask types through QEMU's second monitor (TASKS item 289, K3): the
+              keyboard proof's program must read a fixed sequence in order, a key held across a
+              new loan must give the new holder no release, and the secure attention key must
+              reach no program; part of boot-test
   boot-alpha  Clippy over the developer alpha's kernel, its build, and five boots (TASKS items
               240 and 255): the kernel boot on the machine the package's start file makes, not
               on the settings' one, whose screen must show the alpha's first page with
@@ -570,6 +577,9 @@ const FREESTANDING_LIBS: &[&str] = &[
     "origin-paging",
     // The 2D renderer of the kernel's rasterizer proof and of the UI (ADR-0021 G5; TASKS item 237).
     "origin-rendering",
+    // The US keyboard layout above the kernel (ADR-0022 I3; TASKS item 289, K1): the kernel's
+    // decoder tests type through it, and programs will link it.
+    "origin-keys",
     "origin-abi",
     "origin-syscalls",
     "origin-directory",
@@ -676,10 +686,16 @@ struct Looks {
     during: &'static [Look],
     /// What must accept the screen at the end of the boot, with the log: [`check_screen_text`] elsewhere.
     end: fn(&screen::Image, &str) -> Result,
+    /// Each line at which keys are typed through the same monitor, in their order (TASKS item 289, K3;
+    /// [`second_monitor::SecondMonitor::send`]).
+    typed: &'static [Typing],
 }
 
 /// A line of the log, and what accepts the screen after it.
 type Look = (&'static str, fn(&screen::Image) -> Result);
+
+/// A line of the log, and the monitor commands sent after it, each with the milliseconds to wait after it.
+type Typing = (&'static str, &'static [(&'static str, u64)]);
 
 /// A function that stages a scenario's files and returns its extra QEMU arguments.
 type QemuArgs = fn(&Path) -> Result<Vec<String>>;
@@ -1964,6 +1980,10 @@ fn no_generator_markers(scenario: &mut Scenario, machine: &Machine, settings: &S
         "origin-kernel: first frame: randomness is withheld or the display is, so no program is launched with it: the proof did not run".into(),
         "origin-kernel: examples: randomness is withheld, so the two example programs did not run"
             .into(),
+        // The keyboard's interrupt is on, and its program is not launched (TASKS item 289, K3).
+        KEYBOARD_FIRST.into(),
+        " (interrupt and translation on)".into(),
+        "origin-kernel: keyboard: randomness is withheld, so nothing is launched; there is nothing to prove".into(),
         // The network asks for no lease: a transaction ID must not be guessable.
         "; DHCP lease 0.0.0.0 (".into(),
         "; no random value for a transaction ID or port; consistent false: virtio-net failed"
@@ -2036,13 +2056,69 @@ fn no_pit_markers(scenario: &mut Scenario) {
     }
 }
 
-/// A machine with no 8042 (`i8042=off`, ADR-0013 F2): the FADT says so, and that passes.
+/// A machine with no 8042 (`i8042=off`, ADR-0013 F2): the FADT says so, and that passes. The keyboard
+/// proof then has nothing to prove (TASKS item 289, K3).
 fn no_i8042_markers(scenario: &mut Scenario) {
     swap_marker(
         scenario,
         "self-test 0x55 (want 0x55), keyboard port test 0x00 (want 0x00)",
         "origin-kernel: i8042: the FADT says this platform has none".into(),
     );
+    swap_keyboard(
+        scenario,
+        &["origin-kernel: keyboard: not supported: no i8042 controller answered"],
+    );
+}
+
+/// The keyboard proof's first marker in a boot that types nothing ([`keyboard_markers`]).
+const KEYBOARD_FIRST: &str = "origin-kernel: keyboard: IRQ 1 (GSI 1) ";
+/// Its last.
+const KEYBOARD_LAST: &str =
+    "origin-kernel: keyboard: every launched process and all they held are gone: heap ";
+
+/// The keyboard proof in a boot that types nothing (ADR-0022; TASKS item 289, K3): IRQ 1 routed to the boot
+/// processor and the controller's interrupt on with translation, read back; the lender's refusals; the
+/// program's loan, which ends when the display is taken back, after one wait; and two reads before the
+/// keyboard thread's round, which lose no wake-up (TASKS item 289's U1, (b)).
+fn keyboard_markers() -> Vec<String> {
+    vec![
+        KEYBOARD_FIRST.into(),
+        " to vector 0x45 on the boot processor; its thread started; the controller's configuration read back 0x".into(),
+        " (interrupt and translation on)".into(),
+        "origin-kernel: keyboard: refused to a process with the display and without the right: true; to one with the right and without the display: true; a launch whose keyboard entry names no loan failed with wrong_type: true; no loan was made and the mark did not move: true; the event it was given is ours alone again: true; the heap and the free frames are as they were: true; so are the launcher's handles: true; the console had the screen again: true".into(),
+        KEYBOARD_LENT.into(),
+        KEYBOARD_BEFORE.into(),
+        KEYBOARD_LAST.into(),
+    ]
+}
+
+/// The program's line in a boot that types nothing: one wait, through `wait_one`, which the loan's end ended.
+const KEYBOARD_LENT: &str = "origin-kernel: keyboard: typed_keys was lent the display and the keyboard, with read and wait alone, and its first read was told to wait and its copy and its send of the handle refused: true; taken back with the display, its read answered loan_ended after 1 waits through wait_one and 0 through a port: true; it ended with its own code: true; the console had the screen again: true";
+
+/// Two reads that answered loan_ended before the keyboard thread's round (TASKS item 289's U1, (b)): in every boot
+/// where the keyboard is up, after the program's line and the typed lines.
+const KEYBOARD_BEFORE: &str = "origin-kernel: keyboard: a holder whose read answered loan_ended before the keyboard thread's round was woken through its port by that round: true; one whose read did so before the next loan began, both before any round, was woken through its port by that beginning: true; the next holder's read answered loan_ended once its display was taken back: true; all three ended with their own code: true; the console had the screen again: true";
+
+/// Replaces the keyboard proof's markers, from [`KEYBOARD_FIRST`] to [`KEYBOARD_LAST`], with `lines`, or records
+/// that they were not found, which fails the boot.
+fn swap_keyboard(scenario: &mut Scenario, lines: &[&str]) {
+    let start = scenario.markers.iter().position(|m| m == KEYBOARD_FIRST);
+    let end = start.and_then(|s| {
+        scenario.markers[s..]
+            .iter()
+            .position(|m| m == KEYBOARD_LAST)
+            .map(|n| s + n)
+    });
+    match (start, end) {
+        (Some(s), Some(e)) => {
+            scenario
+                .markers
+                .splice(s..=e, lines.iter().map(|&line| line.to_owned()));
+        }
+        _ => scenario
+            .markers
+            .push(format!("xtask: the marker {KEYBOARD_FIRST:?} is missing")),
+    }
 }
 
 /// What the transmit ring's line ends with when a sender waited while the ring was full.
@@ -2836,6 +2912,14 @@ fn amd_iommu_markers(scenario: &mut Scenario, machine: &Machine, settings: &Sett
     scenario
         .stderr
         .push("failed to remap interrupt from devid 0x10");
+    // The I/O APIC's pins are not routed under AMD-Vi, IRQ 1's no more than the PIT's, and the keyboard
+    // proof says so (TASKS item 289, K3).
+    swap_keyboard(
+        scenario,
+        &[
+            "origin-kernel: keyboard: not supported: IRQ 1 is not routed: I/O APIC pins are not routed through AMD-Vi interrupt tables yet",
+        ],
+    );
 }
 
 /// "load balancing"'s verdict line on a machine of `cpus` processors, every one taking part, as a
@@ -3122,7 +3206,7 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
             // `origin.core` into its one set of frames, before any process exists (task S4-2;
             // ADR-0011 L2).
             "origin-kernel: origin.core: ".into(),
-            " bytes of code, the stubs of 21 calls and nothing else, written once into 1 frames and read back as written, the rest of each page the linker's int3; every process pinned per call maps them read-execute (free frames fell by ".into(),
+            " bytes of code, the stubs of 22 calls and nothing else, written once into 1 frames and read back as written, the rest of each page the linker's int3; every process pinned per call maps them read-execute (free frames fell by ".into(),
             // The kernel's root, sized once before the first process (ADR-0005 G5; task S4-3).
             "origin-kernel: kernel bound: the root holds ".into(),
             " KiB of free frames less a reserve of ".into(),
@@ -3316,6 +3400,10 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
         ])
         .chain(example_markers())
         .chain(capacity_markers(machine, settings))
+        // The i8042 PS/2 controller answers its self-tests with translation on and its interrupt
+        // off (CLAUDE.md §56), and then the keyboard's proof (TASKS item 289, K3).
+        .chain(["self-test 0x55 (want 0x55), keyboard port test 0x00 (want 0x00)".into()])
+        .chain(keyboard_markers())
         .chain([
             // M5 groundwork: q35's functions listed with their BARs sized and restored.
             "origin-kernel: PCIe: 00:00.0 8086:29c0 class 06:00:00 host bridge".into(),
@@ -3469,8 +3557,6 @@ fn boot_scenario_markers(machine: &Machine, settings: &Settings) -> Scenario {
             "origin-kernel: initramfs: 4 entries into the VFS; /etc/hostname true, implicit /boot dir true; consistent true".into(),
             // The software rasterizer: the kernel's scene CRC matches the host-proven one.
             "origin-kernel: raster: 160x48 scene rendered, CRC 0x912df877 (expected 0x912df877)".into(),
-            // The i8042 PS/2 controller answers its self-tests (CLAUDE.md §56).
-            "self-test 0x55 (want 0x55), keyboard port test 0x00 (want 0x00)".into(),
             // The network packet layer: an ICMP echo built, parsed and replied via loopback.
             "origin-kernel: net: 65-byte Ethernet/IPv4/ICMP echo built, parsed and replied; a UDP datagram round-tripped true; payload and checksums intact true".into(),
             // TCP: a full loopback connection establishes, carries data and closes.
@@ -4384,6 +4470,7 @@ fn boot_failures() -> Vec<&'static str> {
         ": memory failed",
         ": display failed",
         ": first frame failed",
+        ": keyboard failed",
         ": sealed image failed",
         "origin-kernel: alpha: the picture: failed",
         ": events and ports failed",
@@ -5291,7 +5378,7 @@ fn core_pin_markers() -> Vec<String> {
     vec![
         "origin-kernel: core: the binding: before its thread starts, each of pin_program's ".into(),
         " import slots holds the address of its export in its own origin.core, on a page it cannot write: true; and each of first_program's ".into(),
-        "origin-kernel: core: a Rust program made every one of origin.kernel's 21 calls through origin.core: 21 calls of its script, each reported through debug_report, each with the status it must give, then thread_exit: true".into(),
+        "origin-kernel: core: a Rust program made every one of origin.kernel's 22 calls through origin.core: 22 calls of its script, each reported through debug_report, each with the status it must give, then thread_exit: true".into(),
         "origin-kernel: core: the hostile scripts of \"IPC and handles\", made through the stubs, gave call for call the statuses they give directly, and each process exited by itself: ".into(),
         " IPC calls (the one call number no method has is left out: no stub can ask it): true; 49 memory calls: true".into(),
         "origin-kernel: core: one call through origin.core, as it is pinned: ".into(),
@@ -5796,6 +5883,7 @@ fn main() -> ExitCode {
         }
         ["boot-panic"] => in_turn_with_settings("boot-panic", panic_boot::boot),
         ["boot-late-ap"] => in_turn_with_settings("boot-late-ap", late_ap::boot),
+        ["boot-typed-keys"] => in_turn_with_settings("boot-typed-keys", typed_keys::boot),
         ["boot-alpha"] => in_turn_with_settings("boot-alpha", alpha::boot),
         ["package"] => in_turn("package", package::run),
         ["package-test"] => in_turn_with_settings("package-test", package_test::run),
@@ -9223,6 +9311,10 @@ fn boot_test_scenarios(
     // The first program's image: what the loader does not take, and a boot without it.
     if programs {
         scenarios.extend(first_program::scenarios(&krn, &signed)?);
+        // TASKS item 289, K3 (ruling Q4): the keyboard's typed boot, on its own kernel, built only when chosen.
+        if typed_keys::chosen(&settings.only) {
+            scenarios.push((typed_keys::scenario(settings), typed_keys::build()?));
+        }
     }
     Ok(scenarios)
 }
@@ -9445,6 +9537,8 @@ fn run_scenario_reading(
     let mut last_byte: Option<Instant> = None;
     let mut closed_at: Option<Instant> = None;
     let mut pictures: Vec<screen::Image> = Vec::new();
+    // The lines of [`Looks::typed`] typed at so far.
+    let mut typed = 0;
     let mut verdict: Result = if scenario.capture == Capture::Screen {
         let monitor = stdin.as_mut().ok_or("QEMU stdin was not captured")?;
         wait_for_screen(
@@ -9502,6 +9596,17 @@ fn run_scenario_reading(
                         match second.look(&picture_path, seen) {
                             Ok(image) => pictures.push(image),
                             Err(e) => break Err(format!("no picture of the screen: {e}")),
+                        }
+                    }
+                    // Keys typed at a line (TASKS item 289, K3), each line once, in order.
+                    if let Some(second) = &second
+                        && let Some(looks) = scenario.picture
+                        && let Some((line, keys)) = looks.typed.get(typed)
+                        && has_whole_line(&raw, line)
+                    {
+                        match second.send(keys) {
+                            Ok(()) => typed += 1,
+                            Err(e) => break Err(format!("no keys typed at {line:?}: {e}")),
                         }
                     }
                 }

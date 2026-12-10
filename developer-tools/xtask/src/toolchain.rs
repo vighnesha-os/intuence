@@ -363,6 +363,12 @@ pub(crate) fn late_ap_config() -> Result<Vec<String>> {
     kernel_flag_config(r#"["--cfg","origin_late_ap"]"#)
 }
 
+/// The same with `--cfg origin_typed_keys`: the keyboard proof's steps that wait for keys (TASKS item 289, K3).
+/// Only `typed_keys::build` and its Clippy run use it, into `target/typed-keys`.
+pub(crate) fn typed_keys_config() -> Result<Vec<String>> {
+    kernel_flag_config(r#"["--cfg","origin_typed_keys"]"#)
+}
+
 /// The same with the panic boot's flag and the alpha's: the alpha's kernel in the panic boot (TASKS item 255). Only
 /// `panic_boot::boot_alpha` uses it, into `target/alpha-panic`.
 pub(crate) fn alpha_panic_config() -> Result<Vec<String>> {

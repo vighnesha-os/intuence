@@ -1191,7 +1191,7 @@ fn a_check_not_measured_is_neither_a_dot_nor_an_x_and_asks_for_a_report() {
     let [shown, recorded] = results(long, WORKED, SOFTWARE);
     assert_eq!(shown, recorded);
     assert!(
-        shown.ends_with(" not measured, 45 did not run. Please report it."),
+        shown.ends_with(" not measured, 46 did not run. Please report it."),
         "{shown}"
     );
     let page = last_on(long, WORKED, SOFTWARE);
@@ -1696,10 +1696,10 @@ fn a_last_page_that_fits_stays_as_it_is_and_one_that_does_not_gives_way() {
         "{pages} pages: {counts:?} fit as they are, gave way at steps 1 to 4, and folded names"
     );
     assert_eq!(pages, knowns.len() * founds.len() * tallies.len());
-    assert_eq!(pages, 3_286_008);
+    assert_eq!(pages, 3_324_024);
     // Step 3's are the eight of KVM's filter expected beside "speculation controls" not expected: the boot's two
     // failures, in four of the tallies, on KVM whose processors offer every control or a wrong mix of them.
-    assert_eq!(counts, [3_259_729, 21_501, 4_770, 8, 0, 0]);
+    assert_eq!(counts, [3_297_745, 21_501, 4_770, 8, 0, 0]);
 }
 
 /// The result follows each failure that this machine expects (TASKS item 282, in the HCI Architect's words): the four

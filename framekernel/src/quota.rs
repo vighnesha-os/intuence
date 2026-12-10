@@ -196,6 +196,10 @@ pub struct Limits {
     /// builds: an ordinary process that calls them gets `NOT_SUPPORTED`, so it cannot hold
     /// the serial line (at 115200 baud, a line for many milliseconds) with interrupts off.
     pub debug_calls: bool,
+    /// May it be lent the keyboard (ADR-0022 I1)? A stand-in for the keyboard capability its
+    /// manifest would declare, until ONBF manifests carry capabilities: the launcher's grant here
+    /// is the declaration, and only the boot proof grants it (TASKS item 289, K3).
+    pub keyboard: bool,
     /// Its memory objects and mappings.
     pub memory: MemoryLimits,
     /// Its events, ports and bindings. [`ObjectLimits::NONE`] allows none.
@@ -995,6 +999,7 @@ mod tests {
         channels: 0,
         message_bytes: 0,
         debug_calls: false,
+        keyboard: false,
         memory: MemoryLimits::NONE,
         objects: ObjectLimits::NONE,
         threads: 0,
@@ -1113,6 +1118,7 @@ mod tests {
         assert_eq!(
             alone(Limits {
                 debug_calls: true,
+                keyboard: false,
                 ..NOTHING
             }),
             0
@@ -1124,6 +1130,7 @@ mod tests {
             channels: 32,
             message_bytes: 1 << 20,
             debug_calls: true,
+            keyboard: false,
             memory: MemoryLimits {
                 committed: 16 * PAGE as usize,
                 mappings: 3,

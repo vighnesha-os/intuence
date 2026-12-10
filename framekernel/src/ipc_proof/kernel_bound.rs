@@ -71,6 +71,7 @@ const CREATOR: Limits = Limits {
     channels: 0,
     message_bytes: 0,
     debug_calls: false,
+    keyboard: false,
     memory: MemoryLimits::NONE,
     objects: ObjectLimits::NONE,
     threads: 0,
@@ -84,6 +85,7 @@ const fn holder(bytes: usize) -> Limits {
         channels: 0,
         message_bytes: bytes,
         debug_calls: false,
+        keyboard: false,
         memory: MemoryLimits::NONE,
         objects: ObjectLimits::NONE,
         threads: 0,
@@ -312,6 +314,7 @@ fn paid_to_the_byte(
                     bootstrap: None,
                     directory: None,
                     display: None,
+                    keyboard: None,
                     args: &args,
                     env: &[],
                 };

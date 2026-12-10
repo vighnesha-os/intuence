@@ -13,7 +13,7 @@ to take part. Below that, and on the other pages, is the index of files.
 
 Task `PUBLIC-INDEX-2026-11-24`: make the public repository's appropriate files
 available as linked static HTML with an XML sitemap, at
-<https://vighnesha-os.github.io/origins/>. The repository owner requested this
+<https://vighnesha-os.github.io/intuence/>. The repository owner requested this
 implementation and Pages/Search Console configuration on 2026-11-24.
 This host-only publishing tool changes no OS format, runtime dependency, release
 version or requirement-completion claim.
@@ -85,7 +85,7 @@ Protect the `github-pages` environment so only `main` can deploy.
 
 ## Search Console and crawling
 
-Use a URL-prefix property for <https://vighnesha-os.github.io/origins/>, verify
+Use a URL-prefix property for <https://vighnesha-os.github.io/intuence/>, verify
 the homepage's `google-site-verification` tag, and submit `sitemap.xml` there.
 The token in `files.json` is a public verification tag, not a login credential.
 Keep it in deployed HTML to retain verification. Do not try to verify ownership

@@ -143,6 +143,72 @@ struct PitPin {
 
 static PIT_PIN: SpinLock<Option<PitPin>> = SpinLock::new(None);
 
+/// The pin the i8042's keyboard interrupt, IRQ 1, reaches, as [`prove`] found it, kept for
+/// [`route_keyboard`] (ADR-0022 I5; TASKS item 289, K3).
+static KEYBOARD_PIN: SpinLock<Option<PitPin>> = SpinLock::new(None);
+
+/// How [`route_keyboard`] routed IRQ 1.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum KeyboardRoute {
+    /// Through the IRTE at `index`, in remappable format: interrupts are remapped (ADR-0007 I8).
+    Remapped { gsi: u32, index: u16 },
+    /// In compatibility format: interrupts are not remapped.
+    Direct { gsi: u32 },
+}
+
+impl core::fmt::Display for KeyboardRoute {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Remapped { gsi, index } => {
+                write!(f, "(GSI {gsi}) remapped through IRTE {index}")
+            }
+            Self::Direct { gsi } => write!(f, "(GSI {gsi}) routed in compatibility format"),
+        }
+    }
+}
+
+/// Routes IRQ 1 to the processor whose x2APIC ID is `apic` at `cpu::KEYBOARD_VECTOR`, unmasked,
+/// with the trigger mode and polarity the MADT gives it. The caller has registered the vector's
+/// handler first. The route is kept for the boot: the keyboard is the kernel's. `Err` says why no
+/// key can arrive.
+pub(crate) fn route_keyboard(apic: u32) -> Result<KeyboardRoute, &'static str> {
+    let pin = cpu::without_interrupts(|| *KEYBOARD_PIN.lock())
+        .ok_or("no I/O APIC pin was found for IRQ 1")?;
+    if crate::iommu::remapping() {
+        if !crate::iommu::routes_ioapic_pins() {
+            return Err("I/O APIC pins are not routed through AMD-Vi interrupt tables yet");
+        }
+        let route = crate::iommu::route_ioapic_pin(pin.id, apic, cpu::KEYBOARD_VECTOR, pin.level)?;
+        let rte = RemappableEntry {
+            index: route.index,
+            vector: cpu::KEYBOARD_VECTOR,
+            active_low: pin.active_low,
+            level: pin.level,
+            masked: false,
+        };
+        let Some((low, high)) = rte.encode() else {
+            let _ = crate::iommu::release_pin(&route);
+            return Err("the IRTE's index does not fit a redirection entry");
+        };
+        pin.io.set_redirection(pin.entry, low, high);
+        return Ok(KeyboardRoute::Remapped {
+            gsi: pin.gsi,
+            index: route.index,
+        });
+    }
+    let destination = u8::try_from(apic)
+        .map_err(|_| "the processor's APIC ID does not fit a compatibility-format entry")?;
+    let (low, high) = ioapic::redirection_entry(
+        cpu::KEYBOARD_VECTOR,
+        destination,
+        pin.active_low,
+        pin.level,
+        false,
+    );
+    pin.io.set_redirection(pin.entry, low, high);
+    Ok(KeyboardRoute::Direct { gsi: pin.gsi })
+}
+
 /// Whether [`prove`] found the PIT counting, for [`prove_remapped`].
 static PIT_COUNTING: AtomicBool = AtomicBool::new(false);
 
@@ -216,6 +282,24 @@ pub(crate) fn prove(com1: &mut Console, rsdp: u64, bsp: u32, tsc_hz: u64) -> boo
             level,
         });
     });
+    // IRQ 1, the i8042's keyboard port, kept for the keyboard (ADR-0022 I5; TASKS item 289, K3).
+    let (key_gsi, key_flags) = acpi::gsi_for_irq(1, overrides.get(..n_ov).unwrap_or(&[]));
+    let (key_low, key_level) = ioapic::decode_flags(key_flags);
+    if let Some(entry) = key_gsi
+        .checked_sub(mapped.gsi_base)
+        .filter(|&i| i < entries)
+    {
+        cpu::without_interrupts(|| {
+            *KEYBOARD_PIN.lock() = Some(PitPin {
+                io: mapped,
+                id: io.id,
+                entry,
+                gsi: key_gsi,
+                active_low: key_low,
+                level: key_level,
+            });
+        });
+    }
     let _ = writeln!(
         com1,
         "origin-kernel: I/O APIC: id {}, {entries} entries at {:#x} (GSI base {}); routing the PIT's IRQ0 via GSI {gsi} to vector {:#x} on CPU {bsp}",

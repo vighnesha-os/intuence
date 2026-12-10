@@ -94,6 +94,7 @@ const CREATOR: Limits = Limits {
     channels: 8,
     message_bytes: 4096,
     debug_calls: false,
+    keyboard: false,
     memory: MemoryLimits::NONE,
     objects: ObjectLimits::NONE,
     // It never runs (ADR-0005 G5, G6).
@@ -204,6 +205,7 @@ fn launch(creator: &Process, mode: &[u8], cpu: CpuIndex, tsc_hz: u64) -> Option<
         bootstrap: Some(child_end),
         directory: None,
         display: None,
+        keyboard: None,
         args: &[mode],
         env: &[],
     };

@@ -164,8 +164,9 @@ const FILES: &[(&str, &str)] = &[
 /// The flags F1 holds to their listed files: the bench build's, TASKS item 127's stack
 /// measurement, whose rule is the same (the coordinating session's ruling on TASKS item 127, Q1),
 /// TASKS item 163's stack-overflow boot (its ruling Q1), TASKS item 239's panic boot, TASKS item
-/// 240's alpha and TASKS item 250's late processors, each with the one function that gives its flag (the review's finding 6).
-const FLAGS: [(&str, &[(&str, &str)]); 14] = [
+/// 240's alpha, TASKS item 250's late processors and TASKS item 289's typed keys, each with the one function that
+/// gives its flag (the review's finding 6).
+const FLAGS: [(&str, &[(&str, &str)]); 16] = [
     (CFG, FILES),
     (MINIMAL_CFG, MINIMAL_FILES),
     (BISECT_CFG, BISECT_FILES),
@@ -189,6 +190,11 @@ const FLAGS: [(&str, &[(&str, &str)]); 14] = [
     ),
     (crate::late_ap::CFG, crate::late_ap::FILES),
     (crate::late_ap::CONFIG_FN, crate::late_ap::CONFIG_FILES),
+    (crate::typed_keys::CFG, crate::typed_keys::FILES),
+    (
+        crate::typed_keys::CONFIG_FN,
+        crate::typed_keys::CONFIG_FILES,
+    ),
 ];
 
 /// The extensions of the files F1 reads: code, build configuration and CI.
@@ -299,6 +305,8 @@ fn check_found(flag: &str, files: &[(&str, &str)], found: &[String]) -> Result {
         }
         crate::late_ap::CFG => "the late processors' flag",
         crate::late_ap::CONFIG_FN => "the function that gives the late processors' flag",
+        crate::typed_keys::CFG => "the keyboard's typed boot's flag",
+        crate::typed_keys::CONFIG_FN => "the function that gives the keyboard's typed boot's flag",
         _ => "the stack measurement's flag",
     };
     let listed: Vec<&str> = files.iter().map(|(path, _)| *path).collect();

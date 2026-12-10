@@ -162,6 +162,9 @@ pub(crate) enum NotLent {
     Drawing,
     /// The process has no room for the handle, or the kernel no memory for the object.
     Failed(Error),
+    /// The secure attention key ended the process's loan in this boot, or its mark has not yet
+    /// moved (ADR-0022 I4).
+    Escaped,
 }
 
 impl fmt::Display for NotLent {
@@ -177,6 +180,7 @@ impl fmt::Display for NotLent {
             Self::Refused(Refused::NoScreen) => f.write_str("refused: the console gave it up"),
             Self::Drawing => f.write_str("refused: the console was still drawing"),
             Self::Failed(e) => write!(f, "failed: {e:?}"),
+            Self::Escaped => f.write_str("refused: the secure attention key ended its loan"),
         }
     }
 }
@@ -211,6 +215,10 @@ pub(crate) fn memory() -> Result<&'static DisplayMemory, NotLent> {
 /// [`NotLent`].
 pub(crate) fn lend_display(process: &ObjectRef<Process>, out: &Console) -> Result<Handle, NotLent> {
     let memory = memory()?;
+    // Neither lender lends a process the secure attention key escaped from (ADR-0022 I4).
+    if !crate::kbd::may_lend(process) {
+        return Err(NotLent::Escaped);
+    }
     retry();
     // A process that has ended has none.
     let space = process
@@ -299,6 +307,25 @@ pub(crate) fn recall() -> bool {
         .is_some()
 }
 
+/// The process that holds the display's open loan, if one is open: the only process the keyboard
+/// may be lent to (ADR-0022 KB2).
+pub(crate) fn open_holder() -> Option<u64> {
+    held()
+        .filter(|&(loan, _)| loan.is_open())
+        .map(|(_, holder)| holder)
+}
+
+/// The secure attention key ended process `id`'s keyboard loan (ADR-0022 I4): the display goes
+/// back too, if that process holds it.
+pub(crate) fn escaped(id: u64) {
+    if let Some(back) = held()
+        .filter(|&(_, holder)| holder == id)
+        .and_then(|(loan, _)| take_back(loan, "was escaped from with the secure attention key"))
+    {
+        back.show();
+    }
+}
+
 /// The loan that is open, if one is, and its holder.
 fn held() -> Option<(Loan, u64)> {
     without_interrupts(|| HOLDER.lock().as_ref().map(|h| (h.loan, h.process.id())))
@@ -312,6 +339,8 @@ fn take_back(loan: Loan, did: &'static str) -> Option<Shown> {
         if !loan.close() {
             return None;
         }
+        // The keys follow the display, in this same section, before its way back (ADR-0022 KB1).
+        crate::kbd::display_closed();
         // Only this caller comes here for this loan, and no other is made before the console has the
         // screen. The step is refused only once a report that ends the kernel has the screen.
         let _ = LENDING.take_back();

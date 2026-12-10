@@ -42,6 +42,7 @@ fn pins() -> Pins {
         port_cancel: at(number::PORT_CANCEL),
         clock_read: at(number::CLOCK_READ),
         display_info: at(number::DISPLAY_INFO),
+        keyboard_read: at(number::KEYBOARD_READ),
     }
 }
 
@@ -150,7 +151,7 @@ fn every_pin_is_a_syscall_of_the_code_and_no_two_calls_share_one() {
     assert_eq!(with(|p| p.channel_write -= 1), Err(CoreError::Pin));
     assert_eq!(with(|p| p.thread_exit = 0), Err(CoreError::Pin));
     assert_eq!(with(|p| p.clock_read = 1 << 40), Err(CoreError::Pin));
-    assert_eq!(with(|p| p.clock_read = 8 * 21 - 1), Err(CoreError::Pin));
+    assert_eq!(with(|p| p.clock_read = 8 * 22 - 1), Err(CoreError::Pin));
     assert_eq!(with(|p| p.clock_read = u64::MAX), Err(CoreError::Pin));
     // Another call's `syscall`: a real one, and still refused.
     assert_eq!(with(|p| p.memory_map = p.memory_unmap), Err(CoreError::Pin));

@@ -77,6 +77,7 @@ pub(crate) const CRATES: &[&str] = &[
     "first-frame",
     "first-program",
     "pin-program",
+    "typed-keys",
     "example-isolation",
     "example-messages",
 ];
@@ -119,6 +120,11 @@ const PROGRAMS: &[Program] = &[
     Program {
         package: "first-frame",
         name: "first_frame",
+        entry: None,
+    },
+    Program {
+        package: "typed-keys",
+        name: "typed_keys",
         entry: None,
     },
 ];

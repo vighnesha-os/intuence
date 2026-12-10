@@ -169,6 +169,36 @@ fn generation_is_deterministic() {
     assert!(first.len() > 20, "{} files", first.len());
 }
 
+/// A count read through a field the generated code holds as an `Option`, as `keyboard_read`'s is (a sized
+/// struct newer than its library's base): a reply without it is malformed, and the call fails, never counting
+/// 0 and dropping what was written (TASKS item 289, K3; the coordinating session's ruling of 2026-12-08).
+/// A count through a field the struct always had is read as before.
+#[test]
+fn a_count_the_reply_may_lack_fails_the_call_when_absent() {
+    let files = all_files(&compilation());
+    let (_, client) = files
+        .iter()
+        .find(|(path, _)| path.ends_with("origin_kernel/kernel/client.rs"))
+        .expect("origin.kernel's client");
+    let count = |name: &str| {
+        let start = format!("let oidl_{name}_count = ");
+        client
+            .lines()
+            .map(str::trim)
+            .find(|line| line.starts_with(&start))
+            .unwrap_or_else(|| panic!("no count for {name}"))
+            .to_string()
+    };
+    assert_eq!(
+        count("events"),
+        "let oidl_events_count = usize::try_from(oidl_sizes_decoded.events.ok_or(rt::WireError::Size).map_err(rt::CallError::Protocol)?).unwrap_or(usize::MAX).min(events.len()).min(64);"
+    );
+    assert_eq!(
+        count("handles"),
+        "let oidl_handles_count = usize::try_from(oidl_sizes_decoded.handles).unwrap_or(usize::MAX).min(handles.len()).min(64);"
+    );
+}
+
 #[test]
 fn the_generated_crate_compiles_for_every_target_the_project_builds() {
     let tree = tree();
@@ -1604,7 +1634,7 @@ fn the_definition_has_exactly_the_hand_written_abi_s_statuses_rights_signals_and
         .iter()
         .map(|m| (m.name.as_str(), m.ordinal))
         .collect();
-    assert_eq!(numbers.len(), 21);
+    assert_eq!(numbers.len(), 22);
     assert_eq!(u64::from(numbers["thread_exit"]), syscall::THREAD_EXIT);
     assert_eq!(u64::from(numbers["debug_report"]), syscall::DEBUG_REPORT);
     assert_eq!(u64::from(numbers["debug_write"]), syscall::DEBUG_WRITE);
@@ -1641,6 +1671,7 @@ fn the_definition_has_exactly_the_hand_written_abi_s_statuses_rights_signals_and
     assert_eq!(u64::from(numbers["port_cancel"]), syscall::PORT_CANCEL);
     assert_eq!(u64::from(numbers["clock_read"]), syscall::CLOCK_READ);
     assert_eq!(u64::from(numbers["display_info"]), syscall::DISPLAY_INFO);
+    assert_eq!(u64::from(numbers["keyboard_read"]), syscall::KEYBOARD_READ);
     let object_type = comp.object_type.as_ref().expect("object_type");
     assert_eq!(
         object_type
@@ -1656,6 +1687,7 @@ fn the_definition_has_exactly_the_hand_written_abi_s_statuses_rights_signals_and
             i128::from(ObjectType::Event as u32),
             i128::from(ObjectType::Port as u32),
             i128::from(ObjectType::Timer as u32),
+            i128::from(ObjectType::Keyboard as u32),
         ]
     );
     // The version comes from origin-version.toml, the one place it is written (§62).
