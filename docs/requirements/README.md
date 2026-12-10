@@ -140,7 +140,7 @@ Two cells move the figure by themselves. A row marked `info` leaves the count, a
 
 ## Decision items
 
-Every answered item of `docs/engineering/OWNER_DECISIONS.md` is named in the "Decided by" cell of at least one row, or is listed here (item 191). `none` means the item asks for nothing that a row could carry. `owed` means its rows are owed: the text that holds its decision is not in this tree yet (the owner accepted this kind of entry as decision item 222). Items 523 and 526 to 529 are owed. The rename (TASKS item 263) holds them: ADR-0001 Amendment 2 for 523 and 526 to 528, and ADR-0006 Amendment 2 for 529.
+Every answered item of `docs/engineering/OWNER_DECISIONS.md` is named in the "Decided by" cell of at least one row, or is listed here (item 191). `none` means the item asks for nothing that a row could carry. `owed` means its rows are owed: the text that holds its decision is not in this tree yet (the owner accepted this kind of entry as decision item 222). Item 534 is owed: row H-04 names it once `CLAUDE.md` 7.11 lands, in the records pull request after ADR-0001 Amendment 2's.
 
 | Item | Rows | Why |
 |---|---|---|
@@ -219,6 +219,8 @@ Every answered item of `docs/engineering/OWNER_DECISIONS.md` is named in the "De
 | 524 | none | The repository's address becomes `vighnesha-os/intuence`, renamed by the owner on 2026-12-10, in two steps: the owner's words. A decision of naming, which no row carries. |
 | 531 | none | The public site says Intuence Operating System now, before the rename runs: the owner's words. Carried out by pull request 328. A decision about the public site, which no row carries. |
 | 532 | none | Until the weekly reset on 2026-12-16, no session checks usage before a step: the owner's words. A rule of working for one week, which no row carries. |
+| 534 | owed | `CLAUDE.md` 7.11, in which only names change, is accepted: the owner's words. Row H-04 names it once 7.11 lands, in the next records pull request. |
+| 536 | none | The MIT licence's copyright line becomes "Copyright (c) 2026 Intuence Operating System contributors": the owner's words. A decision on a licence notice, which no row carries. |
 
 ## Scope changes
 
