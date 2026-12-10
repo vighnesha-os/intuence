@@ -1538,8 +1538,10 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
         - The clause read "not measured": 468 and 524 ms of 496 and 566 ms in window 2 of 2, with 27 and 41 ms unseen.
         - The busy clause read "not run" on one processor, so item 518's allowance refused it. The same-bytes job failed only as a consequence.
         - Attempt 2 (job 148870916969) passed, with CPU accounting measured. This is TASKS item 297's evidence.
-296. **AMD-Vi's routing of I/O APIC pins, so the keyboard's IRQ 1 is delivered under AMD-Vi (ADR-0007; ADR-0022 I5; TASKS item 289, K3). Numbered by the coordinating session on 2026-12-09; not started.**
-    - **What.** Under AMD-Vi (`ORIGIN_QEMU_IOMMU=amd`) the framework routes no I/O APIC pin yet (`origin_frame::iommu::routes_ioapic_pins` is false), so the keyboard says "not supported: IRQ 1 is not routed". This task routes the pins through AMD-Vi's interrupt remapping, with the keyboard's proof true on that machine.
+296. **AMD-Vi's routing of I/O APIC pins, so the keyboard's IRQ 1 is delivered under AMD-Vi (owner item 533; ADR-0007; ADR-0022 I5; TASKS item 289, K3). Numbered by the coordinating session on 2026-12-09; lane A.**
+    - **What.** Under AMD-Vi (`ORIGIN_QEMU_IOMMU=amd`) the framework routed no I/O APIC pin (`origin_frame::iommu::routes_ioapic_pins` was false), so the keyboard said "not supported: IRQ 1 is not routed". This task routes the pins through AMD-Vi's interrupt remapping, with the keyboard's proof true on that machine.
+    - **The ruling (owner item 533):** the Founder session accepted lane A's contract under item 440, Q1 to Q6 as recommended, with conditions F1 to F6, and read F2 as form (a): while step 4 lends the I/O APIC's table, the I/O APIC's own entry remaps through a copy without the pin's IRTE, so the keyboard stays live.
+    - **2026-12-10: built** by lane A on `claude/lane-a-t296`, from `main` at `7a44578f`: the code at `cb7b3231` and the lend's guard at `841040be`, its controls and the gates. The entry under "Task contracts" holds them. Not on `main`. The run under KVM is `ci-control/t296`'s, which never lands. **No person has reviewed it.**
 297. **CPU accounting on one processor: each thread's run and wait against its processor's busy time (owner item 530, the Founder session's ruling of 2026-12-10 under item 440 on lane A's proposal, option 2; ADR-0020 S14 and S23; TASKS items 103, 278 and 295; CLAUDE.md §72). Numbered by the coordinating session; lane A.**
     - **The finding.** PR 323's package start with one processor on GitHub's Mac (run 48452592434, attempt 1, job 148832325802) said check 2's 10% clause "not measured", with three of item 278's signs earlier in the same boot. The package's test refused it: on one processor the busy clause said "not run", so item 518's condition (b) could never hold there. Attempt 2 passed.
     - **The ruling:** on one processor only, each thread's run and wait over the window against its processor's busy time, each thread judged by itself, within a tick stated as 10000000 ns. Measured and true, it stands for item 518's condition (b), and the rest of item 518 is unchanged. Controls C1 to C4 and C2b; then five starts with one processor on GitHub's Mac (`ci-control/t297`, which never lands), each needing the new clause and the 1% clause true and the package's test passing it.
@@ -16437,7 +16439,7 @@ Built by lane B on `claude/lane-b-t289-k3`, cut from K2's merge `45a363de` and b
 - **A lost break with nothing after it inside a key is not seen:** that key stays down until its next break, and Control or Alt left down that way can make the chord with a later Delete.
 - **A held key that repeats after a resynchronisation** is a press again, since the record that made it a repeat is gone: its holder sees a second press before the release.
 - **The way back:** a key sent while the display is on its way back is not typed by the proof. xtask cannot type into that window, which lasts as long as the kernel takes; K2's host test covers the core's side.
-- **Under AMD-Vi the keyboard is "not supported"** (`ORIGIN_QEMU_IOMMU=amd`): IRQ 1 is not routed, because the framework routes no I/O APIC pin through AMD-Vi yet (`origin_frame::iommu::routes_ioapic_pins` is false there; ADR-0007: the I/O APIC's device table entry blocks its fixed interrupts until it is given an interrupt table of its own). It is not the MADT's override, which `irq.rs` reads the same way under both IOMMUs. The keyboard proof says "not supported: IRQ 1 is not routed", and the typed scenario, whose lines xtask chooses from the machine's description, types nothing there. On a machine that routes IRQ 1 the same answer fails the typed boot: `only_a_machine_that_cannot_route_irq_1_boots_without_typing`, added at the coordinating session's question, with a control (the scenario's splice planted out). Until TASKS item 296 (not started) routes the I/O APIC's pins under AMD-Vi.
+- **Under AMD-Vi the keyboard is "not supported"** (`ORIGIN_QEMU_IOMMU=amd`): IRQ 1 is not routed, because the framework routes no I/O APIC pin through AMD-Vi yet (`origin_frame::iommu::routes_ioapic_pins` is false there; ADR-0007: the I/O APIC's device table entry blocks its fixed interrupts until it is given an interrupt table of its own). It is not the MADT's override, which `irq.rs` reads the same way under both IOMMUs. The keyboard proof says "not supported: IRQ 1 is not routed", and the typed scenario, whose lines xtask chooses from the machine's description, types nothing there. On a machine that routes IRQ 1 the same answer fails the typed boot: `only_a_machine_that_cannot_route_irq_1_boots_without_typing`, added at the coordinating session's question, with a control (the scenario's splice planted out). Until TASKS item 296 (not started) routes the I/O APIC's pins under AMD-Vi. *2026-12-10:* TASKS item 296 routes them, not yet on `main`. Under AMD-Vi the keyboard's IRQ 1 goes through IRTE 69, and the typed boot types there; `every_machine_that_routes_irq_1_boots_typing` replaces the test named here, since no machine of `boot-test`'s now leaves IRQ 1 unrouted.
 - **The capability is a stand-in** (`Limits::keyboard`) until ONBF manifests carry capabilities; only the boot proof grants it.
 - **The scheduler stops after the proofs,** so nothing is lent after them; the alpha uses the normal kernel and lends no keyboard.
 - QEMU only (`emu`); CI's KVM guests run it once it lands. No physical machine.
@@ -16480,6 +16482,107 @@ Built by lane B on `claude/lane-b-t289-k3`, cut from K2's merge `45a363de` and b
 | Required tests | T1's host test; the codegen and sema tests; the counted proof and the typed scenario; controls 1, 2, 3, 4, 5, 6, 8, 11, 13, 14, T1, Q12, the codegen's and the sema's; for the review's fixes, the proof's reads before the thread's round ((a) in the typed boot, (b) and (c) in every boot), the test through call 21's decoder, and controls U1, U1c, U2 and U3 |
 | Actual deliverables | The files above, the records named in this entry |
 | Acceptance | The host tests, the kernel's Clippy, `check`, `boot-test` with the typed scenario, `ORIGIN_QEMU_IOMMU=amd boot-test`, `boot-legacy-free`, `boot-matrix`, `package-test` and the 31 quick gates pass; each control is caught |
+
+### 296. AMD-Vi's routing of I/O APIC pins, so the keyboard's IRQ 1 is delivered under AMD-Vi (owner item 533; ADR-0007 I8, A7 and Amendment 3 (draft); ADR-0022 I5; TASKS item 289, K3; CLAUDE.md §32, §56, §72)
+
+Numbered by the coordinating session on 2026-12-09. Contract (`t296-contract.md`) ruled by the Founder session under item 440 as owner item 533 (2026-12-10): Q1 to Q6 as recommended, with conditions F1 to F6, and F2 read as form (a). Built by lane A on `claude/lane-a-t296`, cut from `main` at `7a44578f`; the code is `cb7b3231`, with the lend's guard at `841040be`. Not on `main`. **No person has reviewed it.**
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 296 |
+| Objective | Under AMD-Vi, the I/O APIC's pins routed through an interrupt table of the I/O APIC's own DeviceID, so the keyboard's IRQ 1 is delivered and the typed boot types there |
+| Source ownership | `framekernel/frame/src/ivrs.rs`, `amdvi.rs`, `iommu.rs`, `iommu/amd.rs`; `framekernel/src/irq.rs`, `ioapic.rs`; in `developer-tools/xtask/src/`, `main.rs`'s `amd_iommu_markers`, `amd_pin_markers`, `kvm_markers`, `kvm_amd_pin_markers`, `is_pin_limit` and their tests, and `typed_keys.rs`'s test |
+| Architecture contract | ADR-0007 I8 and A7, and its Amendment 3 (draft, this task); ADR-0022 I5 and its dated note (draft); owner item 533 |
+| Relevant specifications | AMD IOMMU specification 48882 Rev 3.11 (the owner's copy, read in memory; item 474: section numbers and paraphrase only): §2.2.2.1 and Tables 7, 9 and 10; §2.2.2.2; §2.2.5, Table 19; §2.2.5.1, Table 20; §2.2.5.2 and the processing steps; §2.4.1, §2.4.2, §2.4.5; §2.5.3 with Table 44; §2.5.9 with Table 64; chapter 5, Tables 107 to 109 |
+| Required dependencies | TASKS items 289 (K3) and 297/298 (`main` at `7a44578f`) |
+| Security invariants | The I/O APIC's DMA stays blocked; only its own DeviceID reaches its table; a PCI function sharing a special DeviceID is refused; the redirection entry carries only an index; the pass bits are the firmware's, read back; no new `unsafe` |
+| Performance constraints | None on any path after boot: IRQ 1 takes the IRTE lookup every MSI already takes; `sched.rs`, `runqueue.rs` and `shootdown.rs` unchanged |
+| Required tests | Host tests for the IVRS lookups, the index rule and the indexed redirection entry; xtask's marker tests; controls C296-1 to C296-10, each in a scratch copy, compiling and passing Clippy, never committed; then `ci-control/t296` under KVM |
+| Actual deliverables | The files above, and the records this entry names |
+| Acceptance | The host tests, the controls, the kernel's Clippy, the 31 quick gates, `check`, `boot-test`, `ORIGIN_QEMU_IOMMU=amd boot-test`, `boot-matrix` and `package-test`; then `ci-control/t296`'s KVM boots |
+
+**The contract and its ruling.** Lane A's contract (`t296-contract.md`, 2026-12-10) put six questions. The Founder session accepted all six as recommended, under item 440, as owner item 533, with conditions F1 to F6. Its reading of F2 (form (a)) came later the same day, on lane A's report that blocking the I/O APIC's own entry for step 4 would stop the keyboard. The relay of that reading reached lane A only at about 10:47 UTC. Lane A had already built form (a) from the coordinating session's notes (10:14 UTC). It then checked the code against the relayed text, and added the guard below for condition 1's "no route may change in the window". The amendment to ADR-0007 (Amendment 3) and the note on ADR-0022 I5 are drafts, handed over with the code (F6).
+
+**What it does.**
+- **The I/O APIC's DeviceID** comes from its IVRS special device entry, the one of the I/O APIC variety whose handle is the pin's I/O APIC ID in the MADT (`Ivrs::io_apic`). None, or one listed twice, refuses the route, and no DeviceID is guessed. The route is also refused when the IOMMU is not running or is in a segment other than 0.
+- **Its device table entry** keeps DMA blocked and remaps fixed interrupts through a 256-entry table of its own (IntCtl 10b), kept for ever. The pass bits stay as the IVRS's setting gives them.
+- **The IRTE's index is the vector** (`amdvi::ioapic_pin_index`): the PIT's IRQ 0 is IRTE 65 and the keyboard's IRQ 1 is IRTE 69. A level-triggered pin, a vector below 16 or an index in use is refused.
+- **The redirection entry** stays in compatibility format (`ioapic::IndexedEntry`): fixed delivery, physical destination 0, the index in its vector field. Under IntCtl 10b the destination field is unused; APIC ID 0 were it passed (F1).
+- **A PCI function** whose DeviceID or alias is a special device's is refused attach and interrupts (`Ivrs::function`).
+- **`routes_ioapic_pins`** is now `remapping()`, under either IOMMU. `PinRoute` carries a `PinEntry`, VT-d's or AMD-Vi's; `rewrite_pin`, `release_pin` and the pin's read-back serve both, and always name the original table.
+  - `route_keyboard` (`irq.rs`) no longer refuses on its own when remapping is on and the pins are not routed. With `routes_ioapic_pins` equal to `remapping()`, its compatibility-format branch is reached only without remapping. C296-7 shows what a split would do: the pin set in compatibility format, and no key arriving.
+  - `alpha.rs`'s `protection` (translation and pin routing both on) follows `routes_ioapic_pins` unchanged, so it is now true under AMD-Vi too. No machine of the package's runs AMD-Vi, so no package result changes.
+- **The pin proof under AMD-Vi** (`irq.rs`). The VT-d lines are unchanged byte for byte.
+  - Step 1 reads back the redirection entry, the IRTE, and the device table entry with its pass bits against the IVRS's setting (F5).
+  - Step 2 is as under VT-d.
+  - Step 3 makes IRTE 65 not present.
+  - Step 4 lends the table (form (a)). The DeviceID lent to is the first above the I/O APIC's, then below, that no table of the kernel names, that is no special device's and no IOMMU's, and whose entry is still bring-up's. The copy, one 4 KiB page made at the first lend and kept, is written without IRTE 65, compared and switched in under the AMD-Vi lock, which serialises pin routing. The I/O APIC's entry then names the copy and the other DeviceID's names the table. **While the table is lent no route changes:** `write_irte` refuses any IRTE of the lent table, and `interrupt_table` and `attach` refuse to write either DeviceID's entry, until the table returns. The step tries one change, the pin's IRTE rewritten as it stands, and that rewrite must be refused. Each change is one 64-bit write, and both DeviceIDs' entries and tables are invalidated, ending with COMPLETION_WAIT, before the window opens. The return writes both back the same way and invalidates them. Then the copy is cleared and both are invalidated again. Both whole entries read back against their words before the lend. No DeviceID that qualifies fails the step (F3).
+  - Step 5 is as under VT-d.
+- **xtask:**
+  - The AMD-Vi markers hold the pin proof and the keyboard's route through IRTE 69, in place of "not supported".
+  - QEMU 11.1.3 prints no stderr line for the I/O APIC's refused messages, so none is pinned; the NVMe probe's line for devid 0x10 stays.
+  - `kvm_amd_pin_markers` and `is_pin_limit` extend VT-d's KVM allowance to steps 3 and 4. A line is forgiven only where the interrupts came through, nothing was recorded, and everything else held: both entries restored, the copy cleared, the interrupts back.
+  - The typed scenario types under both IOMMUs. `every_machine_that_routes_irq_1_boots_typing` replaces K3's `only_a_machine_that_cannot_route_irq_1_boots_without_typing`, since no machine of `boot-test`'s now leaves IRQ 1 unrouted.
+
+**What the first boots showed (U1, U2).** QEMU 11.1.3 remaps the I/O APIC's messages by DeviceID 0x00A0 and the entry's bits 7:0: the typed boot typed through IRTE 69. QEMU records no interrupt fault for them, and prints no stderr line for their refusal.
+
+**Tests.**
+- `ivrs.rs`: `an_io_apic_s_device_id_is_its_one_special_entry`, `an_io_apic_listed_twice_is_refused`, `special_device_ids_are_known` and `a_function_with_the_io_apic_s_device_id_is_refused`.
+- `amdvi.rs`: `a_level_triggered_pin_is_refused_under_amd_vi`.
+- `ioapic.rs`: `an_indexed_entry_selects_the_irte_its_vector_names` and `indexed_entry_refusals`.
+- `main.rs`: `the_amd_markers_replace_every_vt_d_one` (changed), `kvm_forgives_the_amd_vi_probes_only_when_all_else_held` and `the_kvm_markers_replace_the_two_amd_vi_pin_steps`.
+- `typed_keys.rs`: `every_machine_that_routes_irq_1_boots_typing`.
+- The lend's own steps have no host test, since they write the device table; the boot and controls C296-2, C296-8, C296-9 and C296-10 show them. The guard on `interrupt_table` and `attach` is not reached by any boot: nothing attaches or makes a table in the window.
+
+**The controls,** at `841040be`, 12:13 to 12:24 UTC, on the development Mac (AC power). Each plant was in a throwaway clone of the commit and never committed. Each compiled, passed `origin-frame`'s Clippy on the host and on the kernel's target with `-D warnings`, and was taken out after its run. Each boot plant also passed the kernel's Clippy on its target. Unplanted, the build, the three Clippy runs, the IVRS and AMD-Vi host tests (24 passed) and the AMD-Vi kernel boot all passed, with step 4's line true throughout.
+
+| Control | Plant | Result |
+|---|---|---|
+| C296-1 | Step 3's IRTE 65, rewritten not present, keeps its RemapEn bit | The AMD-Vi kernel boot **failed**: "IRTE 65 of DeviceID 0x00a0's table not present: 10 interrupts arrived in 100 ms … consistent false" |
+| C296-2 | The lend leaves the I/O APIC's own entry on the original table, not the copy | **Failed**: step 4 "10 interrupts arrived in 100 ms … consistent false" |
+| C296-3 | The pin's table hangs off the I/O APIC's DeviceID plus one | **Failed** at step 1: "DeviceID 0x00a1's device table entry was not read back: no special device entry names the DeviceID" |
+| C296-4 | `Ivrs::io_apic` keeps the first of two entries for one I/O APIC | `an_io_apic_listed_twice_is_refused` **failed**. The plant's first form failed Clippy (`collapsible_if`), so it was rewritten as `found.or(..)` and run again alone |
+| C296-5 | A level-triggered pin is given an index | `a_level_triggered_pin_is_refused_under_amd_vi` **failed** |
+| C296-6 | A function whose DeviceID is a special device's is let through | `a_function_with_the_io_apic_s_device_id_is_refused` **failed** |
+| C296-7 | `routes_ioapic_pins` as before this task, false under AMD-Vi | The AMD-Vi typed boot **failed**: the keyboard's IRQ 1 was set in compatibility format, "typed_keys read 0 events … keyboard failed" |
+| C296-8 | The return leaves DeviceID 0x00a1 remapping through the table | **Failed**: step 4 "DeviceID 0x00a1's entry restored: false … consistent false" |
+| C296-9 | The copy keeps IRTE 65, and its compare expects it there | **Failed**: step 4 "holds the table's 2 other present IRTE(s), read back equal: true … 10 interrupts arrived in 100 ms … consistent false" |
+| C296-10 | `write_irte` without the lend's guard | **Failed**: step 4 "a rewrite of IRTE 65 refused while lent: false … consistent false" |
+
+C296-1 to C296-7 are the contract's, C296-8 is F2's and C296-9 is F2's reading's; C296-10 is lane A's own, for the guard. C296-7's boot also reported the NVMe test disk unchanged. QEMU was stopped at the keyboard's failure, and that clause was not looked into further.
+
+**The gates,** at `841040be`, 10:50 to 12:12 UTC, on the development Mac (QEMU 11.1.3's software processor, AC power, rustc 1.100.0). They ran in one turn of the lock, each step under a time limit that stops its process group, with the tree clean throughout:
+- the 31 quick gates (the keeper's script): all passed, in 38 s;
+- `cargo xtask build`: passed;
+- the kernel's host tests: 806 passed and 1 ignored; its doc tests: 3;
+- `origin-frame`'s host tests: 487 passed and 1 ignored;
+- xtask's host tests: 1000 passed and 2 ignored;
+- `cargo xtask check`: passed in 1176 s, 3983 passed and 34 ignored;
+- `boot-test`: passed, 20 of 20 scenarios; with `ORIGIN_QEMU_IOMMU=amd`, passed, 20 of 20;
+- the typed scenario alone under VT-d and under AMD-Vi: passed. Under AMD-Vi, `typed_keys` read its 24 events in order, and the keyboard's route named IRTE 69 of DeviceID 0x00a0's table;
+- `boot-matrix`: passed in 3164 s. Its ten AMD-Vi boots that run the pin proof each said step 4's line in full: "read back equal: true, a rewrite of IRTE 65 refused while lent: true: 0 interrupts arrived in 100 ms; fault recorded: none; table returned, DeviceID 0x00a1's entry restored: true, DeviceID 0x00a0's entry restored: true, the copy cleared: true", then 5 interrupts back, on CPU 0 with one processor and on CPU 1 otherwise;
+- `package-test`: passed in 65 s.
+
+A first gate turn on `cb7b3231` was stopped after its host tests (all passed) to add the lend's guard; its results are not counted.
+
+**The run under KVM (Q5).** The control commit `4c8fdb52`, on `841040be`, holds ci.yml's `boot-real-cpu` job alone, run by a push to `ci-control/t296`, a branch that never lands. Its `boot-matrix` boots the AMD-Vi machines under KVM on both runner images. xtask's KVM markers take steps 3 and 4 to show what VT-d's do under KVM's split irqchip, the interrupts let through with nothing recorded, with the rest of each line holding. That is a hypothesis (the contract's U3). If those lines read as under the software processor instead, the boots fail, and that finding goes to the Founder session before anything changes. The coordinating session pushed the branch on 2026-12-10 at `4c8fdb52`, once, after its identifier scan of every commit and added line from `7a44578f`. Its result is recorded when it comes.
+
+**Review.** AI review: none so far. No person has reviewed this change.
+
+**Performance cost (ADR-0018 V3):** none after boot. IRQ 1 under AMD-Vi takes the one IRTE lookup every MSI already takes. The pin proof runs once, at boot. The I/O APIC's table and the copy are 4 KiB each, kept for ever. `sched.rs`, `runqueue.rs` and `shootdown.rs` are unchanged.
+
+**Which builds run step 4 (F4).** Every kernel image runs the pin proof, and under AMD-Vi its step 4, once PCI Express enumeration succeeds, with an I/O APIC pin for the PIT, an 8254 that counts and interrupt remapping on. No build flag gates it. Under QEMU, only the AMD-Vi boots of `boot-test` and `boot-matrix` run it, since the package's and the alpha's machines are VT-d's or have no IOMMU. On an AMD machine with an IOMMU, every image does.
+
+**Known limits.**
+- **For 100 ms, a present table hangs off a DeviceID that no attached function holds.** A device that forges requester IDs could raise 0x41 or 0x45 in that window (T18). This is a limit for hardware qualification.
+- **The fault records are not seen.** QEMU 11.1 records none for an I/O APIC message refused by an IRTE that is not present (steps 3 and 4). Hardware qualification must require them (A10).
+- **The pass bits** are the firmware's: 0 under QEMU, unknown on hardware until a machine's IVRS is read.
+- **Level-triggered pins** (PCI INTx) are refused under AMD-Vi.
+- **A PCI function that shares a special DeviceID** is refused. QEMU has none, and a driver for one needs a ruling.
+- **Under KVM,** what steps 3 and 4 show is `ci-control/t296`'s to say.
+- **No boot types a key during step 4's window.** The keyboard's IRTE 69 is in the copy by construction, and the compare shows it.
+- QEMU only, in CI under KVM; no physical machine (§74).
+
 
 ### 297. CPU accounting on one processor: each thread's run and wait against its processor's busy time (owner item 530; ADR-0020 S14 and S23; TASKS items 103, 278 and 295; CLAUDE.md §72)
 
