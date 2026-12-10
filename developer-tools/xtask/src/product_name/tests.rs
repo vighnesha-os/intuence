@@ -427,15 +427,23 @@ fn the_kept_forms_stay() {
         ),
         (
             "developer-tools/public-index/build.py",
-            "first called Origin OS and then ORIGINS. The repository's address",
+            "first called Origin OS, then ORIGINS, and its public pages used Arnava OS. Many of the",
+        ),
+        (
+            "developer-tools/public-index/README.md",
+            "Public pages used\n  Arnava OS from 2026-12-02 (item 449). The repository's files",
         ),
         (
             "developer-tools/public-index/test_build.py",
-            "self.assertEqual((home.count(\"Origin OS\"), home.count(\"ORIGINS\")), (1, 1))",
+            "self.assertEqual((home.count(\"Origin OS\"), home.count(\"ORIGINS\"), home.count(\"Arnava\")), (1, 1, 1))",
         ),
         (
             "developer-tools/public-index/test_build.py",
             "self.assertNotIn(\"Origin OS\", shown)",
+        ),
+        (
+            "developer-tools/public-index/test_build.py",
+            "self.assertNotIn(\"Arnava\", shown)",
         ),
     ] {
         assert!(refused(path, s).is_empty(), "{s}: {:?}", judged(path, s));

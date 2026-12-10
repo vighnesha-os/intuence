@@ -457,25 +457,43 @@ pub(super) const KEPT: &[Keep] = &[
         },
     },
     // The public index says once what the project was called before, and its test counts those
-    // names there (the rehearsal, 2026-12-10).
+    // names there (the rehearsal, 2026-12-10). Pull request 328 reworded the sentence with the
+    // public pages' name, and the index's README says when the pages used it (item 528 (4) (c)).
+    // A form keeps the occurrence its first name stands on, so each name has a form of its own.
     Keep {
-        name: "the public index's sentence on the earlier names, and its test (ruling 6)",
+        name: "the public index's sentence on the earlier names, and its test (ruling 6; item 528 (4) (c))",
         scope: Scope::Form {
-            text: "Origin OS and then ORIGINS.",
+            text: "first called Origin OS, then ORIGINS",
             files: &["developer-tools/public-index/build.py"],
             end: End::Any,
         },
     },
     Keep {
-        name: "the public index's sentence on the earlier names, and its test (ruling 6)",
+        name: "the public index's sentence on the earlier names, and its test (ruling 6; item 528 (4) (c))",
         scope: Scope::Form {
-            text: "ORIGINS. The repository's address",
+            text: "then ORIGINS, and its public pages",
             files: &["developer-tools/public-index/build.py"],
             end: End::Any,
         },
     },
     Keep {
-        name: "the public index's sentence on the earlier names, and its test (ruling 6)",
+        name: "the public index's sentence on the earlier names, and its test (ruling 6; item 528 (4) (c))",
+        scope: Scope::Form {
+            text: "public pages used Arnava OS.",
+            files: &["developer-tools/public-index/build.py"],
+            end: End::Any,
+        },
+    },
+    Keep {
+        name: "the public index's sentence on the earlier names, and its test (ruling 6; item 528 (4) (c))",
+        scope: Scope::Form {
+            text: "Arnava OS from 2026-12-02 (item 449)",
+            files: &["developer-tools/public-index/README.md"],
+            end: End::Any,
+        },
+    },
+    Keep {
+        name: "the public index's sentence on the earlier names, and its test (ruling 6; item 528 (4) (c))",
         scope: Scope::Form {
             text: "Origin OS\"), home.count(\"ORIGINS\")",
             files: &["developer-tools/public-index/test_build.py"],
@@ -483,17 +501,33 @@ pub(super) const KEPT: &[Keep] = &[
         },
     },
     Keep {
-        name: "the public index's sentence on the earlier names, and its test (ruling 6)",
+        name: "the public index's sentence on the earlier names, and its test (ruling 6; item 528 (4) (c))",
         scope: Scope::Form {
-            text: "ORIGINS\")), (1, 1))",
+            text: "ORIGINS\"), home.count(\"Arnava\")",
             files: &["developer-tools/public-index/test_build.py"],
             end: End::Any,
         },
     },
     Keep {
-        name: "the public index's sentence on the earlier names, and its test (ruling 6)",
+        name: "the public index's sentence on the earlier names, and its test (ruling 6; item 528 (4) (c))",
+        scope: Scope::Form {
+            text: "Arnava\")), (1, 1, 1))",
+            files: &["developer-tools/public-index/test_build.py"],
+            end: End::Any,
+        },
+    },
+    Keep {
+        name: "the public index's sentence on the earlier names, and its test (ruling 6; item 528 (4) (c))",
         scope: Scope::Form {
             text: "Origin OS\", shown)",
+            files: &["developer-tools/public-index/test_build.py"],
+            end: End::Any,
+        },
+    },
+    Keep {
+        name: "the public index's sentence on the earlier names, and its test (ruling 6; item 528 (4) (c))",
+        scope: Scope::Form {
+            text: "Arnava\", shown)",
             files: &["developer-tools/public-index/test_build.py"],
             end: End::Any,
         },
