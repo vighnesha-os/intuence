@@ -1828,7 +1828,7 @@ fn byte_hits(path: &str, s: &str) -> Vec<(bytes::View, &'static str)> {
 
 #[test]
 fn names_spelled_as_bytes_are_found_in_each_view() {
-    use bytes::View::{Constant, Escapes, HexText, Items, Prose, Tag};
+    use bytes::View::{Base64, Constant, Decimal, Escapes, HexText, Items, Prose, Tag};
     // One plant per shape (lane C's plan for round 15, B1 to B5, and the tags), each with a
     // control of the same shape that must pass.
     let found: &[Plant] = &[
@@ -1895,6 +1895,29 @@ fn names_spelled_as_bytes_are_found_in_each_view() {
             &[(Prose, "ONBF")],
         ),
         ("x/h.rs", "[0x4Fu8, 0x4E, 0x42, 0x46]", &[(Items, "ONBF")]),
+        // The coordinator's word of 2026-12-10, after check B: decimal lists, and each form's
+        // Base64 at each of its three alignments (the encoded bytes "ONBF\0\1\2\3",
+        // "\0ONBF\1\2" and "\0\0ONBF\1").
+        (
+            "x/f.rs",
+            "let magic = [137, 79, 78, 66, 70, 13, 10, 26];",
+            &[(Decimal, "ONBF")],
+        ),
+        (
+            "x/f.rs",
+            "let seed = [79u8, 82, 71, 78, 0];",
+            &[(Decimal, "ORGN")],
+        ),
+        ("x/b.txt", "Base64: T05CRgABAgM=", &[(Base64, "ONBF")]),
+        ("x/b.txt", "Base64: AE9OQkYBAg==", &[(Base64, "ONBF")]),
+        ("x/b.txt", "Base64: AABPTkJGAQ==", &[(Base64, "ONBF")]),
+        (
+            "x/b.rs",
+            r#"let input = "b3JpZ2luIG9z";"#,
+            &[(Base64, "origin")],
+        ),
+        // ORIG is not read where the Base64 of ORIGIN stands (its `not_before`).
+        ("x/b.txt", "Base64: T1JJR0lO", &[(Base64, "origin")]),
     ];
     for (path, plant, want) in found {
         assert_eq!(byte_hits(path, plant), *want, "{plant}");
@@ -1917,6 +1940,12 @@ fn names_spelled_as_bytes_are_found_in_each_view() {
         ),
         ("x/d.md", r"A path C:\ORIGIN\x and a pattern \bORGN"),
         ("x/h.rs", "[0x56u8, 0x4E, 0x42, 0x46]"),
+        ("x/f.rs", "let magic = [137, 86, 78, 66, 70, 13, 10, 26];"),
+        (
+            "x/f.rs",
+            "let v = [1.79, 78, 66, 70]; let w = [-79, 78, 66, 70];",
+        ),
+        ("x/b.txt", "Base64: Vk5CRgABAgM= AFZOQkYBAg== AABWTkJGAQ=="),
     ] {
         assert_eq!(byte_hits(path, control), [], "{control}");
     }
@@ -1949,6 +1978,8 @@ fn the_run_writes_the_sets_letters_where_they_are_spelled_as_bytes() {
         ("// a4f4e4246494d4731b", "// a514e4246494d4731b"),
         (r#"let m = b"\x4fNBF";"#, r#"let m = b"\x51NBF";"#),
         ("| 89 4F 4E 42 46 0D 0A 1A |", "| 89 51 4E 42 46 0D 0A 1A |"),
+        ("[137, 79, 78, 66, 70]", "[137, 81, 78, 66, 70]"),
+        ("[79u8, 78, 66, 70]", "[81u8, 78, 66, 70]"),
     ] {
         assert_eq!(renamed("x/a.rs", old), new, "{old}");
     }

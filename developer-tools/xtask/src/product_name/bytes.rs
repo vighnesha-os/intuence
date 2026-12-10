@@ -14,7 +14,16 @@
 //! - the same escapes where a person writes them: a code file's comment lines, and every line of
 //!   any other text file (B5 in prose);
 //! - the four-letter tags the product's name led, in plain text;
+//! - runs of decimal byte values in a list (the coordinator's word of 2026-12-10, after check B
+//!   found the fuzz control's input written so);
+//! - each form's Base64, at each of the three alignments a form can take in the encoded bytes,
+//!   as fixed strings, case-sensitive: only the characters the form's own bits decide;
 //! - a binary file's own bytes (B6).
+//!
+//! Known limits, which no file in the tree holds: C character lists (`{'O', 'N', …}`); xxd's
+//! groups of four digits; a literal or a Base64 run broken across lines; odd digit counts;
+//! constants over 16 digits. `ORIG_` (as in `ORIG_HEAD`) would be a false match, which fails the
+//! gate visibly rather than passing unseen.
 
 use super::formats::FormatSet;
 use super::table::{self, ByteForm};
@@ -35,6 +44,10 @@ pub(super) enum View {
     Tag,
     /// Escapes written in a comment or a document, decoded as a literal's are (B5 in prose).
     Prose,
+    /// Decimal byte values in a list, separated by commas.
+    Decimal,
+    /// A form's Base64, at one of its three alignments.
+    Base64,
     /// A binary file's own bytes (B6).
     Binary,
 }
@@ -48,6 +61,8 @@ impl View {
             Self::Escapes => "a string's escapes or joins",
             Self::Tag => "a tag in plain text",
             Self::Prose => "escapes in a comment or a document",
+            Self::Decimal => "decimal byte values in a list",
+            Self::Base64 => "Base64",
             Self::Binary => "a binary file's bytes",
         }
     }
@@ -92,6 +107,10 @@ impl Hit {
         bytes: &[u8],
         set: &FormatSet,
     ) -> Option<Vec<(Range<usize>, String)>> {
+        // Base64 has no byte of its own to spell: a person writes it again.
+        if self.view == View::Base64 {
+            return None;
+        }
         let new = self.new_form(set)?;
         // Hex digits take the case the hit's own hex spellings use; capitals where none has a
         // letter.
@@ -114,7 +133,12 @@ impl Hit {
             .zip(new.bytes())
         {
             if old != new {
-                out.push((span.clone(), spell(&bytes[span.clone()], new, lower)?));
+                let spelled = if self.view == View::Decimal {
+                    decimal_spelling(&bytes[span.clone()], new)
+                } else {
+                    spell(&bytes[span.clone()], new, lower)?
+                };
+                out.push((span.clone(), spelled));
             }
         }
         Some(out)
@@ -173,6 +197,12 @@ fn spell(old: &[u8], new: u8, lower: bool) -> Option<String> {
         return Some(out);
     }
     None
+}
+
+/// `new` written in decimal the way `old` was, a `u8` suffix kept.
+fn decimal_spelling(old: &[u8], new: u8) -> String {
+    let digits = old.iter().take_while(|b| b.is_ascii_digit()).count();
+    format!("{new}{}", String::from_utf8_lossy(&old[digits..]))
 }
 
 /// Whether the decoded bytes `dec[i..]` begin with `form`.
@@ -337,6 +367,134 @@ fn items(b: &[u8]) -> Vec<Vec<Byte>> {
         i = j;
     }
     runs
+}
+
+/// One decimal byte value at `i`, `0` to `255` with no leading zero and an optional `u8` suffix,
+/// not part of a word, a number with a point or sign, or a hex constant: (value, length).
+fn decimal_at(b: &[u8], i: usize) -> Option<(u8, usize)> {
+    if i > 0 && (word(b[i - 1]) || matches!(b[i - 1], b'.' | b'-' | b'+')) {
+        return None;
+    }
+    let digits = b[i..].iter().take_while(|c| c.is_ascii_digit()).count();
+    if digits == 0 || digits > 3 || (digits > 1 && b[i] == b'0') {
+        return None;
+    }
+    let value = u8::try_from(
+        std::str::from_utf8(&b[i..i + digits])
+            .ok()?
+            .parse::<u16>()
+            .ok()?,
+    )
+    .ok()?;
+    let suffix = if b.get(i + digits..i + digits + 2) == Some(b"u8") {
+        2
+    } else {
+        0
+    };
+    let end = i + digits + suffix;
+    (!b.get(end).is_some_and(|&c| word(c) || c == b'.')).then_some((value, end - i))
+}
+
+/// Runs of three or more decimal byte values separated by commas (`[137, 79, 78, …]`).
+fn decimals(b: &[u8]) -> Vec<Vec<Byte>> {
+    let skip = |mut k: usize| {
+        while b.get(k).is_some_and(u8::is_ascii_whitespace) {
+            k += 1;
+        }
+        k
+    };
+    let mut runs = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        let Some((value, len)) = decimal_at(b, i) else {
+            i += 1;
+            continue;
+        };
+        let mut run = vec![Byte {
+            value,
+            at: i..i + len,
+            plain: false,
+        }];
+        let mut j = i + len;
+        loop {
+            let k = skip(j);
+            if b.get(k) != Some(&b',') {
+                break;
+            }
+            let k = skip(k + 1);
+            let Some((value, len)) = decimal_at(b, k) else {
+                break;
+            };
+            run.push(Byte {
+                value,
+                at: k..k + len,
+                plain: false,
+            });
+            j = k + len;
+        }
+        if run.len() >= 3 {
+            runs.push(run);
+        }
+        i = j;
+    }
+    runs
+}
+
+/// The Base64 characters of `form` when it begins `align` bytes past a multiple of three in the
+/// encoded bytes: only those whose six bits all come from the form's own bytes.
+fn base64_stable(form: &[u8], align: usize) -> Vec<u8> {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let (first, end) = (8 * align, 8 * (align + form.len()));
+    let bit = |n: usize| (form[(n - first) / 8] >> (7 - (n - first) % 8)) & 1;
+    (first.div_ceil(6)..)
+        .take_while(|j| 6 * j + 6 <= end)
+        .map(|j| ALPHABET[(0..6).fold(0usize, |v, k| (v << 1) | usize::from(bit(6 * j + k)))])
+        .collect()
+}
+
+/// Every form's Base64 in `b`, at each alignment and, for a form matched in any case, in small
+/// letters, capitals and with its first letter a capital. A form that `not_before` would make
+/// another word is skipped where the longer word's Base64 stands.
+fn base64(b: &[u8]) -> Vec<Hit> {
+    let mut out = Vec::new();
+    for form in table::BYTE_FORMS {
+        let mut spellings = vec![form.form.to_string()];
+        if form.any_case {
+            let lower = form.form.to_ascii_lowercase();
+            let mut title = lower.clone();
+            title[..1].make_ascii_uppercase();
+            spellings = vec![lower, title, form.form.to_ascii_uppercase()];
+            spellings.dedup();
+        }
+        for spelling in &spellings {
+            for align in 0..3 {
+                let pattern = base64_stable(spelling.as_bytes(), align);
+                let longer = (!form.not_before.is_empty()).then(|| {
+                    base64_stable(format!("{spelling}{}", form.not_before).as_bytes(), align)
+                });
+                let mut from = 0;
+                while let Some(p) = b[from..].iter().position(|&c| c == pattern[0]) {
+                    let at = from + p;
+                    from = at + 1;
+                    if !b[at..].starts_with(&pattern) {
+                        continue;
+                    }
+                    if longer
+                        .as_ref()
+                        .is_some_and(|l| b[at..].starts_with(l.as_slice()))
+                    {
+                        continue;
+                    }
+                    out.push(Hit {
+                        view: View::Base64,
+                        form,
+                        spans: std::iter::once(at..at + pattern.len()).collect(),
+                    });
+                }
+            }
+        }
+    }
+    out
 }
 
 /// The bytes of the hex digits at `digits` (positions in `b`), read from `skip` digits in.
@@ -672,6 +830,10 @@ pub(super) fn text_hits(path: &str, b: &[u8]) -> Vec<Hit> {
     for run in items(b) {
         out.extend(search(&run, View::Items, any));
     }
+    for run in decimals(b) {
+        out.extend(search(&run, View::Decimal, any));
+    }
+    out.extend(base64(b));
     for (s, span) in strings(path, b) {
         out.extend(search(&s, View::Escapes, |dec, i, form| {
             decoded(dec, i, form, &span)
@@ -733,6 +895,7 @@ fn dedup(mut hits: Vec<Hit>) -> Vec<Hit> {
 /// (the Founder session's, 2026-12-10): each must equal the header's constant.
 pub(super) fn magics(path: &str, b: &[u8]) -> Vec<(usize, Vec<u8>)> {
     let mut runs = items(b);
+    runs.extend(decimals(b));
     runs.extend(hex_text(b));
     runs.extend(constants(b));
     runs.extend(strings(path, b).into_iter().map(|(d, _)| d));

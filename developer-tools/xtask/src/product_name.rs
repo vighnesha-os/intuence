@@ -158,7 +158,7 @@ impl Kind {
             }
             Self::FixedBytes => "fixed-width bytes, brand-free by function (item 528 (5))",
             Self::ByteSpelling => {
-                "the formats' old letters spelled as bytes (a list, hex, escapes), from the set (round 15)"
+                "the formats' old letters spelled as bytes (a list, hex, decimal, escapes), from the set (round 15)"
             }
             Self::SigningContext => "the signing contexts, `<acronym>/1/` (item 527 (1))",
             Self::SigningRole => {
@@ -1951,7 +1951,7 @@ fn byte_why(hit: &bytes::Hit) -> &'static str {
     } else if hit.form.tag {
         "a tag the product's name led, spelled as bytes or in plain text: brand-free by function, by hand, or a byte keep"
     } else {
-        "the old name spelled as bytes (a list, hex, escapes or joined literals): brand-free by function, by hand"
+        "the old name spelled as bytes (a list, hex, decimal, Base64, escapes or joined literals): brand-free by function, by hand"
     }
 }
 
