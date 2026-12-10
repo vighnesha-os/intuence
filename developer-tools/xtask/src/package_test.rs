@@ -955,13 +955,62 @@ fn tells(words: &str, log: &str, accel: Accel, found: Found) -> Result {
     if !words.contains(&told) {
         return Err(format!("the start file did not say {told:?}"));
     }
-    if !alpha_page::is_good(result) && !calming(words).is_empty() {
+    let heard = heard(words, result);
+    if !heard.is_empty() {
         return Err(format!(
-            "the result is {result:?}, and beside it stands {:?}",
-            calming(words)
+            "the result is {result:?}, and beside it stands {heard:?}"
         ));
     }
     Ok(())
+}
+
+/// The lines of the start file's `words` that would tell a person beside `result` that nothing is wrong: those with one
+/// of the [`CALMING`] words, where the result is no good one (the Founder session, 2026-12-04). Owner item 500's two
+/// marks, "(expected here)" and "(N of them expected here)", are not heard on the result's own line or the line of its
+/// failures where the result ends "Please report it." (TASKS items 282 and 298). A mark anywhere else, or in any other
+/// form, is heard.
+fn heard<'a>(words: &'a str, result: &str) -> Vec<&'a str> {
+    if alpha_page::is_good(result) {
+        return Vec::new();
+    }
+    let reports = result.ends_with(alpha_page::REPORT);
+    let its_line = format!("  {result}");
+    words
+        .lines()
+        .filter(|&line| {
+            let marked = reports && (line == its_line || line.starts_with("  FAILED: "));
+            if marked {
+                !calming(&without_marks(line)).is_empty()
+            } else {
+                !calming(line).is_empty()
+            }
+        })
+        .collect()
+}
+
+/// `line` without owner item 500's marks: each " (expected here)", and each " (N of them expected here)" whose N is a
+/// count. A bracket with anything else before "of them" is no mark, and stays.
+fn without_marks(line: &str) -> String {
+    const SOME: &str = " of them expected here)";
+    let mut line = line.replace(" (expected here)", "");
+    let mut from = 0;
+    while let Some(end) = line
+        .get(from..)
+        .and_then(|rest| rest.find(SOME))
+        .map(|at| from + at)
+    {
+        let start = line[..end].rfind(" (");
+        match start {
+            Some(start)
+                if end > start + 2 && line[start + 2..end].bytes().all(|b| b.is_ascii_digit()) =>
+            {
+                line.replace_range(start..end + SOME.len(), "");
+                from = start;
+            }
+            _ => from = end + SOME.len(),
+        }
+    }
+    line
 }
 
 /// The lines of `said` that have one of the [`CALMING`] words.
@@ -1894,22 +1943,6 @@ mod tests {
         rows.join("\n")
     }
 
-    /// `row` without its marks of either form; a bracket with anything but a count before "of them" is no mark.
-    fn without_marks(row: &str) -> String {
-        const SOME: &str = " of them expected here)";
-        let mut row = row.replace(" (expected here)", "");
-        while let Some(end) = row.find(SOME) {
-            let start = row[..end].rfind(" (").unwrap();
-            let count = &row[start + 2..end];
-            assert!(
-                !count.is_empty() && count.bytes().all(|b| b.is_ascii_digit()),
-                "{row}"
-            );
-            row.replace_range(start..end + SOME.len(), "");
-        }
-        row
-    }
-
     /// The package test hears it too, wherever in the start file's words it stands.
     #[test]
     fn a_calming_word_beside_a_report_is_heard() {
@@ -1936,6 +1969,129 @@ mod tests {
             assert!(tells(&more, &log, Accel::Tcg, no_disk).is_err(), "{more}");
         }
         assert_eq!(calming("Its default is usable.\nIts business"), [""; 0]);
+    }
+
+    /// The words of a start of the whole machine under the software processor, whose speculation controls fail as
+    /// expected there, with `verdict`, and its log: as `tells` reads them.
+    fn whole_machine(verdict: &str, unmeasured: Option<&str>) -> (String, String, String) {
+        let mut log = format!("{BOOT_VERDICT}{verdict}\n");
+        let result = alpha::result(&log, Accel::Tcg, alpha::WORKED).unwrap();
+        log += &format!("{}{result}\n", alpha_page::RECORDED);
+        if let Some(names) = unmeasured {
+            log += &format!("{RECORDED_UNMEASURED}{names}\n");
+        }
+        (told(&log).unwrap(), log, result)
+    }
+
+    /// TASKS item 298: owner item 500's marks, on a result that asks for a report, are no calming words in the start
+    /// file's words either. A check not measured beside a failure that the machine expects, as items 278 and 518 let
+    /// one through, is told with its mark and not refused; so is a second failure beside it.
+    #[test]
+    fn a_marked_result_with_a_check_not_measured_is_told() {
+        let total = Proof::ALL.len();
+        for (verdict, unmeasured, mark) in [
+            (
+                format!(
+                    "degraded: {} of {total} proofs passed; not measured: CPU accounting; failed: speculation controls",
+                    total - 2
+                ),
+                Some("CPU accounting"),
+                " 1 FAILED (expected here), 1 not measured. ",
+            ),
+            (
+                format!(
+                    "degraded: {} of {total} proofs passed; not measured: wait timing; failed: speculation controls",
+                    total - 2
+                ),
+                Some("wait timing"),
+                " 1 FAILED (expected here), 1 not measured. ",
+            ),
+            (
+                format!(
+                    "degraded: {} of {total} proofs passed; failed: speculation controls, CPU accounting",
+                    total - 2
+                ),
+                None,
+                " 2 FAILED (1 of them expected here). ",
+            ),
+        ] {
+            let (words, log, result) = whole_machine(&verdict, unmeasured);
+            assert!(
+                result.contains(mark) && result.ends_with(alpha_page::REPORT),
+                "{result}"
+            );
+            // The words hold "expected", and only in the mark.
+            assert_eq!(calming(&words), [format!("  {result}").as_str()], "{words}");
+            assert_eq!(heard(&words, &result), [""; 0], "{words}");
+            assert_eq!(tells(&words, &log, Accel::Tcg, alpha::WORKED), Ok(()));
+        }
+    }
+
+    /// TASKS item 298: beside a marked result that asks for a report, every other calming word is still heard, and so
+    /// is a mark on any other line or in any other form.
+    #[test]
+    fn a_calming_word_beside_a_marked_report_is_still_heard() {
+        let total = Proof::ALL.len();
+        let verdict = format!(
+            "degraded: {} of {total} proofs passed; not measured: CPU accounting; failed: speculation controls",
+            total - 2
+        );
+        let (words, log, _) = whole_machine(&verdict, Some("CPU accounting"));
+        assert_eq!(tells(&words, &log, Accel::Tcg, alpha::WORKED), Ok(()));
+        for (before, after) in [
+            ("Is it busy?\n", ""),
+            ("", "\n  That is no fault.\n"),
+            ("", "\nNormal."),
+            ("", "\n  (expected here)\n"),
+            ("As expected.\n", ""),
+            ("", "\n  1 FAILED (2 expected here)\n"),
+        ] {
+            let more = format!("{before}{words}{after}");
+            let refused = tells(&more, &log, Accel::Tcg, alpha::WORKED).unwrap_err();
+            assert!(refused.contains("and beside it stands"), "{refused}");
+        }
+        // On the result's own line, a bracket in another form is no mark: "expected" is heard in it.
+        for other in [
+            " (x of them expected here)",
+            " ( of them expected here)",
+            " (expected  here)",
+            " (expected)",
+        ] {
+            let result = format!(
+                "85 of {total} checks passed. 1 FAILED{other}, 1 not measured. Please report it."
+            );
+            let words = format!("Its result:\n  {result}\n");
+            assert_eq!(
+                heard(&words, &result),
+                [format!("  {result}").as_str()],
+                "{result}"
+            );
+        }
+    }
+
+    /// TASKS item 298: a mark on a result that does not end "Please report it." is heard (owner item 500), wherever the
+    /// result ends otherwise; and nothing is heard beside a good one.
+    #[test]
+    fn a_mark_on_a_result_that_asks_for_no_report_is_heard() {
+        for result in [
+            "85 of 87 checks passed. 1 FAILED (expected here), 1 not measured.",
+            "85 of 87 checks passed. 2 FAILED (1 of them expected here).",
+            "85 of 87 checks passed. 1 FAILED (expected here), 1 not measured. Please report",
+        ] {
+            let line = format!("  {result}");
+            let words =
+                format!("Its result:\n{line}\n  FAILED: speculation controls (expected here)\n");
+            assert_eq!(
+                heard(&words, result),
+                [
+                    line.as_str(),
+                    "  FAILED: speculation controls (expected here)"
+                ],
+                "{result}"
+            );
+        }
+        let good = "86 of 87 checks passed. 1 FAILED, as expected here.";
+        assert_eq!(heard(&format!("  {good}\n"), good), [""; 0]);
     }
 
     /// The two results that the start files know as good ones are the kernel's own.
