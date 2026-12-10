@@ -70,7 +70,7 @@ pub fn rest(title: &str) -> Vec<Argument> {
     option("-device", "intel-iommu,intremap=on,eim=on".into());
     let disk = "if=none,id=nvme0,format=raw,file=";
     option("-drive", path(disk, TestDisk));
-    option("-device", "nvme,serial=ORIGIN0001,drive=nvme0".into());
+    option("-device", "nvme,serial=INTUENCE0001,drive=nvme0".into());
     let network = "user,id=net0,restrict=on,tftp=";
     option("-netdev", path(network, NetworkFiles));
     let card =

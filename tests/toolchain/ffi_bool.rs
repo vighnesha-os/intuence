@@ -3,7 +3,7 @@
 //! The function is the public reproducer from that issue. On Rust 1.99.0 for x86_64 it
 //! compiled to `mov %edi,%eax; ret`, so a C caller received the unmasked byte (16 for 0x10)
 //! instead of 0 or 1. `developer-tools/toolchain/verify.sh` disassembles it for every
-//! x86-64 target Origin uses and requires the value to be reduced to 0/1 before returning.
+//! x86-64 target Intuence Operating System uses and requires the value to be reduced to 0/1 before returning.
 #![no_std]
 
 #[unsafe(no_mangle)]

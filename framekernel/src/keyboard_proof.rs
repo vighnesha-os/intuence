@@ -10,7 +10,7 @@
 //!   taken back, the keyboard is too: the program's wait ends, its read answers `loan_ended`, and it says so.
 //!   After that it is lent neither the display nor the keyboard again (it has ended).
 //!
-//! Nothing types in this boot, so no key reaches the program. **The typed build** (`--cfg origin_typed_keys`,
+//! Nothing types in this boot, so no key reaches the program. **The typed build** (`--cfg intuence_typed_keys`,
 //! which `cargo xtask boot-typed-keys` gives) types a fixed sequence with QEMU's `sendkey` once the program is
 //! ready, holds a key across a new loan, and sends the secure attention key (`typed.rs`). That is all the flag
 //! changes: the interrupt, the decoder, the queue and the read are the same code in both builds, and the flag
@@ -25,9 +25,9 @@ use alloc::vec::Vec;
 use core::cell::{Cell, RefCell};
 use core::fmt::{self, Write};
 
-use origin_abi::start::role;
-use origin_abi::{Error, Handle, ObjectType, rights};
-use origin_frame::objref::ObjectRef;
+use intuence_abi::start::role;
+use intuence_abi::{Error, Handle, ObjectType, rights};
+use intuence_frame::objref::ObjectRef;
 
 use crate::console::{Console, LENDING};
 use crate::cpu::CpuIndex;
@@ -41,12 +41,12 @@ use crate::process::{BOOT_PROOF_PRINCIPAL, Ending, Limits, MemoryLimits, ObjectL
 use crate::program::TYPED_KEYS;
 use crate::{memory, sched};
 
-#[cfg(origin_typed_keys)]
+#[cfg(intuence_typed_keys)]
 mod typed;
 
 /// Every build but the typed one: nothing is typed, so the program must have read nothing, and there is no
 /// second loan.
-#[cfg(not(origin_typed_keys))]
+#[cfg(not(intuence_typed_keys))]
 mod typed {
     use core::cell::Cell;
 
@@ -390,7 +390,7 @@ fn refused(com1: &mut Console, launcher: &Process, cpu: CpuIndex, tsc_hz: u64) -
     if !wrong_type {
         let _ = writeln!(
             com1,
-            "origin-kernel: keyboard: the launch ended with {failed:?}"
+            "intuence-kernel: keyboard: the launch ended with {failed:?}"
         );
     }
     let console = with_the_console();
@@ -406,7 +406,7 @@ fn refused(com1: &mut Console, launcher: &Process, cpu: CpuIndex, tsc_hz: u64) -
         let (heap_before, frames_before) = before.map_or((0, 0), |(h, f)| (h.bytes_in_use, f));
         let _ = writeln!(
             com1,
-            "origin-kernel: keyboard: after the launch that names no loan: heap {heap_now} bytes (was {heap_before}), {frames_now} free frames (was {frames_before}); settled before {settled_before}, after {settled_after}"
+            "intuence-kernel: keyboard: after the launch that names no loan: heap {heap_now} bytes (was {heap_before}), {frames_now} free frames (was {frames_before}); settled before {settled_before}, after {settled_after}"
         );
     }
     let kept = launcher.handle_count() == handles;
@@ -414,7 +414,7 @@ fn refused(com1: &mut Console, launcher: &Process, cpu: CpuIndex, tsc_hz: u64) -
     let ok = ungranted && undisplayed && unloaned;
     let _ = writeln!(
         com1,
-        "origin-kernel: keyboard: refused to a process with the display and without the right: {ungranted}; to one with the right and without the display: {undisplayed}; a launch whose keyboard entry names no loan failed with wrong_type: {wrong_type}; no loan was made and the mark did not move: {quiet}; the event it was given is ours alone again: {alone}; the heap and the free frames are as they were: {memory}; so are the launcher's handles: {kept}; the console had the screen again: {console}{}",
+        "intuence-kernel: keyboard: refused to a process with the display and without the right: {ungranted}; to one with the right and without the display: {undisplayed}; a launch whose keyboard entry names no loan failed with wrong_type: {wrong_type}; no loan was made and the mark did not move: {quiet}; the event it was given is ours alone again: {alone}; the heap and the free frames are as they were: {memory}; so are the launcher's handles: {kept}; the console had the screen again: {console}{}",
         verdict(ok)
     );
     ok
@@ -427,7 +427,7 @@ fn lent(com1: &mut Console, launcher: &Process, cpu: CpuIndex, tsc_hz: u64) -> b
         Err(error) => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: keyboard: {} was not launched: {error:?}{}",
+                "intuence-kernel: keyboard: {} was not launched: {error:?}{}",
                 TYPED_KEYS.name,
                 verdict(false)
             );
@@ -452,7 +452,7 @@ fn lent(com1: &mut Console, launcher: &Process, cpu: CpuIndex, tsc_hz: u64) -> b
         ready && record && typed && held && recalled && ended.is_some() && silent && gone && back;
     let _ = writeln!(
         com1,
-        "origin-kernel: keyboard: {} was lent the display and the keyboard, with read and wait alone, and its first read was told to wait and its copy and its send of the handle refused: {}; taken back with the display, its read answered loan_ended after {} waits through wait_one and {} through a port: {}; it ended with its own code: {gone}; the console had the screen again: {back}{}",
+        "intuence-kernel: keyboard: {} was lent the display and the keyboard, with read and wait alone, and its first read was told to wait and its copy and its send of the handle refused: {}; taken back with the display, its read answered loan_ended after {} waits through wait_one and {} through a port: {}; it ended with its own code: {gone}; the console had the screen again: {back}{}",
         TYPED_KEYS.name,
         ready && record,
         waits & 0xFFFF,
@@ -481,7 +481,7 @@ fn before_round(com1: &mut Console, launcher: &Process, cpu: CpuIndex, tsc_hz: u
         if let Err(error) = &launched {
             let _ = writeln!(
                 com1,
-                "origin-kernel: keyboard: {which} was not launched: {error:?}{}",
+                "intuence-kernel: keyboard: {which} was not launched: {error:?}{}",
                 verdict(false)
             );
         }
@@ -536,7 +536,7 @@ fn before_round(com1: &mut Console, launcher: &Process, cpu: CpuIndex, tsc_hz: u
     let ok = after && next_loan && next_ended && gone && back && silent;
     let _ = writeln!(
         com1,
-        "origin-kernel: keyboard: a holder whose read answered loan_ended before the keyboard thread's round was woken through its port by that round: {after}; one whose read did so before the next loan began, both before any round, was woken through its port by that beginning: {next_loan}; the next holder's read answered loan_ended once its display was taken back: {next_ended}; all three ended with their own code: {gone}; the console had the screen again: {back}{}",
+        "intuence-kernel: keyboard: a holder whose read answered loan_ended before the keyboard thread's round was woken through its port by that round: {after}; one whose read did so before the next loan began, both before any round, was woken through its port by that beginning: {next_loan}; the next holder's read answered loan_ended once its display was taken back: {next_ended}; all three ended with their own code: {gone}; the console had the screen again: {back}{}",
         verdict(ok)
     );
     ok
@@ -559,7 +559,7 @@ pub(crate) fn prove(
     let nothing = |com1: &mut Console, why: fmt::Arguments<'_>| {
         let _ = writeln!(
             com1,
-            "origin-kernel: keyboard: {why}; there is nothing to prove"
+            "intuence-kernel: keyboard: {why}; there is nothing to prove"
         );
         true
     };
@@ -601,7 +601,7 @@ pub(crate) fn prove(
     let (heap_before, frames_before) = before.map_or((0, 0), |(h, f)| (h.bytes_in_use, f));
     let _ = writeln!(
         com1,
-        "origin-kernel: keyboard: every launched process and all they held are gone: heap {heap_now} bytes (was {heap_before}), {frames_now} free frames (was {frames_before}); {} bytes from the controller{unsettled}{}",
+        "intuence-kernel: keyboard: every launched process and all they held are gone: heap {heap_now} bytes (was {heap_before}), {frames_now} free frames (was {frames_before}); {} bytes from the controller{unsettled}{}",
         kbd::bytes(),
         verdict(back)
     );

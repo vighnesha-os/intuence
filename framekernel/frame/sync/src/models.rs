@@ -13,11 +13,11 @@
 //! (`framekernel/src/runqueue.rs`), the thread records and the wake-up that follows a thread
 //! through its record's location (`threads.rs`, TASKS item 92, which `framekernel::sched`
 //! instantiates) and the monotonic clock's floor (`floor.rs`, which
-//! `origin_frame::monotonic` reads through). What differs under `--cfg loom` is `prim` in `lib.rs`, which
+//! `intuence_frame::monotonic` reads through). What differs under `--cfg loom` is `prim` in `lib.rs`, which
 //! swaps `core`'s atomics, cell and spin hint for Loom's, and that the constructors are not
 //! `const`.
 //!
-//! The TLB shootdown protocol (`shootdown.rs`, which `origin_frame::tlb` instantiates) is real
+//! The TLB shootdown protocol (`shootdown.rs`, which `intuence_frame::tlb` instantiates) is real
 //! too. What stands in for the machine there is `TlbCpu`: a boolean for what its TLB holds, a
 //! relaxed load for a page walk, `Notify` for the interrupt, and a clock that ticks once each
 //! time it is read, so that an initiator gives up after `PATIENCE` polls.
@@ -29,7 +29,7 @@
 //! then the delivery). A binding's account is an atomic count, charged before each reservation
 //! and refunded as each storage comes back.
 //!
-//! The table of a processor's contexts (`contexts.rs`, TASKS item 70, which `origin_frame::cpu`
+//! The table of a processor's contexts (`contexts.rs`, TASKS item 70, which `intuence_frame::cpu`
 //! instantiates) is real too, with four slots in place of 32. What stands in for the machine there:
 //! a thread that calls `Contexts::switch` is the processor's trap entry; a thread that calls
 //! `Contexts::covers` is another processor deciding whether a stack may be given back; a relaxed
@@ -115,11 +115,11 @@
 //!   when the page left the tables happens before the frame is released (Loom's cell reports any
 //!   pair that is not ordered), and an unmap that shoots down releases exactly once, also for a
 //!   frame mapped in two spaces and unmapped from each by a different processor (`RefCount`).
-//! - The slots of a region (`slots.rs`, which `origin_frame::stack` instantiates for the kernel
+//! - The slots of a region (`slots.rs`, which `intuence_frame::stack` instantiates for the kernel
 //!   stacks): a slot given back and reclaimed is taken again only once its shootdown has
 //!   completed, so its next holder finds no processor still holding the old translation, and
 //!   what it held is released only after every access through such a translation.
-//! - A change to a space made in rounds (`Confirmation::change`, which `origin_frame::userspace`
+//! - A change to a space made in rounds (`Confirmation::change`, which `intuence_frame::userspace`
 //!   runs for an unmap and a protect), with an initiator that gives up after `IMPATIENCE` polls,
 //!   so that its shootdowns do stall in some executions. However they go, the change ends with
 //!   every page it names out of the tables, whether a round's shootdown stalls (S3-5b's review,
@@ -252,7 +252,7 @@
 //! cut-off is not. The execution still runs to its end, with every check, along one schedule.
 //! A spin iteration changes nothing and can only observe the lock change hands, so the bound
 //! limits how many of those changes a thread can wait through while its execution is explored.
-//! `ORIGIN_LOOM_DEEP` selects each model's larger bound (a long run, `cargo xtask loom` only).
+//! `INTUENCE_LOOM_DEEP` selects each model's larger bound (a long run, `cargo xtask loom` only).
 
 use std::cell::Cell;
 use std::sync::atomic::AtomicU64 as ExecutionCounter;
@@ -305,21 +305,21 @@ const fn preempted(preemptions: usize, spins: u32) -> Bound {
     }
 }
 
-/// Explores every execution of `model` within `quick`, or within `deep` if `ORIGIN_LOOM_DEEP`
+/// Explores every execution of `model` within `quick`, or within `deep` if `INTUENCE_LOOM_DEEP`
 /// is set, and prints how many executions there were.
 ///
-/// For experiments, `LOOM_MAX_PREEMPTIONS` and `ORIGIN_LOOM_SPINS` override the bound, and
+/// For experiments, `LOOM_MAX_PREEMPTIONS` and `INTUENCE_LOOM_SPINS` override the bound, and
 /// `LOOM_LOG=trace` traces a failure through Loom's own runner (which uses the preemption bound
-/// from the environment only). They reach a model only when `ORIGIN_LOOM_EXPERIMENT` is set on
+/// from the environment only). They reach a model only when `INTUENCE_LOOM_EXPERIMENT` is set on
 /// `cargo xtask loom`, which proves nothing: xtask removes them from every other run, so that
 /// `cargo xtask check` cannot be weakened by what happens to be exported.
 fn check(name: &str, quick: Bound, deep: Bound, model: impl Fn() + Send + Sync + 'static) {
-    let bound = if std::env::var_os("ORIGIN_LOOM_DEEP").is_some() {
+    let bound = if std::env::var_os("INTUENCE_LOOM_DEEP").is_some() {
         deep
     } else {
         quick
     };
-    let spins = std::env::var("ORIGIN_LOOM_SPINS")
+    let spins = std::env::var("INTUENCE_LOOM_SPINS")
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(bound.spins);
@@ -877,7 +877,7 @@ impl OnCpu {
     /// `depart` takes it out of its slot with its pending wake-up, `arrive` places it in a slot of
     /// the destination's, woken, and its record's location follows; the reschedule IPI's
     /// `preempt_for_wake` on the idle destination then runs it. The tables of contexts the
-    /// kernel's mover also passes the frame between (`origin_frame::cpu::move_context`) are
+    /// kernel's mover also passes the frame between (`intuence_frame::cpu::move_context`) are
     /// modelled in `moves_models.rs`, not here.
     ///
     /// The mover is this model thread itself, while its thread is preempted: what matters to a
@@ -2778,7 +2778,7 @@ fn world_switch(me: &IrqCpu, to: u64) {
 
 /// A one-slot region whose page is [`THE_PAGE`], given back and reclaimed by one processor while
 /// another holds the page's translation and touches the frame, and a third tries to take the
-/// slot: `origin_frame::stack`'s reclaim, with `vm`'s unmap and `tlb`'s shootdown stood in for
+/// slot: `intuence_frame::stack`'s reclaim, with `vm`'s unmap and `tlb`'s shootdown stood in for
 /// by the world's. What the slot held is released only after every access through the old
 /// translation, and the taker gets the slot only once no processor holds that translation. The
 /// holder walks the page table after its interrupt, as a processor would on its next access, so
@@ -4593,7 +4593,7 @@ const SETTLED_EARLY: &str = "a settle passed while an ended thread still held wh
 /// E2's and E3's bound in `cargo xtask check`: three threads searched exhaustively take half a
 /// million executions and more (E2 1,105,056 in 96 s, E3 524,132 in 65 s, both passing), so the gate
 /// stops at two preemptions (325 and 555 executions), within which controls X2 and X3 are caught by
-/// them; `ORIGIN_LOOM_DEEP` searches them exhaustively.
+/// them; `INTUENCE_LOOM_DEEP` searches them exhaustively.
 const EXITS_QUICK: Bound = preempted(2, SPINS);
 
 /// What an ending thread holds until its reap: 1 while held, 0 once given back. Loom's cell

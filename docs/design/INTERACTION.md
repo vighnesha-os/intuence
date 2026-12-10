@@ -1,4 +1,4 @@
-# How people and Arnava OS work together
+# How people and Intuence Operating System work together
 
 TASKS item 259, part 2. 2026-12-03, by an AI session. No person has reviewed it. It is for the people who will build the desktop, the installer and the tools of both editions.
 
@@ -9,7 +9,7 @@ TASKS item 259, part 2. 2026-12-03, by an AI session. No person has reviewed it.
 | Edition | The person | What they come for | So |
 |---|---|---|---|
 | Desktop | Somebody at their own computer, who does not know what a kernel is | Their own work: writing, pictures, talking to people | No task needs a word from inside the system |
-| Desktop | A developer | Building an application for Arnava | The system's own applications are the examples: they use only what the developer can use (ADR-0011 T4) |
+| Desktop | A developer | Building an application for Intuence Operating System | The system's own applications are the examples: they use only what the developer can use (ADR-0011 T4) |
 | Server | An administrator with a few servers, often tired and in a hurry, far from the machine | "Is it healthy? What changed? Put it right." | The first page answers those three, in that order |
 | Server | Somebody with a hundred machines | The same setting everywhere | A signed document, and no script (ADR-0014 A2) |
 
@@ -44,20 +44,20 @@ The line "Nothing on this computer has been changed" stays on every screen until
 | | Screen | What it says and asks |
 |---|---|---|
 | 1 | **Language and keyboard** | The languages, each in its own letters: English, हिन्दी, తెలుగు. The keyboard, with a box to try it in. Larger text and stronger contrast, on the same screen. Setup asks none of these again |
-| 2 | **Before you start** | "This puts Arnava OS on a disk in this computer. Keep the power connected. If the disk holds files you need, copy them to another disk first." Whether a machine outside the hardware scope is warned or refused is the owner's, at M9 (ADR-0009 A3) |
+| 2 | **Before you start** | "This puts Intuence Operating System on a disk in this computer. Keep the power connected. If the disk holds files you need, copy them to another disk first." Whether a machine outside the hardware scope is warned or refused is the owner's, at M9 (ADR-0009 A3) |
 | 3 | **Which disk** | Each disk by maker, size, where it is, and the names on it: "1 TB, inside this computer. 3 partitions: Photos, Work, System". What it cannot read, it says, and treats as full. The medium itself is not offered, and no disk is chosen in advance |
 | 4 | **How much of it** | "The whole disk. Everything on it is erased", or "Only the empty part, 200 GB. The rest is not touched" (question 1) |
 | 5 | **Protect your files** | "With this on, nobody who takes the disk can read it without your password." On by default. Then the recovery key, to write down or save on another disk: "If you lose both the password and this key, your files are gone. We cannot open them either." The person types its last part back (A). What is encrypted, how, and whether this password is also the login's, wait for the storage-encryption ADR (§59) |
 | 6 | **Check, then install** | The last warning, below |
 | 7 | **Installing** | The steps by name, each ticked when it has ended and been checked. "Stop" says what stopping now leaves on the disk |
-| 8 | **Let this computer trust Arnava OS** | The way to Secure Boot with our own keys (ADR-0002, Amendment 1): what the person will see in the computer's own start-up settings, step by step, and how to undo it. "Later" is allowed. Where Secure Boot is already on with other keys, the medium does not start at all, so this guide must also exist outside the installer |
-| 9 | **Finished** | "Arnava OS is installed, and what was written was read back and checked. Take out the medium, then restart." |
+| 8 | **Let this computer trust Intuence Operating System** | The way to Secure Boot with our own keys (ADR-0002, Amendment 1): what the person will see in the computer's own start-up settings, step by step, and how to undo it. "Later" is allowed. Where Secure Boot is already on with other keys, the medium does not start at all, so this guide must also exist outside the installer |
+| 9 | **Finished** | "Intuence Operating System is installed, and what was written was read back and checked. Take out the medium, then restart." |
 
 **The last warning** names the disk, what is on it and the result. The focus starts on "Go back", and the second button works only after the box is ticked:
 
 > **Everything on this disk will be erased**
 > 1 TB disk, inside this computer. 3 partitions: Photos, Work, System
-> This cannot be undone. Arnava OS makes no copy.
+> This cannot be undone. Intuence Operating System makes no copy.
 > ☐ I have copied everything I need from this disk
 > [ Go back ]   [ Erase this disk and install ]
 
@@ -81,24 +81,24 @@ The line "Nothing on this computer has been changed" stays on every screen until
 | An application asks | "Allow access?" | "Notes wants to use the microphone. You will see a sign while it listens. [Allow while Notes is open] [Do not allow]" |
 | An update is ready | "Restart now!" | "Version 1.2 is ready. It starts at your next restart. If it does not start properly, this version comes back by itself. [Restart now] [Later]" |
 | Not supported | A grey button | "This printer prints in black only here. Its driver cannot do colour yet." |
-| A file's name and contents disagree | "Invalid file format" | "Photo.jpg was not opened. Its name says it is a picture, but it is a program. If you did not expect a program, delete it. You can also give it its right name, which does not open it. [Close] [Rename it to Photo.ose]" |
+| A file's name and contents disagree | "Invalid file format" | "Photo.jpg was not opened. Its name says it is a picture, but it is a program. If you did not expect a program, delete it. You can also give it its right name, which does not open it. [Close] [Rename it to Photo.program]" |
 | A server's service fails | "Service terminated unexpectedly" | "Files has stopped, and nobody can reach the shared folders. It stopped 3 times since 14:02, each time after disk 2 failed to read. [Look at disk 2] [Start Files again]" |
 
 **File types** (added on 2026-12-04; owner items 461 to 463; ADR-0001 Amendment 1, N4 and N7; not built, and not tried with people):
 
 - **A person knows a file by its type's name, in their own language, and an icon:** "Picture", "Program", "Installer". The name is always there, because an icon alone says nothing to some people.
-- **Programs, libraries, installers, applications and driver packages always show their real extension too:** today `.ose`, `.osl`, `.osi`, `.oapp` and `.od`. The extension is drawn apart from the name, after it, as a text of its own. Nothing in the name can move it, cover it or shorten it, and a long name is cut before it. For these five the type's name is the system's own, whatever icon the file brings (A). A screen reader says name, type and extension as three things (A).
+- **Programs, libraries, installers, applications and driver packages always show their real extension too:** today `.program`, `.shlib`, `.installer`, `.sealedapp` and `.drvpkg`. The extension is drawn apart from the name, after it, as a text of its own. Nothing in the name can move it, cover it or shorten it, and a long name is cut before it. For these five the type's name is the system's own, whatever icon the file brings (A). A screen reader says name, type and extension as three things (A).
 - **If the name and the contents disagree, the file is not opened,** and no button opens it anyway. The message is in the table above.
 - **Renaming a file never opens it.** Opening is a separate act, on a file that is by then shown as what it is.
 - **The new extensions come with the rename,** all at once (item 462 (4)). Until then every page and message uses today's, this one too.
 
 ## 7. Questions, with what I recommend
 
-**Answered on 2026-12-03 by the Founder session (owner item 457):** yes to all six. On question 3, a person who cannot see can install Arnava OS alone, as a condition of the first public release with an installer.
+**Answered on 2026-12-03 by the Founder session (owner item 457):** yes to all six. On question 3, a person who cannot see can install Intuence Operating System alone, as a condition of the first public release with an installer.
 
 1. **May the first installer share a disk with another system?** It may use a whole disk or empty space, and never shrinks another system's part: that is where a mistake costs most.
 2. **Try it without installing?** Not in the first installer. It is a second way to start, with its own tests. Leave room for it on screen 2.
-3. **Who reads the first screens aloud?** Sound is planned for M10, after the installer (M9). So a person who cannot see could not install Arnava OS alone. Plan simple sound and speech with the installer, or say this limit openly in each release until then.
+3. **Who reads the first screens aloud?** Sound is planned for M10, after the installer (M9). So a person who cannot see could not install Intuence Operating System alone. Plan simple sound and speech with the installer, or say this limit openly in each release until then.
 4. **Is WCAG 2.2 AA our measure?** Yes, as part of M8's exit tests for controls.
 5. **English, Hindi and Telugu in full at the first release?** Yes, each read by somebody who speaks it.
 6. **People to try it with.** Before screens 1 to 9 are coded, five or so people walk through them on paper, Hindi and Telugu readers among them, and the warning on screen 6 is tried with and without its box. Finding people is the owner's.

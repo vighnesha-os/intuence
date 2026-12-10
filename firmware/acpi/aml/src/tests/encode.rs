@@ -544,7 +544,7 @@ pub(crate) fn table(sig: &[u8; 4], rev: u8, body: &[B]) -> Vec<u8> {
     t.extend((len as u32).to_le_bytes());
     t.push(rev);
     t.push(0);
-    t.extend(*b"ORIGIN");
+    t.extend(*b"TSTOEM");
     t.extend(*b"AMLTEST ");
     t.extend(1u32.to_le_bytes());
     t.extend(*b"ORGN");

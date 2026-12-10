@@ -34,12 +34,12 @@ use core::marker::PhantomData;
 use core::ptr;
 use core::slice;
 
-use origin_boot_info::{
+use intuence_boot_info::{
     BootInfo, CitArrayError, CitRoot, CitRootError, KernelSegment, MAX_CIT_ROOTS, MemoryRegion,
     Pages, SEGMENT_EXECUTE, SEGMENT_WRITE,
 };
-use origin_paging::layout::{self, Placement};
-use origin_paging::{Access, AddressSpace, PAGE, Table, TablePool};
+use intuence_paging::layout::{self, Placement};
+use intuence_paging::{Access, AddressSpace, PAGE, Table, TablePool};
 
 use crate::apstart::{self, MAX_SLOTS, StartSlots};
 use crate::boot::{self, InvalidBootInfo, MemorySummary};
@@ -235,7 +235,7 @@ impl Entry {
         let segments = unsafe { slice::from_raw_parts(first, segment_array.len) };
         boot::check_kernel_segments(segments, &info)?;
         // The loader's seed is taken only from where it may lie; anything else is no seed.
-        let boot_seed = origin_boot_info::boot_seed(
+        let boot_seed = intuence_boot_info::boot_seed(
             &info,
             phys::to_phys(self.boot_info.addr() as u64),
             regions,
@@ -285,7 +285,7 @@ fn read_verified_images(
     start_slots: &StartSlots,
 ) -> Result<VerifiedImages, CitArrayError> {
     let mut images = [None; MAX_CIT_ROOTS];
-    let Some(at) = origin_boot_info::cit_root_array(info, info_addr, regions)? else {
+    let Some(at) = intuence_boot_info::cit_root_array(info, info_addr, regions)? else {
         return Ok(images);
     };
     let count = usize::try_from(info.cit_root_count).unwrap_or(usize::MAX);
@@ -297,7 +297,7 @@ fn read_verified_images(
     let roots = unsafe { slice::from_raw_parts(first, count.min(MAX_CIT_ROOTS)) };
     // What is not the loader's to give: what this kernel runs on, and the frames the other
     // processors start from, which it writes. Of the loader's page tables the root alone is known.
-    let own = origin_boot_info::own_memory(info, info_addr);
+    let own = intuence_boot_info::own_memory(info, info_addr);
     // Ranges of no pages fill the places that are left.
     let mut taken = [(0, 0); 8 + MAX_SLOTS];
     for (slot, pages) in taken
@@ -306,7 +306,7 @@ fn read_verified_images(
     {
         *slot = pages;
     }
-    let refused = origin_boot_info::check_cit_roots(roots, regions, &taken);
+    let refused = intuence_boot_info::check_cit_roots(roots, regions, &taken);
     for ((slot, entry), refused) in images.iter_mut().zip(roots).zip(refused) {
         *slot = Some(match refused {
             Some(why) => Err(why),
@@ -320,7 +320,7 @@ fn read_verified_images(
     Ok(images)
 }
 
-/// The pages of the image of an entry that [`origin_boot_info::check_cit_roots`] accepted.
+/// The pages of the image of an entry that [`intuence_boot_info::check_cit_roots`] accepted.
 fn image_pages(entry: &CitRoot) -> &'static [u8] {
     let first = ptr::with_exposed_provenance::<u8>(phys::to_virt(entry.image) as usize);
     let len = usize::try_from(entry.page_hash_count.saturating_mul(PAGE)).unwrap_or(0);
@@ -332,7 +332,7 @@ fn image_pages(entry: &CitRoot) -> &'static [u8] {
     unsafe { slice::from_raw_parts(first, len) }
 }
 
-/// The page hashes of an entry that [`origin_boot_info::check_cit_roots`] accepted.
+/// The page hashes of an entry that [`intuence_boot_info::check_cit_roots`] accepted.
 fn page_hashes(entry: &CitRoot) -> &'static [[u8; 32]] {
     let first = ptr::with_exposed_provenance::<[u8; 32]>(phys::to_virt(entry.page_hashes) as usize);
     let count = usize::try_from(entry.page_hash_count).unwrap_or(0);
@@ -452,7 +452,7 @@ impl Early {
         else {
             let _ = writeln!(
                 com1,
-                "origin-kernel: the memory map needs more page tables than can be counted"
+                "intuence-kernel: the memory map needs more page tables than can be counted"
             );
             return false;
         };
@@ -461,7 +461,7 @@ impl Early {
         let Some(home) = slots.clear_of_them(regions, pages) else {
             let _ = writeln!(
                 com1,
-                "origin-kernel: no usable region can hold the {pages}-page frame bitmap and table pool"
+                "intuence-kernel: no usable region can hold the {pages}-page frame bitmap and table pool"
             );
             return false;
         };
@@ -500,13 +500,13 @@ impl Early {
         let frames = match FrameAllocator::new(bitmap, regions, &reserved) {
             Ok(a) => a,
             Err(e) => {
-                let _ = writeln!(com1, "origin-kernel: frame allocator: {e:?}");
+                let _ = writeln!(com1, "intuence-kernel: frame allocator: {e:?}");
                 return false;
             }
         };
         let _ = writeln!(
             com1,
-            "origin-kernel: frame allocator: {} free frames ({} MiB), bitmap of {} pages at {:#x}",
+            "intuence-kernel: frame allocator: {} free frames ({} MiB), bitmap of {} pages at {:#x}",
             frames.free_frames(),
             (frames.free_frames() * frames::FRAME) >> 20,
             bitmap_pages,
@@ -533,7 +533,7 @@ impl Early {
         if !cpu::nx_supported() {
             let _ = writeln!(
                 com1,
-                "origin-kernel: the processor has no NX bit; W^X cannot be enforced"
+                "intuence-kernel: the processor has no NX bit; W^X cannot be enforced"
             );
             return None;
         }
@@ -567,12 +567,12 @@ impl Early {
                 let _ = if region.drawn {
                     writeln!(
                         com1,
-                        "origin-kernel: kernel stacks: the region's base is drawn from the loader's random value"
+                        "intuence-kernel: kernel stacks: the region's base is drawn from the loader's random value"
                     )
                 } else {
                     writeln!(
                         com1,
-                        "origin-kernel: kernel stacks: the loader handed over no random value: the region is at its fixed base"
+                        "intuence-kernel: kernel stacks: the loader handed over no random value: the region is at its fixed base"
                     )
                 };
                 Some(KernelTables {
@@ -582,7 +582,7 @@ impl Early {
                 })
             }
             Err(e) => {
-                let _ = writeln!(com1, "origin-kernel: page tables not built: {e:?}");
+                let _ = writeln!(com1, "intuence-kernel: page tables not built: {e:?}");
                 None
             }
         }
@@ -596,7 +596,7 @@ impl Early {
                 &mut kernel.space,
                 &mut kernel.tables,
                 &m,
-                origin_paging::Cache::WriteCombining,
+                intuence_paging::Cache::WriteCombining,
             )
         })
     }
@@ -612,7 +612,7 @@ impl Early {
         let Some(m) = mapped else {
             let _ = writeln!(
                 com1,
-                "origin-kernel: framebuffer memory type: the kernel's tables map no framebuffer"
+                "intuence-kernel: framebuffer memory type: the kernel's tables map no framebuffer"
             );
             return;
         };
@@ -622,7 +622,7 @@ impl Early {
         let Some(mtrrs) = cpu::read_mtrrs() else {
             let _ = writeln!(
                 com1,
-                "origin-kernel: framebuffer memory type: the processor has no MTRRs (CPUID leaf 1), so its {pages} pages are what PAT entry 1 makes them, {pat_name}"
+                "intuence-kernel: framebuffer memory type: the processor has no MTRRs (CPUID leaf 1), so its {pages} pages are what PAT entry 1 makes them, {pat_name}"
             );
             return;
         };
@@ -633,7 +633,7 @@ impl Early {
             // large page over more than one MTRR type is undefined (SDM §14.11.9).
             let _ = writeln!(
                 com1,
-                "origin-kernel: framebuffer memory type: the firmware's MTRRs make its {pages} pages {}; no effective type is claimed for them",
+                "intuence-kernel: framebuffer memory type: the firmware's MTRRs make its {pages} pages {}; no effective type is claimed for them",
                 range.name(),
             );
             return;
@@ -647,7 +647,7 @@ impl Early {
         };
         let _ = writeln!(
             com1,
-            "origin-kernel: framebuffer memory type: the firmware's MTRRs make its {pages} pages {}; with PAT entry 1 {pat_name} they are {}{table}",
+            "intuence-kernel: framebuffer memory type: the firmware's MTRRs make its {pages} pages {}; with PAT entry 1 {pat_name} they are {}{table}",
             t.name(),
             both.map_or("of no type the vendors' tables give", Effective::name),
         );
@@ -692,7 +692,7 @@ impl Early {
         unsafe { vm::install(space, tables, self.data.regions) };
         let _ = writeln!(
             com1,
-            "origin-kernel: page tables loaded: {} tables, {} MiB direct map, {} image pages, {} 4 KiB and {} 2 MiB leaves; global pages {global}",
+            "intuence-kernel: page tables loaded: {} tables, {} MiB direct map, {} image pages, {} 4 KiB and {} 2 MiB leaves; global pages {global}",
             used,
             stats.direct_bytes >> 20,
             stats.image_pages,
@@ -706,7 +706,7 @@ impl Early {
         let alias = vm::is_mapped(phys::to_virt(info.kernel_base));
         let _ = writeln!(
             com1,
-            "origin-kernel: higher half: kernel image identity address mapped {identity}, direct-map alias mapped {alias}{}",
+            "intuence-kernel: higher half: kernel image identity address mapped {identity}, direct-map alias mapped {alias}{}",
             if identity || alias {
                 ": higher half failed"
             } else {
@@ -759,7 +759,7 @@ impl Early {
         if !(smep && smap) {
             let _ = writeln!(
                 com1,
-                "origin-kernel: SMEP {smep}, SMAP {smap}: supervisor isolation from user pages incomplete"
+                "intuence-kernel: SMEP {smep}, SMAP {smap}: supervisor isolation from user pages incomplete"
             );
             return false;
         }
@@ -781,7 +781,7 @@ impl Early {
         // nothing else ever uses it, and ring 3 runs no code in this address space yet.
         let mapped = unsafe { vm::map_user(USER_PROBE_PAGE, phys, Access::ReadExecute) };
         if mapped.is_err() {
-            let _ = writeln!(com1, "origin-kernel: cannot map the user probe page");
+            let _ = writeln!(com1, "intuence-kernel: cannot map the user probe page");
             ok = false;
         } else {
             // SAFETY: the user page holds `PROBE_RETURN`.
@@ -797,14 +797,14 @@ impl Early {
                     {
                         let _ = writeln!(
                             com1,
-                            "origin-kernel: page protection: {what} at {USER_PROBE_PAGE:#x} faulted (#PF error {error:#x})"
+                            "intuence-kernel: page protection: {what} at {USER_PROBE_PAGE:#x} faulted (#PF error {error:#x})"
                         );
                     }
                     other => {
                         ok = false;
                         let _ = writeln!(
                             com1,
-                            "origin-kernel: page protection violated: {what}: {other:?}"
+                            "intuence-kernel: page protection violated: {what}: {other:?}"
                         );
                     }
                 }
@@ -854,7 +854,7 @@ fn prove_protections(com1: &mut dyn Write, info: &BootInfo, segments: &[KernelSe
         first(SEGMENT_EXECUTE, SEGMENT_WRITE),
         first(0, SEGMENT_WRITE | SEGMENT_EXECUTE),
     ) else {
-        let _ = writeln!(com1, "origin-kernel: no code or read-only segment to probe");
+        let _ = writeln!(com1, "intuence-kernel: no code or read-only segment to probe");
         return false;
     };
     let read = |addr: u64| {
@@ -894,14 +894,14 @@ fn prove_protections(com1: &mut dyn Write, info: &BootInfo, segments: &[KernelSe
             cpu::Probe::Faulted { error, address } if error == expected && address == addr => {
                 let _ = writeln!(
                     com1,
-                    "origin-kernel: page protection: {what} at {addr:#x} faulted (#PF error {error:#x})"
+                    "intuence-kernel: page protection: {what} at {addr:#x} faulted (#PF error {error:#x})"
                 );
             }
             other => {
                 all = false;
                 let _ = writeln!(
                     com1,
-                    "origin-kernel: page protection violated: {what} at {addr:#x}: {other:?}"
+                    "intuence-kernel: page protection violated: {what} at {addr:#x}: {other:?}"
                 );
             }
         }
@@ -914,11 +914,11 @@ fn prove_frames(com1: &mut dyn Write, alloc: &mut FrameAllocator<'_>) -> bool {
     let mut got = [0u64; 3];
     for (i, slot) in got.iter_mut().enumerate() {
         let Some(addr) = alloc.allocate() else {
-            let _ = writeln!(com1, "origin-kernel: frame allocator exhausted");
+            let _ = writeln!(com1, "intuence-kernel: frame allocator exhausted");
             return false;
         };
         let p = ptr::with_exposed_provenance_mut::<u64>(phys::to_virt(addr) as usize);
-        let pattern = 0x4F52_4947_494E_0000 | i as u64;
+        let pattern = 0x4D45_4D50_4154_0000 | i as u64;
         // SAFETY: the allocator just handed out this usable frame, which the kernel's
         // direct map covers read/write, and nothing else uses it; a volatile write and read
         // prove the RAM really holds it.
@@ -928,7 +928,7 @@ fn prove_frames(com1: &mut dyn Write, alloc: &mut FrameAllocator<'_>) -> bool {
         if back != pattern {
             let _ = writeln!(
                 com1,
-                "origin-kernel: frame {addr:#x} did not keep its contents"
+                "intuence-kernel: frame {addr:#x} did not keep its contents"
             );
             return false;
         }
@@ -936,13 +936,13 @@ fn prove_frames(com1: &mut dyn Write, alloc: &mut FrameAllocator<'_>) -> bool {
     }
     for &addr in &got {
         if alloc.free(addr).is_err() {
-            let _ = writeln!(com1, "origin-kernel: frame {addr:#x} could not be freed");
+            let _ = writeln!(com1, "intuence-kernel: frame {addr:#x} could not be freed");
             return false;
         }
     }
     let _ = writeln!(
         com1,
-        "origin-kernel: allocated, wrote and freed 3 frames at {:#x}, {:#x}, {:#x}",
+        "intuence-kernel: allocated, wrote and freed 3 frames at {:#x}, {:#x}, {:#x}",
         got[0], got[1], got[2]
     );
     true

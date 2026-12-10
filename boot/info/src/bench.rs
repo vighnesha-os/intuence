@@ -1,15 +1,15 @@
 //! Bench builds only (TASKS item 112): how a bench loader hands a bench kernel the I/O port its
 //! breadcrumbs go to. This is not boot info. It travels in RSI, beside the boot info's address in
 //! RDI, from the bench entry stub to `kernel_main`, and nothing but a bench build reads or writes
-//! it: the module exists only under `cfg(origin_bench)`, and in the host tests.
+//! it: the module exists only under `cfg(intuence_bench)`, and in the host tests.
 //!
-//! RSI holds `"ORIGIN"` in its high 48 bits and the port in its low 16. A normal loader's entry
+//! RSI holds `"BCRUMB"` in its high 48 bits and the port in its low 16. A normal loader's entry
 //! stub leaves RSI holding the boot info's address, a direct-map address whose high bits never
-//! spell `"ORIGIN"`, so a bench kernel started by a normal loader writes no breadcrumb and boots
+//! spell `"BCRUMB"`, so a bench kernel started by a normal loader writes no breadcrumb and boots
 //! as it would otherwise.
 
-/// `"ORIGIN"` in ASCII: the high 48 bits of the register.
-pub const MAGIC: u64 = 0x4F52_4947_494E;
+/// `"BCRUMB"` in ASCII: the high 48 bits of the register.
+pub const MAGIC: u64 = 0x4243_5255_4D42;
 
 /// The register value that hands `port` over, or 0 (no breadcrumbs) when `port` is 0.
 pub const fn register(port: u16) -> u64 {
@@ -21,12 +21,12 @@ pub const fn register(port: u16) -> u64 {
 }
 
 /// The port `register` hands over: `None` unless its high 48 bits are [`MAGIC`] and its port
-/// passes the rule [`crate::EarlyUart::check`] applies, `origin_spcr::port_block_allowed`, so no
+/// passes the rule [`crate::EarlyUart::check`] applies, `intuence_spcr::port_block_allowed`, so no
 /// register can send breadcrumbs to a port boot info could not name (TASKS item 112's review,
 /// R112-3).
 pub fn port(register: u64) -> Option<u16> {
     let port = (register & 0xFFFF) as u16;
-    (register >> 16 == MAGIC && port != 0 && origin_spcr::port_block_allowed(port)).then_some(port)
+    (register >> 16 == MAGIC && port != 0 && intuence_spcr::port_block_allowed(port)).then_some(port)
 }
 
 #[cfg(test)]
@@ -43,7 +43,7 @@ mod tests {
         for port in [0x60u16, 0x20, 0xFFF9] {
             assert_eq!(port_of(register(port)), None, "{port:#x}");
         }
-        assert_eq!(register(0x2F8), 0x4F52_4947_494E_02F8);
+        assert_eq!(register(0x2F8), 0x4243_5255_4D42_02F8);
     }
 
     fn port_of(value: u64) -> Option<u16> {
@@ -66,9 +66,9 @@ mod tests {
         for value in [
             0,
             0x2F8,
-            0x4F52_4947_494F_02F8,
-            0x4F52_4947_494E_0000,
-            0x4F52_4947_494E,
+            0x4243_5255_4D43_02F8,
+            0x4243_5255_4D42_0000,
+            0x4243_5255_4D42,
             u64::MAX,
         ] {
             assert_eq!(port(value), None, "{value:#x}");

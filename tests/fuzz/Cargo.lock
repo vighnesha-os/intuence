@@ -36,18 +36,18 @@ checksum = "1c66915cc5391097de7a2b0b972e8505aa33c0df401fd3a6811dbdb32881ba48"
 name = "framekernel"
 version = "0.0.0"
 dependencies = [
- "onbf-merkle",
- "origin-abi",
- "origin-acpi-tables",
- "origin-aml",
- "origin-boot-info",
- "origin-directory",
- "origin-frame",
- "origin-paging",
- "origin-rendering",
- "origin-spcr",
- "origin-syscalls",
- "origin-version",
+ "vnbf-merkle",
+ "intuence-abi",
+ "intuence-acpi-tables",
+ "intuence-aml",
+ "intuence-boot-info",
+ "intuence-directory",
+ "intuence-frame",
+ "intuence-paging",
+ "intuence-rendering",
+ "intuence-spcr",
+ "intuence-syscalls",
+ "intuence-version",
 ]
 
 [[package]]
@@ -88,146 +88,146 @@ dependencies = [
 ]
 
 [[package]]
-name = "onbf-format"
+name = "vnbf-format"
 version = "0.0.0"
 dependencies = [
- "origin-version",
+ "intuence-version",
 ]
 
 [[package]]
-name = "onbf-merkle"
+name = "vnbf-merkle"
 version = "0.0.0"
 dependencies = [
- "origin-crypto",
+ "intuence-crypto",
 ]
 
 [[package]]
-name = "onbf-verify"
+name = "vnbf-verify"
 version = "0.0.0"
 dependencies = [
- "onbf-format",
- "origin-crypto",
+ "vnbf-format",
+ "intuence-crypto",
 ]
 
 [[package]]
-name = "origin-abi"
+name = "intuence-abi"
 version = "0.0.0"
 dependencies = [
- "origin-version",
+ "intuence-version",
 ]
 
 [[package]]
-name = "origin-acpi-tables"
+name = "intuence-acpi-tables"
 version = "0.0.0"
 
 [[package]]
-name = "origin-aml"
+name = "intuence-aml"
 version = "0.0.0"
 dependencies = [
- "origin-acpi-tables",
+ "intuence-acpi-tables",
 ]
 
 [[package]]
-name = "origin-boot-info"
+name = "intuence-boot-info"
 version = "0.0.0"
 dependencies = [
- "origin-spcr",
- "origin-version",
+ "intuence-spcr",
+ "intuence-version",
 ]
 
 [[package]]
-name = "origin-boot-uefi"
+name = "intuence-boot-uefi"
 version = "0.0.0"
 dependencies = [
- "onbf-format",
- "onbf-merkle",
- "onbf-verify",
- "origin-acpi-tables",
- "origin-boot-info",
- "origin-crypto",
- "origin-paging",
- "origin-random",
- "origin-spcr",
- "origin-version",
+ "vnbf-format",
+ "vnbf-merkle",
+ "vnbf-verify",
+ "intuence-acpi-tables",
+ "intuence-boot-info",
+ "intuence-crypto",
+ "intuence-paging",
+ "intuence-random",
+ "intuence-spcr",
+ "intuence-version",
 ]
 
 [[package]]
-name = "origin-crypto"
+name = "intuence-crypto"
 version = "0.0.0"
 
 [[package]]
-name = "origin-directory"
+name = "intuence-directory"
 version = "0.0.0"
 
 [[package]]
-name = "origin-frame"
+name = "intuence-frame"
 version = "0.0.0"
 dependencies = [
- "origin-abi",
- "origin-acpi-tables",
- "origin-boot-info",
- "origin-paging",
- "origin-random",
- "origin-sync",
+ "intuence-abi",
+ "intuence-acpi-tables",
+ "intuence-boot-info",
+ "intuence-paging",
+ "intuence-random",
+ "intuence-sync",
 ]
 
 [[package]]
-name = "origin-fuzz"
+name = "intuence-fuzz"
 version = "0.0.0"
 dependencies = [
  "libfuzzer-sys",
- "origin-fuzz-harness",
+ "intuence-fuzz-harness",
 ]
 
 [[package]]
-name = "origin-fuzz-harness"
+name = "intuence-fuzz-harness"
 version = "0.0.0"
 dependencies = [
  "arbitrary",
  "framekernel",
- "onbf-format",
- "onbf-merkle",
- "onbf-verify",
- "origin-acpi-tables",
- "origin-aml",
- "origin-boot-info",
- "origin-boot-uefi",
- "origin-crypto",
- "origin-spcr",
+ "vnbf-format",
+ "vnbf-merkle",
+ "vnbf-verify",
+ "intuence-acpi-tables",
+ "intuence-aml",
+ "intuence-boot-info",
+ "intuence-boot-uefi",
+ "intuence-crypto",
+ "intuence-spcr",
 ]
 
 [[package]]
-name = "origin-paging"
+name = "intuence-paging"
 version = "0.0.0"
 dependencies = [
- "origin-boot-info",
+ "intuence-boot-info",
 ]
 
 [[package]]
-name = "origin-random"
+name = "intuence-random"
 version = "0.0.0"
 dependencies = [
- "origin-crypto",
+ "intuence-crypto",
 ]
 
 [[package]]
-name = "origin-rendering"
+name = "intuence-rendering"
 version = "0.0.0"
 
 [[package]]
-name = "origin-spcr"
+name = "intuence-spcr"
 version = "0.0.0"
 
 [[package]]
-name = "origin-sync"
+name = "intuence-sync"
 version = "0.0.0"
 
 [[package]]
-name = "origin-syscalls"
+name = "intuence-syscalls"
 version = "0.0.0"
 
 [[package]]
-name = "origin-version"
+name = "intuence-version"
 version = "0.0.0"
 
 [[package]]

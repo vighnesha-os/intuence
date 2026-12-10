@@ -342,7 +342,7 @@ fn a_data_table_region_reads_the_table_the_host_names() {
     i.host_mut().tables.push((
         TableKey {
             signature: *b"OEMX",
-            oem_id: *b"ORIGIN",
+            oem_id: *b"TSTOEM",
             oem_table_id: *b"AMLTEST ",
         },
         0x7000,
@@ -354,7 +354,7 @@ fn a_data_table_region_reads_the_table_the_host_names() {
         &[m(
             "RD",
             &[
-                data_region("DTR", string("OEMX"), string("ORIGIN"), string("AMLTEST ")),
+                data_region("DTR", string("OEMX"), string("TSTOEM"), string("AMLTEST ")),
                 field("DTR", BYTE, &[Fe::Reserved(8 * 10), Fe::Named("B10", 8)]),
                 ret(nm("B10")),
             ],
@@ -374,7 +374,7 @@ fn a_data_table_regions_check_is_counted_as_work() {
         i.host_mut().tables.push((
             TableKey {
                 signature: *b"OEMX",
-                oem_id: *b"ORIGIN",
+                oem_id: *b"TSTOEM",
                 oem_table_id: *b"AMLTEST ",
             },
             0x7000,
@@ -385,7 +385,7 @@ fn a_data_table_regions_check_is_counted_as_work() {
             &[m(
                 "RD",
                 &[
-                    data_region("DTR", string("OEMX"), string("ORIGIN"), string("AMLTEST ")),
+                    data_region("DTR", string("OEMX"), string("TSTOEM"), string("AMLTEST ")),
                     ret(one()),
                 ],
             )],
@@ -447,7 +447,7 @@ fn a_data_table_region_is_refused_on_a_copy_that_fails_its_check() {
         i.host_mut().tables.push((
             TableKey {
                 signature: *b"OEMX",
-                oem_id: *b"ORIGIN",
+                oem_id: *b"TSTOEM",
                 oem_table_id: *b"AMLTEST ",
             },
             0x7000,
@@ -458,7 +458,7 @@ fn a_data_table_region_is_refused_on_a_copy_that_fails_its_check() {
             &[m(
                 "RD",
                 &[
-                    data_region("DTR", string("OEMX"), string("ORIGIN"), string("AMLTEST ")),
+                    data_region("DTR", string("OEMX"), string("TSTOEM"), string("AMLTEST ")),
                     ret(one()),
                 ],
             )],

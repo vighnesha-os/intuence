@@ -12,7 +12,7 @@
 Item 31's ledger (`2026-11-10-loader-reproducible-build.md` §9) found that both images hold the path the toolchain is installed at. At `f654d71`:
 
 - the loader holds one such path, and the kernel eight;
-- each is the source location of a panic in standard-library code that is compiled into Origin's crates, under `library/core/src/slice/` and `library/alloc/src/` (`vec`, `collections/btree`);
+- each is the source location of a panic in standard-library code that is compiled into the system's crates, under `library/core/src/slice/` and `library/alloc/src/` (`vec`, `collections/btree`);
 - each has the form `/Users/<account>/.rustup/toolchains/1.99.1-aarch64-apple-darwin/lib/rustlib/src/rust/library/…`: the builder's account name and the build host's triple;
 - the kernel also holds seven locations of the form `/rustc/<commit>/library/…`, which come from library code that was compiled when the toolchain was built.
 
@@ -24,8 +24,8 @@ So another account, or another machine, gives strings of another length and cann
 |---|---|---|
 | R1 | The rustc book as published for Rust 1.99.1: "Command-line Arguments" (`--remap-path-prefix`, `--remap-path-scope`) and the chapter "Remap source paths": `doc.rust-lang.org/1.99.1/rustc/command-line-arguments.html` and `…/rustc/remap-source-paths.html` | Read on 2026-11-11 |
 | R2 | The Cargo book as published for 1.99.1, "Configuration": `doc.rust-lang.org/1.99.1/cargo/reference/config.html`, for `build.rustflags`, how values from several sources are joined, `--config`, and the names of environment variables | Read on 2026-11-11 |
-| R3 | Cargo's own source, one file: `src/compiler/build_runner/compilation_files.rs` in `github.com/rust-lang/cargo` at commit `5f94df4789f005f9a352888e8355ffc645b7ed0e`, which is the commit `cargo -vV` reports for 1.99.1. MIT OR Apache-2.0 | Read on 2026-11-12, for §12.6: how a crate's `-C metadata` value is made, which R2 does not say. A build tool's source (CLAUDE.md §4), read after step 2's code was committed; nothing of it is in Origin's code |
-| R4 | The linker's own source, two files: `lld/ELF/SyntheticSections.cpp` and `lld/Common/Version.cpp` in `github.com/rust-lang/llvm-project` at commit `1b9c0d5ff9bbe7634aead059efe6b11a7eeba145`, the commit the pinned `rust-lld` names in what it writes. Apache-2.0 WITH LLVM-exception | Read on 2026-11-12, for §13.3: how the linker makes the string it writes into `.comment`. A build tool's source (CLAUDE.md §4); nothing of it is in Origin's code |
+| R3 | Cargo's own source, one file: `src/compiler/build_runner/compilation_files.rs` in `github.com/rust-lang/cargo` at commit `5f94df4789f005f9a352888e8355ffc645b7ed0e`, which is the commit `cargo -vV` reports for 1.99.1. MIT OR Apache-2.0 | Read on 2026-11-12, for §12.6: how a crate's `-C metadata` value is made, which R2 does not say. A build tool's source (CLAUDE.md §4), read after step 2's code was committed; nothing of it is in the project's code |
+| R4 | The linker's own source, two files: `lld/ELF/SyntheticSections.cpp` and `lld/Common/Version.cpp` in `github.com/rust-lang/llvm-project` at commit `1b9c0d5ff9bbe7634aead059efe6b11a7eeba145`, the commit the pinned `rust-lld` names in what it writes. Apache-2.0 WITH LLVM-exception | Read on 2026-11-12, for §13.3: how the linker makes the string it writes into `.comment`. A build tool's source (CLAUDE.md §4); nothing of it is in the project's code |
 | C2 | CI's run 43248605239 at `c34fdab`: its `check` job's log, and the artifact `reproducible-gate-files` it kept | Read and fetched on 2026-11-12, for §13 |
 | C3 | CI's run 43275652672 at `8ae9e9b`: its `check` job's log (job 131383211984), and the artifact `reproducible-gate-files` it kept | Read and fetched on 2026-11-12, for §16 |
 | C1 | CI's logs for this repository: run 43201395354 at `f5ab54f` (its `check` and toolchain jobs) and run 43230979284 at `9e4f79f` (its `check` job) | Read on 2026-11-12, for §12.4 and §12.5 |
@@ -131,7 +131,7 @@ In one turn on the machine, at `dfa8281`:
 - **An image built by plain `cargo build` still holds the path.** Only `xtask` adds the remap. The gate, the boots and CI all build through `xtask`.
 - **Other configuration files can still add flags.** Cargo reads `.cargo/config.toml` from every directory above the checkout, and from Cargo's home. A `target.<triple>.rustflags` there is joined to the repository's. `xtask` does not look for one.
 - **The gate does not look for the bare home directory.** It looks for the toolchain's directory, Cargo's home and the checkout, each as named and with links followed. A home directory can be as short as `/root`, which an image's own text could hold.
-- **A path under eight bytes is not looked for,** and the gate says which. `/src` is in every image, inside the source locations of Origin's own code.
+- **A path under eight bytes is not looked for,** and the gate says which. `/src` is in every image, inside the source locations of the project's own code.
 
 ## 10. Not verified
 
@@ -142,7 +142,7 @@ In one turn on the machine, at `dfa8281`:
 
 The batch (`land/s4` at `e51e098`) gained two things after this ledger was written: a kernel that carries a program built for ring 3 (task S4-1), and one file for the pinned compiler's commit (TASKS 22a). Each touches §5.
 
-**A third way in.** The kernel includes the bytes of the program it carries (`include_bytes!` of what `onbf-pack carried` describes). That program is built for the userspace triple with the flags of `.cargo/userspace.toml`, which had no remap, and it held one location: `<sysroot>/lib/rustlib/src/rust/library/core/src/slice/index.rs`. The independent review of S4-1 found it (`docs/engineering/REVIEW_S4-1_2026-11-12.md`, F5). So with the batch merged, the gate of §8 fails on the kernel's image, as it should.
+**A third way in.** The kernel includes the bytes of the program it carries (`include_bytes!` of what `vnbf-pack carried` describes). That program is built for the userspace triple with the flags of `.cargo/userspace.toml`, which had no remap, and it held one location: `<sysroot>/lib/rustlib/src/rust/library/core/src/slice/index.rs`. The independent review of S4-1 found it (`docs/engineering/REVIEW_S4-1_2026-11-12.md`, F5). So with the batch merged, the gate of §8 fails on the kernel's image, as it should.
 
 Shown with plain `cargo` on the merged tree, building `first-program` (29,784 bytes) as `xtask` does:
 
@@ -200,7 +200,7 @@ The coordinating session asked for this once S4-1's review answers were in the b
 
 ### 12.2 What the gate does now
 
-The gate has two target directories. In each it now builds, from nothing: the three loaders, each carried program, and then the kernel, which includes the program built in that same directory. For each program it reads six files from each directory: the file the linker wrote, the four segment files `onbf-pack carried` writes, and the description (`first_program.rs`). With the three loaders and the kernel that is ten files. Each pair must be the same bytes, and neither may hold the toolchain's directory, Cargo's home or the checkout.
+The gate has two target directories. In each it now builds, from nothing: the three loaders, each carried program, and then the kernel, which includes the program built in that same directory. For each program it reads six files from each directory: the file the linker wrote, the four segment files `vnbf-pack carried` writes, and the description (`first_program.rs`). With the three loaders and the kernel that is ten files. Each pair must be the same bytes, and neither may hold the toolchain's directory, Cargo's home or the checkout.
 
 After the kernel's pair, the gate looks for each segment file's bytes in the kernel's image and fails unless every one is there. So what it searched is what the kernel carries. In the real kernel each of the four occurs exactly once.
 
@@ -300,10 +300,10 @@ Cargo's source says how the value is made (`src/compiler/build_runner/compilatio
 - it includes the lines of `rustc -vV`, but the `host:` line only for a unit built for the host, such as a build script;
 - it includes the values of the units a unit depends on. So a crate that depends on a build script's run takes the host in through it.
 
-Two crates in the images have a build script: `origin-version` (it writes the release's constants from `origin-version.toml`) and `framekernel` (it prints the kernel's link arguments). Seen with `cargo build -v` and the stand-in of §12.5:
+Two crates in the images have a build script: `intuence-version` (it writes the release's constants from `intuence-version.toml`) and `framekernel` (it prints the kernel's link arguments). Seen with `cargo build -v` and the stand-in of §12.5:
 
-- **Loader:** 8 of its 11 compilations get another `-C metadata` value with CI's host line: the build script, `origin_version`, and six more (`onbf_format`, `onbf_verify`, `origin_boot_info`, `origin_paging`, the loader's library and its binary). `origin_crypto`, `origin_random` and `onbf_merkle` keep theirs.
-- **Kernel:** its symbol names carry each crate's value. Of the ten Origin crates named there, five get another with CI's host line (`framekernel`, `origin_abi`, `origin_boot_info`, `origin_frame`, `origin_paging`) and five keep theirs. With it, `.text` is the same size and other bytes, `.rodata` is 8 bytes shorter, and the string table is 15 bytes shorter: `origin_abi`'s value is one character shorter in each of the 14 names that hold it, and one piece's name is a character shorter.
+- **Loader:** 8 of its 11 compilations get another `-C metadata` value with CI's host line: the build script, `intuence_version`, and six more (`vnbf_format`, `vnbf_verify`, `intuence_boot_info`, `intuence_paging`, the loader's library and its binary). `intuence_crypto`, `intuence_random` and `vnbf_merkle` keep theirs.
+- **Kernel:** its symbol names carry each crate's value. Of the ten Intuence Operating System crates named there, five get another with CI's host line (`framekernel`, `intuence_abi`, `intuence_boot_info`, `intuence_frame`, `intuence_paging`) and five keep theirs. With it, `.text` is the same size and other bytes, `.rodata` is 8 bytes shorter, and the string table is 15 bytes shorter: `intuence_abi`'s value is one character shorter in each of the 14 names that hold it, and one piece's name is a character shorter.
 - The remap changes no unit's value: every one is the same with and without it.
 
 This agrees with item 31's ledger, where a build script given to the loader's own crate reordered its code.
@@ -352,7 +352,7 @@ The batch was pushed at `c34fdab`, whose tree is `41c03c2`'s: item 32 with step 
 
 ### 13.1 What ran on CI for the first time
 
-- `cargo xtask check` passed there: 1,675 host tests, 0 failed, 27 ignored (the Mac runs 1,674: `origin-rt-mem`'s test of the direction flag is compiled only for an x86-64 host, and passed there); Loom, all 53 models and all 78 controls. Nothing after `xtask`'s own tests had run on CI for a tree with item 32 before this (§12.4).
+- `cargo xtask check` passed there: 1,675 host tests, 0 failed, 27 ignored (the Mac runs 1,674: `intuence-rt-mem`'s test of the direction flag is compiled only for an x86-64 host, and passed there); Loom, all 53 models and all 78 controls. Nothing after `xtask`'s own tests had run on CI for a tree with item 32 before this (§12.4).
 - The reproducible-build gate passed on CI: each of the ten files was the same from CI's two builds, and free of that machine's paths. The check job's machine was an AMD EPYC 7763 with 4 processors, on the `ubuntu-24.04` image.
 - The step that keeps the gate's files ran. The artifact `reproducible-gate-files` is 1,839,090 bytes as uploaded and holds the ten files from each build, 4.5 MB unpacked. The kernel in it has the digest the log printed, and each file of the second build is the same bytes as the first's.
 
@@ -396,7 +396,7 @@ That text is fixed when the linker itself is built (R4): its version, and the re
 - `first_program.rs` quotes the linker output's digest in a comment, so it differs too;
 - the loaders are PE images, have no `.comment`, and are not touched by this.
 
-**It reaches what boots.** `onbf-pack` converts the kernel's ELF to the image the loader starts. Converted on the Mac, CI's kernel and the Mac's with CI's host line give two images of the same size that differ in 225 bytes: the two header bytes, and the digests the image holds over them.
+**It reaches what boots.** `vnbf-pack` converts the kernel's ELF to the image the loader starts. Converted on the Mac, CI's kernel and the Mac's with CI's host line give two images of the same size that differ in 225 bytes: the two header bytes, and the digests the image holds over them.
 
 ### 13.4 The three together are all of it
 
@@ -420,7 +420,7 @@ Not built when this was written; put to the coordinating session, which made it 
 
 - Cargo's `[env]` configuration can set `LLD_VERSION` for every link. Tried on the Mac with `--config env.LLD_VERSION=…`: the program's `.comment` then holds the given text and the compiler's version, and nothing of the linker's own. One entry in `.cargo/config.toml` would do it for `xtask` and for plain `cargo` alike.
 - What it rests on: a variable the linker's source calls a testing aid. A gate that reads `.comment` in each ELF it builds would fail on any machine if a later linker stopped honouring it.
-- Other ways: remove `.comment` from the linker's output with a second tool; or have `onbf-pack` not carry the section table's fields of an ELF header. Each changes more than one entry does.
+- Other ways: remove `.comment` from the linker's output with a second tool; or have `vnbf-pack` not carry the section table's fields of an ELF header. Each changes more than one entry does.
 
 ### 13.6 Not verified
 
@@ -435,8 +435,8 @@ Not built when this was written; put to the coordinating session, which made it 
 
 ### 14.1 What was changed
 
-- **The release's constants** were written at build time by `runtime/version/build.rs`. They are now a file in the tree, `runtime/version/src/generated.rs`, which the crate includes. `cargo xtask version` writes it from `origin-version.toml`, with the same parser and the same text the script used, now in `runtime/version/manifest.rs`. Its first line says what wrote it. It is a function of `origin-version.toml` alone.
-- **A gate, `version-gate`,** in `cargo xtask check`: the committed file must be exactly what the generator writes from `origin-version.toml`. When it is not, the gate names the first line that differs and the command that rewrites the file.
+- **The release's constants** were written at build time by `runtime/version/build.rs`. They are now a file in the tree, `runtime/version/src/generated.rs`, which the crate includes. `cargo xtask version` writes it from `intuence-version.toml`, with the same parser and the same text the script used, now in `runtime/version/manifest.rs`. Its first line says what wrote it. It is a function of `intuence-version.toml` alone.
+- **A gate, `version-gate`,** in `cargo xtask check`: the committed file must be exactly what the generator writes from `intuence-version.toml`. When it is not, the gate names the first line that differs and the command that rewrites the file.
 - **The kernel's link arguments** were printed by `framekernel/build.rs` for the kernel's binary. The same nine, in the same order, are now in `.cargo/config.toml` under the kernel's target, where the loader's two have been since item 31. The kernel is the one binary built for that target.
 - **Both build scripts are removed.**
 - **The linker's line about itself is fixed** (§14.5), added after §13 found it: one entry in `.cargo/config.toml`, and a check in the reproducible-build gate.
@@ -530,14 +530,14 @@ Before item 44 the same change gave other bytes for the two feature loaders, the
 **On `a81af90`,** the last commit before the linker's line, in one turn on the machine (15:37 to 16:27 UTC):
 
 - **`framekernel/build.rs` put back** (an empty script, removed again afterwards): `image-graph-gate` fails, "the kernel is built from `framekernel`, which has a build script (framekernel/build.rs)".
-- **A build script given to the loader's own package:** it fails, "the loader is built from `origin-boot-uefi`, which has a build script (boot/uefi/build.rs)".
-- With the two original scripts still in place, before `da2b82e`, it named both, for the loader, the kernel and the carried program: `origin-version`'s under all three and `framekernel`'s under the kernel.
-- **A value changed in `origin-version.toml` and the file not rewritten** (`boot-info` 0.6 to 0.7, put back with `git checkout`): `version-gate` fails, names `cargo xtask version`, and shows line 24 as generated and as committed.
+- **A build script given to the loader's own package:** it fails, "the loader is built from `intuence-boot-uefi`, which has a build script (boot/uefi/build.rs)".
+- With the two original scripts still in place, before `da2b82e`, it named both, for the loader, the kernel and the carried program: `intuence-version`'s under all three and `framekernel`'s under the kernel.
+- **A value changed in `intuence-version.toml` and the file not rewritten** (`boot-info` 0.6 to 0.7, put back with `git checkout`): `version-gate` fails, names `cargo xtask version`, and shows line 24 as generated and as committed.
 - `cargo xtask check` passes in 7 min 12 s, both new gates and the reproducible-build gate included: 1,683 host tests, 0 failed, 27 ignored; Loom, all 53 models and all 78 controls. The gate's ten digests are those of §14.3.
 - `cargo xtask boot-test` passes on its first attempt, 11 of 11 scenarios in 129 s; its kernel boot ends `boot verdict: degraded: 63 of 64 proofs passed; failed: speculation controls`.
 - `cargo xtask boot-matrix` passes on its first attempt, with no scenario repeated: 124 of 124 in 40 min 31 s. 21 of its full boots end with that verdict (decision item 154), and the machine with neither random-number instruction ends `degraded: 58 of 60 proofs passed; 4 did not run; failed: speculation controls, random-number generator (no randomness)`, which is what `boot-random` asks of it.
 
-At `da2b82e` `check` had failed, in clippy over `origin-version`'s tests: the generator's function, moved out of the build script, was used by `xtask` and by nothing in the crate's own test build. `a81af90` gives the crate the test it lacked: the file it includes is, to the byte, what the generator writes. No image changed between the two commits.
+At `da2b82e` `check` had failed, in clippy over `intuence-version`'s tests: the generator's function, moved out of the build script, was used by `xtask` and by nothing in the crate's own test build. `a81af90` gives the crate the test it lacked: the file it includes is, to the byte, what the generator writes. No image changed between the two commits.
 
 **On `3761692`,** the commit with the linker's line, in one turn (16:28 to 16:37 UTC): the two controls below, the gate, `check` (1,687 host tests, 0 failed, 27 ignored) and `boot-test` (11 of 11) passed. Its `boot-test` is not evidence for the gate's kernel: it booted the kernel one byte off, as §14.5 says.
 
@@ -573,7 +573,7 @@ What was not looked for:
 - **Another kind of host than these two.** One Mac with an Apple processor, and CI's Linux machines with x86-64 processors of two models. No Windows host, no Linux host with another processor family, no other release of macOS or of the runner's image.
 - **Another build of the same toolchain version.** Both hosts have rustup's own builds of 1.99.1. A distribution's own build of the same version, or a linker of another version under the same compiler, could differ in ways these did not; the gate's check of `.comment` would catch another linker line and nothing else about it.
 - **The other runner image.** Only the `check` job, on `ubuntu-24.04`, prints digests.
-- **The image that boots.** It is `onbf-pack`'s conversion of the kernel's ELF, and the gate compared the ELF. §15 puts the converted image in the gate; CI's conversion has not been seen.
+- **The image that boots.** It is `vnbf-pack`'s conversion of the kernel's ELF, and the gate compared the ELF. §15 puts the converted image in the gate; CI's conversion has not been seen.
 - **A configuration file outside the repository** that adds compiler flags (§12.3). Its `[env]` entries cannot replace the fixed line.
 
 ### 14.8 For a toolchain upgrade
@@ -591,19 +591,19 @@ Three things here rest on how the pinned tools behave. CLAUDE.md §15 asks for a
 
 ## 15. Item 44, step 2 (2026-11-12): the image that boots, in the gate
 
-§14.7 listed one thing no gate covered: the loader starts the image `onbf-pack krn` converts the kernel's ELF to, and the gate compared the ELF. The coordinating session asked for it as this task's next piece. Its contract is "44, step 2" under "Task contracts" in `TASKS.md`.
+§14.7 listed one thing no gate covered: the loader starts the image `vnbf-pack krn` converts the kernel's ELF to, and the gate compared the ELF. The coordinating session asked for it as this task's next piece. Its contract is "44, step 2" under "Task contracts" in `TASKS.md`.
 
 ### 15.1 What the gate does now
 
 Each of the gate's two builds converts its own kernel ELF, with the command `cargo xtask build` and the boots use, into its own directory. The converted image is an eleventh file, treated as the other ten are: the two builds' must be the same bytes; neither may hold a path of the machine or the linker's own line; its digest is printed; and a copy of each is kept under `files/`, as `kernel-image`, so CI's artifact holds it. The check that the kernel carries its programs' segments still reads the ELF.
 
-On the Mac, at `3fe5aef`: 1,545,848 bytes, `239f308b539b85e2b28d14ee066ca9652cc8c021600f2f7490421bba9a6f5c92`. After a boot test, the image the boots used (`target/xtask/KERNEL.ONBF`) is that file, byte for byte. The other ten digests are unchanged.
+On the Mac, at `3fe5aef`: 1,545,848 bytes, `239f308b539b85e2b28d14ee066ca9652cc8c021600f2f7490421bba9a6f5c92`. After a boot test, the image the boots used (`target/xtask/KERNEL.VNBF`) is that file, byte for byte. The other ten digests are unchanged.
 
 ### 15.2 Signing, and why no signed image is in the gate
 
 The converted image is unsigned. Signing is a separate step with a key: the boot tests do it with test keys, and a release does it in release infrastructure (CLAUDE.md §59).
 
-A signed image is never the same twice, by design. `onbf-pack`'s own account (`developer-tools/onbf-pack/src/sign.rs`): the ML-DSA signature is hedged with fresh randomness (FIPS 204 §3.4); the container, the content digest and the statement stay deterministic; the claimed signing time is an input and never the host's clock.
+A signed image is never the same twice, by design. `vnbf-pack`'s own account (`developer-tools/vnbf-pack/src/sign.rs`): the ML-DSA signature is hedged with fresh randomness (FIPS 204 §3.4); the container, the content digest and the statement stay deterministic; the claimed signing time is an input and never the host's clock.
 
 Measured, to say exactly what the signature is a limit on: the gate's image was signed twice with the test key and the boot tests' fixed signing time. The two signed images are the same size and differ in 4,603 bytes, all of them within one span of 4,627 bytes, which is the length of an ML-DSA-87 signature. Everything outside that span is the same bytes: the image, the statement with its content digest, and the Ed25519 signature.
 
@@ -613,7 +613,7 @@ So what a signature covers, the statement and through its digest the image, is c
 
 On `3fe5aef`, the last commit that changes code, in one turn on the machine (16:56 to 17:06 UTC):
 
-- **The gate's reading of the converted image made to follow its directory** (a three-line edit of `reproducible.rs` that adds the directory's path to what was read, put back with `git checkout`): the gate fails, "the kernel image that boots (its ELF as `onbf-pack krn` converts it) is not reproducible", after the ten other files, the kernel's ELF among them, had passed.
+- **The gate's reading of the converted image made to follow its directory** (a three-line edit of `reproducible.rs` that adds the directory's path to what was read, put back with `git checkout`): the gate fails, "the kernel image that boots (its ELF as `vnbf-pack krn` converts it) is not reproducible", after the ten other files, the kernel's ELF among them, had passed.
 - The gate passes in 35 s (34 s before this step) and prints eleven digests.
 - `cargo xtask check` passes in 6 min 15 s: 1,689 host tests, 0 failed, 27 ignored; Loom, all 53 models and all 78 controls.
 - `cargo xtask boot-test` passes on its first attempt, 11 of 11 scenarios in 134 s, its kernel boot ending `boot verdict: degraded: 63 of 64 proofs passed; failed: speculation controls`.
@@ -623,7 +623,7 @@ No boot matrix for this step: no image changed, and the keeper runs all three on
 
 ### 15.4 Not verified
 
-- **CI's digest for the converted image,** when this was written. `onbf-pack` is a host tool, built for each host; that its Linux build converts the same ELF to the same bytes was expected and not seen. It is seen since: §16.
+- **CI's digest for the converted image,** when this was written. `vnbf-pack` is a host tool, built for each host; that its Linux build converts the same ELF to the same bytes was expected and not seen. It is seen since: §16.
 - A carried program's own converted form: the kernel carries its segments as the gate already reads them, and they are compared as files.
 - A signed release image: no release signing exists yet to compare around.
 
@@ -782,7 +782,7 @@ Both hosts' loader digests had been built on the development Mac beforehand, wit
 
 - **A third kind of host.** The macOS runner is an Apple-processor Mac, the same kind of host as the development machine. Two kinds are compared: x86-64 Linux and arm64 macOS, both GitHub's.
 - **A release candidate, or its independent rebuild.** Both jobs are started by one push, use one workflow and one toolchain download, and build development commits. Nobody outside the project rebuilds anything.
-- **A signed image.** The gate compares unsigned images, which are everything a signature covers (ONBF-R9). A signature's own bytes are outside it: ML-DSA signing is hedged with fresh randomness (FIPS 204 §3.4).
+- **A signed image.** The gate compares unsigned images, which are everything a signature covers (VNBF-R9). A signature's own bytes are outside it: ML-DSA signing is hedged with fresh randomness (FIPS 204 §3.4).
 - **Proof that the runner is reliable.** It passed once and failed once, both as intended. Two runs say nothing of how often a macOS runner fails for reasons of its own. If it proves unreliable, that goes to the coordinating session before the job is made required.
 - **The comparison under another compiler.** Both runs were on Rust 1.99.1. TASKS item 52 moves the pin to 1.100.0; its CI evidence is where the job first runs on the new toolchain, and where the macOS runner first installs it.
 
@@ -792,28 +792,28 @@ Nothing while the system runs: no image changed. One more CI job on each push: a
 
 ### 18.5 Watch items, and not verified
 
-- **`origin.core`, when task S4-2 is in the tree.** Its description quotes the SHA-256 of the whole linker output, unloaded sections included (the finding F15 of S4-2's review). For `first-program`, a binary, that whole file was the same on the Mac and on CI's Linux host at `8ae9e9b` (§16.2). A shared library was not among the eleven files, so nothing is shown for it until S4-2's files are in a tree the job runs on.
+- **`system.core`, when task S4-2 is in the tree.** Its description quotes the SHA-256 of the whole linker output, unloaded sections included (the finding F15 of S4-2's review). For `first-program`, a binary, that whole file was the same on the Mac and on CI's Linux host at `8ae9e9b` (§16.2). A shared library was not among the eleven files, so nothing is shown for it until S4-2's files are in a tree the job runs on.
 - **Whether the job and the command need a change for S4-2's three more kept files.** By reading they take whatever plain files both sides hold. No run has shown it.
 - **The development Mac under the control.** `RUNNER_OS` is not set there, so the Mac's loader would be a third set of bytes (`aa24890d…`, built for the record). The Mac's own gate passes for the reason each runner's does: both of its builds get the same value.
 - No person has reviewed the job.
 
-## 19. Item 50 (2026-11-13): `origin.core` in the relink step
+## 19. Item 50 (2026-11-13): `system.core` in the relink step
 
-Task S4-2 made `origin.core` a shared library, `liborigin_core.so`, linked with the fixed linker line like each program, and no target directory holding a stale copy of it had been made on purpose. The contract is "50" under "Task contracts" in `TASKS.md`.
+Task S4-2 made `system.core` a shared library, `libintuence_core.so`, linked with the fixed linker line like each program, and no target directory holding a stale copy of it had been made on purpose. The contract is "50" under "Task contracts" in `TASKS.md`.
 
-**What was found** (at `793299a`, the batch `land/s4-part2` with S4-2): the relink step chose the packages to clean from the stale file's target, and `ring3::carried_packages()` already held `origin-core`. So a stale `liborigin_core.so` would have been cleaned together with every carried program, and a stale program together with `origin-core`: each was linked again, but by two lists kept in step, and with more rebuilt than was stale.
+**What was found** (at `793299a`, the batch `land/s4-part2` with S4-2): the relink step chose the packages to clean from the stale file's target, and `ring3::carried_packages()` already held `intuence-core`. So a stale `libintuence_core.so` would have been cleaned together with every carried program, and a stale program together with `intuence-core`: each was linked again, but by two lists kept in step, and with more rebuilt than was stale.
 
-**What was changed** (`be7980e`): each linked file is given with the package that links it, by the caller that builds it (`ring3::origin_core`: `origin-core`; `ring3::programs`: each program's own; the kernel's build: `framekernel`). The clean names that package alone, and the choice by target is gone. `image-graph-gate` names `origin-core` as the library the kernel carries.
+**What was changed** (`be7980e`): each linked file is given with the package that links it, by the caller that builds it (`ring3::intuence_core`: `intuence-core`; `ring3::programs`: each program's own; the kernel's build: `framekernel`). The clean names that package alone, and the choice by target is gone. `image-graph-gate` names `intuence-core` as the library the kernel carries.
 
 **The run** (the development Mac, Rust 1.100.0, `be7980e`, under the machine's turn, 12:07 to 12:16 UTC):
 
 | Step | What `xtask` did | Afterwards |
 |---|---|---|
-| The linker's text changed in `.cargo/config.toml` | Its note for `liborigin_core.so`, `first-program` and `pin-program`, and three cleans, one for each: `--package origin-core`, `--package first-program`, `--package pin-program` | Each linked again with the new text |
+| The linker's text changed in `.cargo/config.toml` | Its note for `libintuence_core.so`, `first-program` and `pin-program`, and three cleans, one for each: `--package intuence-core`, `--package first-program`, `--package pin-program` | Each linked again with the new text |
 | The text changed back | The same three notes and cleans | The library, the program and the kernel are the reproducible-build gate's bytes |
-| `liborigin_core.so` alone made stale: one byte of its linker line changed in every copy Cargo keeps (two: its own under `build/origin-core/<hash>/out/`, and the outer name) | Its note for `liborigin_core.so`, and one clean, `--package origin-core` | The library is the gate's bytes again; the program and the kernel were not touched |
+| `libintuence_core.so` alone made stale: one byte of its linker line changed in every copy Cargo keeps (two: its own under `build/intuence-core/<hash>/out/`, and the outer name) | Its note for `libintuence_core.so`, and one clean, `--package intuence-core` | The library is the gate's bytes again; the program and the kernel were not touched |
 | Nothing stale | Nothing linked again | |
 
-The host's `release` directory was there after every step. **`cargo clean --package origin-core` removes the shared library under its outer name**: the check that the file is gone after the clean (TASKS item 52, `5a73299`) did not stop the build. Before this run that was by reading only.
+The host's `release` directory was there after every step. **`cargo clean --package intuence-core` removes the shared library under its outer name**: the check that the file is gone after the clean (TASKS item 52, `5a73299`) did not stop the build. Before this run that was by reading only.
 
 **No image changed.** `cargo xtask check` passed on `be7980e` (1,807 host tests, 0 failed, 27 ignored; no warning line). Its gate kept twenty files, and `cargo xtask reproducible-compare` against the files CI's `check` job kept for `793299a` (run 43421978012, job 131873933166, on Linux) found all 40, from both builds, the same bytes. So the change built no image differently, and no boot was run for it.

@@ -7,9 +7,9 @@
 | Decided by | Items 224–236, 349, 350 and 352 (ADR-0002 Amendment 6, the bisection mode); TASKS item 131; the owner's "Rent it" on 2026-11-22, through the coordinating session |
 | Ran | TASKS item 131's bisection-mode bench build at `4165ecfb`: the bisection loader, and the bench kernel, which it reads and verifies but never enters; six boots, twenty-two loader runs |
 | Tool | `developer-tools/bench/latitude.py rental-b` at `c67b54b6` (its bytes checked against that commit), run by the coordinating session's guarded script |
-| Record | `docs/hardware/records/2026-11-22-latitude-m4-metal-small-h.md`, with Origin's serial log beside it |
-| Raw data | Kept off the repository (item 232), under the owner's `~/.local/state/origin-bench/`. No IP address, MAC address, serial number, GUID or server ID is written here |
-| Sources read | Origin's own code at `4165ecfb`. The machine's own output: its serial console, the times its bytes arrived, the tool's restart times and the console's session events. From the private dump: the provider's system's DMI strings, PCI list, memory list and the ACPI tables' hashes. Rentals C's, F's and G's table hashes and server IDs, compared and not written here. The coordinating session's run log, for its times. `PMxC0`'s bits are read as the loader decodes them, after AMD's PPR 55901 as rental F's findings cite it; no vendor document was read anew. No operating system's or other project's source was read |
+| Record | `docs/hardware/records/2026-11-22-latitude-m4-metal-small-h.md`, with the system's serial log beside it |
+| Raw data | Kept off the repository (item 232), under the owner's `~/.local/state/intuence-bench/`. No IP address, MAC address, serial number, GUID or server ID is written here |
+| Sources read | The project's own code at `4165ecfb`. The machine's own output: its serial console, the times its bytes arrived, the tool's restart times and the console's session events. From the private dump: the provider's system's DMI strings, PCI list, memory list and the ACPI tables' hashes. Rentals C's, F's and G's table hashes and server IDs, compared and not written here. The coordinating session's run log, for its times. `PMxC0`'s bits are read as the loader decodes them, after AMD's PPR 55901 as rental F's findings cite it; no vendor document was read anew. No operating system's or other project's source was read |
 
 **The machine is bench equipment.** It is outside ADR-0009 Amendment 1's scope: its cores are Zen 4. It qualifies nothing (item 233), and no requirements row's state rests on it.
 
@@ -201,8 +201,8 @@ The full bench loader's other additions are in this loader too, and so are clear
 ## The next step, ranked
 
 1. **An owner decision on ADR-0002 B3 itself: the normal loader's memory types.** *(2026-11-22: accepted as owner item 353, ADR-0002 Amendment 7, and built by TASKS item 133 under QEMU. The confirming rental below, rental I, was cancelled by the owner before it ran, and no further rental is to be made (item 354).)*
-   - **The change:** every loader would allocate the boot info and the kernel stack as `EfiLoaderData`, not as the OS-defined types `0x80000002` and `0x80000003`. Origin's own translated map would name them by address, as `memmap::carve` already names the kernel image, whose type cannot mark it (B3's own reason).
-   - **The kernel would be unchanged:** it reads Origin's region kinds, not the firmware's types.
+   - **The change:** every loader would allocate the boot info and the kernel stack as `EfiLoaderData`, not as the OS-defined types `0x80000002` and `0x80000003`. The system's own translated map would name them by address, as `memmap::carve` already names the kernel image, whose type cannot mark it (B3's own reason).
+   - **The kernel would be unchanged:** it reads the system's region kinds, not the firmware's types.
    - **What B3 gives up:** that the firmware's map identifies the two regions.
    - **What would confirm it:** one rental of a bench build of the normal loader with that change, entering the bench kernel with its breadcrumbs (TASKS item 112).
      - Breadcrumbs after the loader's last line (`R`, `S`, then the kernel's) would show that the call returned and the kernel started. That settles R against S too, and answers whether the change gets the normal path past the call: two questions in one rental (item 350).

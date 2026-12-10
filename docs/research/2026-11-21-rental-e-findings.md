@@ -7,9 +7,9 @@
 | Decided by | Items 224–236, 317, 342 and 344; TASKS item 116 (the reset diagnostic); the owner's "Rent it" at 13:39 UTC on 2026-11-21, through the coordinating session |
 | Ran | TASKS item 116's bench build at `8ff56bd9`: the bench loader, and the bench kernel it checks but does not enter; three boots |
 | Tool | `developer-tools/bench/latitude.py rental-b`, at `bec3b2ab` (the same bytes as at `8ff56bd9`), run by the coordinating session's guarded script |
-| Record | `docs/hardware/records/2026-11-21-latitude-m4-metal-small-e.md`, with Origin's serial log beside it |
-| Raw data | Kept off the repository (item 232), under the owner's `~/.local/state/origin-bench/`. No IP address, MAC address, serial number, GUID or server ID is written here |
-| Sources read | Origin's own code at `8ff56bd9`. The machine's own output: its serial console and its arrival times, and from the private dump the provider's system's DMI strings, PCI list and ACPI tables (FADT, DSDT, the SSDTs). The owner's copy of UEFI 2.11 (§3.1.2, §7.4, §7.5.1, §8.5.1.1), paraphrased. AMD's own documents for the FCH, listed where they are used. No operating system's or other project's source was read |
+| Record | `docs/hardware/records/2026-11-21-latitude-m4-metal-small-e.md`, with the system's serial log beside it |
+| Raw data | Kept off the repository (item 232), under the owner's `~/.local/state/intuence-bench/`. No IP address, MAC address, serial number, GUID or server ID is written here |
+| Sources read | The project's own code at `8ff56bd9`. The machine's own output: its serial console and its arrival times, and from the private dump the provider's system's DMI strings, PCI list and ACPI tables (FADT, DSDT, the SSDTs). The owner's copy of UEFI 2.11 (§3.1.2, §7.4, §7.5.1, §8.5.1.1), paraphrased. AMD's own documents for the FCH, listed where they are used. No operating system's or other project's source was read |
 
 **The machine is bench equipment.** It is outside ADR-0009 Amendment 1's scope: its cores are Zen 4. It qualifies nothing (item 233), and no requirements row changes.
 
@@ -32,7 +32,7 @@
 
 The three boots were alike; only the counts and addresses that change from boot to boot differ.
 
-1. The firmware's start, about 50 s, then Origin's loader's lines through the firmware's console, among them:
+1. The firmware's start, about 50 s, then the system's loader's lines through the firmware's console, among them:
    - `the FADT's reset register: write 0xbe to I/O port 0xb2` (the board's SMI command port, as on rental D);
    - `ResetSystem is at 0x985969e8; the time-stamp counter counted, over the firmware's Stall, 3800015 ticks a millisecond` (3,800,013 in boot 2);
    - the entry state, the same as rental D's;
@@ -68,7 +68,7 @@ The three boots were alike; only the counts and addresses that change from boot 
 
 ## The readings
 
-**Reading 1 (A): `ExitBootServices` does not return** on this firmware, for Origin's loader.
+**Reading 1 (A): `ExitBootServices` does not return** on this firmware, for the system's loader.
 
 **Reading 2, the two-failure reading (R116-1): the call returns, and then two things fail.**
 - **(i)** No byte written to `0x2F8` after the call reaches the console, although the loader writes all of the 16550's registers back to the values it read under the firmware, and the same path carried `X` half a second earlier.
@@ -89,7 +89,7 @@ A variant of reading 2, where the call returns and the loader stops before its f
 - **The watchdog.** The rule:
   - UEFI 2.11 §3.1.2 says the boot manager must arm a five-minute watchdog before it starts a boot option.
   - §7.5.1 says the watchdog's expiry must eventually reset the platform, and that it is disabled when `ExitBootServices` succeeds.
-  - Origin's loader never touches it.
+  - The system's loader never touches it.
 - **What was seen:** no reset came within five minutes of the loader's start in any of rental E's three boots, nor in rentals B to D's eight-minute boots.
   - Under reading 2 that is what the specification says.
   - Under reading 1 it needs one of two things: the hang comes after the firmware has stopped the watchdog within its own exit handling, or this firmware arms no watchdog (§7.5.1 allows a system without one).
@@ -98,7 +98,7 @@ A variant of reading 2, where the call returns and the loader stops before its f
 ### Neutral
 
 - **The provider's own system starts from this firmware and writes to this UART after its own `ExitBootServices`:** its shutdown messages open each rental's raw log. So the call returns for that program, and the UART can carry bytes after it, given whatever that system does to it.
-- Under either reading, Origin's loader differs in something from a program for which this firmware works. That is what candidate (a) below lists.
+- Under either reading, the system's loader differs in something from a program for which this firmware works. That is what candidate (a) below lists.
 
 ### The ranking
 
@@ -198,9 +198,9 @@ These are reads only, from memory the firmware's own DSDT describes, before `Exi
   - The build is a few hundred lines in `bench.rs` and `main.rs`, with host tests and QEMU scenarios, in one side session, plus its controls and gates.
   - One rental: $0.81 expected, $1.62 worst under the cap. The ledger holds $4.05, so that is at most $5.67 of $10.
 
-### Rank 2. Candidate (a): list what Origin's loader does before the call that a minimal UEFI program does not (free, alongside rank 1)
+### Rank 2. Candidate (a): list what the system's loader does before the call that a minimal UEFI program does not (free, alongside rank 1)
 
-- **What it does:** a reading of Origin's own code, with no rental. It lists each thing the loader does between `StartImage` and the call that a minimal program (load, read the memory map, call `ExitBootServices`) does not. The provider's own system's start shows the call returns on this firmware for some program.
+- **What it does:** a reading of the project's own code, with no rental. It lists each thing the loader does between `StartImage` and the call that a minimal program (load, read the memory map, call `ExitBootServices`) does not. The provider's own system's start shows the call returns on this firmware for some program.
 - **What a first look shows, before the list:**
   - The loader writes no model-specific or control register before the call; those writes come only in its entry to the kernel, after the call.
   - It changes no display mode and no task priority level.
@@ -215,7 +215,7 @@ These are reads only, from memory the firmware's own DSDT describes, before `Exi
 - **What it gives:** under reading 1, the candidates for the cause, each one testable by a bench loader that leaves it out. It separates nothing by itself.
 - **Cost:** nothing; about an hour of one session.
 
-### Rank 3. Candidate (e): read the COM device's ACPI objects with Origin's AML interpreter (free)
+### Rank 3. Candidate (e): read the COM device's ACPI objects with the system's AML interpreter (free)
 
 - **What it does:** offline, from the private dump, reads `_STA`, `_CRS`, `_SRS` and `_DIS` of the device that owns `0x2F8`. It tells whether the firmware describes a step that turns the port's decode on, which reading 2's first failure would need.
 - **What it costs:** nothing.

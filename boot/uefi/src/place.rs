@@ -1,8 +1,8 @@
 //! Placing a verified KRN image in memory: segment contents, zero-filled tails and RELR
-//! relocations (ADR-0002 B3; ONBF §6.1).
+//! relocations (ADR-0002 B3; VNBF §6.1).
 
-use onbf_format::{Flags, Image, Kind};
-use origin_boot_info::{KernelSegment, SEGMENT_EXECUTE, SEGMENT_READ, SEGMENT_WRITE};
+use vnbf_format::{Flags, Image, Kind};
+use intuence_boot_info::{KernelSegment, SEGMENT_EXECUTE, SEGMENT_READ, SEGMENT_WRITE};
 
 /// Why an image could not be placed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,7 +39,7 @@ pub const fn five_level_paging(cr4: u64) -> bool {
     cr4 & CR4_LA57 != 0
 }
 
-/// The boot-info access bits for a segment with ONBF `flags`. RELRO drops write access:
+/// The boot-info access bits for a segment with VNBF `flags`. RELRO drops write access:
 /// the loader has applied every relocation before the kernel maps its image.
 pub const fn segment_access(flags: Flags) -> u32 {
     let read = if flags.has(Flags::READ) {
@@ -60,7 +60,7 @@ pub const fn segment_access(flags: Flags) -> u32 {
     read | write | execute
 }
 
-/// Writes the image's segments to `out` in section-table order, which `onbf-format` has
+/// Writes the image's segments to `out` in section-table order, which `vnbf-format` has
 /// checked is sorted by RVA, page-sized and disjoint (errata G4), and returns how many
 /// there are (ADR-0002 B4, boot info 0.2).
 pub fn kernel_segments(image: &Image<'_>, out: &mut [KernelSegment]) -> Result<usize, PlaceError> {
@@ -141,7 +141,7 @@ fn relocate(
     Ok(())
 }
 
-/// Applies one RELOCS section's RELR words (the SHT_RELR scheme, ONBF §6.1). `writable`
+/// Applies one RELOCS section's RELR words (the SHT_RELR scheme, VNBF §6.1). `writable`
 /// says whether the 8 bytes at an RVA may be relocated. Returns the number of slots
 /// relocated.
 pub fn apply_relr(
@@ -212,10 +212,10 @@ pub fn place(image: &Image<'_>, dest: &mut [u8], base: u64) -> Result<u64, Place
 mod tests {
     use super::*;
     use core::sync::atomic::AtomicU64;
-    use onbf_format::ParseOptions;
-    use origin_boot_info::{MemoryRegion, RegionKind, SEGMENT_READ};
-    use origin_paging::layout::{self, Placement};
-    use origin_paging::{Table, TablePool};
+    use vnbf_format::ParseOptions;
+    use intuence_boot_info::{MemoryRegion, RegionKind, SEGMENT_READ};
+    use intuence_paging::layout::{self, Placement};
+    use intuence_paging::{Table, TablePool};
 
     const BASE: u64 = 0x20_0000;
 
@@ -242,9 +242,9 @@ mod tests {
         let data = Flags::REQUIRED | Flags::MAPPABLE | Flags::READ | Flags::WRITE;
         let (manifest, relocs) = (4096usize, 16448usize);
         let mut out = vec![0u8; relocs + 16];
-        out[..8].copy_from_slice(&onbf_format::MAGIC);
+        out[..8].copy_from_slice(&vnbf_format::MAGIC);
         out[8..10].copy_from_slice(&1u16.to_le_bytes());
-        out[12..14].copy_from_slice(&(onbf_format::Profile::Krn as u16).to_le_bytes());
+        out[12..14].copy_from_slice(&(vnbf_format::Profile::Krn as u16).to_le_bytes());
         out[14..16].copy_from_slice(&128u16.to_le_bytes());
         out[20..24].copy_from_slice(&5u32.to_le_bytes());
         out[24..32].copy_from_slice(&128u64.to_le_bytes());
@@ -260,7 +260,7 @@ mod tests {
             let mem_size = if kind == 0x10 { 4096 } else { len };
             out[e + 40..e + 48].copy_from_slice(&mem_size.to_le_bytes());
             out[e + 49] = u8::from(kind == 0x10); // integrity: Merkle
-            out[e + 52..e + 56].copy_from_slice(&onbf_format::NO_MERKLE.to_le_bytes());
+            out[e + 52..e + 56].copy_from_slice(&vnbf_format::NO_MERKLE.to_le_bytes());
         };
         entry(0, 0x01, Flags::REQUIRED, manifest, 8, 0);
         entry(1, 0x10, code, 8192, 64, 0);

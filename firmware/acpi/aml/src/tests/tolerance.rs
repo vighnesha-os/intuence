@@ -105,7 +105,7 @@ fn forward_call_bytes_after_the_name_load_as_statements() {
 #[test]
 fn operand_failure_skips_the_whole_statement() {
     // `Store (UNDF, M)`, `M` a method that would mark `MARK`: the statement is skipped whole, so
-    // `M` is never called (Q1: Origin's choice).
+    // `M` is never called (Q1: the system's choice).
     let body = [
         name("MARK", zero()),
         method(
@@ -383,7 +383,7 @@ fn already_loaded_is_refused() {
     i.host_mut().tables.push((
         TableKey {
             signature: *b"OEM1",
-            oem_id: *b"ORIGIN",
+            oem_id: *b"TSTOEM",
             oem_table_id: *b"AMLTEST ",
         },
         0x1000,
@@ -399,7 +399,7 @@ fn already_loaded_is_refused() {
                 0,
                 &[ret(load_table([
                     string("OEM1"),
-                    string("ORIGIN"),
+                    string("TSTOEM"),
                     string("AMLTEST "),
                     string(""),
                     string(""),
@@ -2077,7 +2077,7 @@ fn planted_faults_are_caught_by_the_width_tests() {
 
 // --- `LoadTable`'s and `DataTableRegion`'s IDs: G18 (step B5-6) ----------------------------------
 
-/// An interpreter whose host lists `OEM1`, a table with the encoder's IDs (`ORIGIN`,
+/// An interpreter whose host lists `OEM1`, a table with the encoder's IDs (`TSTOEM`,
 /// `AMLTEST `), under `listed`, and a method `LT` loading by `sig`, `oem` and `id`.
 fn with_oem1(listed: TableKey, sig: &str, oem: &str, id: &str) -> Interp {
     let t = table(b"OEM1", 2, &[name("QY", one())]);
@@ -2104,16 +2104,16 @@ fn with_oem1(listed: TableKey, sig: &str, oem: &str, id: &str) -> Interp {
 
 const OEM1: TableKey = TableKey {
     signature: *b"OEM1",
-    oem_id: *b"ORIGIN",
+    oem_id: *b"TSTOEM",
     oem_table_id: *b"AMLTEST ",
 };
 
 #[test]
 fn ids_compare_exactly_with_zero_padding() {
     // The table's OEM table ID is padded with a space: a key without it does not match it.
-    let mut i = with_oem1(OEM1, "OEM1", "ORIGIN", "AMLTEST");
+    let mut i = with_oem1(OEM1, "OEM1", "TSTOEM", "AMLTEST");
     assert_eq!(int(&mut i, "LT"), 0);
-    let mut i = with_oem1(OEM1, "OEM1", "ORIGIN", "AMLTEST ");
+    let mut i = with_oem1(OEM1, "OEM1", "TSTOEM", "AMLTEST ");
     assert_eq!(int(&mut i, "LT"), u64::MAX);
     assert!(exists(&i, "\\QY"));
 }
@@ -2126,7 +2126,7 @@ fn a_hosts_copy_is_checked_with_the_same_rule() {
         oem_table_id: *b"AMLTEST\0",
         ..OEM1
     };
-    let mut i = with_oem1(loose, "OEM1", "ORIGIN", "AMLTEST");
+    let mut i = with_oem1(loose, "OEM1", "TSTOEM", "AMLTEST");
     assert_eq!(int(&mut i, "LT"), 0);
     assert!(!exists(&i, "\\QY"));
 }
@@ -2135,16 +2135,16 @@ fn a_hosts_copy_is_checked_with_the_same_rule() {
 fn empty_id_matches_any() {
     let mut i = with_oem1(OEM1, "OEM1", "", "");
     assert_eq!(int(&mut i, "LT"), u64::MAX);
-    let mut i = with_oem1(OEM1, "OEM1", "ORIGIN", "");
+    let mut i = with_oem1(OEM1, "OEM1", "TSTOEM", "");
     assert_eq!(int(&mut i, "LT"), u64::MAX);
 }
 
 #[test]
 fn signature_checked_and_cut_to_four() {
-    let mut i = with_oem1(OEM1, "OEM1XYZ", "ORIGIN", "AMLTEST ");
+    let mut i = with_oem1(OEM1, "OEM1XYZ", "TSTOEM", "AMLTEST ");
     assert_eq!(int(&mut i, "LT"), u64::MAX, "only four compared");
     for bad in ["OEM", "oem1", ""] {
-        let mut i = with_oem1(OEM1, bad, "ORIGIN", "AMLTEST ");
+        let mut i = with_oem1(OEM1, bad, "TSTOEM", "AMLTEST ");
         assert_eq!(
             eval(&mut i, "LT").map_err(|e| e.kind),
             Err(ErrorKind::Name),
@@ -2165,7 +2165,7 @@ fn datatableregion_same_rule() {
         let mut i = fresh();
         i.host_mut().tables.push((OEM1, 0x2000, t.clone()));
         let body = [
-            data_region("DR", string("OEM1"), string("ORIGIN"), string(id)),
+            data_region("DR", string("OEM1"), string("TSTOEM"), string(id)),
             name("AFT", one()),
         ];
         load(&mut i, &body).unwrap();

@@ -1,6 +1,6 @@
 //! Memory objects and their mappings (ADR-0005 P3, P7 and P11 as C6, C7 and C8 decide; ADR-0011
 //! N14 step 3, task S3-5b). The rules are [`crate::mapping`]'s, tested on the host; this module
-//! applies them to the framework's address spaces (`origin_frame::userspace`).
+//! applies them to the framework's address spaces (`intuence_frame::userspace`).
 //!
 //! - **An object** is its frames, zeroed and committed when it is made, and the charge they cost
 //!   its creator's account. A mapping holds its object and each mapped page its frame
@@ -31,11 +31,11 @@
 
 use alloc::vec::Vec;
 
-use origin_abi::{Error, Handle};
-use origin_frame::display::DisplayMemory;
-use origin_frame::objref::ObjectRef;
-use origin_frame::sealed::SealedImage;
-use origin_frame::userspace::{Change, ChangeError, SharedFrame, UserSpace};
+use intuence_abi::{Error, Handle};
+use intuence_frame::display::DisplayMemory;
+use intuence_frame::objref::ObjectRef;
+use intuence_frame::sealed::SealedImage;
+use intuence_frame::userspace::{Change, ChangeError, SharedFrame, UserSpace};
 
 use crate::cpu::without_interrupts;
 use crate::display::Loan;
@@ -385,7 +385,7 @@ fn put(
             // or with randomness withheld, a kernel-chosen place is `not_supported`.
             without_interrupts(|| target.mappings.lock().room())?;
             // Eight draws that all land on something mapped are `limit` (the note on D5).
-            mapping::place_at_random(asked.pages, || origin_frame::random::next_u64().ok(), take)
+            mapping::place_at_random(asked.pages, || intuence_frame::random::next_u64().ok(), take)
         }
     }
 }

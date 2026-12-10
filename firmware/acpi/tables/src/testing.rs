@@ -8,7 +8,7 @@ pub(crate) fn table(signature: &[u8; 4], revision: u8, body: &[u8]) -> Vec<u8> {
     let mut t = vec![0u8; 36];
     t[..4].copy_from_slice(signature);
     t[8] = revision;
-    t[10..16].copy_from_slice(b"ORIGIN");
+    t[10..16].copy_from_slice(b"TSTOEM");
     t[16..24].copy_from_slice(b"TESTTBL ");
     t[24..28].copy_from_slice(&1u32.to_le_bytes());
     t[28..32].copy_from_slice(b"ORGN");
@@ -112,9 +112,9 @@ impl Rng {
     }
 }
 
-/// `default` cases, times `ORIGIN_MUTATION_SCALE` (default 1) for long soaks.
+/// `default` cases, times `INTUENCE_MUTATION_SCALE` (default 1) for long soaks.
 pub(crate) fn cases(default: usize) -> usize {
-    let scale = std::env::var("ORIGIN_MUTATION_SCALE")
+    let scale = std::env::var("INTUENCE_MUTATION_SCALE")
         .ok()
         .and_then(|v| v.parse::<usize>().ok())
         .unwrap_or(1)

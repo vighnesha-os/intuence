@@ -471,12 +471,12 @@ mod tests {
                 b"# NIST ACVP\n",
             ),
             file(
-                "boot/uefi/trust/TEST-ONLY-origin-kernel.mldsa87",
+                "boot/uefi/trust/TEST-ONLY-system-kernel.mldsa87",
                 &[0x30, 0x82, 0x0A],
             ),
             file(
-                "sdk/interfaces/origin.kernel.oidl",
-                b"interface origin.kernel",
+                "sdk/interfaces/system.kernel.iface",
+                b"interface system.kernel",
             ),
             file("developer-tools/toolchain/verify.sh", b"#!/bin/sh\n"),
             // A Graphviz drawing is source, whatever Word once called its templates.
@@ -549,7 +549,7 @@ mod tests {
                 commit: "2222222222222222222222222222222222222222".into(),
             },
         ];
-        let tracked = [file("README.md", b"# Origin OS\n")];
+        let tracked = [file("README.md", b"# Intuence Operating System\n")];
         let (found, seen) = problems(&tracked, &history, &[]);
         assert_eq!(found.len(), 1, "{found:?}");
         assert!(found[0].contains("vt-directed-io-spec.pdf: a PDF by its name, no longer tracked but added by commit 5b6ab78aaaaa"), "{found:?}");

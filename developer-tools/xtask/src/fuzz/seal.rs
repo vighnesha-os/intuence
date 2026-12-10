@@ -210,7 +210,7 @@ pub(crate) fn check_recipient(pem: &str, pin: &str) -> Result {
 /// signs nothing but its own certificate), with no other extension but the key identifiers.
 fn checked_recipient(pem: &str, pin: &str) -> Result<(Vec<u8>, RecipientId)> {
     let der = pem_certificate(pem)?;
-    let fingerprint = crate::reproducible::hex(&origin_crypto::Sha256::digest(&der), "");
+    let fingerprint = crate::reproducible::hex(&intuence_crypto::Sha256::digest(&der), "");
     if fingerprint != pin {
         return Err(format!(
             "fuzz: {RECIPIENT}'s SHA-256 is {fingerprint}, not the {pin} pinned in fuzz/seal.rs: \
@@ -541,7 +541,7 @@ fn sealed_shape(der: &[u8], id: &RecipientId) -> Option<()> {
         return None;
     }
     let fields = elements(data)?;
-    // version, recipientInfos, authEncryptedContentInfo, [authAttrs], mac: no originatorInfo.
+    // version, recipientInfos, authEncryptedContentInfo, [authAttrs], mac: no intuenceatorInfo.
     let [(0x02, _), (0x31, recipients), (0x30, content), rest @ ..] = &fields[..] else {
         return None;
     };

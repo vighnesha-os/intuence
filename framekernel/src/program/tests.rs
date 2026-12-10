@@ -3,23 +3,23 @@
 
 use super::*;
 use crate::core_image::{CoreExport, PAGE as CORE_PAGE};
-use origin_syscalls::origin_kernel::kernel::server::{Pins, RELEASE_FINGERPRINT};
+use intuence_syscalls::system_kernel::kernel::server::{Pins, RELEASE_FINGERPRINT};
 
-/// An `origin.core` of three exports, for the binding's arithmetic alone: `check` and
+/// A `system.core` of three exports, for the binding's arithmetic alone: `check` and
 /// `fill_page` read its exports and its fingerprint, and nothing else of it.
 static CORE_EXPORTS: [CoreExport; 3] = [
     CoreExport {
-        name: "origin_kernel_a",
+        name: "system_kernel_a",
         offset: 0x10,
         since: (0, 0),
     },
     CoreExport {
-        name: "origin_kernel_b",
+        name: "system_kernel_b",
         offset: 0x1C,
         since: (0, 0),
     },
     CoreExport {
-        name: "origin_kernel_c",
+        name: "system_kernel_c",
         offset: 0,
         since: (0, 5),
     },
@@ -54,7 +54,7 @@ static CORE: CoreImage = CoreImage {
     },
     release: RELEASE_FINGERPRINT,
 };
-/// Where the tests put `origin.core` in a process.
+/// Where the tests put `system.core` in a process.
 const CORE_BASE: u64 = 0x0000_0456_7000_0000;
 const AT: CoreAt<'static> = CoreAt {
     base: CORE_BASE,
@@ -129,7 +129,7 @@ const GOOD: Carried = Carried {
 static IMPORTS: [Import; 1] = [Import {
     slot: 0x3008,
     export: 1,
-    symbol: "origin_kernel_b",
+    symbol: "system_kernel_b",
 }];
 const BOUND: Carried = Carried {
     imports: &IMPORTS,
@@ -341,14 +341,14 @@ fn a_bound_description_passes_and_its_slot_takes_its_exports_address() {
     let mut page = [0xFFu8; PAGE as usize];
     fill_page(&BOUND, 2, 0, base, AT, &mut page).unwrap();
     // The relocation slots on each side of it are as they were, and the import's slot holds
-    // export `b`'s address in this process's `origin.core`: nothing of the program's base.
+    // export `b`'s address in this process's `system.core`: nothing of the program's base.
     assert_eq!(page[0..8], (0x2000 + base).to_le_bytes());
     assert_eq!(page[8..16], (CORE_BASE + 0x1C).to_le_bytes());
     assert_eq!(page[16..24], (0x1010 + base).to_le_bytes());
     assert!(page[24..].iter().all(|&b| b == 0));
     assert_eq!(bound(&IMPORTS[0], AT), Some(CORE_BASE + 0x1C));
 
-    // Another process, another base of `origin.core`: the same slot, that process's address.
+    // Another process, another base of `system.core`: the same slot, that process's address.
     let elsewhere = CoreAt {
         base: 0x0000_0777_0000_0000,
         image: &CORE,
@@ -383,7 +383,7 @@ fn each_import_rule_is_held() {
         &[import(0x4000, 0)], // in writable data: the program could change where it calls
         &[import(0x3018, 0)], // past the RELRO page's bytes
         &[import(0x7000, 0)], // outside every segment
-        &[import(0x3008, 3)], // an export `origin.core` does not have
+        &[import(0x3008, 3)], // an export `system.core` does not have
         &[import(0x3008, usize::MAX)],
     ] {
         let carried = Carried {
@@ -417,14 +417,14 @@ fn each_import_rule_is_held() {
 }
 
 #[test]
-fn a_program_is_launched_only_beside_the_origin_core_it_was_bound_against() {
+fn a_program_is_launched_only_beside_the_intuence_core_it_was_bound_against() {
     // Imports with no record of what they were bound against.
     let unbound = Carried {
         core: None,
         ..BOUND
     };
     assert_eq!(check(&unbound, &CORE), Err(LayoutError::Import));
-    // Bound against another release's `origin.core`: an export's place means nothing here,
+    // Bound against another release's `system.core`: an export's place means nothing here,
     // whether or not it has an import.
     let mut other = RELEASE_FINGERPRINT;
     other[31] ^= 1;
@@ -460,7 +460,7 @@ fn an_export_address_that_overflows_is_refused() {
             &Import {
                 slot: 0x3008,
                 export: 3,
-                symbol: "origin_kernel_d",
+                symbol: "system_kernel_d",
             },
             AT
         ),
@@ -470,14 +470,14 @@ fn an_export_address_that_overflows_is_refused() {
 
 #[test]
 fn an_import_whose_place_and_name_are_two_exports_is_refused() {
-    // The place says export 0, `origin_kernel_a`; the name says `origin_kernel_b`. If the
+    // The place says export 0, `system_kernel_a`; the name says `system_kernel_b`. If the
     // build's two orders of exports ever came apart, every program would be bound to other
     // stubs, and only this sees it (the review of 2026-11-13, finding K6).
     let crossed = Carried {
         imports: Vec::leak(vec![Import {
             slot: 0x3008,
             export: 0,
-            symbol: "origin_kernel_b",
+            symbol: "system_kernel_b",
         }]),
         ..BOUND
     };
@@ -487,7 +487,7 @@ fn an_import_whose_place_and_name_are_two_exports_is_refused() {
         imports: Vec::leak(vec![Import {
             slot: 0x3008,
             export: 1,
-            symbol: "origin_kernel_helper",
+            symbol: "system_kernel_helper",
         }]),
         ..BOUND
     };

@@ -1,6 +1,6 @@
 //! W^X across the mappings of one frame (CLAUDE.md §14, §58; review finding 5 of S3-5a).
 //!
-//! A page-table entry is never writable and executable at once (`origin_paging::Access` has no
+//! A page-table entry is never writable and executable at once (`intuence_paging::Access` has no
 //! such value). A frame that several mappings share could still be writable through one and
 //! executable through another, in one space or two, and so be written as data and run as code.
 //! [`Aliases`] counts a shared frame's writable and executable mappings, and refuses a mapping
@@ -13,7 +13,7 @@
 
 use core::sync::atomic::{AtomicU64, Ordering};
 
-use origin_paging::Access;
+use intuence_paging::Access;
 
 /// What one mapping lets a processor do with a frame, as far as W^X is concerned.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

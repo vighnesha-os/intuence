@@ -1,9 +1,9 @@
 //! One processor's contexts: which kernel stacks hold a thread that may still run there, and
 //! which frames the trap entry may resume (TASKS item 70; ADR-0011 N6).
 //!
-//! The framework gives a kernel stack back only if nothing may still use it (`origin_frame::
+//! The framework gives a kernel stack back only if nothing may still use it (`intuence_frame::
 //! stack`, "Giving a stack back"). Each processor keeps a [`Contexts`] table, which
-//! `origin_frame::cpu` instantiates. One slot of it is one context: a thread published to that
+//! `intuence_frame::cpu` instantiates. One slot of it is one context: a thread published to that
 //! processor, or the processor's boot or idle flow. Each slot has two words:
 //!
 //! - **`home`**: an address inside the context's own stack (its first frame's), from the moment
@@ -31,7 +31,7 @@
 //! from the first to the second and a switch-in hands one back, so a reader that reads the two in
 //! a fixed order misses one direction. This was T68-2, in the review of TASKS item 68. The `frame`
 //! word, or the leaving record until the frame is published, still covers a stack a context is
-//! suspended on that is not its home: a measured stack (`origin_frame::stack::with_measured_stack`),
+//! suspended on that is not its home: a measured stack (`intuence_frame::stack::with_measured_stack`),
 //! or the boot flow's stack.
 //!
 //! # The orderings
@@ -120,7 +120,7 @@
 //!
 //! A switch-out's frame lies on the stack the trap entry is still running on: after
 //! [`Contexts::switch`] returns, the entry returns along that stack, and only then loads the
-//! incoming frame's stack pointer (`origin_frame::cpu`, `exception_saved`: `call dispatch`, then
+//! incoming frame's stack pointer (`intuence_frame::cpu`, `exception_saved`: `call dispatch`, then
 //! `mov rsp, rax`). Once another processor may resume a frame, that frame must not be resumable
 //! before its processor has left the stack, or two processors would run on one stack. So
 //! `switch` does not store the outgoing frame in its slot: it records it, with its slot, as
@@ -145,7 +145,7 @@
 //!
 //! A switch answers the incoming context's home with the frame to resume ([`Switched`]), and the
 //! trap entry names the stack that home is in as the one an interrupt or a system call from ring
-//! 3 lands on (`origin_frame::cpu`, the processor's kernel-stack record and TSS.RSP0). For the
+//! 3 lands on (`intuence_frame::cpu`, the processor's kernel-stack record and TSS.RSP0). For the
 //! boot or idle flow the home is [`BOOT_FLOW`], in no stack, which never runs in ring 3. So the
 //! stack named is always the running context's own, whatever the scheduler above answered: the
 //! table, not the scheduler, says whose frame was resumed. [`Contexts::running_home`] reads the
@@ -339,7 +339,7 @@ impl Context {
 
 /// One processor's contexts; see the module documentation. Its `Debug` writes its name alone:
 /// its words are addresses in the kernel stacks' region, which nothing prints (ADR-0004
-/// Amendment 2, A6), and this crate's release object may format nothing more (ONBF §12, the
+/// Amendment 2, A6), and this crate's release object may format nothing more (VNBF §12, the
 /// no-panic check).
 pub struct Contexts {
     slots: [Context; SLOTS],
@@ -432,7 +432,7 @@ impl Contexts {
     /// aligns the stack to 16 bytes before it pushes an interrupt's frame (Intel SDM Vol. 3A,
     /// order 325384-093US, §7.14.2), and the kernel builds a system call's frame from the stack's
     /// top likewise, while a first frame is built 8 bytes below such a place
-    /// (`origin_frame::stack::GuardedStack::build_first_frame`; the review of TASKS items 75, 77
+    /// (`intuence_frame::stack::GuardedStack::build_first_frame`; the review of TASKS items 75, 77
     /// and 81).
     pub fn withdraw(&self, frame: u64) -> bool {
         if frame <= BOOT_FLOW {
@@ -794,7 +794,7 @@ impl Drop for GateGuard<'_> {
 /// D95-3). This crate cannot name the framework's types, so `Moves` is generic over the witness,
 /// as `shootdown::TlbHardware` is over its `Here`.
 ///
-/// The kernel's is `origin_frame::trap::InterruptsOff`, which only an interrupts-off section and
+/// The kernel's is `intuence_frame::trap::InterruptsOff`, which only an interrupts-off section and
 /// the trap entry make; and the kernel's one `Moves`, over its processors' tables, is private to
 /// the framework, whose one caller of `begin` is `cpu::move_context`. A host test or a model gives
 /// a witness of its own (`()`): its `Moves` reaches only the tables it made.
@@ -866,7 +866,7 @@ impl<W: MoveWitness> Moves<W> {
     /// A call without the witness does not build:
     ///
     /// ```compile_fail,E0061
-    /// use origin_sync::contexts::{MoveWitness, Moves};
+    /// use intuence_sync::contexts::{MoveWitness, Moves};
     /// struct Off;
     /// impl MoveWitness for Off {
     ///     type Off<'a> = ();
@@ -1051,7 +1051,7 @@ impl<W: MoveWitness> core::fmt::Debug for Moving<'_, W> {
 /// What the types refuse to compile:
 ///
 /// ```compile_fail,E0382
-/// use origin_sync::contexts::{Contexts, MoveWitness, Moves};
+/// use intuence_sync::contexts::{Contexts, MoveWitness, Moves};
 /// # struct Off;
 /// # impl MoveWitness for Off {
 /// #     type Off<'a> = ();
@@ -1065,7 +1065,7 @@ impl<W: MoveWitness> core::fmt::Debug for Moving<'_, W> {
 /// ```
 ///
 /// ```compile_fail,E0599
-/// use origin_sync::contexts::{Contexts, MoveWitness, Moves};
+/// use intuence_sync::contexts::{Contexts, MoveWitness, Moves};
 /// # struct Off;
 /// # impl MoveWitness for Off {
 /// #     type Off<'a> = ();
@@ -1077,7 +1077,7 @@ impl<W: MoveWitness> core::fmt::Debug for Moving<'_, W> {
 /// ```
 ///
 /// ```compile_fail,E0505
-/// use origin_sync::contexts::{Contexts, MoveWitness, Moves};
+/// use intuence_sync::contexts::{Contexts, MoveWitness, Moves};
 /// # struct Off;
 /// # impl MoveWitness for Off {
 /// #     type Off<'a> = ();
@@ -1211,7 +1211,7 @@ impl Contexts {
     /// thread is ready and not current, takes `NotHere` as an inconsistency (ADR-0020 S20).
     ///
     /// `same_stack(a, b)` says whether two addresses lie in one kernel stack: the kernel passes
-    /// `origin_frame::stack::same_slot`.
+    /// `intuence_frame::stack::same_slot`.
     pub fn lend<'t, W: MoveWitness>(
         &'t self,
         _moving: &'t Moving<'_, W>,

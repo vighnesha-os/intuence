@@ -7,7 +7,7 @@
 //! halt.
 //!
 //! The rule holds by the types, and the gate holds the code to the types:
-//! - The framebuffer's memory has one owner, `origin-frame`'s `display.rs` ([`OWNER`]): the
+//! - The framebuffer's memory has one owner, `intuence-frame`'s `display.rs` ([`OWNER`]): the
 //!   console's `FramebufferMemory` and the lender's `DisplayMemory`. Neither can write. Each lends
 //!   a `Drawing` to a closure, by `&mut`, and drops it when the closure returns. The drawing
 //!   borrows what its writer holds (the console's lock, or the lender's pin), and its drop
@@ -20,7 +20,7 @@
 //! - A halt or a panic runs no drop (the kernel aborts on a panic). The paths that halt after a
 //!   report fence themselves: [`HALTS`] and [`ENDS`] list them.
 //!
-//! What it checks, in every file of every package that depends on `origin-frame` ([`CRATES`]: the
+//! What it checks, in every file of every package that depends on `intuence-frame` ([`CRATES`]: the
 //! kernel's and one test's), test code and integration tests included, and in each file outside
 //! `framekernel/` that a `#[path]` pulls in:
 //! 1. [`GUARDED`], the names that reach the framebuffer's memory, appear only in [`FILES`].
@@ -44,7 +44,7 @@
 //!    takes `self` or `Self` by value or returns `Self`.
 //! 7. Each of [`HALTS`] fences at the top level of a halt's block, before the halt; each of
 //!    [`ENDS`] ends with a fence. A fence counts only as a statement of its own, of the frame's
-//!    path (`cpu::`, `crate::cpu::` or `origin_frame::cpu::`) and the call: not under a `#[cfg]`,
+//!    path (`cpu::`, `crate::cpu::` or `intuence_frame::cpu::`) and the call: not under a `#[cfg]`,
 //!    nor in `debug_assert!` or any other macro.
 //! 8. No function in [`FILES`] makes a drawing and halts: the halt would run no drop.
 //! 9. Nothing in [`FILES`] names `mem::forget`, `ManuallyDrop`, `MaybeUninit`, or a `leak` or
@@ -66,7 +66,7 @@
 //!   on every processor covers it (W1, `tlb::fence_everywhere`);
 //! - a drawing kept alive across a call to a function that halts: the halts after a report fence
 //!   for that reason ([`HALTS`], [`ENDS`]);
-//! - the statics `onbf-pack` writes for the build, which [`OUTSIDE`] names, and a macro that builds
+//! - the statics `vnbf-pack` writes for the build, which [`OUTSIDE`] names, and a macro that builds
 //!   a guarded name out of pieces;
 //! - unsafe code that maps the framebuffer again: only the unsafe gate's files may hold it;
 //! - a function elsewhere that copies a value out from behind a `&mut` with `unsafe` code of its
@@ -109,13 +109,13 @@ const STATICS: &[(&str, &str)] = &[
     ("framekernel/src/console.rs", "SCREEN"),
 ];
 
-/// The packages that depend on `origin-frame`, and so could name its types, and their directories:
+/// The packages that depend on `intuence-frame`, and so could name its types, and their directories:
 /// each is read whole. The gate fails if `Cargo.lock` names another, or one of these no longer
 /// depends on it. It reads the lock file, not every manifest, so it opens no other crate.
 const CRATES: &[(&str, &str)] = &[
     ("framekernel", "framekernel"),
     (
-        "origin-test-reserved-memory",
+        "intuence-test-reserved-memory",
         "tests/emulator/reserved-memory",
     ),
 ];
@@ -127,7 +127,7 @@ const OUTSIDE: &[(&str, &str, &str)] = &[
     (
         "framekernel/src/aml_proof/tests.rs",
         "../../../firmware/acpi/aml/src/tests/encode.rs",
-        "origin-aml's test encoder, in the host tests only (`aml_proof.rs` declares `tests` under `#[cfg(test)]`)",
+        "intuence-aml's test encoder, in the host tests only (`aml_proof.rs` declares `tests` under `#[cfg(test)]`)",
     ),
     (
         "framekernel/src/blockcache.rs",
@@ -136,13 +136,13 @@ const OUTSIDE: &[(&str, &str, &str)] = &[
     ),
     (
         "framekernel/src/core_image.rs",
-        "ORIGIN_CARRIED_PROGRAMS",
-        "the description `onbf-pack corelib` writes for the build: origin.core's segments and bytes",
+        "INTUENCE_CARRIED_PROGRAMS",
+        "the description `vnbf-pack corelib` writes for the build: system.core's segments and bytes",
     ),
     (
         "framekernel/src/program.rs",
-        "ORIGIN_CARRIED_PROGRAMS",
-        "the descriptions `onbf-pack carried` writes for the build: each carried program's segments and bytes",
+        "INTUENCE_CARRIED_PROGRAMS",
+        "the descriptions `vnbf-pack carried` writes for the build: each carried program's segments and bytes",
     ),
 ];
 
@@ -201,14 +201,14 @@ pub(crate) fn gate() -> Result {
     for name in &dependents {
         if !CRATES.iter().any(|&(package, _)| package == name) {
             problems.push(format!(
-                "Cargo.lock: the package {name} depends on origin-frame and is not in CRATES: list it with its directory, so the gate reads it"
+                "Cargo.lock: the package {name} depends on intuence-frame and is not in CRATES: list it with its directory, so the gate reads it"
             ));
         }
     }
     for &(package, dir) in CRATES {
         if !dependents.iter().any(|name| name == package) {
             problems.push(format!(
-                "developer-tools/xtask/src/fences.rs: {package} is in CRATES and does not depend on origin-frame: take it off the list"
+                "developer-tools/xtask/src/fences.rs: {package} is in CRATES and does not depend on intuence-frame: take it off the list"
             ));
         }
         rust_files(&root.join(dir), &mut paths)?;
@@ -289,13 +289,13 @@ fn rust_files(dir: &Path, out: &mut Vec<std::path::PathBuf>) -> Result {
     Ok(())
 }
 
-/// The packages that `lock`, a `Cargo.lock`, says depend on `origin-frame`.
+/// The packages that `lock`, a `Cargo.lock`, says depend on `intuence-frame`.
 fn dependents(lock: &str) -> Vec<String> {
     lock.split("[[package]]")
         .filter(|block| {
             block
                 .lines()
-                .any(|l| l.trim_start().starts_with("\"origin-frame"))
+                .any(|l| l.trim_start().starts_with("\"intuence-frame"))
         })
         .filter_map(|block| {
             let line = block.lines().find(|l| l.starts_with("name = "))?;
@@ -1267,7 +1267,7 @@ fn statement_start(tokens: &[Token<'_>], open: usize, at: usize) -> usize {
 
 /// Whether the statement that ends at the `;` at `semi`, in the block opened at `open`, is a fence
 /// of its own: the frame's `store_fence();` by its path (`cpu::`, `crate::cpu::` or
-/// `origin_frame::cpu::`, rule 11), at the block's top level, with nothing before it, no `#[cfg]`
+/// `intuence_frame::cpu::`, rule 11), at the block's top level, with nothing before it, no `#[cfg]`
 /// and no macro (R274-R3-3).
 fn fence_statement(tokens: &[Token<'_>], open: usize, semi: usize) -> bool {
     if !tokens[semi].is_punct(';') || semi < open + 7 {
@@ -1278,7 +1278,7 @@ fn fence_statement(tokens: &[Token<'_>], open: usize, semi: usize) -> bool {
     [
         &["cpu"][..],
         &["crate", ":", ":", "cpu"],
-        &["origin_frame", ":", ":", "cpu"],
+        &["intuence_frame", ":", ":", "cpu"],
     ]
     .iter()
     .any(|path| {
@@ -1347,7 +1347,7 @@ fn the_frames_fence(rel: &str, src: &str, tokens: &[Token<'_>]) -> Vec<String> {
             let used = statement(tokens, i);
             let first = used.iter().skip(1).find(|q| q.kind != Kind::Punct);
             let frames = first.is_some_and(|q| {
-                ["crate", "self", "super", "origin_frame"]
+                ["crate", "self", "super", "intuence_frame"]
                     .iter()
                     .any(|w| q.is_ident(w))
             });
@@ -1414,7 +1414,7 @@ mod tests {
             file(FRAME_ROOT, "pub mod cpu;\npub mod display;\n"),
             file(
                 "framekernel/src/lib.rs",
-                "pub(crate) use origin_frame::{cpu, vm};\n",
+                "pub(crate) use intuence_frame::{cpu, vm};\n",
             ),
             file(
                 "framekernel/frame/src/stop.rs",
@@ -1513,11 +1513,11 @@ mod tests {
             ),
             (
                 "framekernel/src/elsewhere.rs",
-                "fn shade(d: &mut origin_frame::display::r#Drawing<'_>) {}\n",
+                "fn shade(d: &mut intuence_frame::display::r#Drawing<'_>) {}\n",
             ),
             (
                 "framekernel/frame/tests/shade.rs",
-                "fn shade(m: origin_frame::display::FramebufferMemory) {}\n",
+                "fn shade(m: intuence_frame::display::FramebufferMemory) {}\n",
             ),
             (
                 "framekernel/src/tests/shade.rs",
@@ -1525,7 +1525,7 @@ mod tests {
             ),
             (
                 "tests/emulator/reserved-memory/src/main.rs",
-                "fn shade() {\n    let _ = origin_frame::vm::framebuffer_region;\n}\n",
+                "fn shade() {\n    let _ = intuence_frame::vm::framebuffer_region;\n}\n",
             ),
             (
                 "developer-tools/xtask/src/disk.rs",
@@ -1546,9 +1546,9 @@ mod tests {
     #[test]
     fn a_rename_or_an_alias_fails() {
         for text in [
-            "use origin_frame::display::Drawing as Sink;\n",
+            "use intuence_frame::display::Drawing as Sink;\n",
             "use crate::alpha::{Held, drawn_on as on};\n",
-            "pub(crate) use origin_frame::display::{FramebufferMemory as Memory};\n",
+            "pub(crate) use intuence_frame::display::{FramebufferMemory as Memory};\n",
         ] {
             fails(&with("framekernel/src/console.rs", text), "renames");
         }
@@ -1562,7 +1562,7 @@ mod tests {
         // A plain import, and `as` in an expression, are not.
         let plain = with(
             "framekernel/src/console.rs",
-            "use origin_frame::display::{Drawing, FramebufferMemory};\nfn words(m: u64) -> usize {\n    m as usize\n}\n",
+            "use intuence_frame::display::{Drawing, FramebufferMemory};\nfn words(m: u64) -> usize {\n    m as usize\n}\n",
         );
         assert_eq!(check(&plain).0, Vec::<String>::new());
     }
@@ -1615,7 +1615,7 @@ mod tests {
         assert_eq!(check(&assigned).0, Vec::<String>::new());
         let listed = with(
             "framekernel/src/program.rs",
-            "include!(concat!(env!(\"ORIGIN_CARRIED_PROGRAMS\"), \"/first_frame.rs\"));\n",
+            "include!(concat!(env!(\"INTUENCE_CARRIED_PROGRAMS\"), \"/first_frame.rs\"));\n",
         );
         let inside = with(
             "framekernel/src/runqueue.rs",
@@ -1993,7 +1993,7 @@ mod tests {
             ("framekernel/frame/src/stop.rs", "mod r#cpu {}\n", module),
             (
                 "framekernel/src/console.rs",
-                "use origin_rendering::cpu;\n",
+                "use intuence_rendering::cpu;\n",
                 "brings a `cpu` from outside the frame",
             ),
             (
@@ -2075,10 +2075,10 @@ mod tests {
         assert_eq!(check(&copied).0, Vec::<String>::new());
     }
 
-    /// The lock file's packages that depend on `origin-frame`, and no others.
+    /// The lock file's packages that depend on `intuence-frame`, and no others.
     #[test]
     fn dependents_come_from_the_lock_file() {
-        let lock = "[[package]]\nname = \"framekernel\"\nversion = \"0.0.0\"\ndependencies = [\n \"origin-boot-info\",\n \"origin-frame\",\n]\n\n[[package]]\nname = \"origin-frame\"\nversion = \"0.0.0\"\ndependencies = [\n \"origin-paging\",\n]\n\n[[package]]\nname = \"shade\"\nversion = \"0.0.0\"\ndependencies = [\n \"origin-frame 0.0.0\",\n]\n";
+        let lock = "[[package]]\nname = \"framekernel\"\nversion = \"0.0.0\"\ndependencies = [\n \"intuence-boot-info\",\n \"intuence-frame\",\n]\n\n[[package]]\nname = \"intuence-frame\"\nversion = \"0.0.0\"\ndependencies = [\n \"intuence-paging\",\n]\n\n[[package]]\nname = \"shade\"\nversion = \"0.0.0\"\ndependencies = [\n \"intuence-frame 0.0.0\",\n]\n";
         assert_eq!(dependents(lock), ["framekernel", "shade"]);
     }
 
@@ -2102,7 +2102,7 @@ mod tests {
         );
         assert_eq!(resolve("framekernel/src/lib.rs", "../../../../x.rs"), None);
         assert_eq!(
-            resolve("framekernel/src/lib.rs", "ORIGIN_CARRIED_PROGRAMS"),
+            resolve("framekernel/src/lib.rs", "INTUENCE_CARRIED_PROGRAMS"),
             None
         );
     }

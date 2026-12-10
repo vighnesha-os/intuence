@@ -33,15 +33,15 @@ const TIMER_WRONG: &str = ": APIC timer is wrong";
 /// moment (`QA_REPORT_ALPHA_4.md`), and GitHub's macOS runner (job 144864700068, 2026-12-04). Each is 147 bytes, under
 /// the 160 at which the system's console splits a line (TASKS item 269).
 const REFUSED: [&str; 2] = [
-    "origin-kernel: 50 ticks in 785928 us, not 50 in 500000 (median gap 18820 us, longest 21928 us, period 1502945 ppm, run 1 of 4): APIC timer is wrong",
-    "origin-kernel: 50 ticks in 980434 us, not 50 in 500000 (median gap 17043 us, longest 50668 us, period 1000798 ppm, run 3 of 4): APIC timer is wrong",
+    "intuence-kernel: 50 ticks in 785928 us, not 50 in 500000 (median gap 18820 us, longest 21928 us, period 1502945 ppm, run 1 of 4): APIC timer is wrong",
+    "intuence-kernel: 50 ticks in 980434 us, not 50 in 500000 (median gap 17043 us, longest 50668 us, period 1000798 ppm, run 3 of 4): APIC timer is wrong",
 ];
 /// What the terminal says of a start that the system's refused timer ended, in place of [`UNFINISHED`] (TASKS item 269).
 const REFUSED_ROWS: &str = "\
-It ended before The System had finished. Its record, arnava-log.txt, says \"APIC timer is wrong\".
+It ended before The System had finished. Its record, intuence-log.txt, says \"APIC timer is wrong\".
 That can happen when your computer is slow or has too much else to do.
 Close other programs and try again: each start is a new one.
-If it happens again, please keep arnava-log.txt and report it. START-HERE.txt says how.
+If it happens again, please keep intuence-log.txt and report it. START-HERE.txt says how.
 ";
 /// The rows under the checks not measured: one with what a shell or `cmd.exe` would read otherwise.
 const UNMEASURED_ROWS: [&str; 2] = [
@@ -50,7 +50,7 @@ const UNMEASURED_ROWS: [&str; 2] = [
 ];
 
 /// What the program in QEMU's place does when it is told to start a machine.
-const FINISHES: &str = "printf 'a: first\\r\\nkernel: verdict: degraded: 8 of 9 proofs passed; failed: speculation controls\\r\\nkernel: RESULT: 8 of 9 checks passed. 1 FAILED, as expected here.\\r\\nkernel: the end\\r\\n' >arnava-log.txt; exec sleep 60";
+const FINISHES: &str = "printf 'a: first\\r\\nkernel: verdict: degraded: 8 of 9 proofs passed; failed: speculation controls\\r\\nkernel: RESULT: 8 of 9 checks passed. 1 FAILED, as expected here.\\r\\nkernel: the end\\r\\n' >intuence-log.txt; exec sleep 60";
 /// What a start says of that record.
 const ITS_RESULT: &str =
     "\n  8 of 9 checks passed. 1 FAILED, as expected here.\n  FAILED: speculation controls\n";
@@ -237,8 +237,8 @@ impl Tester {
     /// machine wrote. Nothing of it is what a start would put there.
     fn an_earlier_start(&self) -> BTreeMap<PathBuf, Vec<u8>> {
         for name in [
-            "arnava-log.txt",
-            "arnava-log-before.txt",
+            "intuence-log.txt",
+            "intuence-log-before.txt",
             "run/test-disk.img",
             "run/firmware-variables.fd",
             "run/qemu-said.txt",
@@ -469,7 +469,7 @@ fn a_start_without_a_window_ends_by_itself_and_says_how() {
         let given = tester.given();
         assert_eq!(value(&given, "-name", ""), "The System");
         assert_eq!(value(&given, "-display", ""), "none");
-        assert_eq!(value(&given, "-serial", ""), "file:arnava-log.txt");
+        assert_eq!(value(&given, "-serial", ""), "file:intuence-log.txt");
         assert_eq!(value(&given, "-cpu", ""), "max");
         // The firmware's own file is only read, and a comma in its path is QEMU's way of writing it.
         let code = value(&given, "-drive", "if=pflash,format=raw,readonly=on,file=");
@@ -483,9 +483,9 @@ fn a_start_without_a_window_ends_by_itself_and_says_how() {
         }
         assert!(!tester.folder().join("run/process").exists());
         // The next start keeps this record.
-        let first = tester.file("arnava-log.txt");
+        let first = tester.file("intuence-log.txt");
         assert_eq!(tester.starts(&["--headless"]).status, Some(0));
-        assert_eq!(tester.file("arnava-log-before.txt"), first);
+        assert_eq!(tester.file("intuence-log-before.txt"), first);
     });
 }
 
@@ -559,7 +559,7 @@ intel-iommu,intremap=on,eim=on
 -drive
 if=none,id=nvme0,format=raw,file=run/test-disk.img
 -device
-nvme,serial=ORIGIN0001,drive=nvme0
+nvme,serial=INTUENCE0001,drive=nvme0
 -netdev
 user,id=net0,restrict=on,tftp=net
 -device
@@ -633,7 +633,7 @@ fn each_start_gives_qemu_these_words_and_no_other() {
         assert_eq!(ended.status, Some(0), "{options:?}: {}", ended.said);
         let machine = MACHINE.replace("@ROOT@", tester.root.to_str().expect("UTF-8"));
         let expected = format!(
-            "{processor}{machine}-display\n{window}\n-monitor\nnone\n-serial\nfile:arnava-log.txt\n"
+            "{processor}{machine}-display\n{window}\n-monitor\nnone\n-serial\nfile:intuence-log.txt\n"
         );
         let given = fs::read_to_string(tester.root.join("given")).expect("its words");
         assert_eq!(given, expected, "{options:?} with {displays}");
@@ -651,7 +651,7 @@ const NOT_STARTED: &str = "\nStopped. The System was not started.\n";
 /// stopped: who left a stuck one is asked to keep its record.
 const UNFINISHED: &str = "\
 Did it end by itself, had no new dot come for 2 minutes, or had its page given way to small
-technical lines? Then please keep arnava-log.txt, which says how far it came, and try
+technical lines? Then please keep intuence-log.txt, which says how far it came, and try
 again: each start is a new one.
 ";
 
@@ -684,8 +684,8 @@ fn a_full_screen_waits_for_enter_before_anything_is_touched() {
         );
         // The record of the earlier start is kept, as in any start.
         assert_eq!(
-            before.remove(&tester.folder().join("arnava-log.txt")),
-            Some(tester.file("arnava-log-before.txt"))
+            before.remove(&tester.folder().join("intuence-log.txt")),
+            Some(tester.file("intuence-log-before.txt"))
         );
         // Nothing that is about a window with a title and a frame, and nothing twice.
         for words in [
@@ -778,8 +778,8 @@ fn a_full_screen_without_a_terminal_is_refused() {
 #[test]
 fn a_full_screen_that_is_stopped_ends_the_machine_and_tells_of_its_result() {
     let pid = |tester: &Tester| tester.root.join("pid");
-    let record = "printf 'a: first\\r\\nkernel: verdict: degraded: 8 of 9 proofs passed; failed: speculation controls\\r\\nkernel: RESULT: 8 of 9 checks passed. 1 FAILED, as expected here.\\r\\n' >arnava-log.txt";
-    let end = "printf 'kernel: the end\\r\\n' >>arnava-log.txt";
+    let record = "printf 'a: first\\r\\nkernel: verdict: degraded: 8 of 9 proofs passed; failed: speculation controls\\r\\nkernel: RESULT: 8 of 9 checks passed. 1 FAILED, as expected here.\\r\\n' >intuence-log.txt";
+    let end = "printf 'kernel: the end\\r\\n' >>intuence-log.txt";
     in_each_shell("stopped-after", |tester| {
         let number = format!("echo $$ >'{}'", pid(tester).display());
         // It has finished; it writes the last of its record only when it is asked to end, and takes a while; it is at
@@ -816,7 +816,7 @@ fn a_full_screen_that_is_stopped_ends_the_machine_and_tells_of_its_result() {
                 );
                 assert!(!tester.folder().join("run/process").exists());
                 let told =
-                    format!("{ITS_RESULT}The full record is in arnava-log.txt, in this folder.\n");
+                    format!("{ITS_RESULT}The full record is in intuence-log.txt, in this folder.\n");
                 if result {
                     assert_eq!(ended.status, Some(0), "{how:?}: {}", ended.said);
                     assert!(ended.said.ends_with(&told), "{how:?}: {}", ended.said);
@@ -851,13 +851,13 @@ fn a_second_control_c_does_not_take_the_result_away() {
         let mut terminal = Terminal::waits(tester, &["--full-screen"]);
         terminal.types("\n");
         wait_for("the record's end", || {
-            String::from_utf8_lossy(&tester.file("arnava-log.txt")).contains(LAST_LINE)
+            String::from_utf8_lossy(&tester.file("intuence-log.txt")).contains(LAST_LINE)
         });
         terminal.types("\x03");
         let ended = terminal.ends();
         assert!(sent.exists(), "no second one was sent");
         assert_eq!(ended.status, Some(0), "{}", ended.said);
-        let told = format!("{ITS_RESULT}The full record is in arnava-log.txt, in this folder.\n");
+        let told = format!("{ITS_RESULT}The full record is in intuence-log.txt, in this folder.\n");
         assert!(ended.said.ends_with(&told), "{}", ended.said);
     });
 }
@@ -873,13 +873,13 @@ fn a_full_screen_whose_machine_ends_by_itself_is_told_of() {
                 "\nQEMU stopped with an error. It said:\nno such thing\n",
             ),
             (
-                "echo early >arnava-log.txt",
+                "echo early >intuence-log.txt",
                 0,
                 &format!("\nIt ended before The System had finished.\n{UNFINISHED}"),
             ),
             (
                 &format!(
-                    "printf 'a: first\\r\\n{}\\r\\n' >arnava-log.txt",
+                    "printf 'a: first\\r\\n{}\\r\\n' >intuence-log.txt",
                     REFUSED[0]
                 ),
                 0,
@@ -1091,7 +1091,7 @@ fn the_result_is_the_last_pages_own_sentence() {
                 format!("{VERDICT}{verdict}\\r\\n{RESULT}{result}")
             };
             let finishes =
-                format!("printf 'a: first\\r\\n{record}\\r\\n{LAST_LINE}\\r\\n' >arnava-log.txt");
+                format!("printf 'a: first\\r\\n{record}\\r\\n{LAST_LINE}\\r\\n' >intuence-log.txt");
             tester.has_qemu(&finishes, "gtk");
             for options in [&[][..], &["--software"], &["--headless"]] {
                 let ended = tester.starts(options);
@@ -1177,7 +1177,7 @@ fn a_late_timer_is_no_excuse_for_what_is_to_be_reported() {
                     record += &format!("{begins}{rest}\\r\\n");
                 }
             }
-            let finishes = format!("printf '{record}{LAST_LINE}\\r\\n' >arnava-log.txt");
+            let finishes = format!("printf '{record}{LAST_LINE}\\r\\n' >intuence-log.txt");
             tester.has_qemu(&finishes, "gtk");
             for options in [&[][..], &["--headless"]] {
                 let ended = tester.starts(options);
@@ -1213,7 +1213,7 @@ fn the_checks_not_measured_are_named_under_the_result() {
                 record += &format!("{PARTS}{parts}\\r\\n");
             }
             record += &format!("{UNMEASURED}wait timing\\r\\n");
-            let finishes = format!("printf '{record}{LAST_LINE}\\r\\n' >arnava-log.txt");
+            let finishes = format!("printf '{record}{LAST_LINE}\\r\\n' >intuence-log.txt");
             tester.has_qemu(&finishes, "gtk");
             let ended = tester.starts(&["--headless"]);
             assert_eq!(ended.status, Some(0), "{}", ended.said);
@@ -1235,7 +1235,7 @@ fn a_busy_or_slow_computer_is_told_of() {
             (&at_once, "kernel: 50 came", false),
             ("", "kernel: 50 came late (1 s)", false),
         ] {
-            let runs = format!("{runs}\necho '{line}' >>arnava-log.txt");
+            let runs = format!("{runs}\necho '{line}' >>intuence-log.txt");
             tester.has_qemu(&runs, "gtk");
             let ended = tester.starts(&[]);
             assert_eq!(ended.status, Some(0), "{}", ended.said);
@@ -1251,9 +1251,9 @@ fn a_busy_or_slow_computer_is_told_of() {
 /// without the words, or with them cut, has those rows as before (TASKS item 269).
 #[test]
 fn a_refused_timer_is_told_of_in_place_of_the_rows_for_a_start_that_ended_early() {
-    let record = |line: &str| format!("printf 'a: first\\r\\n{line}\\r\\n' >arnava-log.txt");
+    let record = |line: &str| format!("printf 'a: first\\r\\n{line}\\r\\n' >intuence-log.txt");
     let cut = REFUSED[0].trim_end_matches(" wrong");
-    let other = "origin-kernel: APIC timer: run 1: 64 reads";
+    let other = "intuence-kernel: APIC timer: run 1: 64 reads";
     in_each_shell("refused", |tester| {
         for (line, refused) in [
             (REFUSED[0], true),
@@ -1436,7 +1436,7 @@ fn a_qemu_that_fails_is_told_of_with_the_versions_tested() {
 #[test]
 fn a_start_that_ended_early_is_not_called_finished() {
     in_each_shell("early", |tester| {
-        tester.has_qemu("echo 'kernel: result: none' >arnava-log.txt", "gtk");
+        tester.has_qemu("echo 'kernel: result: none' >intuence-log.txt", "gtk");
         for (options, status) in [(&["--headless"][..], 1), (&[], 0)] {
             let ended = tester.starts(options);
             assert_eq!(ended.status, Some(status), "{}", ended.said);

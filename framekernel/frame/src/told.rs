@@ -1,11 +1,11 @@
-//! How a crash report prints an address (ADR-0004 Amendment 2, A6.2): `origin_paging::layout`
+//! How a crash report prints an address (ADR-0004 Amendment 2, A6.2): `intuence_paging::layout`
 //! tells it ([`Told`]: an offset from the base of the sliding window it is in, or the address
 //! itself), and [`Shown`] prints that, never a base, in every mode. Host-tested here;
 //! `phys::told` tells the kernel's addresses against its live bases. The printing is here, not in
-//! `origin-paging`, whose no-panic check forbids formatting (ONBF §12).
+//! `intuence-paging`, whose no-panic check forbids formatting (VNBF §12).
 #![forbid(unsafe_code)]
 
-use origin_paging::layout::Told;
+use intuence_paging::layout::Told;
 
 /// A told address, printed: `image +0x1f20`, `stack region -0x10`, `direct map +0x7e50000`, or
 /// the address itself, `0x400000`.
@@ -29,7 +29,7 @@ impl core::fmt::Display for Shown {
 mod tests {
     use super::*;
     use alloc::string::ToString;
-    use origin_paging::layout::{Bases, DIRECT_MAP_WINDOW, KERNEL_WINDOW, stack_region_base, tell};
+    use intuence_paging::layout::{Bases, DIRECT_MAP_WINDOW, KERNEL_WINDOW, stack_region_base, tell};
 
     /// As printed: an offset and its window's name, above or below the base, and never a base;
     /// an address in no sliding window as itself.

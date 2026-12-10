@@ -6,7 +6,7 @@
 //! - The program's own entry, which reads RFLAGS before any other instruction of the thread
 //!   runs (ADR-0005 Amendment 9, H1), then goes on to the runtime's.
 //! - The two calls the per-call pin must stop (ADR-0005 B2, G1): a `syscall` instruction in
-//!   this program's own code, and a jump into the middle of a stub of `origin.core` with
+//!   this program's own code, and a jump into the middle of a stub of `system.core` with
 //!   another call's number in RAX. The first is the one `syscall` this program holds, and the
 //!   gate on carried programs counts it.
 //! - A fault, for the script's `-4`.
@@ -14,10 +14,10 @@
 use core::arch::{asm, naked_asm};
 
 /// Where the kernel puts the script, read-only to the program: the address its assembly
-/// interpreter's scripts go at (`origin_frame::proof_programs::SCRIPT`).
+/// interpreter's scripts go at (`intuence_frame::proof_programs::SCRIPT`).
 pub(crate) const SCRIPT: u64 = 0x54_0000;
 
-/// RFLAGS as [`origin_pin_entry`] found them. Written once, by that entry, before anything else
+/// RFLAGS as [`intuence_pin_entry`] found them. Written once, by that entry, before anything else
 /// of the thread runs; read by [`entry_flags`].
 static mut ENTRY_FLAGS: u64 = 0;
 
@@ -29,7 +29,7 @@ static mut ENTRY_FLAGS: u64 = 0;
 /// does not read, no longer holds zero.
 #[unsafe(naked)]
 #[unsafe(no_mangle)]
-extern "C" fn origin_pin_entry() -> ! {
+extern "C" fn intuence_pin_entry() -> ! {
     naked_asm!(
         "pushfq",
         "pop rax",
@@ -41,7 +41,7 @@ extern "C" fn origin_pin_entry() -> ! {
 }
 
 unsafe extern "C" {
-    /// The runtime's entry (`origin-rt`).
+    /// The runtime's entry (`intuence-rt`).
     fn _start() -> !;
 }
 
@@ -53,7 +53,7 @@ pub(crate) fn entry_flags() -> u64 {
 }
 
 /// Makes call `number` with `argument` by a `syscall` instruction in this program's own code:
-/// the one `syscall` this program holds, which no stub of `origin.core` is. The kernel must
+/// the one `syscall` this program holds, which no stub of `system.core` is. The kernel must
 /// stop the thread here (ADR-0005 G1). If it does not, this returns the status.
 #[unsafe(naked)]
 pub(crate) extern "C" fn own_syscall(number: u64, argument: u64) -> i64 {
@@ -111,7 +111,7 @@ pub(crate) fn read_u32(at: u64) -> u32 {
 pub(crate) fn write_u64(at: u64, value: u64) {
     let pointer = core::ptr::with_exposed_provenance_mut::<u64>(at as usize);
     // SAFETY: as in `read_u64`, for the scratch memory, which is writable. A step may also
-    // name an address that must not be writable, a page of `origin.core` among them: the
+    // name an address that must not be writable, a page of `system.core` among them: the
     // write then faults, which is what that step is there to show.
     unsafe { pointer.write_unaligned(value) }
 }

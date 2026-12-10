@@ -1,7 +1,7 @@
 //! The first frame a program draws on the screen (ADR-0021 G2 and G4; TASKS item 240): a boot proof that
 //! the kernel carries in its image, lends the display and judges (`framekernel/src/frame_proof.rs`).
 //!
-//! It reaches the screen as every program will: through `origin.core` alone, with a handle its launcher gave
+//! It reaches the screen as every program will: through `system.core` alone, with a handle its launcher gave
 //! it before its first instruction, which it finds in its start record under the role DISPLAY (owner item
 //! 454). It:
 //!
@@ -24,16 +24,16 @@
 #[allow(unsafe_code)]
 mod mapped;
 
-use origin_abi::start::role;
-use origin_kernel_client::oidl_rt::Handle;
-use origin_kernel_client::origin_kernel::kernel::client;
-use origin_kernel_client::origin_kernel::types::{DisplayInfo, PixelFormat, Signals};
-use origin_rendering::{Surface, first_frame};
-use origin_rt::Start;
+use intuence_abi::start::role;
+use intuence_kernel_client::vidl_rt::Handle;
+use intuence_kernel_client::system_kernel::kernel::client;
+use intuence_kernel_client::system_kernel::types::{DisplayInfo, PixelFormat, Signals};
+use intuence_rendering::{Surface, first_frame};
+use intuence_rt::Start;
 
 use crate::mapped::{Screen, canvas};
 
-origin_rt::main!(main);
+intuence_rt::main!(main);
 
 /// It drew the frame, said so and was answered.
 const DRAWN: u64 = 0x4452_4157;

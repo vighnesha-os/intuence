@@ -27,8 +27,8 @@
 
 ## 3. What the kernel did, at `0b53ad25`
 
-- **Four places wrote the ICR**, all in `origin-frame`'s `timer.rs`: `X2Apic::send_ipi`, which the start-up IPIs, the shootdowns (`tlb.rs`), the late processors' NMIs, the self-interrupt and the thermal vector use; `send_reschedule_ipi`, the kick and the balancing interrupt; `send_nmi_to_self`; and `NmiSender::send`, the stop's NMIs. Each was a bare WRMSR.
-- **What stood before them** was at most `fence(Ordering::SeqCst)`, as in `smp::hand_over` and the shootdown's protocol (`origin-sync`'s `shootdown.rs`). On the kernel's target, which gives the compiler no SSE2, that is `lock orl $0x0, (%rsp)` (read in the late kernel's disassembly at `97f12bdc`, TASKS item 276): a locked instruction, which neither manual names for this. And not every store came before it: the shootdown marks each processor it asks (`asked`, a relaxed store) after its fence and right before that processor's IPI.
+- **Four places wrote the ICR**, all in `intuence-frame`'s `timer.rs`: `X2Apic::send_ipi`, which the start-up IPIs, the shootdowns (`tlb.rs`), the late processors' NMIs, the self-interrupt and the thermal vector use; `send_reschedule_ipi`, the kick and the balancing interrupt; `send_nmi_to_self`; and `NmiSender::send`, the stop's NMIs. Each was a bare WRMSR.
+- **What stood before them** was at most `fence(Ordering::SeqCst)`, as in `smp::hand_over` and the shootdown's protocol (`intuence-sync`'s `shootdown.rs`). On the kernel's target, which gives the compiler no SSE2, that is `lock orl $0x0, (%rsp)` (read in the late kernel's disassembly at `97f12bdc`, TASKS item 276): a locked instruction, which neither manual names for this. And not every store came before it: the shootdown marks each processor it asks (`asked`, a relaxed store) after its fence and right before that processor's IPI.
 - **No xAPIC path.** The kernel sends IPIs only in x2APIC mode: `X2Apic::here` and `NmiSender::here` check it, and the memory-mapped APIC page appears only as a reserved range and an MSI address. The SELF IPI register (83FH) is not used.
 
 ## 4. The decision, as built at `f84feb21`

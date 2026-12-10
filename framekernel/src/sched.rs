@@ -32,23 +32,23 @@ use crate::cpu::{self, CpuIndex, ThisCpu, rdtsc};
 use crate::process::UserContext;
 use crate::threads::{self, Placed};
 use crate::timer::{self, X2Apic};
-use origin_frame::objref::ObjectRef;
-use origin_frame::percpu::PerCpu;
-use origin_frame::stack::{FpuArea, GuardedStack, StackSlot, State as SlotState, ThreadStart};
-use origin_frame::sync::SpinLock;
-use origin_frame::sync::balance::Element;
-use origin_frame::sync::exits::{Exits, Pending};
-use origin_frame::sync::threads::{Empty, Location, Met, Outcome, Queues, Record};
-use origin_frame::trap::{MintHolder, Pinned, Switch};
+use intuence_frame::objref::ObjectRef;
+use intuence_frame::percpu::PerCpu;
+use intuence_frame::stack::{FpuArea, GuardedStack, StackSlot, State as SlotState, ThreadStart};
+use intuence_frame::sync::SpinLock;
+use intuence_frame::sync::balance::Element;
+use intuence_frame::sync::exits::{Exits, Pending};
+use intuence_frame::sync::threads::{Empty, Location, Met, Outcome, Queues, Record};
+use intuence_frame::trap::{MintHolder, Pinned, Switch};
 
 /// Each kernel thread's stack.
 pub(crate) const THREAD_STACK: usize = 16 * 1024;
 
-// A processor's table of contexts (`origin_frame::sync::contexts`, TASKS item 70) holds one per
+// A processor's table of contexts (`intuence_frame::sync::contexts`, TASKS item 70) holds one per
 // run-queue slot, the boot or idle flow's among them, and one ended and not yet retired: the
 // queue's capacity must be less than the table's.
 const _: () = assert!(
-    crate::runqueue::CAPACITY < origin_frame::sync::contexts::SLOTS,
+    crate::runqueue::CAPACITY < intuence_frame::sync::contexts::SLOTS,
     "every context of a full run queue, and one ended, fits a processor's table"
 );
 
@@ -63,7 +63,7 @@ pub(crate) static ACTIVE: PerCpu<AtomicBool> =
     PerCpu::new("framekernel::sched::ACTIVE", AtomicBool::new(false), || {
         AtomicBool::new(false)
     });
-/// What each processor publishes for load balancing (`origin_sync::balance`; ADR-0020 S7, TASKS
+/// What each processor publishes for load balancing (`intuence_sync::balance`; ADR-0020 S7, TASKS
 /// item 98): whether its idle flow is idle, and its queue's last census. One cache line a
 /// processor. [`pull`] writes and reads it.
 pub(crate) static BALANCE: PerCpu<Element> =
@@ -130,8 +130,8 @@ impl TickPhase {
 
 /// The processors' [`TickPhase`]s, by CPU index: made once by [`stagger`], before `GO`, and never
 /// freed, as balancing's tables are not.
-static TICK_PHASES: origin_frame::once::SetOnce<&'static [TickPhase]> =
-    origin_frame::once::SetOnce::new();
+static TICK_PHASES: intuence_frame::once::SetOnce<&'static [TickPhase]> =
+    intuence_frame::once::SetOnce::new();
 
 /// Processor `index`'s [`TickPhase`], once [`stagger`] has made them.
 fn tick_phase(index: CpuIndex) -> Option<&'static TickPhase> {
@@ -224,7 +224,7 @@ fn say_tick_phases(com1: &mut Console, cpus: &[CpuIndex], tsc_hz: u64) {
     let n = cpus.len();
     let _ = writeln!(
         com1,
-        "origin-kernel: scheduler: tick phases: {n} processor{}, the one at place k starting its timer k/{n} of a period after it saw GO, the boot processor at place 0 (TASKS item 203); on each one's own counter, for the online processors in index order: from seeing GO to its timer's start, its wait and start-up, {} us, its first tick's phase from its own GO, modulo the period of {} us, {} us; each of those ticks its processor's first since its timer started: {every_first}; they show the stagger as each processor applied it, not the processors' phases relative to one another (a trend, judged by nothing)",
+        "intuence-kernel: scheduler: tick phases: {n} processor{}, the one at place k starting its timer k/{n} of a period after it saw GO, the boot processor at place 0 (TASKS item 203); on each one's own counter, for the online processors in index order: from seeing GO to its timer's start, its wait and start-up, {} us, its first tick's phase from its own GO, modulo the period of {} us, {} us; each of those ticks its processor's first since its timer started: {every_first}; they show the stagger as each processor applied it, not the processors' phases relative to one another (a trend, judged by nothing)",
         if n == 1 { "" } else { "s" },
         listed(&waits),
         micros(period),
@@ -235,7 +235,7 @@ fn say_tick_phases(com1: &mut Console, cpus: &[CpuIndex], tsc_hz: u64) {
 /// This processor's own TSC just before its timer started, 0 if not recorded ([`TickPhase`]):
 /// what its first watched tick counts from (`RunQueue::note_tick`; TASKS item 203's review,
 /// R203-1).
-fn timer_started(here: origin_frame::trap::Here<'_>) -> u64 {
+fn timer_started(here: intuence_frame::trap::Here<'_>) -> u64 {
     tick_phase(cpu::this_cpu(here).index()).map_or(0, |phase| phase.started.load(Ordering::Relaxed))
 }
 
@@ -253,7 +253,7 @@ pub(crate) mod pull;
 
 use crate::cpu::{without_interrupts, without_interrupts_here};
 
-/// The scheduler's [`origin_frame::trap::PinMint`] (ADR-0020 S2, S3; TASKS item 93, the
+/// The scheduler's [`intuence_frame::trap::PinMint`] (ADR-0020 S2, S3; TASKS item 93, the
 /// coordinating session's ruling Q3). It is kept here, in a `static` no other module can name,
 /// from before any thread exists ([`take_pin_mint`]), and is used only by [`PinGuard`], after the
 /// running thread's pin is raised.
@@ -263,7 +263,7 @@ static PIN_MINT: MintHolder = MintHolder::new();
 /// - a second take, by anyone, stops the kernel;
 /// - so does a spawn or a pin before this (`MintHolder::mint`).
 pub(crate) fn take_pin_mint() {
-    PIN_MINT.keep(origin_frame::trap::take_pin_mint());
+    PIN_MINT.keep(intuence_frame::trap::take_pin_mint());
 }
 
 /// A pin of the running context to its processor (ADR-0020 S2, "The pin"): until it is dropped,
@@ -375,7 +375,7 @@ pub(crate) fn on_tick(interrupted: u64, switch: &Switch) -> u64 {
 /// This processor's timer, read back and compared with the boot processor's registers as its
 /// timed proof ran them (TASKS item 66, ruling A on the review's T66-R1; the addendum review's
 /// T66-R14). Unread if either cannot be had.
-fn timer_read_back(here: origin_frame::trap::Here<'_>) -> ReadBack {
+fn timer_read_back(here: intuence_frame::trap::Here<'_>) -> ReadBack {
     match (timer::programmed(here), timer::timed_programming()) {
         (Some(read), Some(timed)) => match read.first_difference(&timed) {
             None => ReadBack::AsTimed,
@@ -485,7 +485,7 @@ pub(crate) fn unready_switches() -> u64 {
 }
 
 /// Each processor's ending threads and the zombies that await [`reap`] there
-/// (`origin_frame::sync::exits`, TASKS item 79): what [`settle`] waits on, and a cheap test that
+/// (`intuence_frame::sync::exits`, TASKS item 79): what [`settle`] waits on, and a cheap test that
 /// a processor has no zombie.
 pub(crate) static EXITS: PerCpu<Exits> =
     PerCpu::new("framekernel::sched::EXITS", Exits::new(), Exits::new);
@@ -493,7 +493,7 @@ pub(crate) static EXITS: PerCpu<Exits> =
 /// What every processor's exits still hold: threads whose end may have been seen that have not
 /// yet left their processor, then zombies not yet reaped, read in that order.
 fn exits_pending() -> Pending {
-    origin_frame::sync::exits::pending(|| EXITS.iter())
+    intuence_frame::sync::exits::pending(|| EXITS.iter())
 }
 
 /// The running thread is ending: counts it as ending on this processor, once, then runs
@@ -587,7 +587,7 @@ pub(crate) fn reap_with(pinned: Pinned<'_>) -> usize {
 /// stalls and withholds one ([`report_withheld`]): every reclaim the scheduler makes goes through
 /// here, `settle`'s own among them.
 fn reclaim_stacks() {
-    let reclaimed = origin_frame::stack::reclaim();
+    let reclaimed = intuence_frame::stack::reclaim();
     if let Some(back) = reclaimed.given_back {
         report_given_back(back);
     }
@@ -609,16 +609,16 @@ fn give_back_withheld() {
 /// completes on every processor (TASKS item 73). A report, judged by nothing: the settles and
 /// the proofs that count the stacks judge a stack still withheld when they read. It names
 /// processors, counts and times only, never an address.
-fn report_withheld(withheld: origin_frame::stack::Withheld) {
+fn report_withheld(withheld: intuence_frame::stack::Withheld) {
     let mut out = here_console();
     let millis = |ticks: u64| ticks / (crate::time::tsc_hz() / 1000).max(1);
     // Under the console's 160-byte line (the review's T66-R7). The stall named is the boot's
     // last: another processor's stall can come between this one and this line.
     let what = WithheldWords(withheld.asked_again);
-    let _ = match origin_frame::tlb::last_stall() {
+    let _ = match intuence_frame::tlb::last_stall() {
         Some(stall) => writeln!(
             out,
-            "origin-kernel: stalled shootdown: CPU {} waited {} ms for CPU {} (stall {} of this boot); {what}",
+            "intuence-kernel: stalled shootdown: CPU {} waited {} ms for CPU {} (stall {} of this boot); {what}",
             stall.asker,
             millis(stall.waited),
             stall.target,
@@ -626,7 +626,7 @@ fn report_withheld(withheld: origin_frame::stack::Withheld) {
         ),
         None => writeln!(
             out,
-            "origin-kernel: stalled shootdown: CPU {} did not answer; {what}",
+            "intuence-kernel: stalled shootdown: CPU {} did not answer; {what}",
             withheld.stall.cpu
         ),
     };
@@ -652,11 +652,11 @@ impl core::fmt::Display for WithheldWords {
 /// pages completed on every processor. How many fresh shootdowns it took, and how long the stack
 /// was out of the tables before its frames went back (TASKS item 73). A report, judged by
 /// nothing.
-fn report_given_back(back: origin_frame::stack::GivenBack) {
+fn report_given_back(back: intuence_frame::stack::GivenBack) {
     let millis = back.ticks / (crate::time::tsc_hz() / 1000).max(1);
     let _ = writeln!(
         here_console(),
-        "origin-kernel: a kernel stack withheld by a stalled shootdown is given back: asked again {} times, {millis} ms after its unmap",
+        "intuence-kernel: a kernel stack withheld by a stalled shootdown is given back: asked again {} times, {millis} ms after its unmap",
         back.asked_again
     );
 }
@@ -700,7 +700,7 @@ pub(crate) fn wait_for_others(
     if waited_ms > before_ms {
         let _ = writeln!(
             here_console(),
-            "origin-kernel: waited {waited_ms} ms for {what}, past the former {before_ms} ms{}",
+            "intuence-kernel: waited {waited_ms} ms for {what}, past the former {before_ms} ms{}",
             if held { "" } else { ", in vain" }
         );
     }
@@ -713,8 +713,8 @@ pub(crate) use crate::settled::{Held, Unsettled, not_settled};
 /// the caller read from `memory::stats`, and the kernel stacks (TASKS item 249). The caller reads
 /// the memory, so that `xtask`'s settle gate (TASKS item 67) sees which function compares it and
 /// asks for its settles; this function settles nothing.
-pub(crate) fn held(memory: Option<(origin_frame::heap::HeapStats, u64)>) -> Held {
-    let stacks = origin_frame::stack::counts();
+pub(crate) fn held(memory: Option<(intuence_frame::heap::HeapStats, u64)>) -> Held {
+    let stacks = intuence_frame::stack::counts();
     Held {
         memory: memory.map(|(heap, frames)| (heap.bytes_in_use, frames)),
         stacks: stacks.live,
@@ -776,15 +776,15 @@ pub(crate) fn held(memory: Option<(origin_frame::heap::HeapStats, u64)>) -> Held
 /// their address spaces and memory objects. Each of those takes its own lock only around its own
 /// change, with interrupts off, and none waits for another processor: an address space's drop
 /// leaks a space a processor still has loaded rather than shoot it down
-/// (`origin_frame::userspace::UserSpace`'s `Drop`), and frees one no processor has loaded without
+/// (`intuence_frame::userspace::UserSpace`'s `Drop`), and frees one no processor has loaded without
 /// a shootdown. So nothing the closure frees waits on a processor that waits on the boot flow, and
 /// a processor spinning on a lock the closure takes finds it released without help. Were a drop
 /// to start a TLB shootdown, the protocol would still not deadlock here: the boot flow holds no
 /// lock while it waits for answers, and a processor waiting for its turn to shoot serves the
-/// request in progress (`origin_sync::shootdown`, "How a request travels"). Only the boot flow
+/// request in progress (`intuence_sync::shootdown`, "How a request travels"). Only the boot flow
 /// settles, so no other processor is waiting in a settle meanwhile.
 pub(crate) fn settle(tsc_hz: u64) -> Result<(), Unsettled> {
-    let lost_before = origin_frame::stack::counts().lost;
+    let lost_before = intuence_frame::stack::counts().lost;
     let mut passes = 0;
     loop {
         let drained = settle_pass(tsc_hz);
@@ -797,13 +797,13 @@ pub(crate) fn settle(tsc_hz: u64) -> Result<(), Unsettled> {
         yield_now();
         cpu::interrupt_window();
     }
-    let counts = origin_frame::stack::counts();
+    let counts = intuence_frame::stack::counts();
     let exits = exits_pending();
     crate::settled::judge(
         exits.ending,
         exits.zombies,
         counts.retired,
-        origin_frame::stack::waiting().map(|stall| stall.cpu),
+        intuence_frame::stack::waiting().map(|stall| stall.cpu),
         crate::ipc::closed_pending(),
         lost_before,
         counts.lost,
@@ -836,11 +836,11 @@ fn settle_pass(tsc_hz: u64) -> usize {
         tsc_hz,
         2000,
     );
-    origin_frame::stack::trim();
+    intuence_frame::stack::trim();
     reclaim_stacks();
     wait_for_others(
         "retired stacks' reclaim",
-        || origin_frame::stack::counts().retired == 0,
+        || intuence_frame::stack::counts().retired == 0,
         tsc_hz,
         2000,
     );
@@ -911,7 +911,7 @@ fn with_queue(
     interrupted: u64,
     switch: &Switch,
     leave: Leave,
-    f: impl FnOnce(&mut RunQueue<Placed>, origin_frame::trap::Here<'_>) -> Option<u64>,
+    f: impl FnOnce(&mut RunQueue<Placed>, intuence_frame::trap::Here<'_>) -> Option<u64>,
 ) -> u64 {
     let me = cpu::this_cpu(switch.here());
     match (ACTIVE.this(me), QUEUES.this(me)) {
@@ -932,7 +932,7 @@ fn with_queue(
             // FPU/SIMD state is saved, so SIMD registers belong to one thread at a time, under its
             // lock (its record's, or the boot or idle flow's table lock), which is released before
             // `follow_thread` takes the incoming context's, once: never two record locks at once
-            // (the lock order of `origin_sync::threads`). An exited thread's state is not saved:
+            // (the lock order of `intuence_sync::threads`). An exited thread's state is not saved:
             // it is dead.
             let switched = new != old;
             if switched {
@@ -1022,7 +1022,7 @@ pub(crate) struct ThreadRef {
 pub(crate) fn current_thread() -> Option<ThreadRef> {
     without_interrupts_here(|here| {
         let q = QUEUES.this(cpu::this_cpu(here))?.lock();
-        // Read under the queue's lock, as `origin_sync::threads::Record::generation` asks.
+        // Read under the queue's lock, as `intuence_sync::threads::Record::generation` asks.
         let placed = q.record(q.current())?;
         Some(ThreadRef {
             record: placed.number(),
@@ -1049,14 +1049,14 @@ pub(crate) fn block_until(deadline: u64) {
     cpu::thread_block(ticks);
 }
 
-/// The processors' run queues as `sched::wake` hands them to `origin_sync::threads::wake`, inside
+/// The processors' run queues as `sched::wake` hands them to `intuence_sync::threads::wake`, inside
 /// the one interrupts-off section `wake` runs in (TASKS item 93, the judge's stop of 2026-11-21 and
 /// the coordinating session's ruling; ADR-0018 V1). Each queue is locked in that section, so
 /// `locked` opens none of its own, and `wake` reads the processor index under the same section's
 /// witness: one flag save, `cli` and restore for a wake-up, as before TASKS item 93.
 mod waking {
     use super::{Placed, QUEUES, Queues, RunQueue, without_interrupts_here};
-    use origin_frame::trap::Here;
+    use intuence_frame::trap::Here;
 
     /// The run queues, lent for the life of the section [`within`] opens. Its field is private to
     /// this module, so only `within` makes one, and its `locked` always runs with interrupts off.
@@ -1064,7 +1064,7 @@ mod waking {
         section: Here<'a>,
     }
 
-    /// Runs `f` in one interrupts-off section, with the run queues as `origin_sync::threads::wake`
+    /// Runs `f` in one interrupts-off section, with the run queues as `intuence_sync::threads::wake`
     /// takes them and the section's witness.
     pub(super) fn within<T>(f: impl for<'a> FnOnce(&KernelQueues<'a>, Here<'a>) -> T) -> T {
         without_interrupts_here(|here| f(&KernelQueues { section: here }, here))
@@ -1095,7 +1095,7 @@ mod waking {
             queue: &RunQueue<Placed>,
             slot: u16,
             _number: u32,
-            record: &origin_frame::sync::threads::Record<S>,
+            record: &intuence_frame::sync::threads::Record<S>,
         ) -> bool {
             // ADR-0020 S20, trigger 3 (TASKS item 96, the coordinating session's ruling Q6): the
             // slot holds this very record, compared by address with the one the wake-up has, read
@@ -1155,7 +1155,7 @@ pub(crate) mod pinned {
     use core::fmt::Write;
     use core::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 
-    use origin_frame::sync::threads::{Met, Outcome};
+    use intuence_frame::sync::threads::{Met, Outcome};
 
     use crate::cpu::CpuIndex;
 
@@ -1258,7 +1258,7 @@ pub(crate) mod pinned {
     /// kept short, within the console's line, so it goes in one send.
     ///
     /// **Nesting** (the ruling's first condition). No run-queue lock is held here:
-    /// `origin_sync::threads::wake` calls its `report` hook after its retry or its search has
+    /// `intuence_sync::threads::wake` calls its `report` hook after its retry or its search has
     /// returned, and each queue lock is taken and released inside one `Queues::locked` call. The
     /// console's lock (`console::SINKS`) is a leaf:
     /// - every holder takes it with interrupts off, so no interrupt handler on the same
@@ -1283,7 +1283,7 @@ pub(crate) mod pinned {
     pub(crate) fn line(trigger: Trigger, on: CpuIndex, then: &str) {
         let _ = writeln!(
             crate::console::Console::new(),
-            "origin-kernel: scheduler: pinned mode: moves withdrawn: {} on CPU {on}{then}",
+            "intuence-kernel: scheduler: pinned mode: moves withdrawn: {} on CPU {on}{then}",
             trigger.named()
         );
     }
@@ -1336,7 +1336,7 @@ pub(crate) fn follows_unclassed() -> u64 {
     FOLLOWS_UNCLASSED.load(Ordering::Relaxed)
 }
 
-/// Makes `thread` ready, wherever it is (`origin_sync::threads::wake`). If it was blocked on
+/// Makes `thread` ready, wherever it is (`intuence_sync::threads::wake`). If it was blocked on
 /// another processor, that processor is sent a reschedule IPI (to its APIC ID), so it switches to
 /// the thread now rather than at its next timer tick. Returns whether an IPI was sent, so a
 /// wake-up across processors can be counted.
@@ -1367,7 +1367,7 @@ pub(crate) fn wake(thread: ThreadRef) -> bool {
         // record by address (`KernelQueues::holds`), and the out-of-line path finds the number
         // from the record, so no register keeps it through the loop.
         let woke =
-            origin_frame::sync::threads::follow(queues, record, thread.record, thread.generation);
+            intuence_frame::sync::threads::follow(queues, record, thread.record, thread.generation);
         match woke.outcome {
             Outcome::Exhausted => {
                 return wake_inconsistent(
@@ -1417,7 +1417,7 @@ pub(crate) fn wake(thread: ThreadRef) -> bool {
 /// The reschedule IPI to processor `cpu`, which a wake-up made a thread ready on, if it is not
 /// this one: whether one was sent.
 #[inline(always)]
-fn ipi_if_elsewhere(cpu: u32, here: origin_frame::trap::Here<'_>) -> bool {
+fn ipi_if_elsewhere(cpu: u32, here: intuence_frame::trap::Here<'_>) -> bool {
     let Some(cpu) = usize::try_from(cpu).ok().and_then(CpuIndex::new) else {
         return false;
     };
@@ -1433,7 +1433,7 @@ fn ipi_if_elsewhere(cpu: u32, here: origin_frame::trap::Here<'_>) -> bool {
 
 /// [`wake`] after its location loop met an inconsistency (ADR-0020 S20, triggers 3 and 4), out of
 /// line and in its section: pinned mode's two hooks, the retry or the search
-/// (`origin_sync::threads::after_inconsistency`), the moves followed, and the IPI. The line that
+/// (`intuence_sync::threads::after_inconsistency`), the moves followed, and the IPI. The line that
 /// names the trigger is written there, inside the section, as an interrupt handler's line is
 /// (`pinned::line`). A second exhaustion, with moves withdrawn, means the flag itself failed, and
 /// the kernel stops (the ruling's Q17).
@@ -1450,12 +1450,12 @@ fn wake_inconsistent<'a>(
     generation: u32,
     met: Met,
     retries: u32,
-    here: origin_frame::trap::Here<'a>,
+    here: intuence_frame::trap::Here<'a>,
 ) -> bool {
     let Some(number) = threads::number_of(record) else {
         panic!("a wake-up's record is in no processor's block");
     };
-    let woke = origin_frame::sync::threads::after_inconsistency(
+    let woke = intuence_frame::sync::threads::after_inconsistency(
         queues,
         record,
         number,
@@ -1479,7 +1479,7 @@ fn wake_inconsistent<'a>(
         Outcome::Exhausted => panic!(
             "a wake-up followed its thread {} times, {} of them with moves withdrawn",
             woke.retries,
-            origin_frame::sync::threads::WAKE_TRIES
+            intuence_frame::sync::threads::WAKE_TRIES
         ),
         Outcome::Reached { ready: false, .. }
         | Outcome::Stale
@@ -1510,7 +1510,7 @@ fn followed(
     record: &Record<threads::State>,
     generation: u32,
     retries: u32,
-    here: origin_frame::trap::Here<'_>,
+    here: intuence_frame::trap::Here<'_>,
     paced: bool,
 ) {
     let movable = (record.generation() == generation)
@@ -1882,7 +1882,7 @@ pub(crate) fn migrate(
     let (result, owed) = cpu::without_interrupts_off(|off| {
         let mut owed = None;
         let mut result = Err(Unmoved::Moving);
-        for _ in 0..origin_frame::sync::threads::WAKE_TRIES {
+        for _ in 0..intuence_frame::sync::threads::WAKE_TRIES {
             match move_once(off, record, thread, to, online, &mut owed, None) {
                 Err(Unmoved::Moving) => {}
                 done => {
@@ -1918,7 +1918,7 @@ pub(crate) fn migrate(
 /// TASKS item 100, F3). A refused move changes neither but the flag, which only says the thread may
 /// have moved.
 fn move_once(
-    off: origin_frame::trap::InterruptsOff<'_>,
+    off: intuence_frame::trap::InterruptsOff<'_>,
     record: &'static Record<threads::State>,
     thread: ThreadRef,
     to: CpuIndex,
@@ -1945,7 +1945,7 @@ fn move_once(
         QUEUES.get(to.get()).ok_or(Unmoved::Gone)?,
     );
     let start = rdtsc();
-    // Both queue locks, in index order (`origin_sync::threads`, "Locks").
+    // Both queue locks, in index order (`intuence_sync::threads`, "Locks").
     let (mut low, mut high) = if from.get() < to.get() {
         (source_queue.lock(), destination_queue.lock())
     } else {
@@ -2024,13 +2024,13 @@ fn move_once(
 /// The answer is `cpu::move_context`'s, for [`moved_or_why`]; a successful move's `bool` is
 /// whether the thread carried a pending wake-up.
 fn carry(
-    off: origin_frame::trap::InterruptsOff<'_>,
+    off: intuence_frame::trap::InterruptsOff<'_>,
     record: &'static Record<threads::State>,
     slot: usize,
     frame: u64,
     (from, source): (CpuIndex, &mut RunQueue<Placed>),
     (to, destination): (CpuIndex, &mut RunQueue<Placed>),
-) -> Option<Result<(u64, bool), origin_frame::sync::contexts::MoveRefused>> {
+) -> Option<Result<(u64, bool), intuence_frame::sync::contexts::MoveRefused>> {
     // A processor index past a location's 32 bits has no location to move to: answered as a
     // processor with no table is.
     let to_index = u32::try_from(to.get()).ok()?;
@@ -2055,10 +2055,10 @@ fn carry(
 /// a pending wake-up, or why nothing moved. An inconsistency (ADR-0020 S20, trigger 2) is given
 /// to `enter`, which enters pinned mode and keeps the line its caller owes.
 fn moved_or_why(
-    moved: Option<Result<(u64, bool), origin_frame::sync::contexts::MoveRefused>>,
+    moved: Option<Result<(u64, bool), intuence_frame::sync::contexts::MoveRefused>>,
     enter: impl FnOnce(pinned::Trigger),
 ) -> Result<bool, Unmoved> {
-    use origin_frame::sync::contexts::{AdoptRefused, LendRefused, MoveRefused};
+    use intuence_frame::sync::contexts::{AdoptRefused, LendRefused, MoveRefused};
 
     match moved {
         Some(Ok((_, carried_wake))) => Ok(carried_wake),
@@ -2106,7 +2106,7 @@ pub(crate) fn on_exit(interrupted: u64, switch: &Switch) -> u64 {
                 user.process.charge_cpu(charge);
             }
             // In the critical section that freed its slot: from here no wake-up finds it
-            // (`origin_sync::threads`, "The location").
+            // (`intuence_sync::threads`, "The location").
             record.clear_location();
             // Taken whatever happens below, so that the record's next thread starts unmarked.
             let mark = state.ending.take();
@@ -2418,7 +2418,7 @@ fn spawn_with(
 /// publication and its push or withdrawal, with interrupts on, so the spawns in that stretch share
 /// the table's 15 slots to spare: more would have a publication refused, which fails that spawn
 /// safely, and would halt a processor whose boot or idle flow had not yet switched out. Today's
-/// boot reaches neither (`origin_sync::contexts`, "Capacity"; the review of TASKS items 75, 77
+/// boot reaches neither (`intuence_sync::contexts`, "Capacity"; the review of TASKS items 75, 77
 /// and 81, R75-2).
 fn spawn_with_parts(
     cpu: CpuIndex,
@@ -2451,7 +2451,7 @@ fn spawn_with_parts(
         let mut queue = queue.lock();
         // Resolved once, here, for the slot to hold (`threads::Placed`).
         let placed = threads::take(cpu).ok_or(QueueError::Full)?;
-        // Before the push, while no thread runs on the record (`origin_sync::threads`, "Movable"
+        // Before the push, while no thread runs on the record (`intuence_sync::threads`, "Movable"
         // and "Hard affinity").
         match declared {
             Declared::Pinned => {}
@@ -2465,7 +2465,7 @@ fn spawn_with_parts(
                 // Never queued: a set it was given stays its spawner's to give back.
                 placed
                     .record()
-                    .set_hard(origin_frame::sync::threads::HARD_UNSET);
+                    .set_hard(intuence_frame::sync::threads::HARD_UNSET);
                 threads::give_back(placed.number());
                 return Err(refused);
             }
@@ -2486,7 +2486,7 @@ fn spawn_with_parts(
             // A record given back at an exit with no zombie kept its last thread's account.
             state.account = Account::ZERO;
             drop(state);
-            // After the push, under the same lock (`origin_sync::threads`, "The location").
+            // After the push, under the same lock (`intuence_sync::threads`, "The location").
             if let Ok(slot) = u16::try_from(slot) {
                 record.set_location(Location::new(index, slot));
             }
@@ -2813,7 +2813,7 @@ fn prove_simd(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -> bool {
         if spawn(bsp, simd_worker, i as u64).is_err() {
             let _ = writeln!(
                 com1,
-                "origin-kernel: scheduler: cannot spawn: scheduler failed"
+                "intuence-kernel: scheduler: cannot spawn: scheduler failed"
             );
             return false;
         }
@@ -2838,7 +2838,7 @@ fn prove_simd(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -> bool {
         SIMD_EXITED.load(Ordering::Acquire) == SIMD_WORKERS as u64 && corrupt == 0 && iters > 0;
     let _ = writeln!(
         com1,
-        "origin-kernel: scheduler: {SIMD_WORKERS} SIMD threads kept their XMM state across {switches} context switches: {iters} checks, {corrupt} corruptions{}",
+        "intuence-kernel: scheduler: {SIMD_WORKERS} SIMD threads kept their XMM state across {switches} context switches: {iters} checks, {corrupt} corruptions{}",
         if ok { "" } else { ": scheduler failed" }
     );
     ok
@@ -2971,7 +2971,7 @@ fn prove_weights(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz: u
         let Some(run) = run_weighted(far, tsc_hz) else {
             let _ = writeln!(
                 com1,
-                "origin-kernel: scheduler: cannot spawn: scheduler failed"
+                "intuence-kernel: scheduler: cannot spawn: scheduler failed"
             );
             return false;
         };
@@ -2992,7 +2992,7 @@ fn prove_weights(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz: u
     };
     let _ = writeln!(
         com1,
-        "origin-kernel: scheduler: weights 1, 4 and 16 on CPU {far} for {WEIGHTS_SECONDS} s: shares {}, {} and {} per mille (ideal 47, 190 and 761) over {ran_ms} ms of running{}{}",
+        "intuence-kernel: scheduler: weights 1, 4 and 16 on CPU {far} for {WEIGHTS_SECONDS} s: shares {}, {} and {} per mille (ideal 47, 190 and 761) over {ran_ms} ms of running{}{}",
         shares[0],
         shares[1],
         shares[2],
@@ -3026,7 +3026,7 @@ fn prove_lifecycle(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -> bool {
     if live() != 1 {
         let _ = writeln!(
             com1,
-            "origin-kernel: CPU {bsp} still has {} after the wait: scheduler failed",
+            "intuence-kernel: CPU {bsp} still has {} after the wait: scheduler failed",
             Contexts(live().saturating_sub(1))
         );
         return false;
@@ -3037,7 +3037,7 @@ fn prove_lifecycle(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -> bool {
         spawn(bsp, sleeper, 0),
     ];
     if spawned.iter().any(Result::is_err) {
-        let _ = writeln!(com1, "origin-kernel: cannot spawn: scheduler failed");
+        let _ = writeln!(com1, "intuence-kernel: cannot spawn: scheduler failed");
         return false;
     }
     let first_left = || FINISHED.load(Ordering::Acquire) == 3 && live() == 1;
@@ -3051,7 +3051,7 @@ fn prove_lifecycle(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -> bool {
     if let Some(cycles) = measured {
         let _ = writeln!(
             com1,
-            "origin-kernel: scheduler: {cycles} TSC cycles ({} ns) per context switch, yield ping-pong of 3 contexts",
+            "intuence-kernel: scheduler: {cycles} TSC cycles ({} ns) per context switch, yield ping-pong of 3 contexts",
             cycles * 1_000_000_000 / tsc_hz.max(1)
         );
     }
@@ -3079,7 +3079,7 @@ fn prove_lifecycle(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -> bool {
     };
     let _ = writeln!(
         com1,
-        "origin-kernel: scheduler: yield alternated {alternations} of {} turns; sleep({SLEEP_TICKS}) took {slept} ticks; exited threads freed their slots (slot {:?} reused){words}",
+        "intuence-kernel: scheduler: yield alternated {alternations} of {} turns; sleep({SLEEP_TICKS}) took {slept} ticks; exited threads freed their slots (slot {:?} reused){words}",
         2 * TURNS,
         reused,
     );
@@ -3177,7 +3177,7 @@ fn prove_spawn_refused(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -> bool {
     // (the review of TASKS items 75, 77 and 81, R75-1). Reused already by another spawn, it is
     // `Live`: not leaked either.
     let not_leaked = |slot: Option<StackSlot>| {
-        slot.is_some_and(|slot| origin_frame::stack::slot_state(slot) != Some(SlotState::Lost))
+        slot.is_some_and(|slot| intuence_frame::stack::slot_state(slot) != Some(SlotState::Lost))
     };
     let started = FINISHED.load(Ordering::Acquire);
     let contexts = live();
@@ -3255,7 +3255,7 @@ fn prove_spawn_refused(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -> bool {
         && FINISHED.load(Ordering::Acquire) == finished;
     let _ = writeln!(
         com1,
-        "origin-kernel: scheduler: spawns refused for want of an FPU area ({no_area:?}), at their publication ({unpublished:?}) and on a full queue ({full:?}) give back the stack, its guard page and the FPU area, queue nothing and lose no stack{}",
+        "intuence-kernel: scheduler: spawns refused for want of an FPU area ({no_area:?}), at their publication ({unpublished:?}) and on a full queue ({full:?}) give back the stack, its guard page and the FPU area, queue nothing and lose no stack{}",
         if ok { "" } else { ": scheduler failed" }
     );
     ok
@@ -3443,7 +3443,7 @@ fn say_window(
     let ms = |w: &TickWatch, ticks: u64| ticks / (w.period.saturating_mul(timer::HZ) / 1000).max(1);
     let _ = write!(
         com1,
-        "origin-kernel: scheduler: window of {} ms, run {attempt}, {spent_seconds} s of {WINDOW_RUNS_SECONDS} spent: ",
+        "intuence-kernel: scheduler: window of {} ms, run {attempt}, {spent_seconds} s of {WINDOW_RUNS_SECONDS} spent: ",
         run.elapsed_ms
     );
     let _ = match verdict {
@@ -3540,7 +3540,7 @@ pub(crate) fn prove(
     let settled_before = settle(tsc_hz);
     let heap_before = crate::memory::stats().map(|(h, _)| h.bytes_in_use);
     // The stacks the processors hold for good: their own and their interrupt stacks.
-    let stacks_before = origin_frame::stack::counts().live;
+    let stacks_before = intuence_frame::stack::counts().live;
     RUNNING_STEP.store(
         (tsc_hz / 1_000_000).max(1) * RUNNING_STEP_MICROS,
         Ordering::Relaxed,
@@ -3550,7 +3550,7 @@ pub(crate) fn prove(
             if spawn(id, worker, worker_arg(1, 2 * i + k)).is_err() {
                 let _ = writeln!(
                     com1,
-                    "origin-kernel: cannot spawn on CPU {id}: scheduler failed"
+                    "intuence-kernel: cannot spawn on CPU {id}: scheduler failed"
                 );
                 proofs.record(Proof::Preemption, false);
                 return;
@@ -3562,7 +3562,7 @@ pub(crate) fn prove(
     let Some(lapic) = X2Apic::here(me) else {
         let _ = writeln!(
             com1,
-            "origin-kernel: the local APIC is not in x2APIC mode: scheduler failed"
+            "intuence-kernel: the local APIC is not in x2APIC mode: scheduler failed"
         );
         proofs.record(Proof::Preemption, false);
         return;
@@ -3578,7 +3578,7 @@ pub(crate) fn prove(
     if !crate::tlb::mark_online() {
         let _ = writeln!(
             com1,
-            "origin-kernel: the boot processor has no TLB shootdown record: scheduler failed"
+            "intuence-kernel: the boot processor has no TLB shootdown record: scheduler failed"
         );
         proofs.record(Proof::Preemption, false);
         return;
@@ -3592,14 +3592,14 @@ pub(crate) fn prove(
         cpu::Probe::Faulted { error: 0, address } if address == guard => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: page protection: the first thread's stack guard page faulted (#PF error 0x0)"
+                "intuence-kernel: page protection: the first thread's stack guard page faulted (#PF error 0x0)"
             );
         }
         other => {
             let _ = match other {
                 cpu::Probe::Faulted { error, address } => writeln!(
                     com1,
-                    "origin-kernel: page protection violated: the first thread's stack guard page faulted with #PF error {error:#x}{}",
+                    "intuence-kernel: page protection violated: the first thread's stack guard page faulted with #PF error {error:#x}{}",
                     if address == guard {
                         ""
                     } else {
@@ -3608,11 +3608,11 @@ pub(crate) fn prove(
                 ),
                 cpu::Probe::Completed => writeln!(
                     com1,
-                    "origin-kernel: page protection violated: the first thread's stack guard page was read"
+                    "intuence-kernel: page protection violated: the first thread's stack guard page was read"
                 ),
                 cpu::Probe::Refused => writeln!(
                     com1,
-                    "origin-kernel: page protection violated: the first thread's stack guard page is in a device window"
+                    "intuence-kernel: page protection violated: the first thread's stack guard page is in a device window"
                 ),
             };
             proofs.record(Proof::Preemption, false);
@@ -3631,7 +3631,7 @@ pub(crate) fn prove(
         {
             let _ = writeln!(
                 com1,
-                "origin-kernel: cannot spawn on CPU {id}: scheduler failed"
+                "intuence-kernel: cannot spawn on CPU {id}: scheduler failed"
             );
             proofs.record(Proof::Preemption, false);
             return;
@@ -3680,7 +3680,7 @@ pub(crate) fn prove(
     if !run.exited {
         let _ = writeln!(
             com1,
-            "origin-kernel: workers did not exit: scheduler failed"
+            "intuence-kernel: workers did not exit: scheduler failed"
         );
     }
     let mut fair_everywhere = true;
@@ -3699,7 +3699,7 @@ pub(crate) fn prove(
         fair_everywhere &= fair;
         let _ = writeln!(
             com1,
-            "origin-kernel: scheduler: CPU {id}: workers {a} and {b} counted {} and {}, {switches} context switches{}",
+            "intuence-kernel: scheduler: CPU {id}: workers {a} and {b} counted {} and {}, {switches} context switches{}",
             count(a),
             count(b),
             if passed { "" } else { ": scheduler failed" }
@@ -3711,7 +3711,7 @@ pub(crate) fn prove(
     if ok && fair_everywhere {
         let _ = writeln!(
             com1,
-            "origin-kernel: preemptive multitasking: {workers} non-yielding threads on {} CPUs all ran, in {elapsed_ms} ms",
+            "intuence-kernel: preemptive multitasking: {workers} non-yielding threads on {} CPUs all ran, in {elapsed_ms} ms",
             cpus.len()
         );
     }
@@ -3747,13 +3747,13 @@ pub(crate) fn prove(
         crate::ipc_proof::prove_identity(com1, cpus, bsp, tsc_hz),
     );
     // The first five launch processes, and a start record goes at a random address (ADR-0005
-    // C4), as do a carried program and `origin.core` (tasks S4-1 and S4-2); the sixth maps
+    // C4), as do a carried program and `system.core` (tasks S4-1 and S4-2); the sixth maps
     // memory objects at addresses the kernel chooses at random (ADR-0005 D5). With no
     // random-number generator, or with one whose proof failed, randomness is withheld: nothing
     // is launched and no such place can be chosen, so none of the six can run. They are left
     // out of the tally, which the verdict counts as "did not run" (ADR-0016 R8; ADR-0013 R2
     // and R6).
-    if origin_frame::random::available() {
+    if intuence_frame::random::available() {
         proofs.record(
             Proof::Launch,
             crate::ipc_proof::prove_launch(com1, cpus, bsp, tsc_hz),
@@ -3781,7 +3781,7 @@ pub(crate) fn prove(
     } else {
         let _ = writeln!(
             com1,
-            "origin-kernel: start: randomness is withheld, so no process is launched and no mapping is placed at a random address: the process-start, Rust-program, origin.core, entry-flags, service-directory and memory-object proofs did not run"
+            "intuence-kernel: start: randomness is withheld, so no process is launched and no mapping is placed at a random address: the process-start, Rust-program, system.core, entry-flags, service-directory and memory-object proofs did not run"
         );
     }
     // Events and ports, and the clock as ring 3 reads it (task S3-6), need no generator: their
@@ -3805,7 +3805,7 @@ pub(crate) fn prove(
     proofs.record(Proof::Stacks, crate::stacks::prove(com1, cpus, bsp, tsc_hz));
     // Every thread has exited: once each processor has reaped its own, the heap is back
     // exactly where it was before the first spawn, and so are the stacks held.
-    let stacks = || origin_frame::stack::counts().live;
+    let stacks = || intuence_frame::stack::counts().live;
     let back = || {
         crate::memory::stats().map(|(h, _)| h.bytes_in_use) == heap_before
             && stacks() == stacks_before
@@ -3819,7 +3819,7 @@ pub(crate) fn prove(
     proofs.record(Proof::ThreadsReaped, reaped);
     let _ = writeln!(
         com1,
-        "origin-kernel: scheduler: exited threads' stacks reaped on their own CPUs: heap {} KiB, {} KiB before the first spawn; {} stacks held, {stacks_before} before the first spawn{unsettled}{}",
+        "intuence-kernel: scheduler: exited threads' stacks reaped on their own CPUs: heap {} KiB, {} KiB before the first spawn; {} stacks held, {stacks_before} before the first spawn{unsettled}{}",
         now >> 10,
         heap_before.unwrap_or(0) >> 10,
         stacks(),
@@ -3890,10 +3890,10 @@ pub(crate) fn prove(
     // The first frame a program draws on it (ADR-0021 G4; TASKS item 240), last: the program goes at
     // a random address, so it needs the generator as the launches above do, and it needs a display
     // that is still lent. Without either it is left out of the tally, as they are.
-    if !origin_frame::random::available() || crate::display::withheld() {
+    if !intuence_frame::random::available() || crate::display::withheld() {
         let _ = writeln!(
             com1,
-            "origin-kernel: first frame: randomness is withheld or the display is, so no program is launched with it: the proof did not run"
+            "intuence-kernel: first frame: randomness is withheld or the display is, so no program is launched with it: the proof did not run"
         );
     } else {
         let drew = crate::frame_proof::prove(com1, cpus, bsp, tsc_hz);
@@ -3908,7 +3908,7 @@ pub(crate) fn prove(
 /// Starts the boot processor's scheduler and timer once more, as [`prove`] does, after
 /// [`stop_boot_processor`]: the alpha's build runs a program after the verdict (TASKS item 240).
 /// Whether it did: without its timer nothing would end a wait, so the scheduler is then stopped again.
-#[cfg(origin_alpha)]
+#[cfg(intuence_alpha)]
 pub(crate) fn start_boot_processor(flow: Pinned<'_>) -> bool {
     let me = cpu::this_cpu(flow.here());
     let (Some(lapic), Some(active)) = (X2Apic::here(me), ACTIVE.this(me)) else {

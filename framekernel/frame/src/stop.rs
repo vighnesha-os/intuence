@@ -251,7 +251,7 @@ pub(crate) fn taken_by(
 /// Every processor's word.
 #[cfg(target_os = "none")]
 pub(crate) static WORDS: crate::percpu::PerCpu<Word> =
-    crate::percpu::PerCpu::new("origin_frame::stop::WORDS", Word::boot(), Word::new);
+    crate::percpu::PerCpu::new("intuence_frame::stop::WORDS", Word::boot(), Word::new);
 
 #[cfg(target_os = "none")]
 mod machine {
@@ -422,7 +422,7 @@ mod machine {
     /// The NMI handler's part, with its frame's address: returns at once unless the last report is
     /// another processor's to make, and then never, but to end a section ([`unstopped`]).
     pub(crate) fn taken(frame: u64) {
-        #[cfg(origin_panic_boot)]
+        #[cfg(intuence_panic_boot)]
         deaf::taken(taken_by(frame));
         let claimed = CLAIMED.load(Ordering::SeqCst);
         if claimed == NOBODY {
@@ -445,7 +445,7 @@ mod machine {
     /// The panic boot's processors that answer no NMI: each stays in the handler of one it sent itself, and
     /// the processor takes no further one until that handler returns; and the one that fails as it starts. In
     /// no other build.
-    #[cfg(origin_panic_boot)]
+    #[cfg(intuence_panic_boot)]
     pub mod deaf {
         use core::sync::atomic::{AtomicU64, Ordering};
 
@@ -504,7 +504,7 @@ mod machine {
     }
 }
 
-#[cfg(all(target_os = "none", origin_panic_boot))]
+#[cfg(all(target_os = "none", intuence_panic_boot))]
 pub use machine::deaf;
 #[cfg(target_os = "none")]
 pub use machine::{Claim, ReportFailed, claim, failed, silent, unstopped};

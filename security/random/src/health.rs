@@ -5,7 +5,7 @@
 //! tests SP 800-90B requires run on raw noise, inside the processor. What runs here are further
 //! tests on what the instruction hands out, which the standard allows. They catch gross failure:
 //! a constant, a repeat, a value that comes round again, a bit that never moves. They cannot
-//! catch a source that looks random and is predictable. Origin claims no SP 800-90B conformance
+//! catch a source that looks random and is predictable. Intuence Operating System claims no SP 800-90B conformance
 //! (CLAUDE.md §59, decision item 149).
 //!
 //! **The tests, on 64-bit draws:**
@@ -15,7 +15,7 @@
 //! 2. Repetition count, cutoff 2: a draw equal to the one before it fails.
 //! 3. Adaptive proportion, a window of 512 draws, cutoff 2: the window's first draw coming again
 //!    inside the window fails.
-//! 4. Stuck bit, Origin's own: in each window of 512 draws every one of the 64 bit positions
+//! 4. Stuck bit, the system's own: in each window of 512 draws every one of the 64 bit positions
 //!    must take both values.
 //!
 //! A start-up test is 1,024 consecutive draws that pass all four: two whole windows.

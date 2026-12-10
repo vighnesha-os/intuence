@@ -10,7 +10,7 @@
 # the inputs, plays the AML interpreter's host and judges each run. The harness does not
 # depend on libFuzzer, so its own tests and the seed writer run under plain `cargo test`.
 [package]
-name = "origin-fuzz"
+name = "intuence-fuzz"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 publish = false
@@ -20,7 +20,7 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "=0.4.13"
-origin-fuzz-harness = { path = "harness" }
+intuence-fuzz-harness = { path = "harness" }
 
 [workspace]
 resolver = "3"
@@ -29,10 +29,10 @@ members = [".", "harness"]
 # As in the repository's workspace: hashing and signature verification dominate the
 # harness's own tests (`cargo test`), so they are optimized in test builds too. Fuzz builds
 # are release builds and are optimized throughout.
-[profile.dev.package.origin-crypto]
+[profile.dev.package.intuence-crypto]
 opt-level = 3
 
-[profile.dev.package.onbf-merkle]
+[profile.dev.package.vnbf-merkle]
 opt-level = 3
 
 # The control (ADR-0013's form): a planted crash behind a four-byte magic, which only coverage
@@ -52,38 +52,38 @@ test = false
 doc = false
 bench = false
 
-# ONBF (docs/spec/ONBF.md §13 item 3): the container as raw bytes, and as images the harness
+# VNBF (docs/spec/VNBF.md §13 item 3): the container as raw bytes, and as images the harness
 # writes from the fuzzer's choices with every digest sealed.
 [[bin]]
-name = "onbf_image"
-path = "targets/onbf_image.rs"
+name = "vnbf_image"
+path = "targets/vnbf_image.rs"
 test = false
 doc = false
 bench = false
 
 [[bin]]
-name = "onbf_image_built"
-path = "targets/onbf_image_built.rs"
+name = "vnbf_image_built"
+path = "targets/vnbf_image_built.rs"
 test = false
 doc = false
 bench = false
 
-# OCBOR-1 and the KRN manifest (ONBF §5).
+# VCBOR-1 and the KRN manifest (VNBF §5).
 [[bin]]
-name = "ocbor"
-path = "targets/ocbor.rs"
+name = "vcbor"
+path = "targets/vcbor.rs"
 test = false
 doc = false
 bench = false
 
 [[bin]]
-name = "ocbor_built"
-path = "targets/ocbor_built.rs"
+name = "vcbor_built"
+path = "targets/vcbor_built.rs"
 test = false
 doc = false
 bench = false
 
-# The signature block and its verifiers (ONBF §7.1).
+# The signature block and its verifiers (VNBF §7.1).
 [[bin]]
 name = "signature"
 path = "targets/signature.rs"

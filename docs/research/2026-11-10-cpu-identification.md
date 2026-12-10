@@ -53,7 +53,7 @@ AMD's cores before Zen used lower families still (0Fh to 16h). So "vendor AMD an
 
 Earlier ledgers (for example `2026-11-09-tsc-consistency.md`) record that no operating-system source was opened. On 2026-11-10, while answering the owner's question, Claude first read two Linux source files for their CPU tables: `arch/x86/include/asm/intel-family.h` and `arch/x86/kernel/cpu/amd.c`. That departs from the earlier method.
 
-Nothing from them is in Origin:
+Nothing from them is in Intuence Operating System:
 
 - The facts used are hardware identifiers, which this ledger now confirms from Intel and AMD.
 - Linux's own grouping of AMD model ranges into Zen 5 and Zen 6 is not used. The rule needs only "family 1Ah or higher".

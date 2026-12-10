@@ -53,7 +53,7 @@ use crate::pci::Address;
 use crate::reserved::{self, Reserved, Span};
 use crate::sync::SpinLock;
 use crate::vtd::{Access, IovaWindow};
-use origin_boot_info::MemoryRegion;
+use intuence_boot_info::MemoryRegion;
 
 use super::{
     Domain, DomainInfo, Fault, FaultKind, PAGE, Page, Regs, ReservedRange, Route, Source, Tables,
@@ -617,7 +617,7 @@ pub(super) fn init(
         Err(e) => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: IOMMU: the IVRS is invalid ({e:?}): IOMMU failed"
+                "intuence-kernel: IOMMU: the IVRS is invalid ({e:?}): IOMMU failed"
             );
             return false;
         }
@@ -625,7 +625,7 @@ pub(super) fn init(
     let units: Vec<_> = ivrs.units().collect();
     let _ = writeln!(
         com1,
-        "origin-kernel: IOMMU: IVRS revision {}, IVinfo {:#x} (EFR support {}, {}-bit physical and {}-bit virtual addresses, pre-boot DMA protection {}); {} IOMMU(s) in {} IVHD(s), {} memory definition(s)",
+        "intuence-kernel: IOMMU: IVRS revision {}, IVinfo {:#x} (EFR support {}, {}-bit physical and {}-bit virtual addresses, pre-boot DMA protection {}); {} IOMMU(s) in {} IVHD(s), {} memory definition(s)",
         ivrs.revision,
         ivrs.info,
         ivrs.efr_supported(),
@@ -639,7 +639,7 @@ pub(super) fn init(
     if units.is_empty() || units.len() > MAX_UNITS {
         let _ = writeln!(
             com1,
-            "origin-kernel: IOMMU: {} IOMMUs (1-{MAX_UNITS} supported): IOMMU failed",
+            "intuence-kernel: IOMMU: {} IOMMUs (1-{MAX_UNITS} supported): IOMMU failed",
             units.len()
         );
         return false;
@@ -709,7 +709,7 @@ pub(super) fn init(
         let entries = u.entries().count();
         let _ = write!(
             com1,
-            "origin-kernel: IOMMU: unit {i} at {:#x} (segment {}, IVHD type {:#x} of {}, IOMMU function {}, capability at {:#x}): {entries} device entr{} up to DeviceID {:#06x}",
+            "intuence-kernel: IOMMU: unit {i} at {:#x} (segment {}, IVHD type {:#x} of {}, IOMMU function {}, capability at {:#x}): {entries} device entr{} up to DeviceID {:#06x}",
             u.base,
             u.segment,
             u.kind,
@@ -734,7 +734,7 @@ pub(super) fn init(
         match probe(u) {
             Ok(p) => probes.push(p),
             Err(why) => {
-                let _ = writeln!(com1, "origin-kernel: IOMMU: unit {i}: {why}: IOMMU failed");
+                let _ = writeln!(com1, "intuence-kernel: IOMMU: unit {i}: {why}: IOMMU failed");
                 return false;
             }
         }
@@ -748,7 +748,7 @@ pub(super) fn init(
                 let f = n.features;
                 let _ = writeln!(
                     com1,
-                    "origin-kernel: IOMMU: unit {i}: AMD-Vi capability revision {}, IOTLB {}, not-present entries cached {}; EFR {:#x} (register {:#x}, IVRS image {}): x2APIC {}, guest APIC {}, INVALIDATE_IOMMU_ALL {}, {}-level host tables, performance counters {}; EFR2 {:#x}: {} interrupts per function",
+                    "intuence-kernel: IOMMU: unit {i}: AMD-Vi capability revision {}, IOTLB {}, not-present entries cached {}; EFR {:#x} (register {:#x}, IVRS image {}): x2APIC {}, guest APIC {}, INVALIDATE_IOMMU_ALL {}, {}-level host tables, performance counters {}; EFR2 {:#x}: {} interrupts per function",
                     n.capability.revision,
                     n.capability.iotlb,
                     n.capability.not_present_cached,
@@ -768,7 +768,7 @@ pub(super) fn init(
                 );
                 let _ = writeln!(
                     com1,
-                    "origin-kernel: IOMMU: unit {i}: device table of {} entries at {:#x}, every entry blocking DMA and fixed interrupts; command buffer and event log on (256 entries each); {}; translation on (control {:#x}, status {:#x}){}: every device's DMA is blocked until its driver attaches it; caches invalidated ({}); {} stale event(s) cleared",
+                    "intuence-kernel: IOMMU: unit {i}: device table of {} entries at {:#x}, every entry blocking DMA and fixed interrupts; command buffer and event log on (256 entries each); {}; translation on (control {:#x}, status {:#x}){}: every device's DMA is blocked until its driver attaches it; caches invalidated ({}); {} stale event(s) cleared",
                     n.entries,
                     n.table.phys,
                     if n.wide {
@@ -798,7 +798,7 @@ pub(super) fn init(
                 for u in &running {
                     u.disable();
                 }
-                let _ = writeln!(com1, "origin-kernel: IOMMU: unit {i}: {why}: IOMMU failed");
+                let _ = writeln!(com1, "intuence-kernel: IOMMU: unit {i}: {why}: IOMMU failed");
                 return false;
             }
         }
@@ -814,7 +814,7 @@ pub(super) fn init(
         }
         let _ = writeln!(
             com1,
-            "origin-kernel: IOMMU: a unit did not turn translation on: IOMMU failed"
+            "intuence-kernel: IOMMU: a unit did not turn translation on: IOMMU failed"
         );
         return false;
     }

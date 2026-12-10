@@ -585,12 +585,12 @@ mod tests {
     // ---------------------------------------------------------------- helper processes
 
     /// The settings a helper process reads from its environment.
-    const LOCK: &str = "ORIGIN_TURN_TEST_LOCK";
-    const MODE: &str = "ORIGIN_TURN_TEST_MODE";
-    const LABEL: &str = "ORIGIN_TURN_TEST_LABEL";
-    const HOLD_MS: &str = "ORIGIN_TURN_TEST_HOLD_MS";
-    const TURNS: &str = "ORIGIN_TURN_TEST_TURNS";
-    const PAUSE_MS: &str = "ORIGIN_TURN_TEST_PAUSE_MS";
+    const LOCK: &str = "INTUENCE_TURN_TEST_LOCK";
+    const MODE: &str = "INTUENCE_TURN_TEST_MODE";
+    const LABEL: &str = "INTUENCE_TURN_TEST_LABEL";
+    const HOLD_MS: &str = "INTUENCE_TURN_TEST_HOLD_MS";
+    const TURNS: &str = "INTUENCE_TURN_TEST_TURNS";
+    const PAUSE_MS: &str = "INTUENCE_TURN_TEST_PAUSE_MS";
 
     /// About how long one `cargo xtask` process takes to start on the development Mac, measured
     /// 2026-11-28 (0.25 to 0.28 s over six runs), and so about the least time an old waiter in a
@@ -955,14 +955,14 @@ mod tests {
     fn a_record_says_who_holds_the_lock_and_reads_back_the_same() {
         let holder = Holder {
             pid: Some(4242),
-            worktree: "/work/origin os".to_string(),
+            worktree: "/work/intuence os".to_string(),
             command: "boot-matrix".to_string(),
             started: Some(1_794_200_000),
         };
         assert_eq!(Holder::parse(&holder.record()), holder);
         assert_eq!(
             holder.describe(1_794_200_000 + 125),
-            "process 4242, `cargo xtask boot-matrix` in /work/origin os, since 2026-11-09 04:53:20 UTC (2 min ago)"
+            "process 4242, `cargo xtask boot-matrix` in /work/intuence os, since 2026-11-09 04:53:20 UTC (2 min ago)"
         );
         // A holder that has not written its record yet, or wrote half of it.
         assert_eq!(Holder::parse(""), Holder::default());

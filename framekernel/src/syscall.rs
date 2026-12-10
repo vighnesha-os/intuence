@@ -4,11 +4,11 @@
 //! - RAX is the call number and RDI, RSI, RDX, R10, R8, R9 the arguments. RAX returns `OK` or
 //!   a negative status; everything else goes through out pointers.
 //! - The call table, the decoding of the arguments and the statuses each call may return come
-//!   from `sdk/interfaces/origin.kernel.oidl`, through the generated crate `origin-syscalls`
+//!   from `sdk/interfaces/system.kernel.iface`, through the generated crate `intuence-syscalls`
 //!   (ADR-0011 N14). This module implements its `Calls` for [`Process`] and converts at that
-//!   boundary: the layers below keep `origin-abi`'s types.
+//!   boundary: the layers below keep `intuence-abi`'s types.
 //! - What a call asks of a handle, its rights and object type, is declared in the definition
-//!   and enforced by the handle table (`docs/spec/OIDL.md` §6): the decoder carries it here,
+//!   and enforced by the handle table (`docs/spec/VIDL.md` §6): the decoder carries it here,
 //!   and [`need`] hands it to the lookup, so there is no second list of rights.
 //! - A call runs with interrupts on, on its thread's kernel stack, so a long copy or close
 //!   stays preemptible and shootdowns are served; every kernel lock it takes disables them
@@ -19,12 +19,12 @@
 //!   check and its use.
 //! - A call that would fail leaves the process and its objects as they were. Pointers are
 //!   checked before anything is consumed, so a bad out pointer does not lose a message.
-//! - A call is accepted only from where its process may make it (P4, ONBF §6.1, "syscall-origin
+//! - A call is accepted only from where its process may make it (P4, VNBF §6.1, "syscall-origin
 //!   pinning"), which is fixed when the process is made (ADR-0011 Amendment 2, L8):
 //!   - **A process pinned per call** (ADR-0005 B2), which is every process
 //!     `launch::load_program` makes for a program: each call number only from the address of that number's own
-//!     `syscall` instruction in `origin.core`. The check is `rip − 2 == base + offset(number)`:
-//!     the base is where `origin.core` was mapped into the process, recorded then, and the
+//!     `syscall` instruction in `system.core`. The check is `rip − 2 == base + offset(number)`:
+//!     the base is where `system.core` was mapped into the process, recorded then, and the
 //!     offsets are the linked image's, read from it by the build (L7). It is the generated
 //!     `pinned`, a `match` on the number whose arms compare, like the dispatcher's, with no
 //!     table indexed by the number or by the address (ADR-0017 Z9, Z10); the return address is
@@ -32,7 +32,7 @@
 //!     through `pin_verdict`, which the image gate reads as compiled. A call that fails it, a number no stub has among them,
 //!     gets no status: the thread stops as a faulting thread does, and its ending records the
 //!     number and the address (Amendment 8, G1). No correct program can make such a call: only
-//!     code outside `origin.core`, or a jump into a stub past the load of its number, can.
+//!     code outside `system.core`, or a jump into a stub past the load of its number, can.
 //!   - **One of the kernel's own proof processes**: any `syscall` inside the range its creator
 //!     named (A6), and `access_denied` from outside it.
 #![forbid(unsafe_code)]
@@ -44,15 +44,15 @@ use crate::handles::Need;
 use crate::sealed::{self, PAGE_FAULT, Served, Touch};
 use crate::usercopy::{UserAccess, UserRange};
 use core::sync::atomic::{AtomicU64, Ordering};
-use origin_abi::{Error, Handle};
-use origin_frame::display::PixelOrder;
-use origin_frame::nospec;
-use origin_frame::once::SetOnce;
-use origin_frame::sync::ports::{Kind, Packet};
-use origin_frame::trap::{SyscallOutcome, UserFault};
-use origin_syscalls::oidl_rt as rt;
-use origin_syscalls::origin_kernel::kernel::server;
-use origin_syscalls::origin_kernel::types as oidl;
+use intuence_abi::{Error, Handle};
+use intuence_frame::display::PixelOrder;
+use intuence_frame::nospec;
+use intuence_frame::once::SetOnce;
+use intuence_frame::sync::ports::{Kind, Packet};
+use intuence_frame::trap::{SyscallOutcome, UserFault};
+use intuence_syscalls::vidl_rt as rt;
+use intuence_syscalls::system_kernel::kernel::server;
+use intuence_syscalls::system_kernel::types as vidl;
 
 use crate::channel::Identity;
 use crate::console::Console;
@@ -62,16 +62,16 @@ use crate::memory_object::{self, MemoryObject};
 use crate::pin::{self, CallOrigin, Verdict};
 use crate::process::{Account, Ending, UserContext};
 use crate::{cpu, ipc, port, sched, time};
-use origin_frame::objref::ObjectRef;
+use intuence_frame::objref::ObjectRef;
 
 /// The most handles in one message, as a length.
-const MAX_HANDLES: usize = oidl::MAX_MESSAGE_HANDLES as usize;
+const MAX_HANDLES: usize = vidl::MAX_MESSAGE_HANDLES as usize;
 /// Bytes of one handle in user memory.
 const HANDLE_BYTES: usize = <rt::Handle as rt::Fixed>::SIZE;
 /// Bytes of one received handle's record in user memory (ADR-0005 B3).
-const RECORD_BYTES: usize = <oidl::ReceivedHandle as rt::Fixed>::SIZE;
+const RECORD_BYTES: usize = <vidl::ReceivedHandle as rt::Fixed>::SIZE;
 /// Bytes of one port packet in user memory (ADR-0005 Amendment 7, F1).
-const PACKET_BYTES: usize = <oidl::PortPacket as rt::Fixed>::SIZE;
+const PACKET_BYTES: usize = <vidl::PortPacket as rt::Fixed>::SIZE;
 
 /// Runs one system call from ring 3: the number, its six arguments, and the address after
 /// the `syscall` instruction. Interrupts are off on entry and on return.
@@ -83,7 +83,7 @@ pub(crate) fn run(call: u64, args: [u64; 6], rip: u64) -> SyscallOutcome {
     };
     match pin_verdict(caller.process.call_origin(), call, rip) {
         Verdict::Accept => {}
-        Verdict::Deny => return SyscallOutcome::Status(oidl::Error::AccessDenied.raw()),
+        Verdict::Deny => return SyscallOutcome::Status(vidl::Error::AccessDenied.raw()),
         Verdict::Stop { address } => return refused(&caller, call, address),
     }
     cpu::enable_interrupts();
@@ -103,7 +103,7 @@ pub(crate) fn run(call: u64, args: [u64; 6], rip: u64) -> SyscallOutcome {
     outcome
 }
 
-/// The pin's decision for this kernel's own `origin.core`: [`pin::judge`] with the offsets the
+/// The pin's decision for this kernel's own `system.core`: [`pin::judge`] with the offsets the
 /// kernel carries. Never inlined, so that the pin is one function of its own in the image, which
 /// `cargo xtask check`'s image gate reads: each offset the immediate of a comparison there, no
 /// indirect jump, no memory operand indexed by a register (the independent review of
@@ -211,9 +211,9 @@ const fn need(handle: rt::HandleArg) -> Need {
 
 /// The kernel's side of the generated interface: each call on behalf of this thread.
 impl server::Calls for UserContext {
-    fn holds(&self, capability: oidl::Capability) -> bool {
+    fn holds(&self, capability: vidl::Capability) -> bool {
         match capability {
-            oidl::Capability::KernelDebug => self.process.debug_calls(),
+            vidl::Capability::KernelDebug => self.process.debug_calls(),
             // A permission this kernel does not know is not held.
             _ => false,
         }
@@ -241,7 +241,7 @@ impl server::Calls for UserContext {
     fn handle_duplicate(
         &self,
         handle: rt::HandleArg,
-        rights: oidl::Rights,
+        rights: vidl::Rights,
         new_handle: rt::UserRef<rt::Handle>,
     ) -> Result<(), server::HandleDuplicateError> {
         handle_duplicate(self, handle, rights, new_handle)
@@ -269,8 +269,8 @@ impl server::Calls for UserContext {
         &self,
         end: rt::HandleArg,
         bytes: rt::UserBuffer<u8>,
-        handles: rt::UserBuffer<oidl::ReceivedHandle>,
-        sizes: rt::UserRef<oidl::ReadSizes>,
+        handles: rt::UserBuffer<vidl::ReceivedHandle>,
+        sizes: rt::UserRef<vidl::ReadSizes>,
     ) -> Result<(), server::ChannelReadError> {
         channel_read(self, end, bytes, handles, sizes)
             .map_err(declared(server::ChannelReadError::InvalidArgs))
@@ -279,9 +279,9 @@ impl server::Calls for UserContext {
     fn wait_one(
         &self,
         handle: rt::HandleArg,
-        signals: oidl::Signals,
+        signals: vidl::Signals,
         deadline: u64,
-        observed: rt::UserRef<oidl::Signals>,
+        observed: rt::UserRef<vidl::Signals>,
     ) -> Result<(), server::WaitOneError> {
         wait_one(self, handle, signals, deadline, observed)
             .map_err(declared(server::WaitOneError::InvalidArgs))
@@ -289,7 +289,7 @@ impl server::Calls for UserContext {
 
     fn memory_object_create(
         &self,
-        request: rt::UserRef<oidl::ObjectRequest>,
+        request: rt::UserRef<vidl::ObjectRequest>,
         object: rt::UserRef<rt::Handle>,
     ) -> Result<(), server::MemoryObjectCreateError> {
         memory_object_create(self, request, object)
@@ -300,7 +300,7 @@ impl server::Calls for UserContext {
         &self,
         process: rt::HandleArg,
         object: rt::HandleArg,
-        request: rt::UserRef<oidl::MapRequest>,
+        request: rt::UserRef<vidl::MapRequest>,
         address: rt::UserRef<u64>,
     ) -> Result<(), server::MemoryMapError> {
         memory_map(self, process, object, request, address)
@@ -323,7 +323,7 @@ impl server::Calls for UserContext {
         process: rt::HandleArg,
         address: u64,
         length: u64,
-        access: oidl::MapAccess,
+        access: vidl::MapAccess,
     ) -> Result<(), server::MemoryProtectError> {
         memory_object::process_of(&self.process, process.value(), need(process))
             .and_then(|target| {
@@ -334,15 +334,15 @@ impl server::Calls for UserContext {
 
     fn event_create(&self, event: rt::UserRef<rt::Handle>) -> Result<(), server::EventCreateError> {
         let make = |account: &ObjectRef<Account>| Event::create(account).map(ipc::Object::Event);
-        create_one(self, event, make, oidl::EVENT_RIGHTS.bits())
+        create_one(self, event, make, vidl::EVENT_RIGHTS.bits())
             .map_err(declared(server::EventCreateError::NoMemory))
     }
 
     fn object_signal(
         &self,
         object: rt::HandleArg,
-        clear: oidl::Signals,
-        set: oidl::Signals,
+        clear: vidl::Signals,
+        set: vidl::Signals,
     ) -> Result<(), server::ObjectSignalError> {
         event::event_of(&self.process.handles, object.value(), need(object))
             .and_then(|event| event.signal(clear.bits(), set.bits()))
@@ -351,7 +351,7 @@ impl server::Calls for UserContext {
 
     fn port_create(&self, port: rt::UserRef<rt::Handle>) -> Result<(), server::PortCreateError> {
         let make = |account: &ObjectRef<Account>| port::create(account).map(ipc::Object::Port);
-        create_one(self, port, make, oidl::PORT_RIGHTS.bits())
+        create_one(self, port, make, vidl::PORT_RIGHTS.bits())
             .map_err(declared(server::PortCreateError::NoMemory))
     }
 
@@ -360,7 +360,7 @@ impl server::Calls for UserContext {
         port: rt::HandleArg,
         object: rt::HandleArg,
         key: u64,
-        signals: oidl::Signals,
+        signals: vidl::Signals,
     ) -> Result<(), server::ObjectWaitAsyncError> {
         let process = &self.process;
         port::bind(
@@ -379,7 +379,7 @@ impl server::Calls for UserContext {
         &self,
         port: rt::HandleArg,
         deadline: u64,
-        packet: rt::UserRef<oidl::PortPacket>,
+        packet: rt::UserRef<vidl::PortPacket>,
     ) -> Result<(), server::PortWaitError> {
         port_wait(self, port, deadline, packet).map_err(declared(server::PortWaitError::BadHandle))
     }
@@ -408,7 +408,7 @@ impl server::Calls for UserContext {
     fn display_info(
         &self,
         display: rt::HandleArg,
-        info: rt::UserRef<oidl::DisplayInfo>,
+        info: rt::UserRef<vidl::DisplayInfo>,
     ) -> Result<(), server::DisplayInfoError> {
         display_info(self, display, info).map_err(declared(server::DisplayInfoError::InvalidArgs))
     }
@@ -416,8 +416,8 @@ impl server::Calls for UserContext {
     fn keyboard_read(
         &self,
         keyboard: rt::HandleArg,
-        events: rt::UserBuffer<oidl::KeyEvent>,
-        sizes: rt::UserRef<oidl::KeyboardReadSizes>,
+        events: rt::UserBuffer<vidl::KeyEvent>,
+        sizes: rt::UserRef<vidl::KeyboardReadSizes>,
     ) -> Result<(), server::KeyboardReadError> {
         keyboard_read(self, keyboard, events, sizes)
             .map_err(declared(server::KeyboardReadError::InvalidArgs))
@@ -483,8 +483,8 @@ fn copy_out_handles(p: &UserContext, addr: u64, values: &[Handle]) -> Result<(),
 
 /// Writes a `received_handle` record for each of `received` to the caller's memory at `addr`
 /// (ADR-0005 B3): each field little-endian at its offset in the definition. The table holds
-/// only object types and rights the definition declares (`origin-abi`'s values are the
-/// definition's, which `origin-syscalls` tests), so the reader accepts every record.
+/// only object types and rights the definition declares (`intuence-abi`'s values are the
+/// definition's, which `intuence-syscalls` tests), so the reader accepts every record.
 fn copy_out_records(p: &UserContext, addr: u64, received: &[ipc::Received]) -> Result<(), Error> {
     let mut bytes = [0; RECORD_BYTES * MAX_HANDLES];
     let dst = bytes
@@ -492,11 +492,11 @@ fn copy_out_records(p: &UserContext, addr: u64, received: &[ipc::Received]) -> R
         .ok_or(Error::InvalidArgs)?;
     let (records, _) = dst.as_chunks_mut::<RECORD_BYTES>();
     for (record, r) in records.iter_mut().zip(received) {
-        rt::put_field(record, oidl::ReceivedHandle::HANDLE_AT, r.handle)
+        rt::put_field(record, vidl::ReceivedHandle::HANDLE_AT, r.handle)
             .map_err(|_| Error::InvalidArgs)?;
         let fields = [
-            (oidl::ReceivedHandle::OBJECT_TYPE_AT, r.object_type),
-            (oidl::ReceivedHandle::RIGHTS_AT, r.rights),
+            (vidl::ReceivedHandle::OBJECT_TYPE_AT, r.object_type),
+            (vidl::ReceivedHandle::RIGHTS_AT, r.rights),
         ];
         for (at, value) in fields {
             rt::put_field(record, at, value).map_err(|_| Error::InvalidArgs)?;
@@ -515,14 +515,14 @@ fn zeroed(len: usize) -> Result<Vec<u8>, Error> {
 
 /// `debug_write`: one console line, developer builds only.
 fn debug_write(p: &UserContext, text: rt::UserSlice<u8>) -> Result<(), Error> {
-    let mut bytes = [0u8; oidl::DEBUG_WRITE_MAX as usize];
+    let mut bytes = [0u8; vidl::DEBUG_WRITE_MAX as usize];
     // The count is a program's, and sizes a copy into this buffer: `nospec` keeps it within
     // the buffer on a wrongly guessed path too (ADR-0017 Z9).
     let count = nospec::length(text.count(), bytes.len()).ok_or(Error::InvalidArgs)?;
     let dst = bytes.get_mut(..count).ok_or(Error::InvalidArgs)?;
     copy_in(p, dst, text.addr())?;
     let mut line = Console::new();
-    let _ = line.write_str("origin-kernel: user mode: write: ");
+    let _ = line.write_str("intuence-kernel: user mode: write: ");
     for &b in dst.iter() {
         let c = if (0x20..0x7F).contains(&b) {
             b as char
@@ -539,7 +539,7 @@ fn debug_write(p: &UserContext, text: rt::UserSlice<u8>) -> Result<(), Error> {
 fn handle_duplicate(
     p: &UserContext,
     handle: rt::HandleArg,
-    rights: oidl::Rights,
+    rights: vidl::Rights,
     new_handle: rt::UserRef<rt::Handle>,
 ) -> Result<(), Error> {
     checked(p, new_handle.addr(), HANDLE_BYTES as u64, UserAccess::Write)?;
@@ -555,7 +555,7 @@ fn channel_create(p: &UserContext, ends: rt::UserRef<[rt::Handle; 2]>) -> Result
     checked(p, ends.addr(), 2 * HANDLE_BYTES as u64, UserAccess::Write)?;
     let process = &p.process;
     let (first, second) = ipc::create_channel(&process.account)?;
-    let rights = oidl::CHANNEL_RIGHTS.bits();
+    let rights = vidl::CHANNEL_RIGHTS.bits();
     let a = process.grant(ipc::Object::Channel(first), rights)?;
     let b = match process.grant(ipc::Object::Channel(second), rights) {
         Ok(b) => b,
@@ -615,20 +615,20 @@ fn channel_read(
     p: &UserContext,
     end: rt::HandleArg,
     bytes: rt::UserBuffer<u8>,
-    handles: rt::UserBuffer<oidl::ReceivedHandle>,
-    out_sizes: rt::UserRef<oidl::ReadSizes>,
+    handles: rt::UserBuffer<vidl::ReceivedHandle>,
+    out_sizes: rt::UserRef<vidl::ReadSizes>,
 ) -> Result<(), Error> {
     // The out pointers are checked before a message is taken: a bad one leaves it queued. The
     // handles' room is whole records (B3).
     checked(p, bytes.addr(), bytes.byte_len(), UserAccess::Write)?;
     checked(p, handles.addr(), handles.byte_len(), UserAccess::Write)?;
     let size = read_u32(p, out_sizes.addr())?;
-    if !oidl::ReadSizes::accepts_result_size(size) {
+    if !vidl::ReadSizes::accepts_result_size(size) {
         return Err(Error::InvalidArgs);
     }
     // The fields the caller knows, and never its own `size`.
-    let limit = oidl::ReadSizes::writable(size);
-    let first = oidl::ReadSizes::BYTES_AT;
+    let limit = vidl::ReadSizes::writable(size);
+    let first = vidl::ReadSizes::BYTES_AT;
     let sizes_to = out_sizes
         .addr()
         .checked_add(first as u64)
@@ -642,8 +642,8 @@ fn channel_read(
     // The counts and the writer (B1, C2), as far as the caller's `size` reaches: a caller
     // that gives the first version's 12 gets the counts and nothing past them.
     let sizes = |p: &UserContext, byte_count: usize, handle_count: usize, sender: Identity| {
-        let mut fields = [0; oidl::ReadSizes::SIZE as usize];
-        let reported = oidl::ReadSizes {
+        let mut fields = [0; vidl::ReadSizes::SIZE as usize];
+        let reported = vidl::ReadSizes {
             bytes: byte_count as u32,
             handles: handle_count as u32,
             sender_process: Some(sender.process),
@@ -692,7 +692,7 @@ fn channel_read(
     }
 }
 
-/// Copies a sized struct a call reads (OIDL §5.3, ADR-0005 P4): its `size` is read once and must
+/// Copies a sized struct a call reads (VIDL §5.3, ADR-0005 P4): its `size` is read once and must
 /// be a version this kernel knows, which `accepts` says; then exactly that many bytes are copied,
 /// once, into `bytes`, to be decoded from the copy. Returns the size.
 fn copy_request(
@@ -716,25 +716,25 @@ fn copy_request(
 /// `memory_object_create` (C7): the out pointer is checked first, so a bad one costs nothing.
 fn memory_object_create(
     p: &UserContext,
-    request: rt::UserRef<oidl::ObjectRequest>,
+    request: rt::UserRef<vidl::ObjectRequest>,
     object: rt::UserRef<rt::Handle>,
 ) -> Result<(), Error> {
     checked(p, object.addr(), HANDLE_BYTES as u64, UserAccess::Write)?;
-    let mut bytes = [0; oidl::ObjectRequest::SIZE as usize];
+    let mut bytes = [0; vidl::ObjectRequest::SIZE as usize];
     let size = copy_request(
         p,
         request.addr(),
-        oidl::ObjectRequest::accepts_param_size,
+        vidl::ObjectRequest::accepts_param_size,
         &mut bytes,
     )?;
-    let asked = oidl::ObjectRequest::decode(&bytes, size, oidl::VERSION.1)
+    let asked = vidl::ObjectRequest::decode(&bytes, size, vidl::VERSION.1)
         .map_err(|_| Error::InvalidArgs)?;
     let length = asked.length.ok_or(Error::InvalidArgs)?;
     let made = MemoryObject::create(&p.process.account, length)?;
     let made = ObjectRef::try_new(made).map_err(|_| Error::NoMemory)?;
     let handle = p
         .process
-        .grant(ipc::Object::Memory(made), oidl::MEMORY_OBJECT_RIGHTS.bits())?;
+        .grant(ipc::Object::Memory(made), vidl::MEMORY_OBJECT_RIGHTS.bits())?;
     copy_out(p, object.addr(), &handle.to_le_bytes()).inspect_err(|_| {
         let _ = ipc::handle_close(&p.process, handle, Need::NOTHING);
     })
@@ -746,19 +746,19 @@ fn memory_map(
     p: &UserContext,
     process: rt::HandleArg,
     object: rt::HandleArg,
-    request: rt::UserRef<oidl::MapRequest>,
+    request: rt::UserRef<vidl::MapRequest>,
     address: rt::UserRef<u64>,
 ) -> Result<(), Error> {
     checked(p, address.addr(), 8, UserAccess::Write)?;
-    let mut bytes = [0; oidl::MapRequest::SIZE as usize];
+    let mut bytes = [0; vidl::MapRequest::SIZE as usize];
     let size = copy_request(
         p,
         request.addr(),
-        oidl::MapRequest::accepts_param_size,
+        vidl::MapRequest::accepts_param_size,
         &mut bytes,
     )?;
     let asked =
-        oidl::MapRequest::decode(&bytes, size, oidl::VERSION.1).map_err(|_| Error::InvalidArgs)?;
+        vidl::MapRequest::decode(&bytes, size, vidl::VERSION.1).map_err(|_| Error::InvalidArgs)?;
     let request = Request {
         access: asked.access.ok_or(Error::InvalidArgs)?.bits(),
         flags: asked.flags.ok_or(Error::InvalidArgs)?.bits(),
@@ -771,7 +771,7 @@ fn memory_map(
     // The pointer was checked above; only the caller's own space changing under the call can
     // make this write fail. The map then takes the mapping back, which nothing else could
     // touch before its address was written, and fails with the write's error: a result is
-    // written only by a call that succeeds (OIDL `@also_on`).
+    // written only by a call that succeeds (VIDL `@also_on`).
     let tell = |at: u64| copy_out(p, address.addr(), &at.to_le_bytes());
     memory_object::map(&p.process, &target, &object, held, &request, &tell).map(|_| ())
 }
@@ -782,30 +782,30 @@ fn memory_map(
 fn display_info(
     p: &UserContext,
     display: rt::HandleArg,
-    info: rt::UserRef<oidl::DisplayInfo>,
+    info: rt::UserRef<vidl::DisplayInfo>,
 ) -> Result<(), Error> {
     let size = read_u32(p, info.addr())?;
-    if !oidl::DisplayInfo::accepts_result_size(size) {
+    if !vidl::DisplayInfo::accepts_result_size(size) {
         return Err(Error::InvalidArgs);
     }
     // The fields the caller knows, and never its own `size`, as `channel_read` does.
-    let limit = oidl::DisplayInfo::writable(size);
-    let first = oidl::DisplayInfo::WIDTH_AT;
+    let limit = vidl::DisplayInfo::writable(size);
+    let first = vidl::DisplayInfo::WIDTH_AT;
     let to = info.addr().checked_add(first as u64).ok_or(Error::Fault)?;
     checked(p, to, u64::from(limit) - first as u64, UserAccess::Write)?;
     let (object, _) = memory_object::object_of(&p.process, display.value(), need(display))?;
     let memory = object.display_memory().ok_or(Error::WrongType)?;
-    let reported = oidl::DisplayInfo {
+    let reported = vidl::DisplayInfo {
         width: Some(memory.width()),
         height: Some(memory.height()),
         stride: Some(memory.stride()),
         format: Some(match memory.order() {
-            PixelOrder::Bgrx => oidl::PixelFormat::Bgrx,
-            PixelOrder::Rgbx => oidl::PixelFormat::Rgbx,
+            PixelOrder::Bgrx => vidl::PixelFormat::Bgrx,
+            PixelOrder::Rgbx => vidl::PixelFormat::Rgbx,
         }),
         length: Some(memory.bytes()),
     };
-    let mut fields = [0; oidl::DisplayInfo::SIZE as usize];
+    let mut fields = [0; vidl::DisplayInfo::SIZE as usize];
     reported
         .encode_fields(&mut fields, limit)
         .map_err(|_| Error::Fault)?;
@@ -815,8 +815,8 @@ fn display_info(
 }
 
 /// The decoder clamps `keyboard_read`'s capacity to `keyboard_read_max`, as it does every result
-/// vector's (OIDL.md §10), and the core's queue holds no more: one bound for both.
-const _: () = assert!(crate::keyboard::CAPACITY == oidl::KEYBOARD_READ_MAX as usize);
+/// vector's (VIDL.md §10), and the core's queue holds no more: one bound for both.
+const _: () = assert!(crate::keyboard::CAPACITY == vidl::KEYBOARD_READ_MAX as usize);
 
 /// `keyboard_read` (ADR-0022 I1): the capacity and the out pointers are checked first. The decoder
 /// has clamped the capacity to `keyboard_read_max`, so only 0 is refused here (TASKS item 289's U2).
@@ -827,8 +827,8 @@ const _: () = assert!(crate::keyboard::CAPACITY == oidl::KEYBOARD_READ_MAX as us
 fn keyboard_read(
     p: &UserContext,
     keyboard: rt::HandleArg,
-    events: rt::UserBuffer<oidl::KeyEvent>,
-    out_sizes: rt::UserRef<oidl::KeyboardReadSizes>,
+    events: rt::UserBuffer<vidl::KeyEvent>,
+    out_sizes: rt::UserRef<vidl::KeyboardReadSizes>,
 ) -> Result<(), Error> {
     use crate::keyboard::{CAPACITY, EVENT_BYTES, Event as Key, Kind as KeyKind};
     let capacity = events.capacity();
@@ -837,12 +837,12 @@ fn keyboard_read(
     }
     checked(p, events.addr(), events.byte_len(), UserAccess::Write)?;
     let size = read_u32(p, out_sizes.addr())?;
-    if !oidl::KeyboardReadSizes::accepts_result_size(size) {
+    if !vidl::KeyboardReadSizes::accepts_result_size(size) {
         return Err(Error::InvalidArgs);
     }
     // The fields the caller knows, and never its own `size`, as `channel_read` does.
-    let limit = oidl::KeyboardReadSizes::writable(size);
-    let first = oidl::KeyboardReadSizes::EVENTS_AT;
+    let limit = vidl::KeyboardReadSizes::writable(size);
+    let first = vidl::KeyboardReadSizes::EVENTS_AT;
     let sizes_to = out_sizes
         .addr()
         .checked_add(first as u64)
@@ -869,8 +869,8 @@ fn keyboard_read(
         *chunk = event.to_bytes();
     }
     copy_out(p, events.addr(), filled)?;
-    let mut fields = [0; oidl::KeyboardReadSizes::SIZE as usize];
-    oidl::KeyboardReadSizes {
+    let mut fields = [0; vidl::KeyboardReadSizes::SIZE as usize];
+    vidl::KeyboardReadSizes {
         events: Some(n as u32),
     }
     .encode_fields(&mut fields, limit)
@@ -904,7 +904,7 @@ fn port_wait(
     p: &UserContext,
     port: rt::HandleArg,
     deadline: u64,
-    packet: rt::UserRef<oidl::PortPacket>,
+    packet: rt::UserRef<vidl::PortPacket>,
 ) -> Result<(), Error> {
     checked(p, packet.addr(), PACKET_BYTES as u64, UserAccess::Write)?;
     let taken = port::wait(
@@ -922,14 +922,14 @@ fn port_wait(
 /// reference and no address (C9).
 fn copy_out_packet(p: &UserContext, addr: u64, packet: &Packet) -> Result<(), Error> {
     let kind = match packet.kind {
-        Kind::Signal => oidl::PacketKind::Signal,
-        Kind::Canceled => oidl::PacketKind::Canceled,
+        Kind::Signal => vidl::PacketKind::Signal,
+        Kind::Canceled => vidl::PacketKind::Canceled,
     };
     let mut bytes = [0; PACKET_BYTES];
-    rt::put_field(&mut bytes, oidl::PortPacket::KEY_AT, packet.key)
-        .and_then(|()| rt::put_field(&mut bytes, oidl::PortPacket::KIND_AT, kind.raw()))
-        .and_then(|()| rt::put_field(&mut bytes, oidl::PortPacket::TRIGGER_AT, packet.trigger))
-        .and_then(|()| rt::put_field(&mut bytes, oidl::PortPacket::OBSERVED_AT, packet.observed))
+    rt::put_field(&mut bytes, vidl::PortPacket::KEY_AT, packet.key)
+        .and_then(|()| rt::put_field(&mut bytes, vidl::PortPacket::KIND_AT, kind.raw()))
+        .and_then(|()| rt::put_field(&mut bytes, vidl::PortPacket::TRIGGER_AT, packet.trigger))
+        .and_then(|()| rt::put_field(&mut bytes, vidl::PortPacket::OBSERVED_AT, packet.observed))
         .map_err(|_| Error::Fault)?;
     copy_out(p, addr, &bytes)
 }
@@ -938,9 +938,9 @@ fn copy_out_packet(p: &UserContext, addr: u64, packet: &Packet) -> Result<(), Er
 fn wait_one(
     p: &UserContext,
     handle: rt::HandleArg,
-    signals: oidl::Signals,
+    signals: vidl::Signals,
     deadline: u64,
-    observed: rt::UserRef<oidl::Signals>,
+    observed: rt::UserRef<vidl::Signals>,
 ) -> Result<(), Error> {
     // Checked before waiting, so a bad pointer fails at once.
     checked(p, observed.addr(), 4, UserAccess::Write)?;

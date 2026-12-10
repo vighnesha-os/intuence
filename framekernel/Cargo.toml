@@ -13,7 +13,7 @@ path = "src/lib.rs"
 
 # The kernel image: its link root, which holds `_start` and so sits in the framework's directory
 # (ADR-0011 N6). Build it only for x86_64-unknown-none; `.cargo/config.toml` holds the link
-# arguments that give it the ELF shape `onbf-pack` accepts. This package has no build script,
+# arguments that give it the ELF shape `vnbf-pack` accepts. This package has no build script,
 # and `cargo xtask check` fails if it gets one (TASKS item 44).
 [[bin]]
 name = "framekernel"
@@ -22,31 +22,31 @@ test = false
 bench = false
 
 [dependencies]
-origin-spcr.workspace = true
-origin-abi = { path = "../runtime/abi" }
+intuence-spcr.workspace = true
+intuence-abi = { path = "../runtime/abi" }
 # ACPI 6.6's system description tables, checked whole by the boot's census of them (ADR-0019 A6,
 # area A; TASKS item 62).
-origin-acpi-tables.workspace = true
+intuence-acpi-tables.workspace = true
 # The AML interpreter, run at boot against a host that refuses all hardware (ADR-0019 A3; TASKS
 # item 63, step B3: the "AML interpreter" proof).
-origin-aml.workspace = true
-origin-boot-info.workspace = true
+intuence-aml.workspace = true
+intuence-boot-info.workspace = true
 # The Code Integrity Table computes each verified image's root from its page hashes (ADR-0002
 # Amendment 8, F4; TASKS item 245).
-onbf-merkle.workspace = true
+vnbf-merkle.workspace = true
 # The service directory's generated client and stub: the directory boot proof makes its ring-3
 # programs' messages with them (ipc_proof/directory.rs).
-origin-directory = { path = "../sdk/directory" }
-origin-frame = { path = "frame" }
-origin-paging = { path = "paging" }
-origin-rendering = { path = "../ui/rendering" }
-origin-syscalls = { path = "syscalls" }
-origin-version.workspace = true
+intuence-directory = { path = "../sdk/directory" }
+intuence-frame = { path = "frame" }
+intuence-paging = { path = "paging" }
+intuence-rendering = { path = "../ui/rendering" }
+intuence-syscalls = { path = "syscalls" }
+intuence-version.workspace = true
 
 [dev-dependencies]
 # The US layout above the kernel, so the decoder's tests can type from end to end (TASKS item 289,
 # K1). Host tests only: the kernel itself never makes a character (ADR-0022 I3).
-origin-keys = { path = "../runtime/keys" }
+intuence-keys = { path = "../runtime/keys" }
 
 [lints]
 workspace = true

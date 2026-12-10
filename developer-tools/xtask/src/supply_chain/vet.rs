@@ -1,5 +1,5 @@
 //! `cargo xtask vet`: cargo-vet over every lock file in the tree, with audits imported from five
-//! organisations and none in ORIGINS' name, and its negative controls (owner item 422; CLAUDE.md
+//! organisations and none in the system's name, and its negative controls (owner item 422; CLAUDE.md
 //! §4, §5 and §60; TASKS item 214).
 //!
 //! - **What is checked.** The three workspaces of [`Workspace`], each against its own store under
@@ -83,10 +83,10 @@ pub(crate) const IMPORTS: &[(&str, &str)] = &[
 const CRITERIA: &str = "safe-to-run";
 /// What each exemption says (Q5): an exemption is not an audit.
 pub(crate) const EXEMPTION_NOTE: &str =
-    "TASKS item 214: no imported audit covers it; not audited by ORIGINS";
+    "TASKS item 214: no imported audit covers it; not audited by Intuence Operating System";
 /// The fuzzers' first-party crates: their dependencies are normal ones, which cargo-vet holds to
 /// `safe-to-deploy` unless a policy says otherwise.
-const FUZZ_POLICIES: &[&str] = &["origin-fuzz", "origin-fuzz-harness"];
+const FUZZ_POLICIES: &[&str] = &["intuence-fuzz", "intuence-fuzz-harness"];
 
 /// The source crates.io's packages have in a lock.
 const CRATES_IO: &str = "registry+https://github.com/rust-lang/crates.io-index";
@@ -311,7 +311,7 @@ const CONTROLS: &[Control] = &[
         plant: Plant::Tree {
             file: MEMBER,
             from: MEMBER_LINE,
-            to: "origin-crypto.workspace = true\nsmallvec = \"=0.6.13\"\n",
+            to: "intuence-crypto.workspace = true\nsmallvec = \"=0.6.13\"\n",
         },
         expect: Expect::Unvetted("smallvec 0.6.13"),
     },
@@ -669,7 +669,7 @@ pub(crate) fn run(propose: bool) -> Result {
         });
     }
     finish(
-        "cargo-vet: audits imported, none in ORIGINS' name",
+        "cargo-vet: audits imported, none in the system's name",
         &lines,
         &places.reports,
     )
@@ -988,7 +988,7 @@ fn delta_bases(imports_lock: &str) -> BTreeSet<(String, String)> {
 }
 
 /// What is wrong with a store's `audits.toml`: anything but its empty `[audits]` table. No audit,
-/// wildcard audit, trust entry or criterion stands in ORIGINS' name (item 422 (4), Q5).
+/// wildcard audit, trust entry or criterion stands in the system's name (item 422 (4), Q5).
 fn audits_problems(workspace: Workspace, audits: &str) -> Vec<String> {
     let tables = tables(audits);
     let only_audits = tables.len() == 2
@@ -1000,7 +1000,7 @@ fn audits_problems(workspace: Workspace, audits: &str) -> Vec<String> {
     } else {
         vec![format!(
             "{}/audits.toml holds more than an empty `[audits]`: no audit, wildcard audit, trust \
-             entry or criterion stands in ORIGINS' name until a person audits (item 422 (4))",
+             entry or criterion stands in the system's name until a person audits (item 422 (4))",
             store(workspace)
         )]
     }
@@ -1193,7 +1193,7 @@ const PROPOSE_CHECK: &str = "      - name: Regenerate each store from the import
 const JOB_SETUP: &str = "    runs-on: ubuntu-24.04\n    timeout-minutes: 30\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          persist-credentials: false\n      - name: Install the pinned Rust toolchain\n        run: bash .github/ci/install-rust.sh\n      - name: Install the pinned cargo-vet\n        run: bash .github/ci/install-cargo-vet.sh\n";
 const JOB_NEXT: &str = "      - name: The report\n";
 
-/// What in the tree would leave a lock without its store, a store with something in ORIGINS' name
+/// What in the tree would leave a lock without its store, a store with something in the system's name
 /// or an import not ruled, a reviewer's name where it may not stand, or CI with another cargo-vet
 /// than the one that was read.
 fn problems(tree: &Tree) -> Vec<String> {
@@ -1338,7 +1338,7 @@ pub(crate) fn gate() -> Result {
     }
     println!(
         "xtask: vet gate (TASKS item 214): each of the {} lock files has its store, which imports \
-         the ruled sets and holds nothing in ORIGINS' name; reviewers' fields stand only where \
+         the ruled sets and holds nothing in the system's name; reviewers' fields stand only where \
          {} allows; CI installs cargo-vet {VERSION} and runs the check",
         tree.stores.len(),
         identifiers::LIST

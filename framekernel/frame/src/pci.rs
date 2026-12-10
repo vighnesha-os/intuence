@@ -23,7 +23,7 @@ use alloc::vec::Vec;
 use core::fmt;
 use core::ops::{ControlFlow, RangeInclusive};
 
-use origin_boot_info::{MemoryRegion, overlaps_ram};
+use intuence_boot_info::{MemoryRegion, overlaps_ram};
 
 /// Configuration registers this module uses.
 pub mod register {
@@ -729,7 +729,7 @@ pub enum BarRefusal {
     Misaligned,
     /// It is larger than [`MAX_BAR_SIZE`].
     TooLarge,
-    /// It overlaps RAM (`origin_boot_info::overlaps_ram`).
+    /// It overlaps RAM (`intuence_boot_info::overlaps_ram`).
     Ram,
     /// It overlaps a range the platform keeps for itself.
     Reserved,
@@ -1661,7 +1661,7 @@ mod tests {
     #[test]
     fn hostile_bars_never_survive_validation() {
         use crate::testing::Rng;
-        use origin_boot_info::RegionKind;
+        use intuence_boot_info::RegionKind;
         let mut rng = Rng::new(0x4241_5253);
         let map = [
             region(0, 0x4_0000, RegionKind::Usable),
@@ -1790,7 +1790,7 @@ mod tests {
         seen
     }
 
-    fn region(base: u64, pages: u64, kind: origin_boot_info::RegionKind) -> MemoryRegion {
+    fn region(base: u64, pages: u64, kind: intuence_boot_info::RegionKind) -> MemoryRegion {
         MemoryRegion {
             base,
             pages,
@@ -1804,7 +1804,7 @@ mod tests {
     #[test]
     fn hostile_bars_are_refused_and_good_ones_kept() {
         use BarRefusal::{Misaligned, OverlapsBar, Ram, Reserved, TooLarge, Wraps, Zero};
-        use origin_boot_info::RegionKind;
+        use intuence_boot_info::RegionKind;
         let f = at(0, 4, 0);
         // RAM below 1 GiB, a firmware-reserved region at 2 GiB, MMIO above it.
         let map = [

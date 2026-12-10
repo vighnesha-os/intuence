@@ -13,7 +13,7 @@ use core::sync::atomic::{AtomicBool, Ordering};
 use crate::once::SetOnce;
 use crate::told::Shown;
 #[cfg(not(target_os = "none"))]
-use origin_paging::layout::Told;
+use intuence_paging::layout::Told;
 
 /// The scheduler's switch point: the moment, inside the trap entry with interrupts off, when
 /// it chooses what this processor runs next. Only the trap entry makes one, for the scheduling
@@ -83,7 +83,7 @@ impl Switch {
 /// The token is valid inside its section:
 ///
 /// ```
-/// let read = origin_frame::trap::host_section_off(|off| {
+/// let read = intuence_frame::trap::host_section_off(|off| {
 ///     let _ = off.here();
 ///     1
 /// });
@@ -93,14 +93,14 @@ impl Switch {
 /// It cannot be returned from it:
 ///
 /// ```compile_fail
-/// let escaped = origin_frame::trap::host_section_off(|off| off);
+/// let escaped = intuence_frame::trap::host_section_off(|off| off);
 /// ```
 ///
 /// Nor sent to another thread:
 ///
 /// ```compile_fail,E0277
 /// fn send<T: Send>(_: T) {}
-/// origin_frame::trap::host_section_off(|off| send(off));
+/// intuence_frame::trap::host_section_off(|off| send(off));
 /// ```
 #[derive(Clone, Copy)]
 pub struct InterruptsOff<'a> {
@@ -161,7 +161,7 @@ impl<'a> InterruptsOff<'a> {
 /// The witness is valid inside its section:
 ///
 /// ```
-/// let read = origin_frame::trap::host_section(|here| {
+/// let read = intuence_frame::trap::host_section(|here| {
 ///     let _ = here;
 ///     1
 /// });
@@ -171,14 +171,14 @@ impl<'a> InterruptsOff<'a> {
 /// It cannot be returned from it:
 ///
 /// ```compile_fail
-/// let escaped = origin_frame::trap::host_section(|here| here);
+/// let escaped = intuence_frame::trap::host_section(|here| here);
 /// ```
 ///
 /// Nor sent to another thread:
 ///
 /// ```compile_fail,E0277
 /// fn send<T: Send>(_: T) {}
-/// origin_frame::trap::host_section(|here| send(here));
+/// intuence_frame::trap::host_section(|here| send(here));
 /// ```
 #[derive(Clone, Copy)]
 pub struct Here<'a> {
@@ -221,7 +221,7 @@ impl Here<'_> {
 ///
 /// ```compile_fail,E0505
 /// struct Guard;
-/// let mint = origin_frame::trap::host_mint();
+/// let mint = intuence_frame::trap::host_mint();
 /// let guard = Guard;
 /// let pinned = mint.pinned(&guard);
 /// drop(guard);
@@ -233,7 +233,7 @@ impl Here<'_> {
 /// ```compile_fail,E0277
 /// fn send<T: Send>(_: T) {}
 /// struct Guard;
-/// let mint = origin_frame::trap::host_mint();
+/// let mint = intuence_frame::trap::host_mint();
 /// let guard = Guard;
 /// send(mint.pinned(&guard));
 /// ```
@@ -549,7 +549,7 @@ pub fn hooks() -> Option<&'static Hooks> {
 mod tests {
     use super::*;
     use alloc::format;
-    use origin_paging::layout::{Bases, DIRECT_MAP_WINDOW, KERNEL_WINDOW, stack_region_base, tell};
+    use intuence_paging::layout::{Bases, DIRECT_MAP_WINDOW, KERNEL_WINDOW, stack_region_base, tell};
 
     /// Slid bases, as `told.rs`'s test makes them.
     fn bases() -> Bases {

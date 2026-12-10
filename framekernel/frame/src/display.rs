@@ -21,10 +21,10 @@
 use core::marker::PhantomData;
 use core::sync::atomic::{AtomicBool, Ordering};
 
-use origin_boot_info::{MemoryRegion, overlaps_ram};
-use origin_paging::PAGE;
-use origin_paging::layout::{Lendable, lendable};
-pub use origin_paging::layout::{NotLendable, PixelOrder};
+use intuence_boot_info::{MemoryRegion, overlaps_ram};
+use intuence_paging::PAGE;
+use intuence_paging::layout::{Lendable, lendable};
+pub use intuence_paging::layout::{NotLendable, PixelOrder};
 
 use crate::addr::PhysAddr;
 use crate::mmio::MmioRegion;
@@ -151,7 +151,7 @@ pub struct FramebufferMemory {
 impl FramebufferMemory {
     /// The framebuffer `fb` describes, through the kernel's mapping of it, or `None` if `fb` does
     /// not describe that mapping or names RAM (`vm::framebuffer_region`).
-    pub fn of(fb: &origin_boot_info::Framebuffer, regions: &[MemoryRegion]) -> Option<Self> {
+    pub fn of(fb: &intuence_boot_info::Framebuffer, regions: &[MemoryRegion]) -> Option<Self> {
         crate::vm::framebuffer_region(fb, regions).map(|region| FramebufferMemory { region })
     }
 

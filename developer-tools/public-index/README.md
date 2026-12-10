@@ -61,7 +61,7 @@ Run from the repository root:
 ```sh
 python3 -m unittest discover -s developer-tools/public-index -p 'test_*.py' -v
 python3 developer-tools/public-index/build.py --candidates
-python3 developer-tools/public-index/build.py --output /tmp/origin-public-site-new
+python3 developer-tools/public-index/build.py --output /tmp/intuence-public-site-new
 ```
 
 `--candidates` lists eligible paths, **not permission to publish them**. Review
@@ -99,7 +99,7 @@ visible text and ordinary HTML links. There is no JavaScript requirement,
 ranking claims, AI-specific markup or sitemap-ping requests are generated.
 
 This project cannot set the hostname's root `/robots.txt` through a project
-subdirectory. A file at `/origins/robots.txt` would not control crawling, so
+subdirectory. A file at `/intuence/robots.txt` would not control crawling, so
 none is generated. Check <https://vighnesha-os.github.io/robots.txt> after
 deployment. A genuine 404 there normally permits crawling; a disallow rule or
 server failure must be investigated. Submit the project sitemap directly in

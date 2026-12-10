@@ -326,7 +326,7 @@ fn unquoted(text: &str) -> BTreeMap<u8, String> {
         .map(|(part, lines)| {
             (
                 part,
-                hex(&origin_crypto::Sha256::digest(lines.join("\n").as_bytes())),
+                hex(&intuence_crypto::Sha256::digest(lines.join("\n").as_bytes())),
             )
         })
         .collect()
@@ -350,7 +350,7 @@ fn numbered(line: &str) -> bool {
     digits > 0 && line[digits..].starts_with(". ")
 }
 
-/// Whether a paragraph is only a label, or ends in one after a lead-in: `**Origin userspace**`,
+/// Whether a paragraph is only a label, or ends in one after a lead-in: `**Intuence Operating System userspace**`,
 /// `Use: **UEFI bootloader**`. A bold sentence, which ends `.**`, is not one.
 fn is_label(text: &str) -> bool {
     let Some(inner) = text.strip_suffix("**") else {
@@ -2213,14 +2213,14 @@ mod tests {
 
     /// A small directive with every shape the statement rule names.
     const DIRECTIVE_TEXT: &str = "\
-# ORIGIN OS
+# Intuence Operating System
 
-**Product:** Origin OS  
+**Product:** Intuence Operating System  
 **Revision:** 9.1, 2026-01-01. Revision 9.0 said less.  
 
 | Extension | Purpose |
 |---|---|
-| `.ose` | Origin System Executable |
+| `.program` | Program |
 
 ---
 
@@ -2337,9 +2337,9 @@ Its text.
         (
             "directive-00-header.md",
             "\
-| H-01 | **Product:** Origin OS | info | - | 1 | - | - | - | - | - | none | - | - |
+| H-01 | **Product:** Intuence Operating System | info | - | 1 | - | - | - | - | - | none | - | - |
 | H-02 | **Revision:** 9.1, 2026-01-01. Revision 9.0 said less. | info | - | 1 | - | - | - | - | - | none | - | - |
-| H-03 | `.ose`: Origin System Executable | build | both/hw | 2 | not-started | - | - | - | - | none | - | - |
+| H-03 | `.program`: Program | build | both/hw | 2 | not-started | - | - | - | - | none | - | - |
 ",
         ),
         (
@@ -2563,13 +2563,13 @@ Its text.
             .map(|s| (s.section.prefix(), s.part, s.text.as_str()))
             .collect();
         let expected = [
-            ("H", 0, "**Product:** Origin OS"),
+            ("H", 0, "**Product:** Intuence Operating System"),
             (
                 "H",
                 0,
                 "**Revision:** 9.1, 2026-01-01. Revision 9.0 said less.",
             ),
-            ("H", 0, "`.ose`: Origin System Executable"),
+            ("H", 0, "`.program`: Program"),
             ("S1", 1, "Exercise the following roles."),
             ("S1", 1, "1. **First Architect.** Own the first things."),
             ("S1", 1, "2. **Second Architect.** Own the second things."),
@@ -2609,14 +2609,14 @@ Its text.
     #[test]
     fn labels_join_the_paragraph_after_them() {
         let read = directive(
-            "## 11. Targets\n\nUse:\n\n**UEFI bootloader**\n\n`x86_64-unknown-uefi`\n\n**Origin userspace**\n\nDo not build it for the kernel's target.\n\n**A bold sentence.**\n\n**M0 — Foundation**\n\n**M1 — Boot**\n\nBoot it.\n",
+            "## 11. Targets\n\nUse:\n\n**UEFI bootloader**\n\n`x86_64-unknown-uefi`\n\n**Intuence Operating System userspace**\n\nDo not build it for the kernel's target.\n\n**A bold sentence.**\n\n**M0 — Foundation**\n\n**M1 — Boot**\n\nBoot it.\n",
         );
         let texts: Vec<&str> = read.statements.iter().map(|s| s.text.as_str()).collect();
         assert_eq!(
             texts,
             [
                 "Use: **UEFI bootloader** `x86_64-unknown-uefi`",
-                "**Origin userspace** Do not build it for the kernel's target.",
+                "**Intuence Operating System userspace** Do not build it for the kernel's target.",
                 "**A bold sentence.**",
                 "**M0 — Foundation**",
                 "**M1 — Boot** Boot it.",
@@ -2637,8 +2637,8 @@ Its text.
         case.refused("CLAUDE.md: line 36 is indented");
         let open_row = once(
             DIRECTIVE_TEXT,
-            "| `.ose` | Origin System Executable |",
-            "| `.ose` | Origin System Executable",
+            "| `.program` | Program |",
+            "| `.program` | Program",
         );
         assert!(
             directive(&open_row).problems[0].contains("starts a table row and does not end one")
@@ -3144,8 +3144,8 @@ The owner accepted both:
         let reworded = once(DIRECTIVE_TEXT, "- A kernel entry.", "- A kernel exit.");
         let renumbered = once(
             DIRECTIVE_TEXT,
-            "| `.ose` | Origin System Executable |",
-            "| `.ose` | Executable |",
+            "| `.program` | Program |",
+            "| `.program` | Executable |",
         );
         assert_eq!(unquoted(&reworded), unquoted(DIRECTIVE_TEXT));
         assert_eq!(unquoted(&renumbered), unquoted(DIRECTIVE_TEXT));

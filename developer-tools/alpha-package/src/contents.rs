@@ -20,9 +20,9 @@ pub const RUN_FOLDER: &str = "run";
 /// The firmware's variables, in [`RUN_FOLDER`].
 pub const FIRMWARE_VARIABLES: &str = "firmware-variables.fd";
 /// The record of the last start: what the machine said on its serial port.
-pub const LOG: &str = "arnava-log.txt";
+pub const LOG: &str = "intuence-log.txt";
 /// The record of the start before that.
-pub const LOG_BEFORE: &str = "arnava-log-before.txt";
+pub const LOG_BEFORE: &str = "intuence-log-before.txt";
 
 /// What a build made, for [`write`].
 #[derive(Clone, Debug)]

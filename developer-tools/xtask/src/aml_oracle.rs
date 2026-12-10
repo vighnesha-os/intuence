@@ -1,5 +1,5 @@
-//! `cargo xtask aml-oracle`: ACPICA's `acpiexec` as an oracle for Origin's AML interpreter,
-//! `origin-aml` (TASKS item 162; owner item 378; ADR-0019, row A19-A3).
+//! `cargo xtask aml-oracle`: ACPICA's `acpiexec` as an oracle for the system's AML interpreter,
+//! `intuence-aml` (TASKS item 162; owner item 378; ADR-0019, row A19-A3).
 //!
 //! Both interpreters are given the same definition blocks, and three things are compared, block
 //! by block (the coordinating session's rulings of 2026-11-29, Q3):
@@ -12,15 +12,15 @@
 //!   reference's path, nothing, or that the evaluation failed. A failure's kind is not compared,
 //!   since the two interpreters report errors differently.
 //!
-//! **Origin's host refuses every region access and every table request,** as the kernel's boot
+//! **The system's host refuses every region access and every table request,** as the kernel's boot
 //! proof's host does (Q4), and counts each. An evaluation during which it refused one is left out
 //! of the comparison and counted, and so is a load: what `acpiexec`'s emulation of a region
-//! answers is not Origin's to match.
+//! answers is not the system's to match.
 //!
 //! **A disagreement is resolved from ACPI 6.6, never by matching ACPICA** (owner item 378). Each
 //! is a finding for the coordinating session. Once ruled, it is listed in the ledger
 //! (`docs/research/2026-11-29-aml-oracle.md`), and the comparison fails on any it does not list
-//! (Q6). Nothing here changes `origin-aml`.
+//! (Q6). Nothing here changes `intuence-aml`.
 //!
 //! **xtask never runs `acpiexec`** (Q7). CI's job `aml-oracle` downloads ACPICA's
 //! release 20260930, checks it against the digest `ci.yml` pins, builds `acpiexec` and runs it on
@@ -33,9 +33,9 @@
 //! it cannot read (Q-B). These limits follow:
 //!
 //! - **`acpiexec` runs with `-di` and `-dr`:** no `_STA` or `_INI` at initialization, and no
-//!   repair of a method's returned value (Q-A), as Origin's side does neither. So the comparison
+//!   repair of a method's returned value (Q-A), as the system's side does neither. So the comparison
 //!   says nothing about ACPICA's repair of predefined names' results.
-//! - **An alias is compared by its presence in the namespace.** Origin's public interface
+//! - **An alias is compared by its presence in the namespace.** The system's public interface
 //!   reports the alias node itself, by design: a namespace walk that followed aliases would count
 //!   each target twice. So its target and its type are compared inside AML instead, by the
 //!   evaluations of the oracle's own `namespace` block (F3).
@@ -47,7 +47,7 @@
 //!   block here is one run of it. A block of QEMU's has too many names for one, so it has several
 //!   ([`qemu`]), each from the block as it loads, on both sides: no evaluation sees what one of
 //!   another run stored.
-//! - **An evaluation that reads `Timer` is left out** ([`TIMER`] names them): Origin's clock is
+//! - **An evaluation that reads `Timer` is left out** ([`TIMER`] names them): the system's clock is
 //!   its host's count and `acpiexec`'s the time of day, so `Timer`'s value is never compared.
 //!   The list fails closed: a result that depends on `Timer` and is not listed differs from run
 //!   to run and fails the job, and a listed name its block does not hold fails `write`.
@@ -57,15 +57,15 @@
 //!
 //! - the oracle's own few ([`own_blocks`]), which show each kind of result and of named object,
 //!   and which this module's host tests use;
-//! - each case of `origin-aml`'s test of what each opcode does (`semantics.rs`), with the names its
+//! - each case of `intuence-aml`'s test of what each opcode does (`semantics.rs`), with the names its
 //!   check evaluates through its helpers with no arguments, in its order. What a check evaluates
 //!   itself, with `evaluate` and arguments (such as `F0` with 5, 15 and 25), is not recorded,
 //!   so not compared. The file is taken by `#[path]`, with the shims below for its
 //!   `super::` helpers and the five names xtask's root imports for its `crate::` paths. It is
-//!   compiled only outside xtask's tests: its `#[test]`s are `origin-aml`'s. `random.rs`'s blocks
-//!   are not here: that file needs `origin-aml`'s private modules (TASKS item 201).
+//!   compiled only outside xtask's tests: its `#[test]`s are `intuence-aml`'s. `random.rs`'s blocks
+//!   are not here: that file needs `intuence-aml`'s private modules (TASKS item 201).
 //!
-//! Both are written with `origin-aml`'s test encoder (`encode.rs`, from ACPI 6.6 chapter 20
+//! Both are written with `intuence-aml`'s test encoder (`encode.rs`, from ACPI 6.6 chapter 20
 //! alone), taken by `#[path]` as the kernel's boot proof takes it.
 //!
 //! **QEMU's own tables** are a third kind, read out of booted machines by `aml-oracle qemu` and
@@ -76,7 +76,7 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
 
-use origin_aml::{
+use intuence_aml::{
     BridgeBus, BufferAccess, Config, DefinitionBlock, Host, HostError, IntegerWidth, Interpreter,
     Limits, Node, RegionAccess, Report, TableKey, Trace, Value,
 };
@@ -88,7 +88,7 @@ use crate::Result;
 #[path = "../../../firmware/acpi/aml/src/tests/encode.rs"]
 mod encode;
 
-// `origin-aml`'s test of each opcode's meaning, for its cases (see the module's documentation).
+// `intuence-aml`'s test of each opcode's meaning, for its cases (see the module's documentation).
 // Its runner and its coverage test are not used here.
 #[cfg(not(test))]
 #[allow(dead_code)]
@@ -199,7 +199,7 @@ fn own_blocks() -> Vec<Block> {
                 returns("C5", dword(0xDEAD_BEEF)),
                 returns("C6", qword(0x0123_4567_89AB_CDEF)),
                 returns("C7", revision()),
-                name("S0", string("Origin")),
+                name("S0", string("Intuence Operating System")),
                 name("B0", buffer(byte(4), &[1, 2, 0xFE, 0xFF])),
                 name(
                     "P0",
@@ -301,7 +301,7 @@ fn canonical(path: &str) -> String {
 // The helpers `semantics.rs` calls through `super::` (`Interp`, `interp`, `load`, `eval`, `int`,
 // `take_ran`), and a host whose answers its checks expect. A case's check is run once here only to
 // learn the names it evaluates, in its order: those are the names the oracle then evaluates on
-// both sides. Whether the check's assertions hold is `origin-aml`'s test, not the oracle's.
+// both sides. Whether the check's assertions hold is `intuence-aml`'s test, not the oracle's.
 
 /// A file-name word from a case's name: lower-case letters and digits, `-` for the rest.
 fn slug(name: &str) -> String {
@@ -343,7 +343,7 @@ fn interp(width: IntegerWidth) -> Interp {
 
 /// The case's block as the oracle writes it ([`Block::table`]), loaded.
 #[cfg(not(test))]
-fn load(i: &mut Interp, body: &[B]) -> origin_aml::Result<u32> {
+fn load(i: &mut Interp, body: &[B]) -> intuence_aml::Result<u32> {
     let revision = match i.width() {
         IntegerWidth::Bits32 => 1,
         IntegerWidth::Bits64 => 2,
@@ -351,16 +351,16 @@ fn load(i: &mut Interp, body: &[B]) -> origin_aml::Result<u32> {
     let table = encode::table(b"DSDT", revision, body);
     i.load(DefinitionBlock {
         signature: *b"DSDT",
-        oem_id: *b"ORIGIN",
+        oem_id: *b"TSTOEM",
         oem_table_id: *b"AMLTEST ",
         aml: table.get(36..).unwrap_or_default(),
     })
 }
 
-/// `semantics.rs`'s name for evaluating an AML object: `origin-aml` looks `path` up in its own
+/// `semantics.rs`'s name for evaluating an AML object: `intuence-aml` looks `path` up in its own
 /// namespace and runs or reads what is there. Nothing is executed as text. The path is recorded.
 #[cfg(not(test))]
-fn eval(i: &mut Interp, path: &str) -> origin_aml::Result<Option<Value>> {
+fn eval(i: &mut Interp, path: &str) -> intuence_aml::Result<Option<Value>> {
     EVALUATED.with(|e| e.borrow_mut().push(canonical(path)));
     i.evaluate(path, &[])
 }
@@ -528,7 +528,7 @@ fn semantics_blocks() -> (Vec<Block>, Vec<String>) {
     (blocks, failed)
 }
 
-// --- Origin's side ---------------------------------------------------------------------------
+// --- The system's side ---------------------------------------------------------------------------
 
 /// Why a load or an evaluation is left out of the comparison: what the host refused during it, for
 /// the first two.
@@ -543,7 +543,7 @@ enum Touch {
     /// of its batch (the second control run). So an evaluation that reaches one is the debugger's,
     /// not compared, and `write` keeps its name out of what `acpiexec` is given (the ruling Q-D).
     Breakpoint,
-    /// An evaluation [`TIMER`] names, which reads the clock through `Timer`. Origin's clock is
+    /// An evaluation [`TIMER`] names, which reads the clock through `Timer`. The system's clock is
     /// this host's count and `acpiexec`'s the time of day, so such a result can never be pinned
     /// (the review of 2026-11-30, finding 3, and its ruling). It is still given to `acpiexec`, so
     /// that both run the same sequence; it is only not compared.
@@ -564,7 +564,7 @@ impl Touch {
         }
     }
 
-    /// Every kind ORIGINS' results hold, for reading [`Touch::word`] back.
+    /// Every kind the system's results hold, for reading [`Touch::word`] back.
     const ALL: [Self; 4] = [Self::Region, Self::Table, Self::Breakpoint, Self::Clock];
 
     fn from_word(word: &str) -> Option<Self> {
@@ -572,7 +572,7 @@ impl Touch {
     }
 }
 
-/// Origin's host for the comparison: it refuses every region access and every table request, as
+/// the system's host for the comparison: it refuses every region access and every table request, as
 /// the kernel's boot proof's host does (Q4), and counts each, and each `BreakPoint`. It grants
 /// the Global Lock, as that host does. Its clock is a count, 1 µs a reading, so that the same
 /// block gives the same results.
@@ -932,9 +932,9 @@ fn loaded(tables: &[&[u8]]) -> std::result::Result<(Interpreter<OracleHost>, Loa
     Ok((i, load))
 }
 
-/// ORIGINS' results on the block `tables` make: a fresh interpreter, its load ([`loaded`]), its
+/// the system's results on the block `tables` make: a fresh interpreter, its load ([`loaded`]), its
 /// namespace, then each of `names` evaluated with no arguments, in order.
-fn run_origin(tables: &[&[u8]], names: &[String]) -> std::result::Result<Results, String> {
+fn run_intuence(tables: &[&[u8]], names: &[String]) -> std::result::Result<Results, String> {
     let (mut i, load) = loaded(tables)?;
     let names_made = namespace(&i)?;
     let mut evals = Vec::new();
@@ -965,7 +965,7 @@ fn run_origin(tables: &[&[u8]], names: &[String]) -> std::result::Result<Results
 
 /// The evaluations that read the clock through `Timer`, by block slug and path: left out and
 /// counted, as "it read the clock (Timer)" (the ruling of 2026-11-30 on the review's finding 3).
-/// Origin's interpreter reads its host's clock for its time limit on every load and evaluation,
+/// the system's interpreter reads its host's clock for its time limit on every load and evaluation,
 /// so the host cannot tell a `Timer` apart, and the list names them instead.
 ///
 /// It fails closed: a result that depends on `Timer` and is not listed differs from run to run,
@@ -1025,7 +1025,7 @@ fn names_read(text: &str) -> Vec<Vec<String>> {
 }
 
 /// One block's files in `dir`: its first table as `stem.aml`, any further ones as `stem.ssdt1` and
-/// on, in load order, the names for each of `acpiexec`'s runs as `stem.names`, and ORIGINS' results
+/// on, in load order, the names for each of `acpiexec`'s runs as `stem.names`, and the system's results
 /// as `stem.origin`. Refuses a run whose batch `acpiexec` would: it is never cut short.
 fn put(dir: &Path, stem: &str, tables: &[&[u8]], runs: &[Vec<&str>], results: &Results) -> Result {
     if let Some(long) = runs.iter().map(|r| batch_len(r)).find(|l| *l > BATCH) {
@@ -1053,7 +1053,7 @@ fn put(dir: &Path, stem: &str, tables: &[&[u8]], runs: &[Vec<&str>], results: &R
 }
 
 /// `write <dir>`: each block as `NN-slug.aml`, its names as `NN-slug.names` (one path a line),
-/// and Origin's results as `NN-slug.origin`, into `dir`, which must be new or empty so that no
+/// and the system's results as `NN-slug.origin`, into `dir`, which must be new or empty so that no
 /// stale block is run beside them.
 fn write(dir: &Path) -> Result {
     if dir.exists() {
@@ -1073,7 +1073,7 @@ fn write(dir: &Path) -> Result {
         let stem = format!("{:02}-{}", k + 1, block.slug);
         let table = block.table();
         let mut results =
-            run_origin(&[&table], &block.names).map_err(|e| format!("{stem}: {e}"))?;
+            run_intuence(&[&table], &block.names).map_err(|e| format!("{stem}: {e}"))?;
         timed +=
             mark_timer(&block.slug, &mut results, TIMER).map_err(|e| format!("{stem}: {e}"))?;
         put(dir, &stem, &[&table], &[results.acpiexec_names()], &results)?;
@@ -1091,7 +1091,7 @@ fn write(dir: &Path) -> Result {
         ));
     }
     println!(
-        "xtask: aml-oracle: {} blocks written to {} ({note}), with origin-aml's results: {evals} \
+        "xtask: aml-oracle: {} blocks written to {} ({note}), with intuence-aml's results: {evals} \
          evaluations, of which {regions} are left out as they touched a region, {tables} as they \
          asked for a table, {breakpoints} as they reached a BreakPoint and {clocks} as they read \
          the clock (Timer)",
@@ -1101,11 +1101,11 @@ fn write(dir: &Path) -> Result {
     Ok(())
 }
 
-// --- Origin's results, read back ------------------------------------------------------------
+// --- The system's results, read back ------------------------------------------------------------
 
-/// Origin's results from the text [`Results::render`] wrote. The inverse of that function, for
+/// the system's results from the text [`Results::render`] wrote. The inverse of that function, for
 /// the files `write` left beside the blocks.
-fn parse_origin(text: &str) -> std::result::Result<Results, String> {
+fn parse_intuence(text: &str) -> std::result::Result<Results, String> {
     let mut lines = text.lines();
     let width = lines
         .next()
@@ -1186,7 +1186,7 @@ fn parse_origin(text: &str) -> std::result::Result<Results, String> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Kind {
     Code(u64),
-    /// An alias. ObjectType gives its base object's type (§19.6.97). Origin's public interface
+    /// An alias. ObjectType gives its base object's type (§19.6.97). The system's public interface
     /// reports the alias node itself, by design (its `lookup` stops at it, and `object_type` gives
     /// that node's own object's type), so an alias is compared by its presence here. Its target
     /// and type are compared through evaluations of the alias and of `ObjectType` of it (the
@@ -1444,7 +1444,7 @@ fn parse_acpiexec(text: &str, names: &[String]) -> std::result::Result<Acpiexec,
 
 /// The object dump at `lines[*at]`, indented by `indent` spaces, in the oracle's text.
 ///
-/// An Integer is given whole. Origin's side gives it at the block's width (Q3), so one of
+/// An Integer is given whole. The system's side gives it at the block's width (Q3), so one of
 /// `acpiexec`'s wider than that width differs, and is never masked into agreeing.
 fn dump(
     lines: &[&str],
@@ -1649,9 +1649,9 @@ const LISTED: &[Listed] = &[
     },
     // A Device returned by name. It rests on no plain text of ACPI 6.6: Return's argument is a
     // `TermArg => DataRefObject` (§19.2, §20.2.5.3), and a Device is neither data nor a
-    // reference. Origin's reading: a reference to it. ACPICA's: the Device object, which its own
+    // reference. The system's reading: a reference to it. ACPICA's: the Device object, which its own
     // Store refuses (`R1`). Whether the reference reading is intended is an open question for
-    // `origin-aml`'s owner.
+    // `intuence-aml`'s owner.
     Listed {
         finding: "F2",
         block: "data",
@@ -1686,7 +1686,7 @@ const LISTED: &[Listed] = &[
         origin: "ref \\DV0_",
         acpiexec: "failed",
     },
-    // A Device concatenated is "[Device]" (ACPI 6.6 Table 19.31): Origin right.
+    // A Device concatenated is "[Device]" (ACPI 6.6 Table 19.31): Intuence Operating System right.
     Listed {
         finding: "F5",
         block: "concatenation",
@@ -1703,7 +1703,7 @@ const LISTED: &[Listed] = &[
         origin: "str \"[Device]y\"",
         acpiexec: "str \"[Device Object]y\"",
     },
-    // ConcatenateResTemplate's new end tag: Origin computes its checksum (§19.6.13), ACPICA writes
+    // ConcatenateResTemplate's new end tag: Intuence Operating System computes its checksum (§19.6.13), ACPICA writes
     // zero, which §6.4.2.9 treats as a checksum that succeeded. Both valid.
     Listed {
         finding: "F6",
@@ -1722,7 +1722,7 @@ const LISTED: &[Listed] = &[
         acpiexec: "buf [79 00]",
     },
     // A Store into `DerefOf (RefOf (IR0))`. The grammar decides: Store's target is a SuperName, and
-    // `DerefOf` is one of its forms (§20.2.2, §20.2.5.4). Origin right.
+    // `DerefOf` is one of its forms (§20.2.2, §20.2.5.4). Intuence Operating System right.
     Listed {
         finding: "F7",
         block: "references",
@@ -1731,7 +1731,7 @@ const LISTED: &[Listed] = &[
         origin: "int 0x1",
         acpiexec: "failed",
     },
-    // SizeOf of an Integer is a fatal run-time error (ACPI 6.6 §19.6.126): Origin right.
+    // SizeOf of an Integer is a fatal run-time error (ACPI 6.6 §19.6.126): Intuence Operating System right.
     Listed {
         finding: "F8",
         block: "sizes-and-types",
@@ -1740,7 +1740,7 @@ const LISTED: &[Listed] = &[
         origin: "failed",
         acpiexec: "int 0x8",
     },
-    // ObjectType of `\_SB`, a typeless predefined scope, is 0 (ACPI 6.6 §19.6.97): Origin right.
+    // ObjectType of `\_SB`, a typeless predefined scope, is 0 (ACPI 6.6 §19.6.97): Intuence Operating System right.
     Listed {
         finding: "F9",
         block: "sizes-and-types",
@@ -1749,7 +1749,7 @@ const LISTED: &[Listed] = &[
         origin: "int 0x0",
         acpiexec: "int 0x6",
     },
-    // An 8-bit CreateField field reads as an Integer (ACPI 6.6 §19.3.5.7, Table 19.7): Origin
+    // An 8-bit CreateField field reads as an Integer (ACPI 6.6 §19.3.5.7, Table 19.7): Intuence Operating System
     // right.
     Listed {
         finding: "F10",
@@ -1760,7 +1760,7 @@ const LISTED: &[Listed] = &[
         acpiexec: "buf [0f]",
     },
     // ObjectType of a field in a GenericSerialBus region is FieldUnit, 5 (§19.6.97, Table 19.36),
-    // with no access: Origin right. ACPICA reports the node uninitialized.
+    // with no access: Intuence Operating System right. ACPICA reports the node uninitialized.
     Listed {
         finding: "F11",
         block: "regions-and-fields-read-and-written-thro",
@@ -1769,9 +1769,9 @@ const LISTED: &[Listed] = &[
         origin: "int 0x5",
         acpiexec: "failed",
     },
-    // `\_OS` names the operating system (ACPI 6.6 §5.7.3): Origin's is owner item 315's. Both
+    // `\_OS` names the operating system (ACPI 6.6 §5.7.3): the system's is owner item 315's. Both
     // valid.
-    // An External's name, which `acpiexec` lists as an untyped node and Origin does not create.
+    // An External's name, which `acpiexec` lists as an untyped node and Intuence Operating System does not create.
     // It rests on no plain text of ACPI 6.6: the grammar has DefExternal among the named objects
     // (§20.2.5.2), while §19.6.46 describes External as a directive to the ASL compiler, its
     // opcode information for disassemblers, and says nothing of an interpreter creating a name.
@@ -1788,7 +1788,7 @@ const LISTED: &[Listed] = &[
         block: "predefined-objects",
         aspect: Aspect::Eval,
         path: "\\O4__",
-        origin: "str \"Origin OS\"",
+        origin: "str \"Intuence Operating System\"",
         acpiexec: "str \"Microsoft Windows NT\"",
     },
 ];
@@ -1802,7 +1802,7 @@ const LISTED: &[Listed] = &[
 /// none for `_PRT`, a method.
 ///
 /// The list is of QEMU 11.1.3's tables, and fails closed. An evaluation is left out only if it is
-/// named here, `acpiexec` printed its [`DEBUGGER_BUFFER`] lines for it, and ORIGINS gave a value.
+/// named here, `acpiexec` printed its [`DEBUGGER_BUFFER`] lines for it, and Intuence Operating System gave a value.
 /// Any other that `acpiexec` cannot show is a disagreement, and `compare` fails on an entry that is
 /// not left out for this, so that the list cannot go stale.
 const TOO_LONG: &[(&str, &str)] = &[
@@ -1818,7 +1818,7 @@ const TOO_LONG: &[(&str, &str)] = &[
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Tally {
     blocks: usize,
-    /// Blocks whose load Origin's host refused something during, so not compared.
+    /// Blocks whose load the system's host refused something during, so not compared.
     blocks_left_out: usize,
     loads_agree: usize,
     names: usize,
@@ -1864,7 +1864,7 @@ fn eval_text(e: &Eval) -> String {
 }
 
 /// The two interpreters' results on block `slug`, compared: its load, then if both loaded its
-/// namespace and each evaluation Origin's host refused nothing during, but those of `too_long`
+/// namespace and each evaluation the system's host refused nothing during, but those of `too_long`
 /// whose object `acpiexec` could not show.
 fn compare_block(
     slug: &str,
@@ -1927,7 +1927,7 @@ fn compare_block(
             ),
         }
     }
-    // A path may be evaluated more than once, so each of Origin's evaluations is paired with
+    // A path may be evaluated more than once, so each of the system's evaluations is paired with
     // `acpiexec`'s of the same path by its occurrence: the k-th with the k-th (the review of
     // 2026-11-30, finding 2). `acpiexec` was given every name but those that reached a
     // `BreakPoint`, so those are not counted.
@@ -1946,7 +1946,7 @@ fn compare_block(
             Eval::LeftOut(Touch::Clock) => t.left_clock += 1,
             Eval::LeftOut(Touch::Size) => {
                 return Err(format!(
-                    "origin-aml's {path} is left out for acpiexec's reason"
+                    "intuence-aml's {path} is left out for acpiexec's reason"
                 ));
             }
             Eval::LeftOut(Touch::Breakpoint) => {}
@@ -2067,7 +2067,7 @@ fn compare_with(dir: &Path, listed: &[Listed], too_long: &[(&str, &str)]) -> Res
             return Err(format!("two blocks share the slug {slug}"));
         }
         let outcome = (|| {
-            let origin = parse_origin(&read(stem, "origin")?)?;
+            let origin = parse_intuence(&read(stem, "origin")?)?;
             let runs = names_read(&read(stem, "names")?);
             let acpi = parse_runs(&read(stem, "acpiexec")?, &runs)?;
             compare_block(slug, &origin, &acpi, too_long)
@@ -2077,7 +2077,7 @@ fn compare_with(dir: &Path, listed: &[Listed], too_long: &[(&str, &str)]) -> Res
                 println!(
                     "xtask: aml-oracle: {stem}: {}",
                     if t.blocks_left_out == 1 {
-                        "left out, as Origin's host refused something during its load".to_string()
+                        "left out, as the system's host refused something during its load".to_string()
                     } else {
                         format!(
                             "{} names of {} agree, {} evaluations of {} agree, {} left out",
@@ -2112,13 +2112,13 @@ fn compare_with(dir: &Path, listed: &[Listed], too_long: &[(&str, &str)]) -> Res
             format!("{} {}", d.aspect.word(), d.path)
         };
         println!(
-            "xtask: aml-oracle: [{mark}] {} {what}: origin-aml {}; acpiexec {}",
+            "xtask: aml-oracle: [{mark}] {} {what}: intuence-aml {}; acpiexec {}",
             d.block, d.origin, d.acpiexec
         );
     }
     for l in &gone {
         println!(
-            "xtask: aml-oracle: [listed {}, not found] {} {} {}: origin-aml {}; acpiexec {}",
+            "xtask: aml-oracle: [listed {}, not found] {} {} {}: intuence-aml {}; acpiexec {}",
             l.finding,
             l.block,
             l.aspect.word(),
@@ -2193,7 +2193,7 @@ mod tests {
 
     fn origin(width: IntegerWidth, body: Vec<B>, names: &[&str]) -> Results {
         let block = Block::new("test", width, body, names);
-        match run_origin(&[&block.table()], &block.names) {
+        match run_intuence(&[&block.table()], &block.names) {
             Ok(r) => r,
             Err(e) => panic!("{e}"),
         }
@@ -2267,7 +2267,7 @@ mod tests {
         assert_eq!(*eval_of(&r, "\\PL__"), Eval::Value("int 0x7".into()));
         assert_eq!(r.left_out(), (0, 0, 1, 0));
         assert_eq!(r.acpiexec_names(), ["\\PL__"]);
-        assert_eq!(ok(parse_origin(&r.render())), r);
+        assert_eq!(ok(parse_intuence(&r.render())), r);
     }
 
     #[test]
@@ -2413,7 +2413,7 @@ mod tests {
     #[test]
     fn every_block_loads_and_each_of_its_names_is_in_its_namespace() {
         for block in own_blocks() {
-            let r = match run_origin(&[&block.table()], &block.names) {
+            let r = match run_intuence(&[&block.table()], &block.names) {
                 Ok(r) => r,
                 Err(e) => panic!("{}: {e}", block.slug),
             };
@@ -2436,15 +2436,15 @@ mod tests {
     }
 
     #[test]
-    fn origin_s_results_read_back_as_they_were_written() {
+    fn intuence_s_results_read_back_as_they_were_written() {
         for block in own_blocks() {
-            let r = ok(run_origin(&[&block.table()], &block.names));
-            assert_eq!(ok(parse_origin(&r.render())), r, "{}", block.slug);
+            let r = ok(run_intuence(&[&block.table()], &block.names));
+            assert_eq!(ok(parse_intuence(&r.render())), r, "{}", block.slug);
         }
-        assert!(parse_origin("width 16\nload loaded\n").is_err());
-        assert!(parse_origin("width 64\nload maybe\n").is_err());
-        assert!(parse_origin("width 64\nload loaded\nname \\A___ x\n").is_err());
-        assert!(parse_origin("width 64\nload loaded\nother\n").is_err());
+        assert!(parse_intuence("width 16\nload loaded\n").is_err());
+        assert!(parse_intuence("width 64\nload maybe\n").is_err());
+        assert!(parse_intuence("width 64\nload loaded\nname \\A___ x\n").is_err());
+        assert!(parse_intuence("width 64\nload loaded\nother\n").is_err());
     }
 
     /// `acpiexec`'s output in the form the control run's log showed, written by hand with this
@@ -2562,7 +2562,7 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
             .map(|k| name(&format!("N{k:03}"), one()))
             .collect::<Vec<_>>();
         let dsdt = table(b"DSDT", 2, &body);
-        let results = ok(run_origin(&[&dsdt], &names));
+        let results = ok(run_intuence(&[&dsdt], &names));
         let d = Dir::new("batch", "", "");
         let mut given = results.acpiexec_names();
         // 9 characters, and 15 for each name: 939. Four names more are 999, and the last one makes
@@ -2848,7 +2848,7 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
 
     #[test]
     fn agreeing_results_give_no_disagreement_and_a_left_out_evaluation_is_counted() {
-        let origin = ok(parse_origin(
+        let origin = ok(parse_intuence(
             "width 64\nload loaded\nname \\AX__ 0\nname \\IX__ 1\neval \\IX__ int 0x5\n\
              eval \\RX__ left-out region\neval \\TX__ left-out table\n",
         ));
@@ -2879,7 +2879,7 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
 
     #[test]
     fn each_difference_is_a_disagreement_with_both_results() {
-        let origin = ok(parse_origin(
+        let origin = ok(parse_intuence(
             "width 64\nload loaded\nname \\A___ 1\nname \\B___ 8\neval \\A___ int 0x1\n\
              eval \\B___ failed\neval \\C___ nothing\n",
         ));
@@ -2927,7 +2927,7 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
     #[test]
     fn a_load_that_differs_or_was_left_out_stops_the_block_s_comparison() {
         let theirs = acpi(&[("\\A___", Kind::Code(1))], &[]);
-        let failed = ok(parse_origin("width 64\nload failed\neval \\A___ failed\n"));
+        let failed = ok(parse_intuence("width 64\nload failed\neval \\A___ failed\n"));
         let (found, t) = ok(compare_block("b", &failed, &theirs, &[]));
         assert_eq!(found.len(), 1);
         assert_eq!(
@@ -2939,12 +2939,12 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
             (Aspect::Load, "failed", "loaded")
         );
         assert_eq!((t.loads_agree, t.names, t.evals), (0, 0, 0));
-        let left = ok(parse_origin("width 64\nload left-out region\n"));
+        let left = ok(parse_intuence("width 64\nload left-out region\n"));
         let (found, t) = ok(compare_block("b", &left, &theirs, &[]));
         assert!(found.is_empty());
         assert_eq!(t.blocks_left_out, 1);
-        // An evaluation Origin made and `acpiexec`'s output does not hold is refused.
-        let more = ok(parse_origin(
+        // An evaluation Intuence Operating System made and `acpiexec`'s output does not hold is refused.
+        let more = ok(parse_intuence(
             "width 64\nload loaded\nname \\A___ 1\neval \\A___ int 0x1\n",
         ));
         assert!(compare_block("b", &more, &theirs, &[]).is_err());
@@ -3042,7 +3042,7 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
         assert!(compare_with(&too_long.0, &[], &[("shown", "\\IX__")]).is_ok());
         assert!(compare_with(&too_long.0, &[], &[]).is_err());
         assert!(compare_with(&agree.0, &[], &[("shown", "\\IX__")]).is_err());
-        // The Processor is a name Origin does not list.
+        // The Processor is a name Intuence Operating System does not list.
         let differ = Dir::new("differ", origin, SHOWN);
         assert!(compare_with(&differ.0, &[], &[]).is_err());
         let unread = Dir::new("unread", origin, "(no output)");
@@ -3070,7 +3070,7 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
         assert_eq!(r.left_out(), (0, 0, 0, 1));
         // Still given to `acpiexec`, so that both run the same sequence.
         assert_eq!(r.acpiexec_names(), ["\\TM__", "\\PL__"]);
-        assert_eq!(ok(parse_origin(&r.render())), r);
+        assert_eq!(ok(parse_intuence(&r.render())), r);
         let mut r = origin(IntegerWidth::Bits64, body(), &["TM", "PL"]);
         assert!(mark_timer("b", &mut r, &[("b", "\\ZZ__")]).is_err());
     }
@@ -3110,7 +3110,7 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
 
     #[test]
     fn a_path_evaluated_twice_is_paired_by_occurrence() {
-        let origin = ok(parse_origin(
+        let origin = ok(parse_intuence(
             "width 64\nload loaded\nname \\F___ 8\neval \\F___ int 0x7\neval \\F___ int 0x7\n",
         ));
         let theirs = |second: Eval| {
@@ -3141,7 +3141,7 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
         assert_eq!((t.evals, t.evals_agree), (2, 2));
         // A BreakPoint's evaluation is not given to `acpiexec`, so it takes no place in the
         // pairing.
-        let skipped = ok(parse_origin(
+        let skipped = ok(parse_intuence(
             "width 64\nload loaded\nname \\F___ 8\neval \\F___ left-out breakpoint\n\
              eval \\F___ int 0x7\n",
         ));
@@ -3156,7 +3156,7 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
 
     #[test]
     fn an_integer_wider_than_the_block_s_width_differs() {
-        let origin = ok(parse_origin(
+        let origin = ok(parse_intuence(
             "width 32\nload loaded\nname \\W___ 8\neval \\W___ int 0xffffffff\n",
         ));
         let theirs = acpi(

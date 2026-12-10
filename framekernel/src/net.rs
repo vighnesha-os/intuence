@@ -891,7 +891,7 @@ mod tests {
         let a = Ipv4([192, 168, 1, 2]);
         let b = Ipv4([192, 168, 1, 1]);
         let mut buf = [0u8; 64];
-        let payload = b"origin udp";
+        let payload = b"intuence udp";
         let n = Udp::write(a, b, 12345, 53, payload, &mut buf).unwrap();
         assert_eq!(n, UDP_HEADER + payload.len());
         let d = Udp::parse(&buf[..n], a, b).unwrap();
@@ -925,7 +925,7 @@ mod tests {
         let b_mac = Mac([0x52, 0x54, 0, 0, 0, 0x0B]);
         let a_ip = Ipv4([10, 0, 0, 10]);
         let b_ip = Ipv4([10, 0, 0, 11]);
-        let payload = b"origin-os ping";
+        let payload = b"intuence ping";
 
         let mut icmp = [0u8; 64];
         let icmp_len = IcmpEcho::write(icmp_type::ECHO_REQUEST, 1, 1, payload, &mut icmp).unwrap();

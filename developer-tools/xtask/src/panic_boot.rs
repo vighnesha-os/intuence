@@ -4,7 +4,7 @@
 //! fails as one that was drawn over does. Seven boots of the one image, each on a plain machine whose
 //! processors this command sets ([`MACHINES`]), make up its cases, listed below.
 //!
-//! The build is the kernel with one more flag, `--cfg origin_panic_boot` ([`CFG`]), given by
+//! The build is the kernel with one more flag, `--cfg intuence_panic_boot` ([`CFG`]), given by
 //! `toolchain::panic_boot_config` alone, into `target/panic-boot` ([`target`]). It is held apart from
 //! every other image as the stack-overflow boot's is ([`crate::stack_overflow`], whose build and Clippy
 //! it shares): its text, "panic boot" ([`MARKER`]), by F2 (`reproducible::gate`), which [`build`] shows
@@ -54,7 +54,7 @@ use crate::{
 pub(crate) const MARKER: &[u8] = b"panic boot";
 
 /// The flag's name, which only [`FILES`] may hold (F1).
-pub(crate) const CFG: &str = "origin_panic_boot";
+pub(crate) const CFG: &str = "intuence_panic_boot";
 
 /// The files that may name the flag, each for a reason (F1, as for the bench flag).
 pub(crate) const FILES: &[(&str, &str)] = &[
@@ -116,14 +116,14 @@ const LATE: &str = "a processor was late: ";
 const RUNS: u32 = 3;
 
 /// The start of the kernel's lines in this build.
-const LINE: &str = "origin-kernel: panic boot";
+const LINE: &str = "intuence-kernel: panic boot";
 
 /// What the kernel panics with, whichever processor's report it is.
 const PANIC: &str = "panic boot: on purpose";
 
 /// The start of the line that says what became of the other processors, when the console had the screen
 /// (`last_report::begin`). When a program had it, that is [`SCREEN_SEIZED`].
-const STOPPED: &str = "origin-kernel: for this report: ";
+const STOPPED: &str = "intuence-kernel: for this report: ";
 
 /// What a line of the thread that prints without pause holds.
 const PRINTS: &str = " prints without pause, line ";
@@ -132,7 +132,7 @@ const PRINTS: &str = " prints without pause, line ";
 const FAILED_TOO: &str = "; failed too, unreported: CPU ";
 
 /// The line that ends a report that failed in its turn.
-const REPORT_FAILED: &str = "origin-kernel: this report failed in its turn, and ends here";
+const REPORT_FAILED: &str = "intuence-kernel: this report failed in its turn, and ends here";
 
 /// How long the output is read on after the report, before the screen is looked at: nothing may
 /// follow the report, and a program that still drew would have drawn over it by then.
@@ -144,7 +144,7 @@ pub(crate) fn target() -> std::path::PathBuf {
 }
 
 /// `cargo xtask boot-panic`: Clippy on the build, the build, and the seven boots, with how
-/// long each took. `ORIGIN_BOOT_TEST_ONLY` picks boots by label, as for `boot-bench`.
+/// long each took. `INTUENCE_BOOT_TEST_ONLY` picks boots by label, as for `boot-bench`.
 pub(crate) fn boot(base: &Settings) -> Result {
     let started = Instant::now();
     stack_overflow::clippy_with(&target(), toolchain::panic_boot_config()?)?;
@@ -213,7 +213,7 @@ pub(crate) fn boot_alpha(base: &Settings) -> Result {
         &target,
         &toolchain::alpha_panic_config()?,
         MARKER,
-        "KERNEL.alpha-panic.ONBF",
+        "KERNEL.alpha-panic.VNBF",
     )?;
     for (cpus, label) in [
         (4, "the alpha's panic with the display lent on 4 processors"),
@@ -241,7 +241,7 @@ pub(crate) fn boot_alpha(base: &Settings) -> Result {
     Ok(())
 }
 
-/// The label of the boot on `cpus` processors, which `ORIGIN_BOOT_TEST_ONLY` matches. It has no
+/// The label of the boot on `cpus` processors, which `INTUENCE_BOOT_TEST_ONLY` matches. It has no
 /// comma, which the filter splits on.
 fn label(cpus: u32) -> &'static str {
     match cpus {
@@ -262,7 +262,7 @@ pub(crate) fn build() -> Result<Vec<u8>> {
         &target(),
         &toolchain::panic_boot_config()?,
         MARKER,
-        "KERNEL.panic-boot.ONBF",
+        "KERNEL.panic-boot.VNBF",
     )
 }
 
@@ -271,7 +271,7 @@ fn scenario(cpus: u32) -> Scenario {
     let mut failures = qemu_boot_failures();
     // The panic is this boot's result. One before it has no such line before it, and the markers
     // want them in order.
-    failures.retain(|f| *f != "origin-kernel: panic:");
+    failures.retain(|f| *f != "intuence-kernel: panic:");
     failures.push("panic boot failed");
     Scenario {
         label: label(cpus),
@@ -357,7 +357,7 @@ fn last_line(cpus: u32) -> (&'static str, &'static str) {
     if cpus == 2 {
         (REPORT_FAILED, "that the report failed in its turn")
     } else {
-        ("origin-kernel: backtrace: ", "the backtrace")
+        ("intuence-kernel: backtrace: ", "the backtrace")
     }
 }
 
@@ -420,7 +420,7 @@ fn markers(cpus: u32) -> Vec<String> {
     // What it says is judged once the boot is over ([`check_text`]).
     lines.extend([
         stopped_begins(cpus).into(),
-        "origin-kernel: panic: ".into(),
+        "intuence-kernel: panic: ".into(),
         PANIC.into(),
     ]);
     lines.push(last_line(cpus).0.into());
@@ -468,7 +468,7 @@ fn check_text(serial: &str, cpus: u32) -> Result {
         .split_first()
         .ok_or("nothing follows the case's line")?;
     let expected = [
-        ("origin-kernel: panic: ", "the panic"),
+        ("intuence-kernel: panic: ", "the panic"),
         (PANIC, "what it panics with"),
         last_line(cpus),
     ];
@@ -529,7 +529,7 @@ mod tests {
                     let begins = if line.starts_with(LINE) {
                         ""
                     } else {
-                        "origin-kernel: display: process 157 "
+                        "intuence-kernel: display: process 157 "
                     };
                     format!("{begins}{line}\n")
                 })
@@ -547,14 +547,14 @@ mod tests {
         };
         let before = match first_line(cpus) {
             Some(first) => format!(
-                "origin-kernel: display: process 157 ended; {SCREEN_AGAIN}\n{way_back}{first}\n"
+                "intuence-kernel: display: process 157 ended; {SCREEN_AGAIN}\n{way_back}{first}\n"
             ),
-            None => "origin-kernel: CPU 4 (APIC ID 4) online\n".into(),
+            None => "intuence-kernel: CPU 4 (APIC ID 4) online\n".into(),
         };
         format!(
-            "origin-kernel: console: framebuffer 1280x800\n\
+            "intuence-kernel: console: framebuffer 1280x800\n\
              {before}{}{}\n\
-             origin-kernel: panic: panicked at framekernel/src/panic_boot.rs:90:5:\n\
+             intuence-kernel: panic: panicked at framekernel/src/panic_boot.rs:90:5:\n\
              {PANIC}{}\n{}{}\n",
             printed(0..25),
             stopped_line(cpus),
@@ -589,7 +589,7 @@ mod tests {
     #[test]
     fn anything_after_the_report_or_between_its_lines_fails() {
         for cpus in MACHINES {
-            let more = passing(cpus) + "origin-kernel: boot verdict: ...\n";
+            let more = passing(cpus) + "intuence-kernel: boot verdict: ...\n";
             assert!(
                 check_text(&more, cpus)
                     .unwrap_err()
@@ -607,12 +607,12 @@ mod tests {
     #[test]
     fn a_second_report_fails() {
         let text = passing(3);
-        let report = &text[text.find("origin-kernel: panic: ").unwrap()..];
+        let report = &text[text.find("intuence-kernel: panic: ").unwrap()..];
         assert!(check_text(&(text.clone() + report), 3).is_err());
-        let panics = "origin-kernel: panic: panicked at x:1:1:\n";
+        let panics = "intuence-kernel: panic: panicked at x:1:1:\n";
         let mixed = text.replace(
-            "origin-kernel: backtrace:",
-            &format!("{panics}origin-kernel: backtrace:"),
+            "intuence-kernel: backtrace:",
+            &format!("{panics}intuence-kernel: backtrace:"),
         );
         assert!(check_text(&mixed, 3).is_err());
     }
@@ -621,7 +621,7 @@ mod tests {
     fn a_report_that_is_missing_or_did_not_take_the_screen_fails() {
         for cpus in MACHINES {
             let text = passing(cpus);
-            let cut = &text[..text.find("origin-kernel: panic:").unwrap()];
+            let cut = &text[..text.find("intuence-kernel: panic:").unwrap()];
             assert!(
                 check_text(cut, cpus)
                     .unwrap_err()
@@ -646,10 +646,10 @@ mod tests {
     #[test]
     fn a_report_of_the_reports_own_failure_fails() {
         let exception =
-            "origin-kernel: exception 8 (double fault) at rip image +0x1f20, error code 0x0";
+            "intuence-kernel: exception 8 (double fault) at rip image +0x1f20, error code 0x0";
         let text = passing(2) + exception + "\n";
         assert!(check_text(&text, 2).unwrap_err().contains("5 lines follow"));
-        for instead in [exception, "origin-kernel: backtrace: image +0x1f20"] {
+        for instead in [exception, "intuence-kernel: backtrace: image +0x1f20"] {
             let text = passing(2).replace(REPORT_FAILED, instead);
             assert!(
                 check_text(&text, 2)
@@ -741,7 +741,7 @@ mod tests {
             let text = passing(cpus).replace(&all, &one);
             assert_eq!(late(&text, cpus), (true, true), "{cpus}");
             // And something more.
-            let more = text.clone() + "origin-kernel: a line after the report\n";
+            let more = text.clone() + "intuence-kernel: a line after the report\n";
             assert!(!check_text(&more, cpus).unwrap_err().starts_with(LATE));
             // The number of the others is wrong: none of them was late.
             let text = passing(cpus).replace(&all, &format!("{cpus} other processors stopped"));
@@ -764,7 +764,7 @@ mod tests {
             "process 7 closed its handle, but ",
             "process 7's space: ",
         ] {
-            let line = format!("origin-kernel: display: {begins}{rest}\n");
+            let line = format!("intuence-kernel: display: {begins}{rest}\n");
             for marker in [&markers(4)[0], &markers(4)[3]] {
                 assert!(line.contains(marker.as_str()), "{line} {marker}");
             }
@@ -780,7 +780,7 @@ mod tests {
         );
         assert!(check_text(&text, 7).unwrap_err().contains("must be"));
         // The boot processor, which did not give way, went on.
-        let on = passing(7) + "origin-kernel: CPU 6 (APIC ID 6): no answer within 200 ms\n";
+        let on = passing(7) + "intuence-kernel: CPU 6 (APIC ID 6): no answer within 200 ms\n";
         assert!(check_text(&on, 7).unwrap_err().contains("5 lines follow"));
     }
 }

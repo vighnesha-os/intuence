@@ -44,13 +44,13 @@
 use core::fmt;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-use origin_abi::{Error, Handle};
-use origin_frame::display::{DisplayMemory, NoDisplay};
-use origin_frame::objref::ObjectRef;
-use origin_frame::once::SetOnce;
-use origin_frame::sync::SpinLock;
-use origin_frame::userspace::{Taken, Taking, UserSpace};
-use origin_syscalls::origin_kernel::types::DISPLAY_RIGHTS;
+use intuence_abi::{Error, Handle};
+use intuence_frame::display::{DisplayMemory, NoDisplay};
+use intuence_frame::objref::ObjectRef;
+use intuence_frame::once::SetOnce;
+use intuence_frame::sync::SpinLock;
+use intuence_frame::userspace::{Taken, Taking, UserSpace};
+use intuence_syscalls::system_kernel::types::DISPLAY_RIGHTS;
 
 use crate::console::{Console, LENDING, Queued};
 use crate::cpu::without_interrupts;
@@ -193,7 +193,7 @@ const PATIENCE_SECONDS: u64 = 1;
 /// The console has found that it can use the loader's framebuffer, and the kernel takes what of it can
 /// be lent. Called once, by the boot processor.
 pub(crate) fn found() {
-    let _ = DISPLAY.set(origin_frame::display::take());
+    let _ = DISPLAY.set(intuence_frame::display::take());
 }
 
 /// The display's memory, if there is one to lend.
@@ -481,7 +481,7 @@ impl Back {
 const SCREEN_AGAIN: &str = "the console has the screen again";
 
 /// How every line of this module's begins.
-const LINE: &str = "origin-kernel: display: ";
+const LINE: &str = "intuence-kernel: display: ";
 
 /// A line that is on the screen only if the console has it.
 fn say(line: fmt::Arguments<'_>) {
@@ -517,14 +517,14 @@ pub(crate) fn retry() {
 }
 
 /// The loans there have been: as long as that does not change, nobody but the console had the screen.
-#[cfg(origin_alpha)]
+#[cfg(intuence_alpha)]
 pub(crate) fn loans() -> u64 {
     LOANS.load(Ordering::Acquire)
 }
 
 /// Whether a loan is over and the display is still on its way back ([`retry`]): for as long as a processor does
 /// not answer, that is so.
-#[cfg(origin_alpha)]
+#[cfg(intuence_alpha)]
 pub(crate) fn returning() -> bool {
     RETURNING.any()
 }

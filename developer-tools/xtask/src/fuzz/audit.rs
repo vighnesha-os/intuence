@@ -197,7 +197,7 @@ pub(super) fn forms(name: &str, bytes: &[u8]) -> Vec<(&'static str, Vec<u8>)> {
         ("a Debug list of its bytes", decimal),
         (
             "its SHA-256",
-            crate::reproducible::hex(&origin_crypto::Sha256::digest(bytes), ""),
+            crate::reproducible::hex(&intuence_crypto::Sha256::digest(bytes), ""),
         ),
     ];
     // `crash-<sha1>`, `minimized-from-<sha1>`, and either with `.1` after it once moved (R8).

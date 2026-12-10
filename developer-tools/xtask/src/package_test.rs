@@ -76,15 +76,15 @@ const NOT_HERE: &str =
     "Please start this without --full-screen, which has been tried only on a Mac.\n";
 
 /// How the kernel's line about the time begins.
-const WALL_CLOCK: &str = "origin-kernel: wall clock: ";
+const WALL_CLOCK: &str = "intuence-kernel: wall clock: ";
 
 /// How the lines of the network's five results begin, in their order.
 const NETWORK: [&str; 5] = [
-    "origin-kernel: virtio-net: 52:54:00:aa:bb:cc, ",
-    "origin-kernel: virtio-net TX: ",
-    "origin-kernel: virtio-net ping: ",
-    "origin-kernel: virtio-net TFTP: ",
-    "origin-kernel: virtio-net initramfs: ",
+    "intuence-kernel: virtio-net: 52:54:00:aa:bb:cc, ",
+    "intuence-kernel: virtio-net TX: ",
+    "intuence-kernel: virtio-net ping: ",
+    "intuence-kernel: virtio-net TFTP: ",
+    "intuence-kernel: virtio-net initramfs: ",
 ];
 
 /// The parts that [`with_less`] takes away, by their names in the record.
@@ -368,7 +368,7 @@ impl Tester<'_> {
     }
 
     fn stops(&self, start: &mut Start, before: &str) -> Result {
-        start.says("origin-boot: ")?;
+        start.says("intuence-boot: ")?;
         if serial::clean(&read_file(&self.folder.join(LOG_BEFORE))?) != before {
             return Err(format!(
                 "{LOG_BEFORE} is not the record of the start before"
@@ -539,7 +539,7 @@ impl Tester<'_> {
     /// The kernel with one byte changed: refused by the start file, and, once the manifest has the
     /// changed file's number, by the loader.
     fn refuses_a_changed_file(&self) -> Result {
-        const KERNEL: &str = "boot/EFI/ORIGIN/KERNEL.ONBF";
+        const KERNEL: &str = "boot/EFI/INTUENCE/KERNEL.VNBF";
         let path = self.folder.join(KERNEL);
         let whole = read_file(&path)?;
         let mut kernel = whole.clone();
@@ -560,7 +560,7 @@ impl Tester<'_> {
         self.renumber(&whole, &kernel)?;
         let mut start = self.start(&[])?;
         let refused = start
-            .says("origin-boot: kernel rejected")
+            .says("intuence-boot: kernel rejected")
             .and_then(|()| start.stop())
             .and_then(|_| {
                 let judged = self.judge(&start)?.and_then(|(_, verdict)| verdict);
@@ -810,7 +810,7 @@ fn unmeasured(log: &str) -> Result<Option<&str>> {
 }
 
 /// How the CPU accounting proof's line begins (`accounting_proof::prove`).
-const ACCOUNTING: &str = "origin-kernel: scheduler: CPU accounting: two equal threads on CPU ";
+const ACCOUNTING: &str = "intuence-kernel: scheduler: CPU accounting: two equal threads on CPU ";
 /// Its first clause, each thread's wait the other's run, where it held.
 const HUNDREDTH_TRUE: &str = "each one's wait the other's run within 1% and a tick true (";
 /// Its second clause, each thread's run its own measure, up to its verdict.
@@ -1096,11 +1096,11 @@ fn failed_beyond(log: &str, accel: Accel) -> Result<Vec<&str>> {
 
 /// Whether a QEMU that the package is not tested with is held to `marker` too.
 fn needed(marker: &str) -> bool {
-    marker.starts_with("origin-boot: kernel signature verified: ")
+    marker.starts_with("intuence-boot: kernel signature verified: ")
         || NETWORK
             .iter()
             .any(|begins| marker.starts_with(begins.trim_end()))
-        || marker.starts_with("origin-kernel: alpha: ")
+        || marker.starts_with("intuence-kernel: alpha: ")
         || marker == BOOT_VERDICT
         || marker == HALT_LINE
 }
@@ -1135,24 +1135,24 @@ fn is_qemu(command: &str) -> bool {
 pub(crate) fn machine_markers(scenario: &mut Scenario) {
     for (old, new) in [
         (
-            "origin-kernel: PCIe: bus mastering: the firmware left it on for 7 of 7 functions (",
-            "origin-kernel: PCIe: bus mastering: the firmware left it on for 9 of 9 functions (",
+            "intuence-kernel: PCIe: bus mastering: the firmware left it on for 7 of 7 functions (",
+            "intuence-kernel: PCIe: bus mastering: the firmware left it on for 9 of 9 functions (",
         ),
         (
-            "origin-kernel: PCIe: bus mastering: 1 of 7 functions have a PCI Express capability; Transactions Pending clear on 1 of them after waiting ",
-            "origin-kernel: PCIe: bus mastering: 1 of 9 functions have a PCI Express capability; Transactions Pending clear on 1 of them after waiting ",
+            "intuence-kernel: PCIe: bus mastering: 1 of 7 functions have a PCI Express capability; Transactions Pending clear on 1 of them after waiting ",
+            "intuence-kernel: PCIe: bus mastering: 1 of 9 functions have a PCI Express capability; Transactions Pending clear on 1 of them after waiting ",
         ),
         (
-            "origin-kernel: IOMMU: unit 0 at 0xfed90000 (segment 0, 4 KiB of registers): 7 PCI scope(s), I/O APIC 0 (source ID 0xff00)",
-            "origin-kernel: IOMMU: unit 0 at 0xfed90000 (segment 0, 4 KiB of registers): 9 PCI scope(s), I/O APIC 0 (source ID 0xff00)",
+            "intuence-kernel: IOMMU: unit 0 at 0xfed90000 (segment 0, 4 KiB of registers): 7 PCI scope(s), I/O APIC 0 (source ID 0xff00)",
+            "intuence-kernel: IOMMU: unit 0 at 0xfed90000 (segment 0, 4 KiB of registers): 9 PCI scope(s), I/O APIC 0 (source ID 0xff00)",
         ),
         (
-            "origin-kernel: PCIe: bus mastering: off on all 7 functions before any driver attached: true",
-            "origin-kernel: PCIe: bus mastering: off on all 9 functions before any driver attached: true",
+            "intuence-kernel: PCIe: bus mastering: off on all 7 functions before any driver attached: true",
+            "intuence-kernel: PCIe: bus mastering: off on all 9 functions before any driver attached: true",
         ),
         (
-            "origin-kernel: PCIe: bus mastering: on for exactly the 2 attached function(s) (00:02.0 domain 1, 00:03.0 domain 2) and the 0 bridge(s) above them, off on the other 5; IOMMU translating true; consistent true",
-            "origin-kernel: PCIe: bus mastering: on for exactly the 2 attached function(s) (00:02.0 domain 1, 00:03.0 domain 2) and the 0 bridge(s) above them, off on the other 7; IOMMU translating true; consistent true",
+            "intuence-kernel: PCIe: bus mastering: on for exactly the 2 attached function(s) (00:02.0 domain 1, 00:03.0 domain 2) and the 0 bridge(s) above them, off on the other 5; IOMMU translating true; consistent true",
+            "intuence-kernel: PCIe: bus mastering: on for exactly the 2 attached function(s) (00:02.0 domain 1, 00:03.0 domain 2) and the 0 bridge(s) above them, off on the other 7; IOMMU translating true; consistent true",
         ),
         (
             "bus/pci/count=7, block/nvme0/size_mib=16; read back pci count Some(7)",
@@ -1242,8 +1242,8 @@ mod tests {
                     first_program::COST,
                     first_program::LISTED,
                     first_program::ONE_LISTED,
-                    "origin-kernel: sealed image: a map of its ",
-                    "origin-kernel: code integrity: page ",
+                    "intuence-kernel: sealed image: a map of its ",
+                    "intuence-kernel: code integrity: page ",
                 ] {
                     assert!(!asks(&start.markers, line), "{version}: {line:?}");
                     assert!(asks(&boot, line), "{line:?}");
@@ -1260,7 +1260,7 @@ mod tests {
             assert!(at(crate::HANDOVER_LINE) < at(first_program::NONE_LISTED));
             assert!(at(first_program::NONE_LISTED) < at(crate::BOOT_STEPS_LINE));
             assert!(start.iter().any(|m| m == first_program::NO_IMAGE));
-            let sealed = |m: &&String| m.starts_with("origin-kernel: sealed image: ");
+            let sealed = |m: &&String| m.starts_with("intuence-kernel: sealed image: ");
             assert_eq!(start.iter().filter(sealed).count(), 1);
         }
     }
@@ -1273,22 +1273,22 @@ mod tests {
             markers.retain(|marker| needed(marker));
             let begins: Vec<&str> = markers
                 .iter()
-                .map(|m| m.get(..38).unwrap_or(m.as_str()))
+                .map(|m| m.get(..40).unwrap_or(m.as_str()))
                 .collect();
             assert_eq!(
                 begins,
                 [
-                    "origin-boot: kernel signature verified",
-                    "origin-kernel: virtio-net: 52:54:00:aa",
-                    "origin-kernel: virtio-net TX: ",
-                    "origin-kernel: virtio-net ping: 10.0.2",
-                    "origin-kernel: virtio-net TFTP: initra",
-                    "origin-kernel: virtio-net initramfs: t",
-                    "origin-kernel: boot verdict: ",
-                    "origin-kernel: alpha: the picture is o",
-                    "origin-kernel: alpha: the picture: wor",
+                    "intuence-boot: kernel signature verified",
+                    "intuence-kernel: virtio-net: 52:54:00:aa",
+                    "intuence-kernel: virtio-net TX: ",
+                    "intuence-kernel: virtio-net ping: 10.0.2",
+                    "intuence-kernel: virtio-net TFTP: initra",
+                    "intuence-kernel: virtio-net initramfs: t",
+                    "intuence-kernel: boot verdict: ",
+                    "intuence-kernel: alpha: the picture is o",
+                    "intuence-kernel: alpha: the picture: wor",
                     framekernel::alpha_page::RECORDED,
-                    HALT_LINE.get(..38).unwrap(),
+                    HALT_LINE.get(..40).unwrap(),
                 ]
             );
         }
@@ -1297,8 +1297,8 @@ mod tests {
     /// The records of run 47278680600, where the package was started under KVM for the first time.
     #[test]
     fn under_kvm_one_check_more_may_fail_and_only_by_its_two_lines() {
-        const MISSING: &str = "origin-kernel: I/O APIC: IRTE 5 not present: 10 interrupts arrived in 100 ms; fault recorded: none; IRTE restored, 5 interrupts arrived on CPU 1 (APIC ID 1) again: true; consistent false: I/O APIC failed";
-        const SOURCE: &str = "origin-kernel: I/O APIC: IRTE 5 checking source ID 0xff01 instead of 0xff00: 10 interrupts arrived in 100 ms; fault recorded: none; IRTE restored, 5 interrupts arrived on CPU 1 (APIC ID 1) again: true; consistent false: I/O APIC failed";
+        const MISSING: &str = "intuence-kernel: I/O APIC: IRTE 5 not present: 10 interrupts arrived in 100 ms; fault recorded: none; IRTE restored, 5 interrupts arrived on CPU 1 (APIC ID 1) again: true; consistent false: I/O APIC failed";
+        const SOURCE: &str = "intuence-kernel: I/O APIC: IRTE 5 checking source ID 0xff01 instead of 0xff00: 10 interrupts arrived in 100 ms; fault recorded: none; IRTE restored, 5 interrupts arrived on CPU 1 (APIC ID 1) again: true; consistent false: I/O APIC failed";
         let failed = |accel, lines: &[&str], names: &str| {
             let passed = 84 - names.split(", ").count();
             let log = format!(
@@ -1326,7 +1326,7 @@ mod tests {
         // third beside them, or none.
         let blocked = MISSING.replace("fault recorded: none", "fault recorded: source ID 0x0010");
         let lost = SOURCE.replace("again: true", "again: false");
-        let third = "origin-kernel: I/O APIC: remapped: 3 PIT interrupts arrived on CPU 1 (APIC ID 1) through IRTE 5 in 2000 ms, 0 on other CPUs; fault recorded: none; consistent false: I/O APIC failed";
+        let third = "intuence-kernel: I/O APIC: remapped: 3 PIT interrupts arrived on CPU 1 (APIC ID 1) through IRTE 5 in 2000 ms, 0 on other CPUs; fault recorded: none; consistent false: I/O APIC failed";
         for lines in [
             &[MISSING][..],
             &[SOURCE],
@@ -1347,7 +1347,7 @@ mod tests {
 
     #[test]
     fn what_the_start_file_took_is_read_from_its_words() {
-        let words = "Arnava OS\nQEMU: 11.1.3. Arnava OS was tested with 11.1.3.\n";
+        let words = "Intuence Operating System\nQEMU: 11.1.3. Intuence Operating System was tested with 11.1.3.\n";
         assert!(chosen(words).is_none());
         let software = format!("{words}Processor: QEMU's software processor, which is slower.\n");
         let found = chosen(&software).unwrap();
@@ -1457,7 +1457,7 @@ mod tests {
     fn a_check_not_measured_is_told_of_and_needs_a_sign_of_a_slow_host() {
         use framekernel::alpha_page::RECORDED;
         let result = "82 of 84 checks passed. 1 FAILED, 1 not measured. Please report it.";
-        let wait = "origin-kernel: wait queues: timed waits: ticks lost 7 and 2, boot flow away 0 per mille, run 8 of 8 (after a stalled run): wait timing not measured";
+        let wait = "intuence-kernel: wait queues: timed waits: ticks lost 7 and 2, boot flow away 0 per mille, run 8 of 8 (after a stalled run): wait timing not measured";
         let log = format!(
             "{wait}\n{BOOT_VERDICT}degraded: 82 of 84 proofs passed; not measured: wait timing; failed: speculation controls\n{RECORDED}{result}\n{RECORDED_UNMEASURED}wait timing\n"
         );
@@ -1481,13 +1481,13 @@ mod tests {
         );
         // The calibration's disturbed windows are no sign (the coordinating session's check): a record with them
         // alone before eight runs measured again is a failure, as the kernel's flag is not set by them either.
-        let calibration = "origin-kernel: APIC timer calibrated against the PIT: 1000 kHz (divide by 16), TSC 3000 MHz (1024 disturbed windows discarded)\norigin-kernel: calibration: disturbed 50 ms window: start 43 us, end 120, reading 43 (limit 100); least 43, 120, 43; 632 short, 78 long in 10240 ms";
+        let calibration = "intuence-kernel: APIC timer calibrated against the PIT: 1000 kHz (divide by 16), TSC 3000 MHz (1024 disturbed windows discarded)\nintuence-kernel: calibration: disturbed 50 ms window: start 43 us, end 120, reading 43 (limit 100); min 43, 120, 43; 632 short, 78 long in 10240 ms";
         assert!(!slow_host_shown(calibration));
         assert!(
             unmeasured(&format!("{calibration}\n{log}"))
                 .is_err_and(|e| e.contains("no other sign of a slow host"))
         );
-        let sign = "origin-kernel: scheduler: window of 523 ms, run 1, 0 s of 30 spent: CPU 0's 15th switch at 612 ms, longest gap 40 ms: stalled, run again";
+        let sign = "intuence-kernel: scheduler: window of 523 ms, run 1, 0 s of 30 spent: CPU 0's 15th switch at 612 ms, longest gap 40 ms: stalled, run again";
         for signed in [format!("{sign}\n{log}"), format!("{LATE_TIMER}\n{log}")] {
             assert_eq!(unmeasured(&signed), Ok(Some("wait timing")));
         }
@@ -1535,7 +1535,7 @@ mod tests {
 
     /// A sign of a slow host that is not the accounting proof's own: a scheduler window that stalled and was run again,
     /// as `slow_host_shown` reads it. Written for these tests.
-    const STALLED: &str = "origin-kernel: scheduler: window of 517 ms, run 1, 0 s of 30 spent: CPU 1's 9th switch at 588 ms, longest gap 61 ms: stalled, run again";
+    const STALLED: &str = "intuence-kernel: scheduler: window of 517 ms, run 1, 0 s of 30 spent: CPU 1's 9th switch at 588 ms, longest gap 61 ms: stalled, run again";
 
     /// A start's record with `before` ahead of the accounting line `said` and `after` behind it, and the kernel's verdict
     /// and the start file's lines for one check not measured.
@@ -1563,13 +1563,13 @@ mod tests {
             "{told}"
         );
         // A late APIC timer is a sign as well, and a line whose clause held needs none.
-        let late = format!("origin-kernel: APIC timer: run 1{LATE_TIMER}");
+        let late = format!("intuence-kernel: APIC timer: run 1{LATE_TIMER}");
         assert_eq!(accounting_clause(&record(&late, &said, "")), Ok(()));
         assert_eq!(
             accounting_clause(&accounting("true", "true", "true")),
             Ok(())
         );
-        assert_eq!(accounting_clause("origin-kernel: no such line"), Ok(()));
+        assert_eq!(accounting_clause("intuence-kernel: no such line"), Ok(()));
         for accel in [Accel::Tcg, Accel::Kvm] {
             let machine = Settings {
                 accel,
@@ -1701,7 +1701,7 @@ mod tests {
         let refused = accounting_clause(&record(STALLED, &before, "")).unwrap_err();
         assert!(refused.contains("its busy time did not hold"), "{refused}");
         // A line that says no number of processors.
-        assert_eq!(processors("origin-kernel: no such line"), None);
+        assert_eq!(processors("intuence-kernel: no such line"), None);
         assert!(!busy_held(&format!("{ACCOUNTING}0 {BUSY_ONE_TRUE}")));
     }
 
@@ -2167,7 +2167,7 @@ mod tests {
 
     #[test]
     fn the_time_must_be_the_one_of_the_start() {
-        let log = "origin-kernel: wall clock: 2026-12-04T00:00:05Z (Unix time 1796342405.007), from the CMOS RTC\n";
+        let log = "intuence-kernel: wall clock: 2026-12-04T00:00:05Z (Unix time 1796342405.007), from the CMOS RTC\n";
         assert_eq!(right_time(log, 1_796_342_400, 1_796_342_460), Ok(()));
         assert!(right_time(log, 1_796_342_409, 1_796_342_460).is_err());
         assert!(right_time(log, 1_796_342_300, 1_796_342_401).is_err());

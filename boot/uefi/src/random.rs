@@ -2,8 +2,8 @@
 //!
 //! The loader needs two random values, the kernel's slide and the direct map's, and it hands
 //! the kernel 64 bytes for its own generator's first seed. All of them come from a generator
-//! of the loader's own: NIST's HMAC_DRBG over SHA-512 (`origin-crypto`), started as the
-//! kernel's root is started (`origin-random`): a known-answer self-test, a start-up test of
+//! of the loader's own: NIST's HMAC_DRBG over SHA-512 (`intuence-crypto`), started as the
+//! kernel's root is started (`intuence-random`): a known-answer self-test, a start-up test of
 //! 1,024 draws of each instruction the processor reports, and a first seed from those draws.
 //! With no healthy instruction there is no generator: no slide and no seed.
 //!
@@ -27,7 +27,7 @@ use core::arch::asm;
 use core::ptr;
 use core::slice;
 
-use origin_random::{Busy, Condition, Ctx, Instruction, Node, Platform, Root, Source, seed};
+use intuence_random::{Busy, Condition, Ctx, Instruction, Node, Platform, Root, Source, seed};
 
 const PAGE: usize = 4096;
 /// Where the root's state lies in the first page; the processor's state is at its start.
@@ -246,7 +246,7 @@ impl Generator {
         };
         // The firmware's bytes would be put into `seed::extra_slot` here, and `true` passed:
         // see the module documentation.
-        let start = origin_random::start_root(&mut generator, false);
+        let start = intuence_random::start_root(&mut generator, false);
         generator.seeded = start.instantiated;
         let started = Started {
             self_test: start.self_test,
@@ -269,7 +269,7 @@ impl Generator {
             out.fill(0);
             return false;
         }
-        origin_random::fill_from_root(self, out).is_ok()
+        intuence_random::fill_from_root(self, out).is_ok()
     }
 
     /// Uninstantiates the generator and overwrites all of its storage, its stack included

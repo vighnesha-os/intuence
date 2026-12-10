@@ -1,4 +1,4 @@
-# What origin-random's generators must give after scripted starts and reseeds.
+# What intuence-random's generators must give after scripted starts and reseeds.
 # Written by security/random/tools/seed_reference.py; do not edit by hand.
 # Lines: <name> <64 bytes of output, hex>
 a.cpu0 bda6c59da5f316f6a9ae8065914ea2b85988dd764534e21d10a955ec3762f2924b3991136a242bb463a43f045582560b8ad72d71ad5c6c8ac410ab98cd857d70

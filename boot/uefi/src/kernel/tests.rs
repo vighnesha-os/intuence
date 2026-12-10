@@ -1,11 +1,11 @@
 //! The loader's signature step, on a minimal image around the fixture block
-//! `runtime/onbf/verify/tools/make_fixture.py` signed with the independent Python references.
+//! `runtime/vnbf/verify/tools/make_fixture.py` signed with the independent Python references.
 //! The boot tests prove the whole path; here each refusal is pinned, with its own message.
 
-use onbf_format::signature::{Role, SignatureBlock};
-use onbf_format::{Flags, Image, ParseOptions, Profile};
-use onbf_verify::{BlockError, PublicKey, TrustedKey, VerifyError};
-use origin_crypto::Sha256;
+use vnbf_format::signature::{Role, SignatureBlock};
+use vnbf_format::{Flags, Image, ParseOptions, Profile};
+use vnbf_verify::{BlockError, PublicKey, TrustedKey, VerifyError};
+use intuence_crypto::Sha256;
 
 use super::{KernelError, check_signature, verify};
 use crate::image::{SectionFault, check_sections};
@@ -26,7 +26,7 @@ fn unhex(s: &str) -> Vec<u8> {
 }
 
 fn fixture() -> Fixture {
-    let text = include_str!("../../../../runtime/onbf/verify/tests/vectors/kernel-block.txt");
+    let text = include_str!("../../../../runtime/vnbf/verify/tests/vectors/kernel-block.txt");
     let field = |name: &str| {
         text.lines()
             .find_map(|l| l.strip_prefix(&format!("{name} ")))
@@ -50,7 +50,7 @@ fn image_bytes(digest: &[u8; 64], block: Option<&[u8]>) -> Vec<u8> {
     let manifest_at = 4096usize; // the canonical offset (errata C1)
     let block_at = (manifest_at + manifest.len()).next_multiple_of(8); // errata C3
     let mut out = vec![0u8; manifest_at + manifest.len()];
-    out[..8].copy_from_slice(&onbf_format::MAGIC);
+    out[..8].copy_from_slice(&vnbf_format::MAGIC);
     out[8..10].copy_from_slice(&1u16.to_le_bytes());
     out[12..14].copy_from_slice(&(Profile::Krn as u16).to_le_bytes());
     out[14..16].copy_from_slice(&128u16.to_le_bytes());
@@ -66,7 +66,7 @@ fn image_bytes(digest: &[u8; 64], block: Option<&[u8]>) -> Vec<u8> {
     out[168..176].copy_from_slice(&4096u64.to_le_bytes());
     out[177] = 1; // integrity: Merkle
     out[180..184].copy_from_slice(&0xFFFF_FFFFu32.to_le_bytes());
-    out[192..224].copy_from_slice(&onbf_merkle::build(&[], &mut []).unwrap());
+    out[192..224].copy_from_slice(&vnbf_merkle::build(&[], &mut []).unwrap());
     // The MANIFEST (errata C7, C12, G5).
     out[256..260].copy_from_slice(&1u32.to_le_bytes());
     out[260..264].copy_from_slice(&Flags::REQUIRED.to_le_bytes());
@@ -111,7 +111,7 @@ fn a_good_signature_names_its_signer() {
     let f = fixture();
     let bytes = image_bytes(&f.digest, Some(&f.block));
     let store = store(&f);
-    let key = onbf_verify::key_id(&store[0].key);
+    let key = vnbf_verify::key_id(&store[0].key);
     assert_eq!(signature_verdict(&bytes, &store), Ok(Some(key)));
 }
 
@@ -260,18 +260,18 @@ fn another_profile_is_refused_before_the_signature() {
 
 /// An unsigned, developer-mode KRN container: an 8-byte MANIFEST, a 5,000-byte SEGMENT and that
 /// segment's MERKLE section, each with its true digest. Returns the image and the file ranges of
-/// the segment and of the MERKLE section. (The manifest is not an OCBOR document: this exercises
+/// the segment and of the MERKLE section. (The manifest is not a VCBOR document: this exercises
 /// `check_sections` alone.)
 fn container_with_merkle() -> (Vec<u8>, std::ops::Range<usize>, std::ops::Range<usize>) {
     let manifest = [0xA5u8; 8];
     let content: Vec<u8> = (0..5000u32).map(|i| (i % 251) as u8).collect();
     let mut blocks = vec![0u8; 4096];
-    let root = onbf_merkle::build(&content, &mut blocks).unwrap();
+    let root = vnbf_merkle::build(&content, &mut blocks).unwrap();
     // The canonical layout (errata C1): the table ends at 512.
     let (manifest_at, segment_at) = (4096usize, 8192usize);
     let merkle_at = (segment_at + content.len()).next_multiple_of(8);
     let mut out = vec![0u8; merkle_at + blocks.len()];
-    out[..8].copy_from_slice(&onbf_format::MAGIC);
+    out[..8].copy_from_slice(&vnbf_format::MAGIC);
     out[8..10].copy_from_slice(&1u16.to_le_bytes());
     out[12..14].copy_from_slice(&(Profile::Krn as u16).to_le_bytes());
     out[14..16].copy_from_slice(&128u16.to_le_bytes());
@@ -332,7 +332,7 @@ fn sections_verdict(bytes: &[u8]) -> Result<(), KernelError> {
         .map_err(KernelError::Section)
 }
 
-/// ONBF §4.5: every byte of every section is covered, so a changed MERKLE byte is refused even
+/// VNBF §4.5: every byte of every section is covered, so a changed MERKLE byte is refused even
 /// though nothing in the boot path reads those bytes, and even with every digest intact.
 #[test]
 fn a_changed_merkle_byte_is_refused() {

@@ -1,5 +1,7 @@
 # Pre-merge review, 2026-11-09
 
+> 2026-12-09: the product's name became Intuence Operating System (owner items 519 to 522), and its formats took new names (owner items 523 and 526 to 529). Entries written before the rename keep the earlier names; [EARLIER_NAMES.md](EARLIER_NAMES.md) gives each one's new form.
+
 | | |
 |---|---|
 | Scope | Everything that lands on `main` with PR #1 and PR #2: about 85,000 lines of Rust at `9a10189`, plus the three branches merged during the review (early-boot DMA, M4's first slice, the Loom models) |

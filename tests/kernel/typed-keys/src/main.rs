@@ -2,7 +2,7 @@
 //! kernel carries in its image, lends the display and the keyboard, and judges
 //! (`framekernel/src/keyboard_proof.rs`).
 //!
-//! It reaches the keyboard as every program will: through `origin.core` alone, with a handle the kernel gave
+//! It reaches the keyboard as every program will: through `system.core` alone, with a handle the kernel gave
 //! it before its first instruction, which it finds in its start record under the role KEYBOARD. It:
 //!
 //! 1. reports, with `debug_report`, each entry of its start record;
@@ -33,14 +33,14 @@
 #![no_main]
 #![deny(unsafe_code)]
 
-use origin_abi::start::role;
-use origin_kernel_client::oidl_rt::{CallError, Handle};
-use origin_kernel_client::origin_kernel::kernel::client;
-use origin_kernel_client::origin_kernel::kernel::server::KeyboardReadError;
-use origin_kernel_client::origin_kernel::types::{KeyEvent, Rights, Signals};
-use origin_rt::Start;
+use intuence_abi::start::role;
+use intuence_kernel_client::vidl_rt::{CallError, Handle};
+use intuence_kernel_client::system_kernel::kernel::client;
+use intuence_kernel_client::system_kernel::kernel::server::KeyboardReadError;
+use intuence_kernel_client::system_kernel::types::{KeyEvent, Rights, Signals};
+use intuence_rt::Start;
 
-origin_rt::main!(main);
+intuence_rt::main!(main);
 
 /// Its one argument, if any: read nothing after [`READY`] (the proof's step for TASKS item 289's control 11).
 const UNREAD: &[u8] = b"unread";
@@ -163,7 +163,7 @@ fn lent(keyboard: Handle, launcher: Handle, unread: bool) -> Result<(), Step> {
         reserved: 0,
     };
     let mut events = [none; AT_ONCE];
-    use origin_kernel_client::oidl_rt::MethodError as _;
+    use intuence_kernel_client::vidl_rt::MethodError as _;
     report(status(client::keyboard_read(keyboard, &mut events), |e| e.status()) as u64);
     report(
         status(client::handle_duplicate(keyboard, Rights::READ), |e| {

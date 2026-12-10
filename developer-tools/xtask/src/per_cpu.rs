@@ -38,7 +38,7 @@ const CRATES: &[(&str, &str)] = &[
 /// Each crate's name, which begins its tables' names.
 fn crate_name(dir: &str) -> &'static str {
     if dir == "framekernel/frame/src" {
-        "origin_frame"
+        "intuence_frame"
     } else {
         "framekernel"
     }
@@ -517,11 +517,11 @@ mod tests {
             file("framekernel/frame/src/percpu.rs", SIZING_FRAME),
             file(
                 "framekernel/frame/src/cpu.rs",
-                "pub(crate) static CPU_LOCAL: PerCpu<CpuLocal> = PerCpu::new(\"origin_frame::cpu::CPU_LOCAL\", CpuLocal::new(), CpuLocal::new);\nstatic OTHER: AtomicU64 = AtomicU64::new(0);\n",
+                "pub(crate) static CPU_LOCAL: PerCpu<CpuLocal> = PerCpu::new(\"intuence_frame::cpu::CPU_LOCAL\", CpuLocal::new(), CpuLocal::new);\nstatic OTHER: AtomicU64 = AtomicU64::new(0);\n",
             ),
             file(
                 "framekernel/frame/src/tlb.rs",
-                "pub(crate) static RECORDS: crate::percpu::PerCpu<Record> =\n    PerCpu::new(\"origin_frame::tlb::RECORDS\", Record::new(), Record::new);\n",
+                "pub(crate) static RECORDS: crate::percpu::PerCpu<Record> =\n    PerCpu::new(\"intuence_frame::tlb::RECORDS\", Record::new(), Record::new);\n",
             ),
             file(
                 "framekernel/src/percpu.rs",
@@ -529,7 +529,7 @@ mod tests {
             ),
             file(
                 "framekernel/src/sched.rs",
-                "static QUEUES: origin_frame::percpu::PerCpu<SpinLock<RunQueue>> =\n    origin_frame::percpu::PerCpu::new(\"framekernel::sched::QUEUES\", x(), x);\n#[cfg(test)]\nmod tests {\n    static T: PerCpu<u8> = PerCpu::new(0, || 0);\n    static A: [u8; MAX_CPUS] = [0; MAX_CPUS];\n}\n",
+                "static QUEUES: intuence_frame::percpu::PerCpu<SpinLock<RunQueue>> =\n    intuence_frame::percpu::PerCpu::new(\"framekernel::sched::QUEUES\", x(), x);\n#[cfg(test)]\nmod tests {\n    static T: PerCpu<u8> = PerCpu::new(0, || 0);\n    static A: [u8; MAX_CPUS] = [0; MAX_CPUS];\n}\n",
             ),
         ];
         out.extend_from_slice(extra);
@@ -545,7 +545,7 @@ mod tests {
     fn a_table_left_out_of_the_sizing_function_fails() {
         let problems = check(&tree(&[file(
             "framekernel/frame/src/smp.rs",
-            "pub(crate) static TOPOLOGY: PerCpu<SpinLock<Option<CpuTopology>>> =\n    PerCpu::new(\"origin_frame::smp::TOPOLOGY\", SpinLock::new(None), || SpinLock::new(None));\n",
+            "pub(crate) static TOPOLOGY: PerCpu<SpinLock<Option<CpuTopology>>> =\n    PerCpu::new(\"intuence_frame::smp::TOPOLOGY\", SpinLock::new(None), || SpinLock::new(None));\n",
         )]));
         assert_eq!(problems.len(), 1, "{problems:?}");
         assert!(problems[0].contains("smp::TOPOLOGY") && problems[0].contains("does not size"));
@@ -619,7 +619,7 @@ mod tests {
     fn a_type_alias_of_per_cpu_fails() {
         let problems = check(&tree(&[file(
             "framekernel/frame/src/speculation.rs",
-            "type Records = PerCpu<AtomicU64>;\npub(crate) static RECORDS: Records = PerCpu::new(\"origin_frame::speculation::RECORDS\", AtomicU64::new(0), || AtomicU64::new(0));\n",
+            "type Records = PerCpu<AtomicU64>;\npub(crate) static RECORDS: Records = PerCpu::new(\"intuence_frame::speculation::RECORDS\", AtomicU64::new(0), || AtomicU64::new(0));\n",
         )]));
         assert_eq!(problems.len(), 1, "{problems:?}");
         assert!(
@@ -677,14 +677,14 @@ mod tests {
         let mut t = tree(&[]);
         t[2].1 = t[2]
             .1
-            .replace("origin_frame::tlb::RECORDS", "origin_frame::tlb::RECORD");
+            .replace("intuence_frame::tlb::RECORDS", "intuence_frame::tlb::RECORD");
         t[4].1 = t[4].1.replace("\"framekernel::sched::QUEUES\", ", "");
         let problems = check(&t);
         assert_eq!(problems.len(), 2, "{problems:?}");
         assert!(
             problems
                 .iter()
-                .any(|p| p.contains("`tlb::RECORDS` names itself \"origin_frame::tlb::RECORD\""))
+                .any(|p| p.contains("`tlb::RECORDS` names itself \"intuence_frame::tlb::RECORD\""))
         );
         assert!(
             problems

@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Date | 2026-11-13 |
-| For | TASKS item 58; `docs/adr/ADR-0008-cpu-index.md` Amendment 1 (D1 to D8, decision items 283 to 290, accepted 2026-11-13); `origin_frame::percpu`, `cpumap`, `smp`, `stack`, `vm`; `origin_sync::shootdown` and `slots`; `origin_paging::layout`; the kernel crate's `sched`, `storage` and `irq`; `cargo xtask percpu-gate`, `boot-many` and `boot-listed` |
+| For | TASKS item 58; `docs/adr/ADR-0008-cpu-index.md` Amendment 1 (D1 to D8, decision items 283 to 290, accepted 2026-11-13); `intuence_frame::percpu`, `cpumap`, `smp`, `stack`, `vm`; `intuence_sync::shootdown` and `slots`; `intuence_paging::layout`; the kernel crate's `sched`, `storage` and `irq`; `cargo xtask percpu-gate`, `boot-many` and `boot-listed` |
 | Requires | CLAUDE.md §16 (research first), §24 (APIC/x2APIC, SMP start-up, per-CPU state, CPU topology), §28, §32, §74 |
 | Method | Vendor manuals and standards only, read on 2026-11-13 at today's revisions. The processor manuals were piped from `curl` into `pypdf` in memory and nothing was saved. ACPI was read first from the UEFI Forum's own repository of 6.5's specification sources. It was then read from the 6.6 PDF the owner supplied that day, with macOS PDFKit in memory; the PDF is in no branch, and nothing of its text is copied here (CLAUDE.md §17). No operating system's source was read or searched (CLAUDE.md §3). QEMU was measured on the development Mac as the test machine. |
 | Follows | `docs/research/2026-11-08-x2apic-above-255.md` (ADR-0008 C1 to C7), whose two gaps (the SDM PDF and ACPI 6.6) this ledger meets in part |
@@ -78,7 +78,7 @@ The facts below were first read from 6.5's sources. Each was then read in 6.6 (�
 | A processor not present is left out of the MADT or listed disabled; the MADT does not change during a boot | as §3 | the same, for type 0 and type 9 (PDF 207, 213) | Same |
 | Hot-add through the namespace | `_MAT`, Notify, `_STA`, the SRAT's dynamically added processors | the same: `_MAT` is §6.2.11 now (PDF 470, numbered 6.2.10 in 6.5's sources), and processes types 0, 9 and 0Ah under a processor device (Table 5.21, PDF 205 to 206); Device Check and Bus Check (§5.6.6, PDF 407); processor devices as ACPI0007 (§8.4, PDF 594); a dynamically added processor missing from the SRAT needs `_PXM` (§5.2.16, PDF 236); online hot plug (§17.3.1, §17.4.1, PDF 913 to 914) | Same |
 | No maximum processor count | only "OSPM may limit" (§5.2.12.1) | the same sentence and no maximum (PDF 206; searched) | Same |
-| The Multiprocessor Wakeup structure (type 10h) | present | present, with a mailbox that may be used again (§5.2.12.19, PDF 221 to 222) | Changed in detail (M2366); not used: Origin starts processors with INIT and start-up IPIs (D8) |
+| The Multiprocessor Wakeup structure (type 10h) | present | present, with a mailbox that may be used again (§5.2.12.19, PDF 221 to 222) | Changed in detail (M2366); not used: Intuence Operating System starts processors with INIT and start-up IPIs (D8) |
 
 **Nothing in 6.6 changes a row of ADR-0008 Amendment 1, and nothing built rests on a 6.5 fact that 6.6 changed.** The condition "ACPI 6.6 not read" is met.
 

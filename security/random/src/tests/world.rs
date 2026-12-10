@@ -17,7 +17,7 @@ pub(crate) fn seed_of(cpu: u32, which: Instruction) -> u64 {
         Instruction::Rdseed => 1,
         Instruction::Rdrand => 2,
     };
-    0x4F52_4947_494E_0000 + u64::from(cpu) * 0x100 + instruction
+    0x5453_5452_4E47_0000 + u64::from(cpu) * 0x100 + instruction
 }
 
 /// What an instruction does on some of its tries, in place of its sequence.

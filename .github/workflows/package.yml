@@ -35,7 +35,7 @@ on:
       - developer-tools/xtask/src/system/**
       - framekernel/assets/**
       - framekernel/src/alpha*
-      - origin-version.toml
+      - intuence-version.toml
       - rust-toolchain.toml
       - framekernel/**
       - boot/**
@@ -61,7 +61,7 @@ on:
       - developer-tools/xtask/src/system/**
       - framekernel/assets/**
       - framekernel/src/alpha*
-      - origin-version.toml
+      - intuence-version.toml
       - rust-toolchain.toml
       - framekernel/**
       - boot/**
@@ -75,7 +75,7 @@ concurrency:
 
 env:
   # As in ci.yml: QEMU's software processor on a shared runner is slow.
-  ORIGIN_BOOT_TEST_TIMEOUT: 600
+  INTUENCE_BOOT_TEST_TIMEOUT: 600
 
 jobs:
   linux:
@@ -86,7 +86,7 @@ jobs:
       sha256: ${{ steps.package.outputs.sha256 }}
     env:
       # The runner's own processor first, then QEMU's software processor.
-      ORIGIN_QEMU_ACCEL: kvm
+      INTUENCE_QEMU_ACCEL: kvm
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -112,7 +112,7 @@ jobs:
     outputs:
       sha256: ${{ steps.package.outputs.sha256 }}
     env:
-      ORIGIN_QEMU_ACCEL: kvm
+      INTUENCE_QEMU_ACCEL: kvm
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

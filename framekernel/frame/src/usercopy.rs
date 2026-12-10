@@ -8,8 +8,8 @@
 //! zero-length range names no memory, so any pointer is accepted with it.
 #![forbid(unsafe_code)]
 
-use origin_abi::Error;
-use origin_paging::{PAGE, Translation};
+use intuence_abi::Error;
+use intuence_paging::{PAGE, Translation};
 
 /// The lowest user address (page 0 is never mapped).
 pub const USER_START: u64 = 0x1000;

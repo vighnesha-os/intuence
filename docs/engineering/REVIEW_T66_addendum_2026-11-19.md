@@ -1,5 +1,7 @@
 # Addendum review of TASKS item 66: the answers to REVIEW_T66_2026-11-19.md
 
+> 2026-12-09: the product's name became Intuence Operating System (owner items 519 to 522), and its formats took new names (owner items 523 and 526 to 529). Entries written before the rename keep the earlier names; [EARLIER_NAMES.md](EARLIER_NAMES.md) gives each one's new form.
+
 - **Range:** `c0f0d02a..f700daa0` on `claude/t66-timing-proofs`, unpushed.
   - The last code commit is `875b8c07`.
   - `90ee371b` merges `main` at `2d0187c0`. It changes none of the files TASKS item 66 owns (`git diff 4c856ce3 90ee371b` on those files is empty).

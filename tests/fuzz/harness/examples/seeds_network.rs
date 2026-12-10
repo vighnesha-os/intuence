@@ -3,7 +3,7 @@
 //! `<seeds>/<target>/seed-NN`. Run by hand, from the repository's root:
 //!
 //! ```text
-//! cargo run --manifest-path tests/fuzz/Cargo.toml -p origin-fuzz-harness --example seeds_network -- tests/fuzz/seeds
+//! cargo run --manifest-path tests/fuzz/Cargo.toml -p intuence-fuzz-harness --example seeds_network -- tests/fuzz/seeds
 //! ```
 //!
 //! Every seed is built here from QEMU's user network as `xtask` sets it up: the 10.0.2.0/24
@@ -12,7 +12,7 @@
 //! `the_committed_seeds_are_current` (in `network.rs`, `dhcp.rs` and `tftp.rs`) check that what is
 //! committed is what this writes.
 
-use origin_fuzz_harness::{dhcp, network, tftp};
+use intuence_fuzz_harness::{dhcp, network, tftp};
 use std::path::PathBuf;
 
 fn main() -> std::io::Result<()> {

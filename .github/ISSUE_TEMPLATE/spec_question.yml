@@ -9,7 +9,7 @@ body:
     id: document
     attributes:
       label: Document and section
-      description: For example `docs/spec/ONBF.md` §4.2, `docs/adr/ADR-0020-scheduling.md` S7, or requirement S73-02.
+      description: For example `docs/spec/VNBF.md` §4.2, `docs/adr/ADR-0020-scheduling.md` S7, or requirement S73-02.
     validations:
       required: true
   - type: textarea

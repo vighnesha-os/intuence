@@ -1,5 +1,7 @@
 # Independent review, addendum: TASKS item 70, the answers to `REVIEW_T70_2026-11-19.md`
 
+> 2026-12-09: the product's name became Intuence Operating System (owner items 519 to 522), and its formats took new names (owner items 523 and 526 to 529). Entries written before the rename keep the earlier names; [EARLIER_NAMES.md](EARLIER_NAMES.md) gives each one's new form.
+
 - **What was reviewed:** branch `claude/sweet-wilbur-674acb`, range `380cb861..18ced439` (unpushed). The code alone is `380cb861..4775d00c`: `a42700ae`, `a2bb4146`, `103ae0fd`, `352ee282`, `927e699d` and `4775d00c`. In the merge `50ec0efb` (`main` at `2d0187c0`), I read only what it changes in the files TASKS 70 owns:
   - `contexts.rs`, `cpu.rs`, `stack.rs`, `sched.rs`, `stacks.rs` and `measured_stack.rs` are unchanged by it;
   - `loom.rs` takes `main`'s one-line test change;

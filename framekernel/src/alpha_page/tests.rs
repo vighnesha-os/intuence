@@ -442,7 +442,7 @@ fn a_picture_that_failed_is_to_be_reported() {
             page.contains(&format!("\n\n  RESULT: {result}\n\n")),
             "{page}"
         );
-        assert!(page.contains("\n  Picture    FAILED. Arnava OS went on without it.\n"));
+        assert!(page.contains("\n  Picture    FAILED. Intuence Operating System went on without it.\n"));
         assert!(page.contains(&format!("\n  {record}\n")), "{page}");
         assert!(!page.contains("expected"), "{page}");
     }
@@ -632,7 +632,7 @@ fn the_record_names_the_parts_that_did_not_work() {
     };
     assert_eq!(
         line(speculation, nothing),
-        "origin-kernel: alpha: did not work, or was not tested: disk, network, picture, device protection, second processor, device interrupts, disk interrupts, firmware tables, random value from the loader, full record\n"
+        "intuence-kernel: alpha: did not work, or was not tested: disk, network, picture, device protection, second processor, device interrupts, disk interrupts, firmware tables, random value from the loader, full record\n"
     );
     for (others, name) in without_one() {
         let found = Found { others, ..WORKED };
@@ -895,7 +895,7 @@ fn each_line_says_what_the_boot_found() {
             Picture::NotTested,
             "Not tested. It has no screen that this picture can be drawn on.",
         ),
-        (Picture::Failed, "FAILED. Arnava OS went on without it."),
+        (Picture::Failed, "FAILED. Intuence Operating System went on without it."),
     ] {
         assert!(line(Found { picture, ..WORKED }, "Picture").contains(says));
     }
@@ -904,18 +904,18 @@ fn each_line_says_what_the_boot_found() {
         (
             Proof::IsolationExample,
             "Isolation",
-            "FAILED. It did not show what it should. Arnava OS went on.",
+            "FAILED. It did not show what it should. The system went on.",
         ),
         (
             Proof::MessagesExample,
             "Messages",
-            "FAILED. It did not show what it should. Arnava OS went on.",
+            "FAILED. It did not show what it should. The system went on.",
         ),
-        (Proof::Nvme, "Disk", "FAILED. Arnava OS went on without it."),
+        (Proof::Nvme, "Disk", "FAILED. Intuence Operating System went on without it."),
         (
             Proof::NetworkCard,
             "Network",
-            "FAILED. Arnava OS went on without it.",
+            "FAILED. Intuence Operating System went on without it.",
         ),
     ] {
         let row = rows(&last(all_but(&[proof]), WORKED), name);
@@ -1123,7 +1123,6 @@ fn the_name_is_written_once() {
     for page in [first(all_but(&[])), last(all_but(&[]), WORKED)] {
         assert!(!text(&page).contains(NAME));
         assert!(text(&page).contains(PUBLIC_NAME));
-        assert!(!text(&page).contains(origin_version::PRODUCT));
     }
     // Not in this module's own text: the pages take it from the one constant.
     let source = include_str!("../alpha_page.rs");

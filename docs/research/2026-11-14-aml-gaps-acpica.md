@@ -8,7 +8,7 @@
 | Source | ACPICA release **20260930**: tag `20260930`, commit `e85aa3bebaae81ed1e6d163511ac7e1eafe732cf` (tag dated 2026-09-30 10:10 UTC; release published 2026-09-30 10:18 UTC). It was the newest release and the newest tag on the repository's releases and tags pages on 2026-11-19; the one before it is 20260408. The repository is now `open-acpica/acpica`; `acpica/acpica` redirects there. The release's own version constant agrees (`source/include/acpixf.h` 17–19). |
 | Licence | Every file read carries Intel's copyright for 1999–2026 and the SPDX expression `BSD-3-Clause OR GPL-2.0-only` (for example `source/components/executer/exsystem.c` 9–10). **This ledger relies on the BSD-3-Clause option.** |
 | Method | Each file was opened in the built-in browser at the commit above, through GitHub's raw view, and `documents/changes.txt` through GitHub's file page (its raw view would not open in the browser). Line numbers were counted in the page. Nothing was cloned, downloaded or saved on this machine; no Linux, QEMU or other project's source was opened. |
-| Rules kept | Facts only, in Origin's words and in this ledger's own order: behaviours, conditions, values and sequences. No code, no identifiers or function names, and no arrangement of ACPICA's files or functions; each fact cites its file and lines. Where ACPICA's comments or change log say what deployed firmware relies on, that is paraphrased and cited, never quoted. The session that wrote this writes no Origin code, now or later. |
+| Rules kept | Facts only, in the project's words and in this ledger's own order: behaviours, conditions, values and sequences. No code, no identifiers or function names, and no arrangement of ACPICA's files or functions; each fact cites its file and lines. Where ACPICA's comments or change log say what deployed firmware relies on, that is paraphrased and cited, never quoted. The session that wrote this writes no Intuence Operating System code, now or later. |
 
 Every citation is a path in the ACPICA tree at commit `e85aa3b…` and a line range in that file. "The change log" is `documents/changes.txt`; its entries are cited with the release they belong to. Section 5 lists every file read.
 
@@ -34,7 +34,7 @@ Every citation is a path in the ACPICA tree at commit `e85aa3b…` and a line ra
 | G14 | Extra elements are dropped with an information message, never an error. Firmware is said to change `NumElements` on the fly. | Differs |
 | G15 | A string's bytes go into the field as a buffer would, zero-extended or cut to the field. | Differs |
 | G16 | Refused with an error; never narrowed. The lenient mode only allows the region's length rounded up. | Same |
-| G17 | After a run-time load, `_INI` is not run, but `_REG(connect)` is, for each new region whose space has a handler. GPEs are refreshed and the host is told. | Same on `_INI`. ACPICA runs `_REG` itself, where Origin leaves it to the ACPI service |
+| G17 | After a run-time load, `_INI` is not run, but `_REG(connect)` is, for each new region whose space has a handler. GPEs are refreshed and the host is told. | Same on `_INI`. ACPICA runs `_REG` itself, where Intuence Operating System leaves it to the ACPI service |
 | G18 | The given ID is padded with zero bytes and compared byte for byte, so spaces don't match. An empty ID matches any table. | Differs |
 | G19 | A removed parent takes all its children, whoever made them; the table stays loaded. | Same |
 
@@ -546,7 +546,7 @@ Each of these bears on a choice TASKS item 63 has already made. They were met wh
 
 ## 5. Files consulted
 
-All files are from ACPICA, repository `open-acpica/acpica`, release `20260930` at commit `e85aa3bebaae81ed1e6d163511ac7e1eafe732cf`. All are under the BSD-3-Clause option of the `BSD-3-Clause OR GPL-2.0-only` licence, copyright Intel Corp. 1999–2026. All were read on 2026-11-19 (UTC) in the built-in browser, with nothing saved. This table feeds the "references consulted" field of `origin-aml`'s row in `docs/engineering/SOURCE_PROVENANCE.md`, and CLAUDE.md §6's similarity check before the code leaves the batch for `main` (decision item 121).
+All files are from ACPICA, repository `open-acpica/acpica`, release `20260930` at commit `e85aa3bebaae81ed1e6d163511ac7e1eafe732cf`. All are under the BSD-3-Clause option of the `BSD-3-Clause OR GPL-2.0-only` licence, copyright Intel Corp. 1999–2026. All were read on 2026-11-19 (UTC) in the built-in browser, with nothing saved. This table feeds the "references consulted" field of `intuence-aml`'s row in `docs/engineering/SOURCE_PROVENANCE.md`, and CLAUDE.md §6's similarity check before the code leaves the batch for `main` (decision item 121).
 
 **Note on the "Lines" column (2026-11-19, after B5's similarity check).**
 - Each figure counts the empty last line that the browser showed after each file's final newline. The file itself has one line fewer.

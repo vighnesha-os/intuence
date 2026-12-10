@@ -246,7 +246,7 @@ pub fn check_system_table_header(hdr: &TableHeader) -> Result<Revision, SystemTa
     if revision < Revision::MINIMUM {
         return Err(SystemTableError::UnsupportedRevision(revision));
     }
-    // `as usize` cannot truncate: usize is at least 32 bits on every Origin target.
+    // `as usize` cannot truncate: usize is at least 32 bits on every Intuence Operating System target.
     if (hdr.header_size as usize) < size_of::<SystemTable>() {
         return Err(SystemTableError::TooSmall(hdr.header_size));
     }
@@ -516,11 +516,11 @@ mod tests {
 
     #[test]
     fn copy_char16_stops_at_nul_and_at_capacity() {
-        let s: [u16; 5] = [0x4F, 0x72, 0x69, 0, 0x67];
+        let s: [u16; 5] = [0x4C, 0x6F, 0x61, 0, 0x64];
         let mut buf = [0u16; 8];
         // SAFETY: `s` is NUL-terminated within its bounds.
         let n = unsafe { copy_char16_string(s.as_ptr(), &mut buf) };
-        assert_eq!(&buf[..n], &[0x4F, 0x72, 0x69]);
+        assert_eq!(&buf[..n], &[0x4C, 0x6F, 0x61]);
 
         let unterminated: [u16; 4] = [1, 2, 3, 4];
         let mut small = [0u16; 2];
@@ -546,8 +546,8 @@ mod tests {
 
     #[test]
     fn char16_len_counts_the_units_before_the_first_nul() {
-        // "Origin", then a second string after the first NUL that must not be counted.
-        let s: [u16; 10] = [0x4F, 0x72, 0x69, 0x67, 0x69, 0x6E, 0, 0x4F, 0x53, 0];
+        // "Loader", then a second string after the first NUL that must not be counted.
+        let s: [u16; 10] = [0x4C, 0x6F, 0x61, 0x64, 0x65, 0x72, 0, 0x4F, 0x53, 0];
         // SAFETY: `s` is an aligned array with a NUL at unit 6.
         assert_eq!(unsafe { char16_len(s.as_ptr()) }, 6);
         // SAFETY: the string that starts at unit 5 ends at the same NUL.

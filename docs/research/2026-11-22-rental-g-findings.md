@@ -7,13 +7,13 @@
 | Decided by | Items 224–236, 347 (ADR-0002 Amendment 5, the minimal-program mode), 348, 349 and 350 ("One more, then pause"); TASKS item 128; the owner's "Rent it" on 2026-11-22, through the coordinating session |
 | Ran | TASKS item 128's minimal-mode bench build at `32b6e043`: the minimal loader, and the bench kernel beside it, which it neither reads nor enters; six boots, thirteen loader runs |
 | Tool | `developer-tools/bench/latitude.py rental-b` at `32b6e043`, run by the coordinating session's guarded script |
-| Record | `docs/hardware/records/2026-11-22-latitude-m4-metal-small-g.md`, with Origin's serial log beside it |
-| Raw data | Kept off the repository (item 232), under the owner's `~/.local/state/origin-bench/`. No IP address, MAC address, serial number, GUID or server ID is written here |
-| Sources read | Origin's own code at `32b6e043`. The machine's own output: its serial console and the times its bytes arrived, and from the private dump the provider's system's DMI strings, PCI list, memory size and the ACPI tables' hashes. Rentals E's and F's raw consoles and arrival times, for comparison. The coordinating session's run log, for its times. AMD's PPR for Family 19h Model 11h B2 (55901, revision 0.47, 2024-08-28), volume 5, pp. 119 and 326–327: rental F's ledger's [C], the same bytes, read from AMD's own site on 2026-11-22, and paraphrased. UEFI 2.11, §3.1.2 (p. 70) and §7.5.1 (pp. 205–206), from the owner's local copy, which came from a third-party file store and was not compared with the publisher's file; paraphrased. No operating system's or other project's source was read |
+| Record | `docs/hardware/records/2026-11-22-latitude-m4-metal-small-g.md`, with the system's serial log beside it |
+| Raw data | Kept off the repository (item 232), under the owner's `~/.local/state/intuence-bench/`. No IP address, MAC address, serial number, GUID or server ID is written here |
+| Sources read | The project's own code at `32b6e043`. The machine's own output: its serial console and the times its bytes arrived, and from the private dump the provider's system's DMI strings, PCI list, memory size and the ACPI tables' hashes. Rentals E's and F's raw consoles and arrival times, for comparison. The coordinating session's run log, for its times. AMD's PPR for Family 19h Model 11h B2 (55901, revision 0.47, 2024-08-28), volume 5, pp. 119 and 326–327: rental F's ledger's [C], the same bytes, read from AMD's own site on 2026-11-22, and paraphrased. UEFI 2.11, §3.1.2 (p. 70) and §7.5.1 (pp. 205–206), from the owner's local copy, which came from a third-party file store and was not compared with the publisher's file; paraphrased. No operating system's or other project's source was read |
 
 **The machine is bench equipment.** It is outside ADR-0009 Amendment 1's scope: its cores are Zen 4. It qualifies nothing (item 233), and no requirements row's state rests on it.
 
-**In short.** The control worked in all six boots: a triple fault reset this board, and the next run found a shutdown recorded. Then each call that ran its course was followed by the same reset: the firmware started again 48.8 to 48.9 s after `X`, the delay it showed after each triple fault and after the provider's own restart. The one run that came before the tool's next restart read a shutdown and made the call again. So the minimal program's `ExitBootServices` most likely returned, and the triple fault behind it reset the machine. That is Amendment 5's "if the call returns" branch, on the firmware revision where rental E's bench loader stopped at the call. The cause of the stop is then most likely in what Origin's loaders do before the call, and the list of it is bisected next.
+**In short.** The control worked in all six boots: a triple fault reset this board, and the next run found a shutdown recorded. Then each call that ran its course was followed by the same reset: the firmware started again 48.8 to 48.9 s after `X`, the delay it showed after each triple fault and after the provider's own restart. The one run that came before the tool's next restart read a shutdown and made the call again. So the minimal program's `ExitBootServices` most likely returned, and the triple fault behind it reset the machine. That is Amendment 5's "if the call returns" branch, on the firmware revision where rental E's bench loader stopped at the call. The cause of the stop is then most likely in what the system's loaders do before the call, and the list of it is bisected next.
 
 **The coordinating session's first reading was the opposite**: that the minimal program's call does not return either. It came from the rental tool's summaries, which say "with no reset after the call" for five boots. Those summaries are wrong. The tool counts loader runs, not firmware starts, and its five-minute boot ended before the run that would have followed each call's reset (section "The tool's reading").
 
@@ -93,7 +93,7 @@ On rental F's revision 2.5 the firmware's first byte came 3.5 s after a reset, a
 
 **The ranking:** R first, well ahead; S second. Only a mark written after a successful call, before the triple fault, would remove S, and item 349 rules that out for this mode; changing it is an owner item (next steps, rank 4).
 
-**Under R, Amendment 5's question is answered:** the call returns on this firmware for a program from this ESP, started by `Boot0002`, so the stop is most likely in something Origin's loaders do and the minimal program does not. And the firmware's exit does not turn off the shutdown message, which Amendment 5's "What must hold on the machine" left open.
+**Under R, Amendment 5's question is answered:** the call returns on this firmware for a program from this ESP, started by `Boot0002`, so the stop is most likely in something the system's loaders do and the minimal program does not. And the firmware's exit does not turn off the shutdown message, which Amendment 5's "What must hold on the machine" left open.
 
 ## Boot 2, and the 114 s (the coordinating session's question)
 
@@ -156,7 +156,7 @@ A fix is free, and is the first of the next steps.
 
 ## What the minimal program clears from the list
 
-The list of what Origin's loader does before the call (`docs/research/2026-11-21-loader-before-the-call.md`) holds the candidates. Under R, whatever the minimal program also does is not, alone, the cause on this firmware:
+The list of what the system's loader does before the call (`docs/research/2026-11-21-loader-before-the-call.md`) holds the candidates. Under R, whatever the minimal program also does is not, alone, the cause on this firmware:
 - the system table's checks, and the lines through the firmware's console (items 1, 2 and 14);
 - the ACPI walks: the SPCR, the FADT and the DSDT's scan of about 470 KB (item 10; candidate 4);
 - the FCH's reads, `CR3` and the firmware's page-table entries, and CPUID leaf 0 (rental F's loader's additions);
@@ -165,7 +165,7 @@ The list of what Origin's loader does before the call (`docs/research/2026-11-21
 
 What the minimal program leaves out, and so what is left:
 1. **The copied boot services table** (item 3; candidate 2). Every loader that stopped called `GetMemoryMap` and `ExitBootServices` through its copy; the minimal program called through the live table. The full bench loader at `32b6e043` already compares the two before the call (Amendment 4's addition), and has not run on a machine.
-2. **Every allocation,** with Origin's OS-defined memory types first (item 6; candidate 1), as Amendment 5 names.
+2. **Every allocation,** with the system's OS-defined memory types first (item 6; candidate 1), as Amendment 5 names.
 3. **The file-system calls:** the kernel's read, and the bench loaders' switch files (item 4).
 4. **The framebuffer search:** `LocateHandle` and `HandleProtocol` for the graphics output protocol (item 11).
 5. **The random-number generator's** thousands of steps on its own stack, interrupts masked in each (item 7; candidate 3).
@@ -179,7 +179,7 @@ Item 350's pause holds: no further rental is put to the owner unless two questio
 
 1. **The tool's reading of a minimal image (free; now). *Done by TASKS item 130 the same day: its replay of rental G's console reads a reset after 5 of the 5 calls, with runs 3 and 5 overtaken.*** Measure the next byte from the mark, not from the call's line; count the firmware's bytes after a call's mark as that call's reset; and end a minimal boot when they come, or give it time for this revision's cycle (a run about 101 s after `X`). Test it on a fixture shaped like rental G's console and times, with no identifier in it, and re-read rental G's raw data with the fixed tool: it should report a reset after runs 2, 7, 9, 11 and 13.
 2. **Stage the full bench image of `32b6e043` for a rental (free). *Staged by TASKS item 130.*** It holds Amendment 4's addition: the live table compared with the copy, both `ExitBootServices` pointers and both CRCs printed, before a call made through the copy.
-3. **The next rental, two questions in one (when the pause lifts):** the full bench loader with the table's compare, and Origin's OS-defined memory types allocated as `EfiLoaderData` (an owner item and an amendment).
+3. **The next rental, two questions in one (when the pause lifts):** the full bench loader with the table's compare, and the system's OS-defined memory types allocated as `EfiLoaderData` (an owner item and an amendment).
    - **If the call returns:** the memory types were the cause, and the table's line is read besides.
    - **If it hangs and the table differs:** the memory types are cleared, and the stale copy is the first suspect, tested next by calling through the live table.
    - **If it hangs and the table is the same:** both are cleared, and the bisection goes on with the file-system calls and the framebuffer search, then the generator.

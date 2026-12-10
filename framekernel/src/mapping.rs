@@ -20,7 +20,7 @@
 //!   interrupts) costs an interval of credit, and at most `burst` units can be spent ahead of
 //!   time. A change is priced before it runs and refused if the budget cannot pay.
 //! - **What a program chose and the kernel then looks something up by** goes through
-//!   `origin_frame::nospec` here, so that it stays in range on a path the processor took by
+//!   `intuence_frame::nospec` here, so that it stays in range on a path the processor took by
 //!   guessing a check wrong (ADR-0017 Z9): a request's offset and length, which pick the
 //!   object's frames, and the address and length of a run of pages, which pick the page-table
 //!   entries an address space walks ([`check`], [`user_run`]).
@@ -28,12 +28,12 @@
 
 use alloc::vec::Vec;
 
-use origin_abi::{Error, map_access, map_flags};
-use origin_frame::nospec;
-use origin_frame::usercopy::{USER_END, USER_START};
+use intuence_abi::{Error, map_access, map_flags};
+use intuence_frame::nospec;
+use intuence_frame::usercopy::{USER_END, USER_START};
 
 /// Bytes in a page (the definition's `page_size`).
-pub const PAGE: u64 = origin_abi::PAGE_SIZE;
+pub const PAGE: u64 = intuence_abi::PAGE_SIZE;
 /// The most pages one shootdown covers: the framework's round of a change
 /// (`userspace::CHUNK`). Used only to price a change before it runs; what it actually cost is
 /// charged afterwards.
@@ -76,9 +76,9 @@ impl Allow {
     /// The rights a handle needs to map this.
     pub const fn needs(self) -> u32 {
         match self {
-            Self::Read => origin_abi::rights::READ,
-            Self::ReadWrite => origin_abi::rights::READ | origin_abi::rights::WRITE,
-            Self::ReadExecute => origin_abi::rights::READ | origin_abi::rights::EXECUTE,
+            Self::Read => intuence_abi::rights::READ,
+            Self::ReadWrite => intuence_abi::rights::READ | intuence_abi::rights::WRITE,
+            Self::ReadExecute => intuence_abi::rights::READ | intuence_abi::rights::EXECUTE,
         }
     }
 
@@ -119,7 +119,7 @@ impl Kind {
     pub const fn needs(self, allow: Allow) -> u32 {
         match self {
             Self::Frames | Self::Sealed { .. } => allow.needs(),
-            Self::Display => origin_abi::rights::MAP,
+            Self::Display => intuence_abi::rights::MAP,
         }
     }
 
@@ -667,7 +667,7 @@ impl<T> Mappings<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use origin_abi::rights;
+    use intuence_abi::rights;
 
     const RW: u32 = map_access::READ | map_access::WRITE;
     const ALL_RIGHTS: u32 = rights::MEMORY_OBJECT;

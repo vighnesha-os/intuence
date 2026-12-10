@@ -1,4 +1,4 @@
-//! `origin-aml`: Origin OS's interpreter for the ACPI Machine Language, ACPI 6.6 chapter 20
+//! `intuence-aml`: the system's interpreter for the ACPI Machine Language, ACPI 6.6 chapter 20
 //! (ADR-0019 A3 and A5; TASKS item 63).
 //!
 //! The firmware's definition blocks (the DSDT and SSDTs) are loaded into one namespace, and their
@@ -33,7 +33,7 @@
 //! every operator, field units over every region space through the host, mutexes and the Global
 //! Lock, events, the device initialization walk ([`Interpreter::initialize`]) and `_REG`
 //! ([`Interpreter::connect_space`]). `Load` and `LoadTable` load a table while an evaluation
-//! runs, on the engine's frame stack, after `origin-acpi-tables` has checked it (`load.rs`).
+//! runs, on the engine's frame stack, after `intuence-acpi-tables` has checked it (`load.rs`).
 //! `Unload` is refused (G8).
 //!
 //! **Tolerances** (step B5; `tolerate.rs`): where TASKS 64's ledger says deployed firmware or

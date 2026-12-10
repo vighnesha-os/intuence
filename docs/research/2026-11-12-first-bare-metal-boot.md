@@ -5,7 +5,7 @@
 | Date | 2026-11-12 |
 | Kind | Research ledger (CLAUDE.md §16). Documents only: nothing was built, signed up for, paid, downloaded or booted |
 | Asked by | The owner, on 2026-11-12: "Yes, plan it", to the question whether bare metal is possible for testing |
-| Origin read at | `land/s3-part2` at `e6456dc` (pull request 16, the second step-3 batch, not yet on `main`), read with `git show`; `main` at `405495c` for CLAUDE.md 7.6, which is the same on both |
+| Intuence Operating System read at | `land/s3-part2` at `e6456dc` (pull request 16, the second step-3 batch, not yet on `main`), read with `git show`; `main` at `405495c` for CLAUDE.md 7.6, which is the same on both |
 | Starts from | `docs/research/2026-11-09-testing-without-buying-hardware.md`, which priced the first candidates on 2026-11-09 |
 | Prices | Excluding tax. Rupees at the ECB rate of 2026-11-11, read on 2026-11-12: $1 = ₹93.69, €1 = ₹104.25 ([Frankfurter, USD](https://api.frankfurter.dev/v1/latest?base=USD&symbols=INR,EUR), [EUR](https://api.frankfurter.dev/v1/latest?base=EUR&symbols=INR)) |
 | Owner's decisions | Section 6, unnumbered: the coordinating session numbers them |
@@ -16,14 +16,14 @@
 
 ## Summary
 
-- **Origin is not ready to boot on real hardware by its own rules, and a provider's rescue Linux is.** The owner set a deadline on 2026-11-08: identity maps for firmware-reserved memory "must land before real hardware" (ADR-0007 questions 4 and 8, decision items 8 and 12). They do not exist. Of the seven IOMMU threats ADR-0009 H6 says must be closed or accepted first, none is closed and none is accepted. The console H6 asks for is built, under QEMU only.
-- **The first rental should boot no Origin code.** One hour on the provider's rescue Linux copies the ACPI tables, shows the boot mode, the IOMMU tables and the serial port, and reads what the processor reports. It risks nothing, and its DMAR or IVRS gives the identity-map work a real table to be tested against.
+- **Intuence Operating System is not ready to boot on real hardware by its own rules, and a provider's rescue Linux is.** The owner set a deadline on 2026-11-08: identity maps for firmware-reserved memory "must land before real hardware" (ADR-0007 questions 4 and 8, decision items 8 and 12). They do not exist. Of the seven IOMMU threats ADR-0009 H6 says must be closed or accepted first, none is closed and none is accepted. The console H6 asks for is built, under QEMU only.
+- **The first rental should boot no Intuence Operating System code.** One hour on the provider's rescue Linux copies the ACPI tables, shows the boot mode, the IOMMU tables and the serial port, and reads what the processor reports. It risks nothing, and its DMAR or IVRS gives the identity-map work a real table to be tested against.
 - **The provider is Latitude.sh, as on 2026-11-09.** Its `m4.metal.small` is still $0.41 an hour (₹38.4), with no setup fee shown and a remote console "included at no cost". It is still the only hourly provider read whose documentation promises a serial console from the firmware onward. Its documentation still says nothing about UEFI, Secure Boot or the IOMMU.
 - **Nothing rentable is inside the declared scope.** No host offers a 2026 Intel platform, or a 2026 AMD platform with Zen 5 or newer cores, as bare metal that boots one's own loader. The nearest are Intel's request-only Panther Lake machines, which run Intel's choice of system, and Azure's preview of virtual machines on AMD's Venice. One thing is new since 2026-11-09: Vultr rents a Zen 5 EPYC 4245P for $0.41 an hour, but with a video console only.
 - **A boot there would be bench evidence.** It would show the speculation controls written and read back on silicon, which moves I2 forward without closing it. It qualifies nothing (CLAUDE.md §74, ADR-0009 A1).
 - **A self-hosted GitHub runner is not proposed.** The repository is public, and GitHub's own guidance says such runners "should almost never be used for public repositories".
 
-## 1. What must be true of Origin first
+## 1. What must be true of Intuence Operating System first
 
 ### 1.1 The prerequisites, one by one
 
@@ -31,23 +31,23 @@
 |---|---|---|---|---|
 | P1 | **Identity maps for firmware-reserved memory**: RMRRs (Intel) and IVMD unity maps (AMD) | ADR-0007 question 4 (I11) and question 8 (A9): "identity maps must land before real hardware"; decision items 8 and 12; `THREAT_MODEL_IOMMU.md` T14 | **Not done.** A device a reserved region names is refused at attach, so its DMA stays blocked | `docs/STATUS.md` line 146: "Not yet: … RMRR identity maps and IVMD unity maps"; ADR-0007 "Consequences": "Not yet: … RMRR identity maps"; TASKS item 11 ("IVMD semantics and placement, with question 4's identity maps") |
 | P2 | **The IOMMU threat model's list "before real hardware"**: T4, T5, T6, T8, T9, T14, T23 | ADR-0009 H6, second bullet: "Close or explicitly accept"; `THREAT_MODEL_IOMMU.md`, "What must be closed before real hardware" | **None closed, none accepted.** T4 Partly (proven in QEMU for a function that honours Bus Master Enable; two windows remain). T5 Open (a unit the firmware left enabled is refused, which leads to T6). T6 Partly (fail-open if bring-up fails). T8 and T9 Open (no ACS; QEMU cannot show them). T14 By design (refused; see P1). T23 Open (runtime faults are never read) | The threat model's rows; no decision item accepts any of them for a first boot (`OWNER_DECISIONS.md` searched for T4–T23 on 2026-11-12) |
-| P3 | **Errata read before the first boot** | ADR-0009 H6, first bullet: Intel's no-fix errata PTL003, PTL023 (VT-d) and PTL002, 006, 007, 009 (xHCI) | **Not done**, and written for Panther Lake, not for a rented machine. Reasoning: the same duty applies to whatever processor is rented, so the rented processor's own revision guide is read before Origin boots on it | ADR-0009 H6: "nobody has re-read them" |
+| P3 | **Errata read before the first boot** | ADR-0009 H6, first bullet: Intel's no-fix errata PTL003, PTL023 (VT-d) and PTL002, 006, 007, 009 (xHCI) | **Not done**, and written for Panther Lake, not for a rented machine. Reasoning: the same duty applies to whatever processor is rented, so the rented processor's own revision guide is read before Intuence Operating System boots on it | ADR-0009 H6: "nobody has re-read them" |
 | P4 | **A console that does not need a 16550 at `0x3F8`** | ADR-0009 H6, third bullet; ADR-0010 | **Done under QEMU only.** The framebuffer from the Graphics Output Protocol, and the UART the ACPI SPCR names, with earlier output replayed there (E4). A UART in memory space is tested on the build host only, with mocks | ADR-0010 status (items 27–29, 52, 53); `cargo xtask boot-console`; ADR-0010 "What this does not prove" |
-| P5 | **The boot path** | ADR-0002 B1–B8 | **Done under QEMU, in developer mode.** The loader reads `\EFI\ORIGIN\KERNEL.ONBF` from the volume it was started from (B1), verifies it and enters the kernel. A developer-mode loader accepts an unsigned kernel and says so (B8) | `docs/STATUS.md` M1 row: "done (developer mode)" |
-| P6 | **Secure Boot** | ADR-0002 B7 and Amendment 1 (Origin's own keys enrolled in `db` by default, item 78) | **Not built.** No release key exists (errata V4), the loader binary is not signed for the firmware, and the installer that would enrol Origin's keys does not exist. So Origin can boot only with Secure Boot off | ADR-0002 "Consequences"; Amendment 1, "It is not yet built" |
+| P5 | **The boot path** | ADR-0002 B1–B8 | **Done under QEMU, in developer mode.** The loader reads `\EFI\INTUENCE\KERNEL.VNBF` from the volume it was started from (B1), verifies it and enters the kernel. A developer-mode loader accepts an unsigned kernel and says so (B8) | `docs/STATUS.md` M1 row: "done (developer mode)" |
+| P6 | **Secure Boot** | ADR-0002 B7 and Amendment 1 (the project's own keys enrolled in `db` by default, item 78) | **Not built.** No release key exists (errata V4), the loader binary is not signed for the firmware, and the installer that would enrol the project's keys does not exist. So Intuence Operating System can boot only with Secure Boot off | ADR-0002 "Consequences"; Amendment 1, "It is not yet built" |
 | P7 | **ADR-0017's speculation controls** (row I2) | `THREAT_MODEL_SYSCALLS.md` row I2 and "What must be closed", item 3 | **Built, never exercised.** Z1, Z2, Z3, Z5, Z9 and Z10 are code (task 19b). No control has ever been written on a processor that has it: QEMU's software processor and CI's KVM guests offer none. **I2 stays Partly until a boot on a processor in the declared scope shows each one read back as written** (item 213). The "speculation controls" proof is a Report row, so a machine that lacks a control still boots (item 131), and every boot without the controls ends `degraded` (item 154) | Row I2; ADR-0017 "As built"; decision items 131, 154, 213 |
 | P8 | **The nested NMI** (row E12) | `THREAT_MODEL_SYSCALLS.md`: "Before any claim about real hardware: E12" | **Open.** The guard for the IDT path (ADR-0017 Z12) and FRED (Z6) are decided and not built (task 19c not started). What keeps the window shut today is how little the NMI handler does | Row E12 |
 | P9 | **The scope line**: the kernel says at boot whether the machine is in the declared scope or bench equipment | ADR-0009 Amendment 1, A2 (item 89) | **Not built.** The amendment says "Nothing here is built", and no such line is in `framekernel` (searched 2026-11-12). The record must therefore say it by hand, from CPUID | ADR-0009 A1, A2 |
 
-**What this means (Reasoning).** P1 is the owner's own deadline and it is not met, so Origin should not boot on a rented machine until either identity maps land or the owner changes the deadline. P2 asks for each listed threat to be closed or accepted by name. P7 and P8 do not stop a boot. They stop a *claim*, and section 4.2 says what a bench record may say. P3, P6 and P9 cost a step of the procedure each, not a delay: read the rented processor's errata, turn Secure Boot off, and write the scope verdict into the record.
+**What this means (Reasoning).** P1 is the owner's own deadline and it is not met, so Intuence Operating System should not boot on a rented machine until either identity maps land or the owner changes the deadline. P2 asks for each listed threat to be closed or accepted by name. P7 and P8 do not stop a boot. They stop a *claim*, and section 4.2 says what a bench record may say. P3, P6 and P9 cost a step of the procedure each, not a delay: read the rented processor's errata, turn Secure Boot off, and write the scope verdict into the record.
 
 ### 1.2 What the kernel does to a machine that is not QEMU
 
-The owner's money buys hours on someone else's hardware, so what Origin does to it matters (P0). From the code at `e6456dc`:
+The owner's money buys hours on someone else's hardware, so what Intuence Operating System does to it matters (P0). From the code at `e6456dc`:
 
 - **Disks.** The boot proofs write only to the boot test's own disk, "named positively" by its GPT disk GUID `28a71590-…-8dff96984d99` and its size of 32,768 blocks of 512 bytes. "Any other disk gets no write and no flush during boot" (`framekernel/src/storage.rs`, `framekernel/src/blockcache.rs`, `test_disk`). A rented disk does not match. So the NVMe controller is started and read, and nothing is written.
 - **UEFI variables.** Neither the loader nor the kernel calls `SetVariable` (searched `boot/` and `framekernel/` on 2026-11-12).
-- **Network.** The only network driver is virtio-net (`framekernel/src/virtionet.rs`). A physical network card gets no driver, so Origin sends nothing on the provider's network.
+- **Network.** The only network driver is virtio-net (`framekernel/src/virtionet.rs`). A physical network card gets no driver, so Intuence Operating System sends nothing on the provider's network.
 - **PCI devices.** Bus mastering is cleared on every function at enumeration, bridges included (ADR-0007 I12, item 30). Reasoning: a platform reset sets this back, and the server is reset before anyone else uses it.
 - **Processor registers.** The speculation controls are written to model-specific registers that a reset clears (ADR-0017 Z1).
 - **The end of a boot.** The kernel prints a verdict and halts. It never resets the machine (ADR-0013 R5, R6). Someone must power-cycle it from the provider's dashboard.
@@ -104,7 +104,7 @@ All pages read on 2026-11-12. "Serial" means a console that carries text from th
 - **Hetzner's console fee is still contradicted** by its own pages, as on 2026-11-09.
 - Prices for Latitude, Hetzner EX44 and Vultr's E3 are unchanged.
 
-**Reasoning: why Latitude stays first.** It is the only hourly provider read on either date whose documentation promises serial output from the firmware through the early kernel. A serial log is text that can be kept, compared and committed. A video console gives pictures of the last screenful, and Origin's lines scroll. The Zen 5 machines that have a serial console cost $2.62 an hour at Latitude; the one at $0.41 has none.
+**Reasoning: why Latitude stays first.** It is the only hourly provider read on either date whose documentation promises serial output from the firmware through the early kernel. A serial log is text that can be kept, compared and committed. A video console gives pictures of the last screenful, and the system's lines scroll. The Zen 5 machines that have a serial console cost $2.62 an hour at Latitude; the one at $0.41 has none.
 
 ### 2.3 Is anything rentable inside the declared scope?
 
@@ -130,13 +130,13 @@ Two rentals, perhaps three, all on one Latitude.sh account, each deleted the day
 | Rental | Machine | Boots | When | Hours planned | Cost planned |
 |---|---|---|---|---|---|
 | A | `m4.metal.small` (EPYC 4244P, Zen 4) | The provider's rescue Linux only | Once the owner has signed up | 2 | $0.82 (₹77) |
-| B | `m4.metal.small` | Origin | After P1 lands and the owner has decided on P2 (section 6) | 3 | $1.23 (₹115) |
-| C (optional) | `f4.metal.large` (EPYC 9275F, Zen 5) | Origin, the same image as B | After B, if B's console worked | 2 | $5.24 (₹491) |
+| B | `m4.metal.small` | Intuence Operating System | After P1 lands and the owner has decided on P2 (section 6) | 3 | $1.23 (₹115) |
+| C (optional) | `f4.metal.large` (EPYC 9275F, Zen 5) | Intuence Operating System, the same image as B | After B, if B's console worked | 2 | $5.24 (₹491) |
 | | | | | **Total** | **$7.29 (₹683)** |
 
 The hours allow for deploying the server and loading rescue mode. Latitude gives 10 to 30 minutes for a custom image and no figure for its own systems ([custom images](https://www.latitude.sh/docs/servers/custom-images.md)). Rental A may get a different physical machine from B, so each records its own board and firmware.
 
-### 3.1 Rental A: one hour on rescue Linux, no Origin code
+### 3.1 Rental A: one hour on rescue Linux, no Intuence Operating System code
 
 **Before it (free).** Write the commands below into a checklist file outside the repository, and give the owner the steps for the dashboard.
 
@@ -148,11 +148,11 @@ The hours allow for deploying the server and loading rescue mode. Latitude gives
 
 | Question | Command (Ubuntu's own tools) | What it decides |
 |---|---|---|
-| UEFI or legacy BIOS? | `test -d /sys/firmware/efi && cat /sys/firmware/efi/fw_platform_size` | If legacy, stop: ask Latitude support whether UEFI can be enabled. Origin's loader is UEFI only (CLAUDE.md §19) |
+| UEFI or legacy BIOS? | `test -d /sys/firmware/efi && cat /sys/firmware/efi/fw_platform_size` | If legacy, stop: ask Latitude support whether UEFI can be enabled. The system's loader is UEFI only (CLAUDE.md §19) |
 | Secure Boot on? | `od -An -tu1 /sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c` (last byte 1 means on) | If on, it must be turned off for rental B (P6) |
 | Which tables? | `ls -l /sys/firmware/acpi/tables/` | Whether IVRS (AMD) or DMAR (Intel), SPCR, MADT, SRAT, SLIT, HPET and MCFG exist |
-| The tables themselves | `cp` each from `/sys/firmware/acpi/tables/` and `/sys/firmware/acpi/tables/data/`, then `sha256sum` | Copied to the Mac over SSH (section 6, item on what is kept). Origin's own parsers can then be run on them in host tests, uncommitted (Reasoning) |
-| Which UART is the serial-over-LAN port? | `cat /proc/tty/driver/serial`; then `echo port0 > /dev/ttyS0; echo port1 > /dev/ttyS1` while watching the console | Whether SPCR names the port the console carries. Origin starts on COM1 at `0x3F8` and moves to the SPCR's UART once it reads the ACPI tables (ADR-0010 E4) |
+| The tables themselves | `cp` each from `/sys/firmware/acpi/tables/` and `/sys/firmware/acpi/tables/data/`, then `sha256sum` | Copied to the Mac over SSH (section 6, item on what is kept). The system's own parsers can then be run on them in host tests, uncommitted (Reasoning) |
+| Which UART is the serial-over-LAN port? | `cat /proc/tty/driver/serial`; then `echo port0 > /dev/ttyS0; echo port1 > /dev/ttyS1` while watching the console | Whether SPCR names the port the console carries. Intuence Operating System starts on COM1 at `0x3F8` and moves to the SPCR's UART once it reads the ACPI tables (ADR-0010 E4) |
 | The processor | `lscpu`; `grep -m1 microcode /proc/cpuinfo`; `grep -o -w -e ibpb -e ibrs -e stibp -e ssbd -e auto_ibrs -e user_shstk -e x2apic /proc/cpuinfo \| sort \| uniq -c`; `grep . /sys/devices/system/cpu/vulnerabilities/*` | Family and model for the scope verdict (P9) and the errata to read (P3); what ADR-0017 Z1 should find |
 | What the firmware left on | `dmesg \| grep -i -e AMD-Vi -e IOMMU -e DMAR -e x2apic -e SPCR -e 'efi:'` | Whether an IOMMU was left enabled (T5) and what the memory map holds |
 | Reserved memory | `grep -i reserved /proc/iomem` (as root) | Where an IVMD or RMRR range sits, for the identity-map work (P1) |
@@ -162,40 +162,40 @@ The hours allow for deploying the server and loading rescue mode. Latitude gives
 
 **In the firmware setup over the serial console, looking only.** Reboot from rescue and press the setup key the console shows ("Enter BIOS (DEL/ESC)", [out-of-band](https://www.latitude.sh/docs/servers/out-of-band.md)). Note the IOMMU setting, SVM, Secure Boot, the boot mode, and the console redirection's port and speed. Change nothing.
 
-**After it.** Delete the server (section 3.5). Write a research ledger with the facts in Origin's own words, and read the rented processor's revision guide from AMD (P3).
+**After it.** Delete the server (section 3.5). Write a research ledger with the facts in the project's own words, and read the rented processor's revision guide from AMD (P3).
 
-### 3.2 Rental B: Origin's first boot on a physical machine
+### 3.2 Rental B: the system's first boot on a physical machine
 
 **Before it.**
 - P1 has landed, and the owner has decided on P2.
-- Build from `main` once pull request 16 has merged: `cargo xtask build` prints the paths of the developer-mode loader and `KERNEL.ONBF`. The loader is copied as `BOOTX64.EFI`, as xtask's own staging does for QEMU (`stage` in `developer-tools/xtask/src/main.rs`). Record the commit and both files' SHA-256.
+- Build from `main` once pull request 16 has merged: `cargo xtask build` prints the paths of the developer-mode loader and `KERNEL.VNBF`. The loader is copied as `BOOTX64.EFI`, as xtask's own staging does for QEMU (`stage` in `developer-tools/xtask/src/main.rs`). Record the commit and both files' SHA-256.
 - Fill in the scope verdict by hand from rental A's CPUID, by ADR-0009 A2's rule. For the 4244P, Zen 4 is expected to read "AuthenticAMD, family 19h: older than Zen 5; bench equipment".
 
-**Putting Origin on the disk.** Latitude's custom-image route is an iPXE script fetched from a public address ([custom images](https://www.latitude.sh/docs/servers/custom-images.md)). It is not used. Origin's loader reads `\EFI\ORIGIN\KERNEL.ONBF` from the volume it was started from (ADR-0002 B1), and an iPXE download is not such a volume as far as iPXE's own command reference says ([imgfetch](https://ipxe.org/cmd/imgfetch), last modified 2025-02-24). Instead:
+**Putting Intuence Operating System on the disk.** Latitude's custom-image route is an iPXE script fetched from a public address ([custom images](https://www.latitude.sh/docs/servers/custom-images.md)). It is not used. The system's loader reads `\EFI\INTUENCE\KERNEL.VNBF` from the volume it was started from (ADR-0002 B1), and an iPXE download is not such a volume as far as iPXE's own command reference says ([imgfetch](https://ipxe.org/cmd/imgfetch), last modified 2025-02-24). Instead:
 
 1. Deploy as in rental A, enable Out-of-Band and start the capture (`rental-b-sol.log`), and enter rescue mode.
 2. Copy the two files to rescue Linux with `scp`.
-3. Make an EFI system partition on the **second** disk. The first keeps the provider's system, so the server can still start something if Origin's disk is not found (Reasoning). With Ubuntu's tools, installed by `apt` if missing:
+3. Make an EFI system partition on the **second** disk. The first keeps the provider's system, so the server can still start something if the system's disk is not found (Reasoning). With Ubuntu's tools, installed by `apt` if missing:
 
    ```sh
    sgdisk --zap-all /dev/nvme1n1
    sgdisk -n 1:1MiB:+256MiB -t 1:EF00 -c 1:ORIGIN-ESP /dev/nvme1n1
-   mkfs.vfat -F 32 -n ORIGIN /dev/nvme1n1p1
+   mkfs.vfat -F 32 -n Intuence Operating System /dev/nvme1n1p1
    mount /dev/nvme1n1p1 /mnt
-   mkdir -p /mnt/EFI/BOOT /mnt/EFI/ORIGIN
-   cp BOOTX64.EFI /mnt/EFI/BOOT/ && cp KERNEL.ONBF /mnt/EFI/ORIGIN/
-   sha256sum /mnt/EFI/BOOT/BOOTX64.EFI /mnt/EFI/ORIGIN/KERNEL.ONBF
+   mkdir -p /mnt/EFI/BOOT /mnt/EFI/INTUENCE
+   cp BOOTX64.EFI /mnt/EFI/BOOT/ && cp KERNEL.VNBF /mnt/EFI/INTUENCE/
+   sha256sum /mnt/EFI/BOOT/BOOTX64.EFI /mnt/EFI/INTUENCE/KERNEL.VNBF
    umount /mnt
    ```
 
    Check the disk's name with `lsblk` first. The names above are an example.
-4. Reboot, and pick the second disk's UEFI entry once from the firmware's boot menu over the serial console. This writes no boot entry of Origin's. If the menu has no such entry, stop: adding one with `efibootmgr` writes a UEFI variable on the provider's machine, which section 6 recommends against.
+4. Reboot, and pick the second disk's UEFI entry once from the firmware's boot menu over the serial console. This writes no boot entry of the system's. If the menu has no such entry, stop: adding one with `efibootmgr` writes a UEFI variable on the provider's machine, which section 6 recommends against.
 
 **What the console should show (Reasoning, from the code).**
 - The firmware's text screens, through its console redirection.
-- The loader's `origin-boot:` lines. The loader writes through the firmware's text output (`boot/uefi/src/console.rs`), so the firmware's redirection carries them.
+- The loader's `intuence-boot:` lines. The loader writes through the firmware's text output (`boot/uefi/src/console.rs`), so the firmware's redirection carries them.
 - The kernel's lines on COM1 until it reads the ACPI tables, then on the SPCR's UART with the earlier lines replayed (ADR-0010 E4). If the serial-over-LAN port is not COM1 and the SPCR does not name it, the kernel's lines appear only on the browser console's screen, and the record is built from pictures.
-- The verdict on every console before the halt: `origin-kernel: boot verdict: …` (ADR-0013 R6).
+- The verdict on every console before the halt: `intuence-kernel: boot verdict: …` (ADR-0013 R6).
 
 **Then.** Power-cycle from the dashboard and boot the same image twice more, three boots in all, to see what varies. Then delete the server.
 
@@ -237,7 +237,7 @@ One deployment of `f4.metal.large` (EPYC 9275F, 24 Zen 5 cores, $2.62 an hour), 
 - Delete each server from the dashboard as soon as its last boot ends: Actions, then "Delete server", then type its hostname ([deleting a server](https://www.latitude.sh/docs/servers/deleting-a-server.md)).
 - Check the billing summary an hour later, since deletion "may take up to an hour" to show there, and again the next day.
 - The $5 card hold is refunded after 7 days ([payment methods](https://www.latitude.sh/docs/billing/payment-methods.md)).
-- Latitude then erases every disk with the disk's own sanitize command and checks it ([disk sanitization](https://www.latitude.sh/docs/servers/disk-sanitization.md)). Nothing Origin leaves on the second disk outlives the rental.
+- Latitude then erases every disk with the disk's own sanitize command and checks it ([disk sanitization](https://www.latitude.sh/docs/servers/disk-sanitization.md)). Nothing Intuence Operating System leaves on the second disk outlives the rental.
 - Remove the rental's SSH key from the account, and delete the key itself on the Mac.
 
 ## 4. What the result may claim
@@ -247,10 +247,10 @@ One deployment of `f4.metal.large` (EPYC 9275F, 24 Zen 5 cores, $2.62 an hour), 
 | What | Where | Committed? |
 |---|---|---|
 | The hardware record | `docs/hardware/records/<date>-latitude-m4-metal-small.md`, one per machine and rental | Yes |
-| Origin's serial output, firmware to verdict | Beside the record, as `.log`, with IP addresses and server IDs removed | Yes: it is Origin's own text (section 6) |
+| The system's serial output, firmware to verdict | Beside the record, as `.log`, with IP addresses and server IDs removed | Yes: it is the project's own text (section 6) |
 | Screen pictures from the browser console | Outside the repository | No |
 | Raw ACPI tables, `lspci -vvv`, `dmidecode`, `/proc/iomem` | Outside the repository; their SHA-256 in the record | No (section 6) |
-| What rental A found, in Origin's words | A research ledger in `docs/research/` | Yes |
+| What rental A found, in the project's words | A research ledger in `docs/research/` | Yes |
 
 **The record's form.** The requirements gate reads a table with a row for each of Machine, Firmware, Source revision, Date and Result, and fails a row that names a record lacking one of them (`docs/requirements/README.md`, "Evidence"; `RECORD_KEYS` and `unsaid` in `developer-tools/xtask/src/requirements.rs`). Rows beyond those five are allowed, and this plan adds the facts a reader needs to weigh it:
 
@@ -261,7 +261,7 @@ One deployment of `f4.metal.large` (EPYC 9275F, 24 Zen 5 cores, $2.62 an hour), 
 |---|---|
 | Machine | Latitude.sh `m4.metal.small`, <site>: AMD EPYC 4244P, CPUID family 19h, model <..>h, stepping <..>; board <maker and model>; 12 threads |
 | Firmware | <maker> <version> (<date>), UEFI mode, Secure Boot off; console redirection on COM<n> at <rate> |
-| Source revision | <commit> on `main`; `cargo xtask build`, developer-mode loader; `BOOTX64.EFI` SHA-256 <..>; `KERNEL.ONBF` SHA-256 <..> |
+| Source revision | <commit> on `main`; `cargo xtask build`, developer-mode loader; `BOOTX64.EFI` SHA-256 <..>; `KERNEL.VNBF` SHA-256 <..> |
 | Date | <yyyy-mm-dd> |
 | Result | Boot 1: `<the verdict line, verbatim>`. Boots 2 and 3: <same, or what differed> |
 | Scope | Bench equipment: Zen 4, below ADR-0009 A1's AMD line. It qualifies nothing and supports no hardware claim (CLAUDE.md §74, §76, rules 30 and 40) |
@@ -286,7 +286,7 @@ One deployment of `f4.metal.large` (EPYC 9275F, 24 Zen 5 cores, $2.62 an hour), 
 **The risk.** The repository is public. GitHub's own guidance: "self-hosted runners should almost never be used for public repositories on GitHub, because any user can open pull requests against the repository and compromise the environment" ([secure use](https://docs.github.com/en/actions/reference/security/secure-use), read 2026-11-12). Destroying the runner after each job is not enough, because "there is no way to guarantee that a self-hosted runner only runs one job" (the same page). Reasoning: a pull request from a fork can edit the workflow it runs, so a label alone does not keep fork code off the machine.
 
 **Why it fits badly here as well (Reasoning).**
-- To boot Origin, the machine must leave the runner's own Linux. So the runner would have to drive the provider's console and power controls through the provider's API, and that key would sit where a workflow can reach it.
+- To boot Intuence Operating System, the machine must leave the runner's own Linux. So the runner would have to drive the provider's console and power controls through the provider's API, and that key would sit where a workflow can reach it.
 - An always-on `m4.metal.small` is $296 a month (₹27,732; [pricing](https://www.latitude.sh/pricing)), which is external spending and the owner's (CLAUDE.md §1, §80).
 - The repository belongs to a personal account. Runner groups, which can limit a runner to named workflows, belong to organizations and enterprises, and by default only private repositories can use them (GitHub Enterprise Cloud documentation, [runner groups](https://docs.github.com/en/enterprise-cloud@latest/actions/hosting-your-own-runners/managing-self-hosted-runners/managing-access-to-self-hosted-runners-using-groups), seen as a search snippet only on 2026-11-12).
 
@@ -310,8 +310,8 @@ Unnumbered, for the coordinating session to number from item 224. Each has a rec
 - **When.** **Recommended:** rental A as soon as the owner has signed up, without waiting for pull request 16. Rental B after identity maps for RMRR and IVMD land (next item) and pull request 16 has merged, built from `main`. Rental C after B, and only if B's serial console worked.
 - **The identity-map deadline.** Does ADR-0007's "identity maps must land before real hardware" (items 8 and 12) apply to a rented server? **Recommended: yes, keep it.** The maps are additive (ADR-0007, "Migration consequences"), and rental A's real tables give them something to be checked against on the build host. The alternative is to waive it for server-class bench boots with a serial console. On such a server the console probably does not depend on reserved memory (Reasoning), but the deadline as the owner wrote it does not make that exception.
 - **The IOMMU threats that stay open.** ADR-0009 H6 asks for T4, T5, T6, T8, T9, T14 and T23 to be closed or accepted before the first real-hardware boot. **Recommended: accept, by name and for bench boots on rented servers only, the ones that will still be open: T4's two windows, T5, T6, T8, T9 and T23.** On a rented server with no device of an attacker's and no data of value, nothing is there to exploit them (Reasoning). The acceptance would not extend to volunteers' machines, a release, or any claim. T14 is closed by the identity maps of the item above.
-- **How Origin boots there.** **Recommended:** the developer-mode loader with Secure Boot off; no keys enrolled and no UEFI variable written; the disk picked once from the firmware's boot menu; and no firmware setting changed without the provider's word, and any setting changed put back before deletion.
-- **What is kept, and where.** **Recommended:** commit the record and Origin's own serial log, with IP addresses and server IDs removed. Keep raw ACPI tables, `dmidecode` and `lspci -vvv` output out of the public repository, held privately with their SHA-256 in the record, and write what they say in Origin's own words. Reasoning: the tables are the board maker's data, with code in them, and the other dumps carry serial numbers.
+- **How Intuence Operating System boots there.** **Recommended:** the developer-mode loader with Secure Boot off; no keys enrolled and no UEFI variable written; the disk picked once from the firmware's boot menu; and no firmware setting changed without the provider's word, and any setting changed put back before deletion.
+- **What is kept, and where.** **Recommended:** commit the record and the system's own serial log, with IP addresses and server IDs removed. Keep raw ACPI tables, `dmidecode` and `lspci -vvv` output out of the public repository, held privately with their SHA-256 in the record, and write what they say in the project's own words. Reasoning: the tables are the board maker's data, with code in them, and the other dumps carry serial numbers.
 - **What the record claims.** **Recommended:** bench evidence only. The record names the machine and says that it is outside ADR-0009 A1's scope and qualifies nothing. It is not "a claim about real hardware" in `THREAT_MODEL_SYSCALLS.md`'s sense, so I2 stays Partly and E12 stays Open, and no requirements row becomes `done` on it.
 - **A self-hosted GitHub runner.** **Recommended: no, not now** (section 5).
 
@@ -319,5 +319,5 @@ Unnumbered, for the coordinating session to number from item 224. Each has a rec
 
 - The Hetzner, Cherry Servers, Scaleway, OVHcloud and phoenixNAP pages in section 2.2, and the Azure, Oracle, Google, AWS and Intel Cloud pages in section 2.3, were read by research subagents of this session on 2026-11-12, which quoted each page. Checked directly the same day: Vultr's plans API, Hetzner's two console-fee pages, and Intel's and AMD's processor pages.
 - GitHub's runner-groups page was seen as a search snippet only.
-- No Linux or other open-source code was read for this ledger (CLAUDE.md §3). The only code read outside Origin was Latitude.sh's published iPXE examples, for the console argument they pass ([examples](https://github.com/latitudesh/examples/tree/main/custom-images-v2), at `3e6c1c3`, 2026-11-09).
+- No Linux or other open-source code was read for this ledger (CLAUDE.md §3). The only code read outside Intuence Operating System was Latitude.sh's published iPXE examples, for the console argument they pass ([examples](https://github.com/latitudesh/examples/tree/main/custom-images-v2), at `3e6c1c3`, 2026-11-09).
 - No vendor PDF was opened. AMD's revision guide for the rented processor is read after rental A (P3), in memory, and stays out of the repository.

@@ -2,7 +2,7 @@
 """Rents a Latitude.sh bare-metal server by the hour, reads it, and deletes it.
 
 A host tool (CLAUDE.md §4; ADR-0011 N12): it runs on the development Mac, never in CI and never
-on Origin. The plan it follows is `docs/research/2026-11-12-first-bare-metal-boot.md`.
+on Intuence Operating System. The plan it follows is `docs/research/2026-11-12-first-bare-metal-boot.md`.
 
 Money is guarded these ways, because a forgotten server bills every hour:
 
@@ -32,22 +32,22 @@ time (the dashboard's scheduled deletion takes one; the API's "schedule deletion
 server "at the end of the billing cycle"). So keep the Mac plugged in, its lid open and online
 until `status` shows the server deleted.
 
-The API token is read from `~/.config/origin-bench/latitude.token`, which must be mode 0600. It
+The API token is read from `~/.config/intuence-bench/latitude.token`, which must be mode 0600. It
 is sent only to https://api.latitude.sh and never printed. Raw dumps from the machine (ACPI
-tables, `dmesg`, `lspci`) stay under `~/.local/state/origin-bench/`, outside the repository: they
+tables, `dmesg`, `lspci`) stay under `~/.local/state/intuence-bench/`, outside the repository: they
 are the board maker's data and carry serial numbers and addresses.
 
 Commands:
   preflight                  read-only: projects, prices and stock per site, servers, keys
   rental-a [--yes]           rental A: deploy Ubuntu, read the machine, delete it
   rental-b --image-dir D --source-revision C [--yes]
-                             rental B: put Origin's loader where the firmware's first boot
+                             rental B: put the system's loader where the firmware's first boot
                              entry points, boot it, capture each boot's verdict, delete it.
                              C must contain IDENTITY_MAPS_COMMIT (item 229)
   reread DIR [--restarts F]  read a rental's runs again from its console; no request
   status                     the bench servers that exist now, and the ledger
   delete SERVER_ID           delete one server
-  reap [--yes]               delete every server whose hostname starts with origin-bench-
+  reap [--yes]               delete every server whose hostname starts with intuence-bench-
 """
 
 import argparse
@@ -71,12 +71,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 API = "https://api.latitude.sh"
-CONFIG = Path.home() / ".config" / "origin-bench"
+CONFIG = Path.home() / ".config" / "intuence-bench"
 TOKEN = CONFIG / "latitude.token"
 KEY = CONFIG / "id_ed25519"
-STATE = Path.home() / ".local" / "state" / "origin-bench"
+STATE = Path.home() / ".local" / "state" / "intuence-bench"
 LEDGER = STATE / "ledger.json"
-HOST_PREFIX = "origin-bench-"
+HOST_PREFIX = "intuence-bench-"
 # The plans this tool may rent, and why (the plan's section 3).
 PLANS = {"m4-metal-small": "EPYC 4244P, Zen 4", "f4-metal-large": "EPYC 9275F, Zen 5"}
 OS_SLUG = "ubuntu_24_04_x64_lts"
@@ -90,14 +90,14 @@ CONFIRMED = ("gone", "deleted", "deleting", "disk_erasing")
 # Methods that are safe to repeat. A repeated POST could create a second server.
 IDEMPOTENT = ("GET", "DELETE")
 
-# The bench loader's switches (TASKS items 112, 116 and 121), each a file in \EFI\ORIGIN\ that
+# The bench loader's switches (TASKS items 112, 116 and 121), each a file in \EFI\INTUENCE\ that
 # only QEMU scenarios write. The install refuses an ESP that holds any of them.
 BENCH_SWITCHES = ("BENCH-STALE-KEY", "BENCH-AFTER", "BENCH-FCH")
 
 
 def refuse_bench_switches():
     """The shell tests that fail the install if the ESP holds a bench switch."""
-    return "".join(f"test ! -e /boot/efi/EFI/ORIGIN/{name}; " for name in BENCH_SWITCHES)
+    return "".join(f"test ! -e /boot/efi/EFI/INTUENCE/{name}; " for name in BENCH_SWITCHES)
 
 
 def die(message):
@@ -369,7 +369,7 @@ def ensure_key(project):
     private_dir(CONFIG)
     if not KEY.exists():
         subprocess.run(
-            ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "origin-bench", "-f", str(KEY)],
+            ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "intuence-bench", "-f", str(KEY)],
             check=True,
         )
     public = (KEY.with_suffix(".pub")).read_text().strip()
@@ -377,7 +377,7 @@ def ensure_key(project):
         if k["attributes"].get("public_key", "").split()[:2] == public.split()[:2]:
             return k["id"]
     body = {"data": {"type": "ssh_keys",
-                     "attributes": {"name": "origin-bench", "public_key": public, "project": project}}}
+                     "attributes": {"name": "intuence-bench", "public_key": public, "project": project}}}
     return api("POST", "/ssh_keys", body)["data"]["id"]
 
 
@@ -803,7 +803,7 @@ class Console:
     """The out-of-band serial console, captured to `sol.log` and opened again whenever it drops.
 
     The BMC closes the session at every reset of the machine (rental A, 2026-11-12). A thread
-    reconnects at once, so that the firmware's and Origin's output after a reset is kept.
+    reconnects at once, so that the firmware's and the system's output after a reset is kept.
     `sol.log` holds only what the console carried; ssh's own messages and the reconnections go to
     `sol-events.log`."""
 
@@ -945,16 +945,16 @@ def stop_sol(process):
             pass
 
 
-# Rental B: Origin's first boot on a physical machine.
+# Rental B: the system's first boot on a physical machine.
 
-LOADER_LINE = "origins-boot:"
-KERNEL_LINE = "origins-kernel:"
-VERDICT_LINE = "origins-kernel: boot verdict:"
-REFUSED_LINE = "origins-kernel: boot refused"
+LOADER_LINE = "intuence-boot:"
+KERNEL_LINE = "intuence-kernel:"
+VERDICT_LINE = "intuence-kernel: boot verdict:"
+REFUSED_LINE = "intuence-kernel: boot refused"
 # Lines after which the kernel halts with no verdict (`framekernel/src/report.rs` and the CPU
 # baseline check in `kernel.rs`): nothing more will come, so the boot need not wait them out.
-HALTED_LINES = ("origins-kernel: panic: ", "origins-kernel: invalid boot info: ",
-                "origins-kernel: invalid image: ", ": CPU baseline failed")
+HALTED_LINES = ("intuence-kernel: panic: ", "intuence-kernel: invalid boot info: ",
+                "intuence-kernel: invalid image: ", ": CPU baseline failed")
 # The prefixes every console recorded before 2026-11-30 carries, when the product was renamed
 # (TASKS item 215, ruling Q7): `reread`, the record and every reading below take a kept console
 # as if it printed today's prefixes, so the consoles the bench has stay readable.
@@ -983,7 +983,7 @@ def both(line):
 
 
 REPO = Path(__file__).resolve().parents[2]
-# Item 229: Origin boots on real hardware only once identity maps for firmware-reserved memory
+# Item 229: Intuence Operating System boots on real hardware only once identity maps for firmware-reserved memory
 # have landed. They landed with TASKS item 40, cleared at this commit and merged into `main` with
 # pull request 27. Fixed here, not taken from the command line, so a run cannot name another.
 IDENTITY_MAPS_COMMIT = "b2a67f982ab9820757887712f01de4f91b9bc54f"
@@ -1005,16 +1005,16 @@ def image_fault(loader, kernel):
     """Why the two files are not a loader and a Framekernel image, or None. Read from their
     headers only, before anything is bought, so a swapped or wrong file does not use the hour.
 
-    The kernel: an ONBF container, format 1, profile 6 (KRN), architecture 1 (x86-64)
-    (`docs/spec/ONBF.md` §1 and §4.2). The loader: a PE32+ image for x86-64 whose subsystem is
+    The kernel: a VNBF container, format 1, profile 6 (KRN), architecture 1 (x86-64)
+    (`docs/spec/VNBF.md` §1 and §4.2). The loader: a PE32+ image for x86-64 whose subsystem is
     10, an EFI application (the PE format's optional header), and not a stack measurement build,
     whose lines say "stack measure" (TASKS item 127)."""
     u16 = lambda b, at: int.from_bytes(b[at:at + 2], "little")
     k = kernel[:128]
-    if len(k) < 128 or k[:8] != b"\x89ONBF\r\n\x1a":
-        return "KERNEL.ONBF is not an ONBF container"
+    if len(k) < 128 or k[:8] != b"\x89VNBF\r\n\x1a":
+        return "KERNEL.VNBF is not a VNBF container"
     if u16(k, 8) != 1 or u16(k, 12) != 6 or u16(k, 112) != 1:
-        return (f"KERNEL.ONBF is format {u16(k, 8)}, profile {u16(k, 12)}, architecture "
+        return (f"KERNEL.VNBF is format {u16(k, 8)}, profile {u16(k, 12)}, architecture "
                 f"{u16(k, 112)}; a Framekernel image is format 1, profile 6 (KRN), architecture 1")
     if len(loader) < 0x40 or loader[:2] != b"MZ":
         return "BOOTX64.EFI is not a PE image"
@@ -1034,8 +1034,8 @@ def image_fault(loader, kernel):
 def boot_entry(efibootmgr, esp_partuuid):
     """The firmware's first boot entry, if it starts a file on the ESP the system has mounted.
 
-    Returns (entry, path) with the path in the firmware's form (`\\EFI\\...`). Writing Origin's
-    loader over that file makes the firmware start Origin with no UEFI variable written."""
+    Returns (entry, path) with the path in the firmware's form (`\\EFI\\...`). Writing the system's
+    loader over that file makes the firmware start Intuence Operating System with no UEFI variable written."""
     order = re.search(r"^BootOrder:\s*([0-9A-Fa-f]{4})", efibootmgr, re.MULTILINE)
     if not order:
         raise ValueError("efibootmgr shows no BootOrder")
@@ -1051,31 +1051,31 @@ def boot_entry(efibootmgr, esp_partuuid):
     return f"Boot{first}", path.group(1)
 
 
-IDENTITY_LINE = "origins-kernel: CPU identity: "
+IDENTITY_LINE = "intuence-kernel: CPU identity: "
 
 
 def started_by(efibootmgr, entry):
-    """What the firmware last started, against the entry Origin's loader now sits in. Rental A's
+    """What the firmware last started, against the entry the system's loader now sits in. Rental A's
     Linux had been started by a network-boot entry although the disk's came first in the order:
-    if a reset goes the same way, the firmware does not start Origin's loader, and the console
+    if a reset goes the same way, the firmware does not start the system's loader, and the console
     shows another system or the network boot. The record says which was the case."""
     current = re.search(r"^BootCurrent:\s*([0-9A-Fa-f]{4})", efibootmgr, re.MULTILINE)
     if not current:
         return "efibootmgr shows no BootCurrent"
     current = f"Boot{current.group(1).upper()}"
     if current == entry:
-        return f"the running system was started by {entry}, the entry Origin's loader replaced"
+        return f"the running system was started by {entry}, the entry the system's loader replaced"
     return (f"the running system was started by {current}, not by {entry}, which is first in "
             "the order: its last start did not follow the order (a one-time choice by the "
             "provider, or a disk that was empty then)")
 
 
-def scope_row(origin_lines, lscpu):
+def scope_row(intuence_lines, lscpu):
     """The record's scope: the kernel's own `CPU identity` line (ADR-0009 A2, TASKS item 16),
     verbatim; only if the console never carried it, ADR-0009 A2's rule applied by hand to what
     Linux reported, and said to be so."""
-    origin_lines = [current(l) for l in origin_lines]
-    line = next((l for l in origin_lines if IDENTITY_LINE in l), None)
+    intuence_lines = [current(l) for l in intuence_lines]
+    line = next((l for l in intuence_lines if IDENTITY_LINE in l), None)
     if line:
         return "the kernel's line: " + line[line.find(IDENTITY_LINE) + len(IDENTITY_LINE):]
     return (scope_verdict(lscpu) + " (by hand, from Linux's lscpu: the console carried no "
@@ -1084,7 +1084,7 @@ def scope_row(origin_lines, lscpu):
 
 def scope_verdict(lscpu):
     """ADR-0009 A2's rule, by hand, for a record whose console lacks the kernel's own line. The
-    kernel's rule is `origin_frame::cpuident`'s; the Intel models here are its listed ones."""
+    kernel's rule is `intuence_frame::cpuident`'s; the Intel models here are its listed ones."""
     fields = {}
     for line in lscpu.splitlines():
         key, _, value = line.partition(":")
@@ -1103,7 +1103,7 @@ def scope_verdict(lscpu):
     return f"{vendor}: outside the scope; bench equipment"
 
 
-BENCH_LINE = "origins-boot: bench build:"
+BENCH_LINE = "intuence-boot: bench build:"
 CRUMB_BYTES = "RS12345678"
 # TASKS item 116: every bench loader that resets after ExitBootServices says whether BENCH-AFTER
 # is there, and each start of a loader prints its banner. The file of the console's arrival times.
@@ -1122,13 +1122,13 @@ BISECT_LAST_LINE = b"ExitBootServices next, through the loader's copy of the boo
 # ignores it, so its text, not "BENCH-AFTER", says what it is. A bench loader writes RETURNED_LINE
 # straight to the UART only once ExitBootServices has returned EFI_SUCCESS (`bench::Exited`).
 KERNEL_BUILD_LINE = "bench build: kernel"
-RETURNED_LINE = b"origins-boot: bench build: boot services exited"
+RETURNED_LINE = b"intuence-boot: bench build: boot services exited"
 # TASKS item 133's review, R133-1: the other two lines a loader writes only once a call has
 # returned: TASKS item 116's line after the call, which names both statuses, and Amendment 2's
 # halting line, after two failed calls. The success line may arrive garbled, since it is written
 # before the UART's registers are put back; the line after the call is written after.
-AFTER_CALL_PREFIX = b"origins-boot: bench build: after ExitBootServices ("
-HALTING_PREFIX = b"origins-boot: ExitBootServices failed ("
+AFTER_CALL_PREFIX = b"intuence-boot: bench build: after ExitBootServices ("
+HALTING_PREFIX = b"intuence-boot: ExitBootServices failed ("
 LOADER_START = "UEFI loader (build"
 TIMES_FILE = "sol-times.log"
 # How many boots a rental B makes and how long each may take, unless the command line says.
@@ -1250,7 +1250,7 @@ def client_mask(raw):
 
 def firmware_after(raw, offset, limit=None, mask=None):
     """The offset of the first byte from `offset` on, and before `limit`, that is neither white
-    space nor the serial-over-LAN client's own message, or None. After a run's last byte, Origin's
+    space nor the serial-over-LAN client's own message, or None. After a run's last byte, the system's
     loader writes nothing more, so this is the machine's next output (TASKS item 130)."""
     mask = client_mask(raw) if mask is None else mask
     pos, limit = offset, len(raw) if limit is None else min(limit, len(raw))
@@ -1662,7 +1662,7 @@ def boot_result(text):
         line = verdict or halted
         return {"ended": True, "summary": line[line.find(KERNEL_LINE):] + said, **seen}
     if any("login:" in l for l in lines):
-        return {"ended": True, "summary": "a system other than Origin started (a login prompt)", **seen}
+        return {"ended": True, "summary": "a system other than Intuence Operating System started (a login prompt)", **seen}
     last = origin[-1] if origin else (lines[-1] if lines else "nothing on the console")
     return {"ended": False, "summary": f"no verdict; last line: {last[:200]}{said}", **seen}
 
@@ -1682,8 +1682,8 @@ def read_times(path, start):
 
 
 def last_boot(result):
-    """Whether no boot should follow this one: Origin printed nothing, or another system started.
-    Running Origin again would show nothing new."""
+    """Whether no boot should follow this one: Intuence Operating System printed nothing, or another system started.
+    Running Intuence Operating System again would show nothing new."""
     return not (result["loader"] or result["kernel"]) or "login prompt" in result["summary"]
 
 
@@ -1705,7 +1705,7 @@ def redact(text, server_id, ips):
 
 def cmd_rental_b(args):
     loader = Path(args.image_dir) / "BOOTX64.EFI"
-    kernel = Path(args.image_dir) / "KERNEL.ONBF"
+    kernel = Path(args.image_dir) / "KERNEL.VNBF"
 
     def check():
         for f in (loader, kernel):
@@ -1714,7 +1714,7 @@ def cmd_rental_b(args):
         fault = image_fault(loader.read_bytes(), kernel.read_bytes())
         if fault:
             die(fault)
-        # Item 229: Origin boots on real hardware only once identity maps have landed.
+        # Item 229: Intuence Operating System boots on real hardware only once identity maps have landed.
         if not is_ancestor(IDENTITY_MAPS_COMMIT, args.source_revision):
             die(f"{IDENTITY_MAPS_COMMIT[:12]} (identity maps, TASKS item 40) is not in the history "
                 f"of {args.source_revision}: item 229 forbids this boot")
@@ -1757,22 +1757,22 @@ def cmd_rental_b(args):
         target = "/boot/efi" + path.replace("\\", "/")
         last = started_by((dump / "efibootmgr.txt").read_text(), entry)
         print(f"{stamp()} the firmware's first entry, {entry}, starts {path} on the mounted ESP; {last}")
-        rental.ssh("rm -rf /tmp/origin && mkdir -m 700 /tmp/origin", check=True, timeout=60)
+        rental.ssh("rm -rf /tmp/intuence && mkdir -m 700 /tmp/intuence", check=True, timeout=60)
         subprocess.run(["scp", "-q"] + ssh_base(rental.dir)[1:] + [str(loader), str(kernel),
-                       f"{OS_USER}@{rental.ip}:/tmp/origin/"], check=True, timeout=300)
+                       f"{OS_USER}@{rental.ip}:/tmp/intuence/"], check=True, timeout=300)
         # TASKS items 112 and 116: a bench loader's switches are for QEMU scenarios only; the
         # rented ESP never holds one, so the board takes the rental's path: its own key in
         # ExitBootServices, and the reset afterwards.
         install = (f"set -eu; test -f '{target}'; {refuse_bench_switches()}"
-                   f"install -D -m 0644 /tmp/origin/KERNEL.ONBF /boot/efi/EFI/ORIGIN/KERNEL.ONBF; "
-                   f"cp /tmp/origin/BOOTX64.EFI '{target}'; sync; "
-                   f"sha256sum '{target}' /boot/efi/EFI/ORIGIN/KERNEL.ONBF")
+                   f"install -D -m 0644 /tmp/intuence/KERNEL.VNBF /boot/efi/EFI/INTUENCE/KERNEL.VNBF; "
+                   f"cp /tmp/intuence/BOOTX64.EFI '{target}'; sync; "
+                   f"sha256sum '{target}' /boot/efi/EFI/INTUENCE/KERNEL.VNBF")
         sums = rental.ssh(f"sudo -n bash -c \"{install}\"", capture_output=True, text=True, check=True,
                           timeout=120).stdout.split()
         if sums[0] != sha256(loader) or sums[2] != sha256(kernel):
             raise RuntimeError("the files on the ESP do not match the image")
         (rental.dir / "installed.txt").write_text(f"{entry} {path}; {last}\n{' '.join(sums)}\n")
-        print(f"{stamp()} Origin's loader is {path}, and its kernel \\EFI\\ORIGIN\\KERNEL.ONBF; "
+        print(f"{stamp()} the system's loader is {path}, and its kernel \\EFI\\INTUENCE\\KERNEL.VNBF; "
               f"no UEFI variable was written, and the ESP holds no {' and no '.join(BENCH_SWITCHES)}")
         console = rental.console
         if not console:
@@ -1929,15 +1929,15 @@ def write_record(args, rental, results):
         ("Firmware", f"{dmi.get('bios_vendor', '?')} {dmi.get('bios_version', '?')} "
                      f"({dmi.get('bios_date', '?')}); {read('boot-mode.txt').strip()}; Secure Boot off"),
         ("Source revision", f"`{args.source_revision}`; {loader_kind(Path(args.image_dir) / 'BOOTX64.EFI')}; `BOOTX64.EFI` SHA-256 "
-                            f"{sha256(Path(args.image_dir) / 'BOOTX64.EFI')}; `KERNEL.ONBF` SHA-256 "
-                            f"{sha256(Path(args.image_dir) / 'KERNEL.ONBF')}"),
+                            f"{sha256(Path(args.image_dir) / 'BOOTX64.EFI')}; `KERNEL.VNBF` SHA-256 "
+                            f"{sha256(Path(args.image_dir) / 'KERNEL.VNBF')}"),
         ("Date", date),
         ("Result", "; ".join(f"boot {r['boot']}: {r['summary']}" for r in results) or "no boot ran"),
         *runs_row(rental, results),
         ("Scope", scope_row(origin, lscpu) + ". Bench equipment: it qualifies nothing and "
                   "supports no hardware claim (CLAUDE.md §74, §76, rules 30 and 40; item 233)"),
         ("Environment", "A physical machine with no hypervisor; the provider's firmware and BMC"),
-        ("Boot entry", installed.splitlines()[0] if installed else "Origin's files were not installed"),
+        ("Boot entry", installed.splitlines()[0] if installed else "The system's files were not installed"),
         ("Speculation controls", pick("speculation")),
         ("IOMMU", pick("iommu")),
         ("Log", f"`console-redacted.log`, SHA-256 {sha256(rental.dir / 'console-redacted.log')}"),
@@ -1948,7 +1948,7 @@ def write_record(args, rental, results):
     draft = f"# Bench boot: Latitude.sh {args.plan}, {date}\n\n| | |\n|---|---|\n{table}\n"
     # Item 232: the draft is what goes into the repository once a person has read it, so it is
     # redacted as the console log is. A boot's summary is read from the raw console, and when
-    # Origin printed nothing it is the console's last line: a network boot's, with the machine's
+    # Intuence Operating System printed nothing it is the console's last line: a network boot's, with the machine's
     # address and MAC, say.
     (rental.dir / "record-draft.md").write_text(redact(draft, rental.server_id, [rental.ip]))
     print(f"{stamp()} record draft: {rental.dir / 'record-draft.md'}")
@@ -2014,7 +2014,7 @@ def main():
                            help="skip the reboot that captures the firmware")
         else:
             p.add_argument("--image-dir", required=True,
-                           help="holds BOOTX64.EFI (the developer-mode loader) and KERNEL.ONBF")
+                           help="holds BOOTX64.EFI (the developer-mode loader) and KERNEL.VNBF")
             p.add_argument("--source-revision", required=True, help="the commit the image was built from")
             p.add_argument("--boots", type=int, choices=range(1, 9),
                            help=f"how many boots (default {BOOTS}; {MINIMAL_BOOTS} for the minimal "
@@ -2023,7 +2023,7 @@ def main():
                            help=f"how long one boot may take (default {BOOT_MINUTES}; for the "
                                 f"minimal mode, the firmware's own delays, TASKS item 130)")
     p = sub.add_parser("reread")
-    p.add_argument("dir", help="a rental's directory under ~/.local/state/origin-bench")
+    p.add_argument("dir", help="a rental's directory under ~/.local/state/intuence-bench")
     p.add_argument("--restarts", help="a file of the tool's restart times, one a line")
     p.add_argument("--until", help="when the console was last watched (default: its last byte)")
     p.set_defaults(run=cmd_reread)

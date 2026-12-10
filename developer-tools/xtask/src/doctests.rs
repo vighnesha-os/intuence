@@ -159,7 +159,7 @@ const CONTROLS: &[Control] = &[
         }],
         doctests: &[Doctest {
             file: TRAP,
-            line: "/// let escaped = origin_frame::trap::host_section_off(|off| off);",
+            line: "/// let escaped = intuence_frame::trap::host_section_off(|off| off);",
         }],
     },
     Control {
@@ -171,7 +171,7 @@ const CONTROLS: &[Control] = &[
         }],
         doctests: &[Doctest {
             file: TRAP,
-            line: "/// origin_frame::trap::host_section_off(|off| send(off));",
+            line: "/// intuence_frame::trap::host_section_off(|off| send(off));",
         }],
     },
     Control {
@@ -183,7 +183,7 @@ const CONTROLS: &[Control] = &[
         }],
         doctests: &[Doctest {
             file: TRAP,
-            line: "/// let escaped = origin_frame::trap::host_section(|here| here);",
+            line: "/// let escaped = intuence_frame::trap::host_section(|here| here);",
         }],
     },
     Control {
@@ -195,7 +195,7 @@ const CONTROLS: &[Control] = &[
         }],
         doctests: &[Doctest {
             file: TRAP,
-            line: "/// origin_frame::trap::host_section(|here| send(here));",
+            line: "/// intuence_frame::trap::host_section(|here| send(here));",
         }],
     },
     Control {
@@ -1261,14 +1261,14 @@ mod tests {
     #[test]
     fn a_package_is_its_nearest_manifest_s() {
         assert_eq!(
-            package_name("[workspace]\nmembers = []\n[package]\nname = \"origin-sync\"\n"),
-            Some("origin-sync".to_string())
+            package_name("[workspace]\nmembers = []\n[package]\nname = \"intuence-sync\"\n"),
+            Some("intuence-sync".to_string())
         );
         assert_eq!(package_name("[workspace]\nname = \"x\"\n"), None);
         let root = repo_root();
         assert_eq!(package_of(&root, HANDLES).unwrap(), "framekernel");
-        assert_eq!(package_of(&root, TRAP).unwrap(), "origin-frame");
-        assert_eq!(package_of(&root, CONTEXTS).unwrap(), "origin-sync");
+        assert_eq!(package_of(&root, TRAP).unwrap(), "intuence-frame");
+        assert_eq!(package_of(&root, CONTEXTS).unwrap(), "intuence-sync");
     }
 
     /// The tree's controls: each text and line found once, each `compile_fail` doctest in the

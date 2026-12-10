@@ -6,14 +6,14 @@
 //! and pinned by compile-time offset checks, and no Rust-specific type crosses the
 //! boundary (CLAUDE.md §42).
 //!
-//! The version is `[compatibility] boot-info` in `origin-version.toml`. Major 0 means the
+//! The version is `[compatibility] boot-info` in `intuence-version.toml`. Major 0 means the
 //! layout is not yet stable and may change until ADR-0002 is accepted. The loader and the
 //! kernel come from the same unified release (CLAUDE.md §62), and the kernel's KRN manifest
 //! records the version it expects (key 24).
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
-#[cfg(any(test, origin_bench))]
+#[cfg(any(test, intuence_bench))]
 pub mod bench;
 mod cit;
 
@@ -26,8 +26,8 @@ pub use cit::{
 pub const MAGIC: u64 = u64::from_le_bytes(*b"ORIGBOOT");
 /// Version the loader provides and the kernel expects.
 pub const VERSION: (u16, u16) = (
-    origin_version::BOOT_INFO_MAJOR,
-    origin_version::BOOT_INFO_MINOR,
+    intuence_version::BOOT_INFO_MAJOR,
+    intuence_version::BOOT_INFO_MINOR,
 );
 
 /// What a physical memory region is, after the loader has translated the UEFI memory map.
@@ -73,7 +73,7 @@ pub enum RegionKind {
     /// and it is not firmware data (ADR-0002 B4; decision item 293).
     Unaccepted = 16,
     /// Firmware memory of a type the kernel never uses (since 0.7): UEFI type 13 (`EfiPalCode`),
-    /// the OEM types, the OS types other than Origin's own, and any type the loader does not
+    /// the OEM types, the OS types other than the system's own, and any type the loader does not
     /// know. Treated as [`RegionKind::Reserved`] where BARs and firmware tables are checked, but
     /// never accepted under an RMRR or an IVMD, which only type 0 and runtime memory may be
     /// (ADR-0007 Amendment 1, R3; decision item 293).
@@ -127,7 +127,7 @@ pub const SEGMENT_WRITE: u32 = 1 << 1;
 /// [`KernelSegment::access`]: executable. Never together with [`SEGMENT_WRITE`].
 pub const SEGMENT_EXECUTE: u32 = 1 << 2;
 
-/// One segment of the loaded kernel image, taken from the verified ONBF segment table, so
+/// One segment of the loaded kernel image, taken from the verified VNBF segment table, so
 /// the kernel maps its own image with exactly the permissions the signed image declares.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(C)]
@@ -162,7 +162,7 @@ pub const MAX_FRAMEBUFFER_DIMENSION: u32 = 16384;
 /// A pixel is one little-endian 32-bit value at `base + y * stride + x * 4`. The channels
 /// are given by masks, so the kernel never sees the firmware's format names: the loader turns
 /// UEFI's RGB, BGR and bit-mask formats into masks, as it turns the UEFI memory map into
-/// Origin's [`RegionKind`]s (ADR-0002 B4).
+/// the system's [`RegionKind`]s (ADR-0002 B4).
 ///
 /// `base` is zero when there is no framebuffer to use. The kernel carries on without one
 /// (ADR-0010: a missing console never stops the boot).
@@ -310,7 +310,7 @@ pub enum EarlyUartError {
     /// `port` is 0 but another field is not: not the structure for "none".
     NotNone,
     /// A port outside the blocks the SPCR's parser allows: the four standard COM blocks, or a
-    /// whole block at or above `0x1000` (`origin_spcr::port_block_allowed`).
+    /// whole block at or above `0x1000` (`intuence_spcr::port_block_allowed`).
     Port(u16),
     /// An interface type the parser does not accept for a 16550.
     Interface(u8),
@@ -348,10 +348,10 @@ impl EarlyUart {
                 Err(EarlyUartError::NotNone)
             };
         }
-        if !origin_spcr::port_block_allowed(self.port) {
+        if !intuence_spcr::port_block_allowed(self.port) {
             return Err(EarlyUartError::Port(self.port));
         }
-        if !origin_spcr::is_16550(self.interface) {
+        if !intuence_spcr::is_16550(self.interface) {
             return Err(EarlyUartError::Interface(self.interface));
         }
         let baud_stated = self.flags & EARLY_UART_BAUD != 0;
@@ -813,7 +813,7 @@ mod tests {
     }
 
     #[test]
-    fn version_comes_from_origin_version_toml() {
+    fn version_comes_from_intuence_version_toml() {
         assert_eq!(VERSION, (0, 9));
     }
 

@@ -264,7 +264,7 @@ impl Window {
         let mut line = String::new();
         let _ = write!(
             line,
-            "origin-kernel: scheduler: CPU accounting: window {} of {windows}, in microseconds:",
+            "intuence-kernel: scheduler: CPU accounting: window {} of {windows}, in microseconds:",
             self.number
         );
         for i in [0, 1] {
@@ -577,7 +577,7 @@ mod tests {
         let line = w.line(2, 1_000_000_000);
         assert_eq!(
             line,
-            "origin-kernel: scheduler: CPU accounting: window 2 of 2, in microseconds: \
+            "intuence-kernel: scheduler: CPU accounting: window 2 of 2, in microseconds: \
              thread 1: ran 511000, its own measure 482000, 52 steps left out (50 with a switch), \
              50 switches away, unseen 29000: the switch path -1000 (-3%), stalls 30000 (103%); \
              thread 2: ran 488000, its own measure 433000, 60 steps left out (50 with a switch), \

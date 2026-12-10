@@ -1,6 +1,6 @@
 [package]
 name = "xtask"
-description = "Origin OS build orchestration and QEMU boot tests (host only)"
+description = "Intuence Operating System build orchestration and QEMU boot tests (host only)"
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
@@ -8,36 +8,36 @@ publish.workspace = true
 
 # Std plus first-party crates only; no third-party dependencies (CLAUDE.md §5).
 [dependencies]
-origin-version.workspace = true
-origin-crypto.workspace = true
-onbf-format.workspace = true
-onbf-merkle.workspace = true
+intuence-version.workspace = true
+intuence-crypto.workspace = true
+vnbf-format.workspace = true
+vnbf-merkle.workspace = true
 # For the boot tests: the framebuffer console's drawing and the font (the screen-dump proof
 # compares QEMU's picture against them) and the boot-info layout it reads.
 framekernel = { path = "../../framekernel" }
-origin-boot-info.workspace = true
+intuence-boot-info.workspace = true
 # TEST ONLY: the configuration format of the application that plants firmware-reserved memory
-# in QEMU's ACPI tables (`ORIGIN_QEMU_RESERVED`, TASKS item 40).
-origin-test-reserved-memory = { path = "../../tests/emulator/reserved-memory" }
+# in QEMU's ACPI tables (`INTUENCE_QEMU_RESERVED`, TASKS item 40).
+intuence-test-reserved-memory = { path = "../../tests/emulator/reserved-memory" }
 
 # The host tools, called in process: `xtask` starts no first-party program (ADR-0011 Amendment 4,
-# T1; `cargo xtask host-tools-gate`). `oidl` generates the interface code and records its locks,
-# and its front end lets the gate on `origin.core` (task S4-2) work out what each stub must be
-# from the definition, not from the generator's output. `onbf-pack` converts the kernel, lays
-# out `origin.core` and the carried programs, and signs the boot tests' images; `xtask` reaches
-# `onbf-sign` only through it (`onbf_pack::sign`).
-oidl = { path = "../oidl" }
+# T1; `cargo xtask host-tools-gate`). `vidl` generates the interface code and records its locks,
+# and its front end lets the gate on `system.core` (task S4-2) work out what each stub must be
+# from the definition, not from the generator's output. `vnbf-pack` converts the kernel, lays
+# out `system.core` and the carried programs, and signs the boot tests' images; `xtask` reaches
+# `vnbf-sign` only through it (`vnbf_pack::sign`).
+vidl = { path = "../vidl" }
 # The feature is for the boots of an image the loader must refuse (`first_program`, TASKS item 245).
-onbf-pack = { path = "../onbf-pack", features = ["refused-images"] }
+vnbf-pack = { path = "../vnbf-pack", features = ["refused-images"] }
 # The package a tester starts (TASKS item 253), and the types a QEMU machine is described with.
 alpha-package = { path = "../alpha-package" }
-# ONBF's two parsers compared (TASKS item 164), called in process like the host tools above.
-onbf-nversion = { path = "../../tests/onbf-nversion/compare" }
-# The AML interpreter's oracle (TASKS item 162): `origin-aml`'s host build, run in process on the
+# VNBF's two parsers compared (TASKS item 164), called in process like the host tools above.
+vnbf-nversion = { path = "../../tests/vnbf-nversion/compare" }
+# The AML interpreter's oracle (TASKS item 162): `intuence-aml`'s host build, run in process on the
 # blocks the oracle writes, whose results CI compares with ACPICA's `acpiexec`.
-origin-aml.workspace = true
+intuence-aml.workspace = true
 # QEMU's own tables for that oracle (TASKS item 216), found and checked with the kernel's parser.
-origin-acpi-tables.workspace = true
+intuence-acpi-tables.workspace = true
 
 [lints]
 workspace = true

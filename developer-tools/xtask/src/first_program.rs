@@ -1,8 +1,8 @@
-//! The first program's image on the boot medium, `\EFI\ORIGIN\FIRST.OSE`, and the boots of one that
+//! The first program's image on the boot medium, `\EFI\INTUENCE\FIRST.PROGRAM`, and the boots of one that
 //! the loader must not take (ADR-0002 Amendment 8, F1 to F4; TASKS item 245).
 //!
 //! Nothing starts the program yet. Until the first program exists (TASKS item 248), the image is
-//! that of a program the kernel carries anyway, packed as a program is (`onbf_pack::exe`) and signed
+//! that of a program the kernel carries anyway, packed as a program is (`vnbf_pack::exe`) and signed
 //! in memory with the test key `boot/uefi/trust` holds the public half of, as the kernel is. Every
 //! boot medium a boot test starts from has it ([`crate::stage`]). A boot that needs another file,
 //! or none, puts it there after the medium is laid out ([`absent`] and the functions beside it).
@@ -16,41 +16,41 @@ use std::fs;
 use std::path::Path;
 use std::sync::OnceLock;
 
-use onbf_format::signature::Role;
-use onbf_format::{Image, ParseOptions};
-use onbf_pack::exe::{self, ExeOptions, Stack};
-use onbf_pack::sign::{sign_program, sign_to_be_refused};
-use onbf_pack::{HostKey, SignOptions, Signer as _};
+use vnbf_format::signature::Role;
+use vnbf_format::{Image, ParseOptions};
+use vnbf_pack::exe::{self, ExeOptions, Stack};
+use vnbf_pack::sign::{sign_program, sign_to_be_refused};
+use vnbf_pack::{HostKey, SignOptions, Signer as _};
 
 use crate::settings::Settings;
 use crate::{OsRandom, Result, Scenario, TEST_SIGNING_TIME, read_file, repo_root, ring3};
 
-/// The file's name in `\EFI\ORIGIN`.
-pub(crate) const FILE: &str = "FIRST.OSE";
+/// The file's name in `\EFI\INTUENCE`.
+pub(crate) const FILE: &str = "FIRST.PROGRAM";
 /// The text the test key is derived from (`boot/uefi/trust/README.md`): public, so it must never
 /// sign anything real (CLAUDE.md §59).
-const TEST_KEY: &str = "TEST-ONLY origin-boot-program key 1: the test trust store holds it";
+const TEST_KEY: &str = "TEST-ONLY system-boot-program key 1: the test trust store holds it";
 /// The program's ID in its signed statement.
-const ID: &str = "origin.test.first";
+const ID: &str = "intuence.test.first";
 /// The most bytes the loader reads (F1).
 const MAX_FILE: usize = 16 << 20;
 
 /// The start of the loader's line on a program it verified.
-pub(crate) const VERIFIED: &str = r"origin-boot: program verified: \EFI\ORIGIN\FIRST.OSE, ";
+pub(crate) const VERIFIED: &str = r"intuence-boot: program verified: \EFI\INTUENCE\FIRST.PROGRAM, ";
 /// The start of the loader's line on what that cost it (cost ledger row CL68).
-pub(crate) const COST: &str = "origin-boot: program: ";
+pub(crate) const COST: &str = "intuence-boot: program: ";
 /// The start of the loader's line on one it did not.
-pub(crate) const NO_PROGRAM: &str = r"origin-boot: no program: \EFI\ORIGIN\FIRST.OSE: ";
+pub(crate) const NO_PROGRAM: &str = r"intuence-boot: no program: \EFI\INTUENCE\FIRST.PROGRAM: ";
 /// The start of the kernel's line on the first image of its table.
-pub(crate) const LISTED: &str = "origin-kernel: code integrity: image 0: root ";
+pub(crate) const LISTED: &str = "intuence-kernel: code integrity: image 0: root ";
 /// The kernel's last line on its table, with the one image and with none.
-pub(crate) const ONE_LISTED: &str = "origin-kernel: code integrity: 1 in the table, in ";
-pub(crate) const NONE_LISTED: &str = "origin-kernel: code integrity: 0 in the table, in ";
+pub(crate) const ONE_LISTED: &str = "intuence-kernel: code integrity: 1 in the table, in ";
+pub(crate) const NONE_LISTED: &str = "intuence-kernel: code integrity: 0 in the table, in ";
 /// The kernel's line where the sealed images' proof has no program to map
 /// (`ipc_proof::prove_sealed_image`).
-pub(crate) const NO_IMAGE: &str = "origin-kernel: sealed image: the boot loader verified no program, so there is no image to map, and nothing to prove";
+pub(crate) const NO_IMAGE: &str = "intuence-kernel: sealed image: the boot loader verified no program, so there is no image to map, and nothing to prove";
 /// The starts of the lines that only a boot with a program says: a boot without one fails at each.
-pub(crate) const WITH_A_PROGRAM: [&str; 2] = [VERIFIED, "origin-kernel: code integrity: image "];
+pub(crate) const WITH_A_PROGRAM: [&str; 2] = [VERIFIED, "intuence-kernel: code integrity: image "];
 
 /// The program as it was packed, and signed as a program is.
 struct Images {
@@ -70,8 +70,8 @@ fn test_key() -> Result<HostKey> {
     let committed = repo_root().join("boot").join("uefi").join("trust");
     let public = key.public_keys();
     for (name, derived) in [
-        ("TEST-ONLY-origin-boot-program.ed25519", &public.ed25519[..]),
-        ("TEST-ONLY-origin-boot-program.mldsa87", &public.mldsa87[..]),
+        ("TEST-ONLY-system-boot-program.ed25519", &public.ed25519[..]),
+        ("TEST-ONLY-system-boot-program.mldsa87", &public.mldsa87[..]),
     ] {
         if read_file(&committed.join(name))? != derived {
             return Err(format!(
@@ -105,14 +105,14 @@ fn make() -> Result<Images> {
         core: Some(&core),
     };
     let packed = exe::pack(&elf, &options)
-        .map_err(|e| format!("onbf-pack: the first program: {e}"))?
+        .map_err(|e| format!("vnbf-pack: the first program: {e}"))?
         .bytes;
     let signed = sign_program(&packed, &test_key()?, ID, &sign_options()?)
-        .map_err(|e| format!("onbf-pack sign-program: {e}"))?;
+        .map_err(|e| format!("vnbf-pack sign-program: {e}"))?;
     Ok(Images { packed, signed })
 }
 
-/// Writes the signed image into `directory`, the medium's `\EFI\ORIGIN`.
+/// Writes the signed image into `directory`, the medium's `\EFI\INTUENCE`.
 pub(crate) fn put(directory: &Path) -> Result {
     replace(directory, &images()?.signed)
 }
@@ -129,7 +129,7 @@ fn replace(directory: &Path, bytes: &[u8]) -> Result {
 
 /// Where a boot's medium keeps the file, from the directory [`crate::stage`] works in.
 fn directory(work: &Path) -> std::path::PathBuf {
-    work.join("esp").join("EFI").join("ORIGIN")
+    work.join("esp").join("EFI").join("INTUENCE")
 }
 
 // What a scenario does to the medium after it is laid out (`Scenario::qemu_args`): each gives QEMU no
@@ -148,7 +148,7 @@ fn too_large(work: &Path) -> Result<Vec<String>> {
     Ok(Vec::new())
 }
 
-/// The good image without its first byte's lowest bit: no ONBF image.
+/// The good image without its first byte's lowest bit: no VNBF image.
 fn not_an_image(work: &Path) -> Result<Vec<String>> {
     let mut bytes = signed()?;
     bytes[0] ^= 1;
@@ -159,7 +159,7 @@ fn not_an_image(work: &Path) -> Result<Vec<String>> {
 /// The medium's own kernel image, signed as a kernel is.
 fn a_kernel(work: &Path) -> Result<Vec<String>> {
     let directory = directory(work);
-    replace(&directory, &read_file(&directory.join("KERNEL.ONBF"))?)?;
+    replace(&directory, &read_file(&directory.join("KERNEL.VNBF"))?)?;
     Ok(Vec::new())
 }
 
@@ -240,7 +240,7 @@ pub(crate) fn scenarios(unsigned: &[u8], signed: &[u8]) -> Result<Vec<(Scenario,
         (
             "program in the kernel's role",
             in_the_kernels_role,
-            "wrong role: the signature's role (Kernel) is not origin-boot-program",
+            "wrong role: the signature's role (Kernel) is not system-boot-program",
         ),
         ("changed program", changed, &damaged),
     ];
@@ -261,7 +261,7 @@ pub(crate) fn scenarios(unsigned: &[u8], signed: &[u8]) -> Result<Vec<(Scenario,
         crate::refusal_scenario(
             "kernel in the program's role",
             crate::Loader::Verifying,
-            "the signature's role (BootProgram) is not origin-kernel",
+            "the signature's role (BootProgram) is not system-kernel",
             &[],
         ),
         kernel_in_the_programs_role(unsigned)?,
@@ -279,7 +279,7 @@ fn without_a_program(label: &'static str, file: crate::QemuArgs, why: &str) -> S
         label,
         loader: crate::Loader::Verifying,
         markers: vec![
-            "origin-boot: kernel verified: ".into(),
+            "intuence-boot: kernel verified: ".into(),
             format!("{NO_PROGRAM}{why}"),
             crate::HANDOVER_LINE.into(),
             NONE_LISTED.into(),
@@ -363,13 +363,13 @@ pub(crate) fn check_none_listed(loader: &str, kernel: &str) -> Result {
 fn expected(image: &[u8], signer: &[u8; 32]) -> Result<[(&'static str, String); 2]> {
     let short =
         |bytes: &[u8]| -> String { bytes[..8].iter().map(|b| format!("{b:02x}")).collect() };
-    let root = onbf_merkle::root(image).map_err(|e| format!("the program's root: {e:?}"))?;
+    let root = vnbf_merkle::root(image).map_err(|e| format!("the program's root: {e:?}"))?;
     let (start, length) = executable(image)?;
     Ok([
         (
             "the loader",
             format!(
-                "{VERIFIED}{} bytes, signed by the origin-boot-program key {}... (a development key), root {}...",
+                "{VERIFIED}{} bytes, signed by the system-boot-program key {}... (a development key), root {}...",
                 image.len(),
                 short(signer),
                 short(&root)

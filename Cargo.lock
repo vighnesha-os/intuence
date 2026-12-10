@@ -6,298 +6,298 @@ version = 4
 name = "alpha-package"
 version = "0.0.0"
 dependencies = [
- "origin-crypto",
+ "intuence-crypto",
 ]
 
 [[package]]
 name = "example-isolation"
 version = "0.0.0"
 dependencies = [
- "origin-abi",
- "origin-kernel-client",
- "origin-rt",
+ "intuence-abi",
+ "intuence-kernel-client",
+ "intuence-rt",
 ]
 
 [[package]]
 name = "example-messages"
 version = "0.0.0"
 dependencies = [
- "origin-abi",
- "origin-kernel-client",
- "origin-rt",
+ "intuence-abi",
+ "intuence-kernel-client",
+ "intuence-rt",
 ]
 
 [[package]]
 name = "first-frame"
 version = "0.0.0"
 dependencies = [
- "origin-abi",
- "origin-kernel-client",
- "origin-rendering",
- "origin-rt",
+ "intuence-abi",
+ "intuence-kernel-client",
+ "intuence-rendering",
+ "intuence-rt",
 ]
 
 [[package]]
 name = "first-program"
 version = "0.0.0"
 dependencies = [
- "origin-abi",
- "origin-kernel-client",
- "origin-rt",
+ "intuence-abi",
+ "intuence-kernel-client",
+ "intuence-rt",
 ]
 
 [[package]]
 name = "framekernel"
 version = "0.0.0"
 dependencies = [
- "onbf-merkle",
- "origin-abi",
- "origin-acpi-tables",
- "origin-aml",
- "origin-boot-info",
- "origin-directory",
- "origin-frame",
- "origin-keys",
- "origin-paging",
- "origin-rendering",
- "origin-spcr",
- "origin-syscalls",
- "origin-version",
+ "vnbf-merkle",
+ "intuence-abi",
+ "intuence-acpi-tables",
+ "intuence-aml",
+ "intuence-boot-info",
+ "intuence-directory",
+ "intuence-frame",
+ "intuence-keys",
+ "intuence-paging",
+ "intuence-rendering",
+ "intuence-spcr",
+ "intuence-syscalls",
+ "intuence-version",
 ]
 
 [[package]]
-name = "oidl"
+name = "vidl"
 version = "0.0.0"
 dependencies = [
- "origin-abi",
- "origin-crypto",
+ "intuence-abi",
+ "intuence-crypto",
 ]
 
 [[package]]
-name = "onbf-first"
+name = "vnbf-first"
 version = "0.0.0"
 dependencies = [
- "onbf-format",
- "onbf-merkle",
- "onbf-verify",
- "origin-boot-uefi",
- "origin-crypto",
+ "vnbf-format",
+ "vnbf-merkle",
+ "vnbf-verify",
+ "intuence-boot-uefi",
+ "intuence-crypto",
 ]
 
 [[package]]
-name = "onbf-format"
+name = "vnbf-format"
 version = "0.0.0"
 dependencies = [
- "origin-crypto",
- "origin-version",
+ "intuence-crypto",
+ "intuence-version",
 ]
 
 [[package]]
-name = "onbf-merkle"
+name = "vnbf-merkle"
 version = "0.0.0"
 dependencies = [
- "onbf-format",
- "origin-crypto",
+ "vnbf-format",
+ "intuence-crypto",
 ]
 
 [[package]]
-name = "onbf-nversion"
+name = "vnbf-nversion"
 version = "0.0.0"
 dependencies = [
- "onbf-first",
- "onbf-second",
+ "vnbf-first",
+ "vnbf-second",
 ]
 
 [[package]]
-name = "onbf-pack"
+name = "vnbf-pack"
 version = "0.0.0"
 dependencies = [
- "onbf-format",
- "onbf-merkle",
- "onbf-sign",
- "onbf-verify",
- "origin-crypto",
- "origin-version",
+ "vnbf-format",
+ "vnbf-merkle",
+ "vnbf-sign",
+ "vnbf-verify",
+ "intuence-crypto",
+ "intuence-version",
 ]
 
 [[package]]
-name = "onbf-second"
+name = "vnbf-second"
 version = "0.0.0"
 
 [[package]]
-name = "onbf-sign"
+name = "vnbf-sign"
 version = "0.0.0"
 dependencies = [
- "origin-crypto",
+ "intuence-crypto",
 ]
 
 [[package]]
-name = "onbf-verify"
+name = "vnbf-verify"
 version = "0.0.0"
 dependencies = [
- "onbf-format",
- "origin-crypto",
+ "vnbf-format",
+ "intuence-crypto",
 ]
 
 [[package]]
-name = "origin-abi"
+name = "intuence-abi"
 version = "0.0.0"
 dependencies = [
- "origin-version",
+ "intuence-version",
 ]
 
 [[package]]
-name = "origin-acpi-tables"
+name = "intuence-acpi-tables"
 version = "0.0.0"
 
 [[package]]
-name = "origin-aml"
+name = "intuence-aml"
 version = "0.0.0"
 dependencies = [
- "origin-acpi-tables",
+ "intuence-acpi-tables",
 ]
 
 [[package]]
-name = "origin-boot-info"
+name = "intuence-boot-info"
 version = "0.0.0"
 dependencies = [
- "origin-spcr",
- "origin-version",
+ "intuence-spcr",
+ "intuence-version",
 ]
 
 [[package]]
-name = "origin-boot-uefi"
+name = "intuence-boot-uefi"
 version = "0.0.0"
 dependencies = [
- "onbf-format",
- "onbf-merkle",
- "onbf-pack",
- "onbf-verify",
- "origin-acpi-tables",
- "origin-boot-info",
- "origin-crypto",
- "origin-paging",
- "origin-random",
- "origin-spcr",
- "origin-version",
+ "vnbf-format",
+ "vnbf-merkle",
+ "vnbf-pack",
+ "vnbf-verify",
+ "intuence-acpi-tables",
+ "intuence-boot-info",
+ "intuence-crypto",
+ "intuence-paging",
+ "intuence-random",
+ "intuence-spcr",
+ "intuence-version",
 ]
 
 [[package]]
-name = "origin-core"
+name = "intuence-core"
 version = "0.0.0"
 
 [[package]]
-name = "origin-crypto"
+name = "intuence-crypto"
 version = "0.0.0"
 
 [[package]]
-name = "origin-directory"
+name = "intuence-directory"
 version = "0.0.0"
 
 [[package]]
-name = "origin-directory-service"
+name = "intuence-directory-service"
 version = "0.0.0"
 dependencies = [
- "origin-directory",
+ "intuence-directory",
 ]
 
 [[package]]
-name = "origin-frame"
+name = "intuence-frame"
 version = "0.0.0"
 dependencies = [
- "origin-abi",
- "origin-acpi-tables",
- "origin-boot-info",
- "origin-paging",
- "origin-random",
- "origin-sync",
+ "intuence-abi",
+ "intuence-acpi-tables",
+ "intuence-boot-info",
+ "intuence-paging",
+ "intuence-random",
+ "intuence-sync",
 ]
 
 [[package]]
-name = "origin-kernel-client"
+name = "intuence-kernel-client"
 version = "0.0.0"
 
 [[package]]
-name = "origin-keys"
+name = "intuence-keys"
 version = "0.0.0"
 
 [[package]]
-name = "origin-paging"
+name = "intuence-paging"
 version = "0.0.0"
 dependencies = [
- "origin-boot-info",
+ "intuence-boot-info",
 ]
 
 [[package]]
-name = "origin-random"
+name = "intuence-random"
 version = "0.0.0"
 dependencies = [
- "origin-crypto",
+ "intuence-crypto",
 ]
 
 [[package]]
-name = "origin-rendering"
+name = "intuence-rendering"
 version = "0.0.0"
 
 [[package]]
-name = "origin-rt"
+name = "intuence-rt"
 version = "0.0.0"
 dependencies = [
- "origin-abi",
- "origin-kernel-client",
- "origin-rt-mem",
+ "intuence-abi",
+ "intuence-kernel-client",
+ "intuence-rt-mem",
 ]
 
 [[package]]
-name = "origin-rt-mem"
+name = "intuence-rt-mem"
 version = "0.0.0"
 
 [[package]]
-name = "origin-spcr"
+name = "intuence-spcr"
 version = "0.0.0"
 dependencies = [
- "origin-acpi-tables",
+ "intuence-acpi-tables",
 ]
 
 [[package]]
-name = "origin-sync"
+name = "intuence-sync"
 version = "0.0.0"
 
 [[package]]
-name = "origin-syscalls"
-version = "0.0.0"
-dependencies = [
- "origin-abi",
-]
-
-[[package]]
-name = "origin-test-reserved-memory"
+name = "intuence-syscalls"
 version = "0.0.0"
 dependencies = [
- "origin-boot-uefi",
- "origin-frame",
+ "intuence-abi",
 ]
 
 [[package]]
-name = "origin-version"
+name = "intuence-test-reserved-memory"
+version = "0.0.0"
+dependencies = [
+ "intuence-boot-uefi",
+ "intuence-frame",
+]
+
+[[package]]
+name = "intuence-version"
 version = "0.0.0"
 
 [[package]]
 name = "pin-program"
 version = "0.0.0"
 dependencies = [
- "origin-abi",
- "origin-kernel-client",
- "origin-rt",
+ "intuence-abi",
+ "intuence-kernel-client",
+ "intuence-rt",
 ]
 
 [[package]]
 name = "typed-keys"
 version = "0.0.0"
 dependencies = [
- "origin-abi",
- "origin-kernel-client",
- "origin-rt",
+ "intuence-abi",
+ "intuence-kernel-client",
+ "intuence-rt",
 ]
 
 [[package]]
@@ -306,15 +306,15 @@ version = "0.0.0"
 dependencies = [
  "alpha-package",
  "framekernel",
- "oidl",
- "onbf-format",
- "onbf-merkle",
- "onbf-nversion",
- "onbf-pack",
- "origin-acpi-tables",
- "origin-aml",
- "origin-boot-info",
- "origin-crypto",
- "origin-test-reserved-memory",
- "origin-version",
+ "vidl",
+ "vnbf-format",
+ "vnbf-merkle",
+ "vnbf-nversion",
+ "vnbf-pack",
+ "intuence-acpi-tables",
+ "intuence-aml",
+ "intuence-boot-info",
+ "intuence-crypto",
+ "intuence-test-reserved-memory",
+ "intuence-version",
 ]

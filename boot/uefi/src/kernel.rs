@@ -1,17 +1,17 @@
-//! Verifying a KRN image before anything of it runs (ADR-0002 B2; ONBF-R1, §8.1).
+//! Verifying a KRN image before anything of it runs (ADR-0002 B2; VNBF-R1, §8.1).
 
 use core::fmt;
 
-use onbf_format::{Error as FormatError, Image, KrnManifest, ManifestError, ParseOptions, Profile};
-use onbf_verify::{BlockError, TrustedKey, verify_krn_block};
-use origin_crypto::Sha256;
+use vnbf_format::{Error as FormatError, Image, KrnManifest, ManifestError, ParseOptions, Profile};
+use vnbf_verify::{BlockError, TrustedKey, verify_krn_block};
+use intuence_crypto::Sha256;
 
 use crate::image::{self, SectionFault, check_sections, sha512};
 
 /// Why the loader refused a kernel image.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KernelError {
-    /// The image carries no signature, and this loader is not in developer mode (ONBF §4.2).
+    /// The image carries no signature, and this loader is not in developer mode (VNBF §4.2).
     Unsigned,
     /// The container is malformed.
     Parse(FormatError),
@@ -43,13 +43,13 @@ impl fmt::Display for KernelError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Unsigned => f.write_str(
-                "unsigned image: a signature by an origin-kernel key is required outside developer mode",
+                "unsigned image: a signature by a system-kernel key is required outside developer mode",
             ),
             Self::Parse(e) => write!(f, "malformed image ({e:?})"),
             Self::NotKrn => f.write_str("not a KRN (Framekernel) image"),
             Self::ContentDigest => f.write_str("content digest (SHA-512) mismatch"),
             Self::Signature(e) => {
-                image::say_block_error(f, e, "a KRN image", "KRN", "origin-kernel")
+                image::say_block_error(f, e, "a KRN image", "KRN", "system-kernel")
             }
             Self::ManifestDigest(e) => write!(f, "manifest digest mismatch ({e:?})"),
             Self::Manifest(e) => write!(f, "invalid KRN manifest ({e:?})"),
@@ -113,10 +113,10 @@ pub fn verify<'a>(
     manifest
         .check_against(&image)
         .map_err(KernelError::Manifest)?;
-    if manifest.boot_info_abi != origin_boot_info::VERSION {
+    if manifest.boot_info_abi != intuence_boot_info::VERSION {
         return Err(KernelError::BootInfoVersion {
             wanted: manifest.boot_info_abi,
-            provided: origin_boot_info::VERSION,
+            provided: intuence_boot_info::VERSION,
         });
     }
     if manifest.cpu_features.0 != 0 {

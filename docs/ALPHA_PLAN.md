@@ -36,9 +36,9 @@ CI can show only that it starts. A changed package begins again at 1.
 
 ## After the alpha: what needs an interface that does not exist
 
-Until then the examples use `origin.core` alone (§48), and print through `debug_write`, a call for developer builds.
+Until then the examples use `system.core` alone (§48), and print through `debug_write`, a call for developer builds.
 
-- **System information for a program:** `origin.diagnostics` (ADR-0011 L10), accepted, not started, and my next choice.
+- **System information for a program:** `intuence.diagnostics` (ADR-0011 L10), accepted, not started, and my next choice.
 - **A console to type into** needs that, and a keyboard interface, not decided. **Files, storage and networking** from a program: rows S49-06 to S49-08, not started.
 
 ## Before publishing

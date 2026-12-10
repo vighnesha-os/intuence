@@ -1,4 +1,4 @@
-//! SHA-2 tests (CLAUDE.md §59; ONBF §13 items 1–2).
+//! SHA-2 tests (CLAUDE.md §59; VNBF §13 items 1–2).
 //!
 //! - Known-answer tests: the FIPS 180-4 example messages. Each expected digest was checked
 //!   against two reference implementations (hashlib and shasum) before being embedded.
@@ -213,7 +213,7 @@ fn sha512_constants_extend_the_sha256_constants() {
 
 /// Throughput of the portable code on the build host. Indicative only: the target is
 /// x86-64, and SHA-NI is not used yet. Run with
-/// `cargo test -p origin-crypto --release -- --ignored --nocapture throughput`.
+/// `cargo test -p intuence-crypto --release -- --ignored --nocapture throughput`.
 #[test]
 #[ignore = "benchmark; run explicitly in release mode"]
 fn throughput() {

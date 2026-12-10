@@ -15,7 +15,7 @@
 batch 9
 92 thread records ──► 93 index witness + pins ──┐
 94 FPU format check ────────────────────────────┤
-95 moves between tables (origin-sync) ──────────┼──► 96 the move + proofs ──► 98 idle pull + kick
+95 moves between tables (intuence-sync) ──────────┼──► 96 the move + proofs ──► 98 idle pull + kick
 97 domains, equal capacity, new machines ───────┘                        └──► 100 affinity
                                                                           (97 feeds 98 and 100) ──► 101 records
 batch 10
@@ -156,7 +156,7 @@ not in these batches
 
 ### TASKS item 106 (P15). Hardware capacity and heat (S9's sources 1 to 3, S17's heat)
 
-- **Files:** a new `framekernel/frame/src/hfi.rs` (the table per package, its MSRs, the thermal interrupt and acknowledgement), `_CPC` through `origin-aml` and Notify 0x85 (ADR-0019), HWP's and AMD CPPC's capability registers where readable, thermal status.
+- **Files:** a new `framekernel/frame/src/hfi.rs` (the table per package, its MSRs, the thermal interrupt and acknowledgement), `_CPC` through `intuence-aml` and Notify 0x85 (ADR-0019), HWP's and AMD CPPC's capability registers where readable, thermal status.
 - **Tests:** host tests against table images (a change, an "avoid" row, force idle, efficiency 255) and `_CPC` packages of revisions 2 to 4; under QEMU only the absence paths. **Hybrid placement is shown only on ADR-0009 H4's machines** (M3-6, §74), with records in `docs/hardware/records/`.
 - **Size:** 10.
 
@@ -181,7 +181,7 @@ not in these batches
 ### TASKS item 109 (P18). Lending across calls (ADR-0005 Amendment 11, J1 to J6)
 
 - **Depends on:** item 105 (lending); the design of ADR-0011 L4's fast path, or the `CALL` flag alone if L4 is not yet designed.
-- **Files:** `framekernel/src/ipc.rs` and `channel.rs` (the flag, the writer recorded, the loan at read, its end), the generated client (OIDL) for two-way methods, `user-abi`.
+- **Files:** `framekernel/src/ipc.rs` and `channel.rs` (the flag, the writer recorded, the loan at read, its end), the generated client (VIDL) for two-way methods, `user-abi`.
 - **Tests:** Loom (no loan outlives the wait; every weight returns), with controls; Report proof (an Interactive client's call to a Background service among Normal busy threads completes within twice its unloaded time), with a control removing the loan; the diagnostic round first.
 - **Accepts when:** **the large-machine round:** the 65- and 67-processor software-processor machines booted with the loan on and off, each idle and beside load, and the figures for the existing timing proofs (the fair share, the preemption window, the timed waits, the settles) sent to the coordinating session and read **before** any of this task's proofs, bounds, verdicts or "reported" rows are set; then its Loom models and proof pass with their controls.
 - **Size:** 9.

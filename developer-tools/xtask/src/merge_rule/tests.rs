@@ -612,12 +612,12 @@ fn the_last_job_always_runs_and_obeys_its_steps() {
 
 #[test]
 fn a_job_is_skipped_for_documents_only() {
-    let name = "    name: ONBF's two parsers compared (onbf-nversion --full)\n    needs: changes\n";
+    let name = "    name: VNBF's two parsers compared (vnbf-nversion --full)\n    needs: changes\n";
     let condition = "    if: ${{ needs.changes.outputs.documents != 'true' }}\n";
     let held = format!("{name}{condition}");
     only(
         &edited(&[(&held, &name.replace("    needs: changes\n", condition))]),
-        "job `onbf-nversion` does not need `changes`",
+        "job `vnbf-nversion` does not need `changes`",
     );
     for other in [
         "",
@@ -626,7 +626,7 @@ fn a_job_is_skipped_for_documents_only() {
     ] {
         only(
             &edited(&[(&held, &format!("{name}{other}"))]),
-            "job `onbf-nversion` must have one of these conditions",
+            "job `vnbf-nversion` must have one of these conditions",
         );
     }
     // `check` runs on every change, and waits for nothing.

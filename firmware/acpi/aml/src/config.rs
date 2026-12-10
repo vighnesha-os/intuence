@@ -106,7 +106,7 @@ impl IntegerWidth {
     }
 }
 
-/// A definition block whose header the caller has checked (with `origin-acpi-tables`, TASKS 62):
+/// A definition block whose header the caller has checked (with `intuence-acpi-tables`, TASKS 62):
 /// its identity and its term list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DefinitionBlock<'a> {

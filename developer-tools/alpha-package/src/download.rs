@@ -16,9 +16,9 @@
 use crate::manifest;
 
 /// The folder the lines make, in the person's home folder.
-pub const FOLDER: &str = "arnava-test";
+pub const FOLDER: &str = "intuence-test";
 /// The ZIP file in it.
-const FILE: &str = "arnava.zip";
+const FILE: &str = "intuence.zip";
 
 /// What stands for the address until the package has one, which is the owner's word alone.
 pub const NO_ADDRESS: &str = "https://ADDRESS-OF-THE-PUBLISHED-FILE";

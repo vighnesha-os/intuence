@@ -171,7 +171,7 @@ fn prove(
         Err(why) => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: {name} example: {why}: {name} example failed"
+                "intuence-kernel: {name} example: {why}: {name} example failed"
             );
             false
         }
@@ -189,7 +189,7 @@ fn prove(
     let (heap_now, frames_now) = after.unwrap_or((0, 0));
     let _ = write!(
         com1,
-        "origin-kernel: {name} example: both processes and all they held are gone: heap {heap_now} bytes (was {heap_before}), {frames_now} free frames (was {frames_before}){unsettled}"
+        "intuence-kernel: {name} example: both processes and all they held are gone: heap {heap_now} bytes (was {heap_before}), {frames_now} free frames (was {frames_before}){unsettled}"
     );
     let _ = if back {
         writeln!(com1)
@@ -217,7 +217,7 @@ pub(crate) fn prove_isolation(
         );
         let _ = writeln!(
             com1,
-            "origin-kernel: isolation example: the kernel ended B at its write to A's data, a page B does not have: {stopped}; A went on and ended with code 0: {went_on}{}",
+            "intuence-kernel: isolation example: the kernel ended B at its write to A's data, a page B does not have: {stopped}; A went on and ended with code 0: {went_on}{}",
             if stopped && went_on {
                 ""
             } else {
@@ -242,7 +242,7 @@ pub(crate) fn prove_messages(
         let answered = ended.b == Some(Ending::Exited(WORKED));
         let _ = writeln!(
             com1,
-            "origin-kernel: messages example: A got every answer right and ended with code 0: {asked}; B answered until A had ended, and ended with code 0: {answered}{}",
+            "intuence-kernel: messages example: A got every answer right and ended with code 0: {asked}; B answered until A had ended, and ended with code 0: {answered}{}",
             if asked && answered {
                 ""
             } else {

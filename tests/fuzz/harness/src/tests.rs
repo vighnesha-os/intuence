@@ -5,12 +5,12 @@
 //! before it fuzzes.
 
 use arbitrary::Unstructured;
-use onbf_format::signature::SignatureBlock;
-use onbf_format::{
-    ExeManifest, Image, Kind, KrnManifest, ParseOptions, Profile, ocbor, read_relocs,
+use vnbf_format::signature::SignatureBlock;
+use vnbf_format::{
+    ExeManifest, Image, Kind, KrnManifest, ParseOptions, Profile, vcbor, read_relocs,
 };
-use origin_aml::{Config, DefinitionBlock, IntegerWidth, Interpreter, Limits};
-use origin_boot_uefi::{kernel, trust::STORE};
+use intuence_aml::{Config, DefinitionBlock, IntegerWidth, Interpreter, Limits};
+use intuence_boot_uefi::{kernel, trust::STORE};
 
 use crate::aml::FuzzHost;
 use crate::fixed_bytes;
@@ -32,20 +32,20 @@ fn written_images_parse_and_verify() {
     let (mut parsed, mut verified) = (0u64, 0u64);
     for seed in 0..RUNS {
         let data = fixed_bytes(seed, 8192);
-        let Ok(image) = crate::onbf::image(&mut Unstructured::new(&data)) else {
+        let Ok(image) = crate::vnbf::image(&mut Unstructured::new(&data)) else {
             continue;
         };
         parsed += u64::from(Image::parse(&image, DEVELOPER).is_ok());
         verified += u64::from(kernel::verify(&image, true, STORE).is_ok());
-        crate::onbf::exercise(&image);
-        crate::onbf::loader(&image);
+        crate::vnbf::exercise(&image);
+        crate::vnbf::loader(&image);
     }
     println!(
-        "ONBF writer: of {RUNS} images, {parsed} parsed and {verified} verified by the loader"
+        "VNBF writer: of {RUNS} images, {parsed} parsed and {verified} verified by the loader"
     );
     assert!(
         parsed * 2 >= RUNS,
-        "the ONBF writer's images are mostly refused: {parsed} of {RUNS} parsed"
+        "the VNBF writer's images are mostly refused: {parsed} of {RUNS} parsed"
     );
     assert!(
         verified * 5 >= RUNS,
@@ -60,15 +60,15 @@ fn written_exe_images_read() {
     let (mut written, mut agreed, mut relocated, mut signed) = (0u64, 0u64, 0u64, 0u64);
     for seed in 0..RUNS * 20 {
         let data = fixed_bytes(seed, 8192);
-        let Ok(bytes) = crate::onbf::image(&mut Unstructured::new(&data)) else {
+        let Ok(bytes) = crate::vnbf::image(&mut Unstructured::new(&data)) else {
             continue;
         };
-        if bytes.get(12..14) != Some(&crate::onbf::EXE.to_le_bytes()[..]) {
+        if bytes.get(12..14) != Some(&crate::vnbf::EXE.to_le_bytes()[..]) {
             continue;
         }
         written += 1;
-        crate::onbf::exercise(&bytes);
-        crate::onbf::loader(&bytes);
+        crate::vnbf::exercise(&bytes);
+        crate::vnbf::loader(&bytes);
         let Ok(image) = Image::parse(&bytes, DEVELOPER) else {
             continue;
         };
@@ -86,7 +86,7 @@ fn written_exe_images_read() {
         }));
     }
     println!(
-        "ONBF writer: {written} EXE images, {agreed} whose manifest agrees, {relocated} with relocations that read, {signed} signed in a program's role"
+        "VNBF writer: {written} EXE images, {agreed} whose manifest agrees, {relocated} with relocations that read, {signed} signed in a program's role"
     );
     assert!(written >= 100, "too few EXE images are written: {written}");
     assert!(
@@ -95,7 +95,7 @@ fn written_exe_images_read() {
     );
 }
 
-/// The images that `onbf-format`'s malicious corpus is made of, each breaking one rule of the
+/// The images that `vnbf-format`'s malicious corpus is made of, each breaking one rule of the
 /// container, run through the targets' judge: what the parser wrongly took, the judge reports.
 #[test]
 fn the_malicious_corpus_is_judged() {
@@ -106,7 +106,7 @@ fn the_malicious_corpus_is_judged() {
     let mut read = 0;
     for file in std::fs::read_dir(&dir).expect("the malicious corpus can be listed") {
         let path = file.expect("a file of it").path();
-        crate::onbf::exercise(&std::fs::read(&path).expect("a case can be read"));
+        crate::vnbf::exercise(&std::fs::read(&path).expect("a case can be read"));
         read += 1;
     }
     assert!(read >= 110, "only {read} cases in {}", dir.display());
@@ -117,7 +117,7 @@ fn sealing_restores_what_a_flipped_byte_broke() {
     let mut checked = 0;
     for seed in 0..RUNS {
         let data = fixed_bytes(seed, 8192);
-        let Ok(mut image) = crate::onbf::image(&mut Unstructured::new(&data)) else {
+        let Ok(mut image) = crate::vnbf::image(&mut Unstructured::new(&data)) else {
             continue;
         };
         // An unsigned image the loader accepts, and a section in it whose bytes mean nothing
@@ -144,14 +144,14 @@ fn sealing_restores_what_a_flipped_byte_broke() {
             kernel::verify(&image, true, STORE).is_err(),
             "a flipped content byte went unnoticed (seed {seed})"
         );
-        crate::onbf::seal(&mut image);
+        crate::vnbf::seal(&mut image);
         assert!(
             kernel::verify(&image, true, STORE).is_ok(),
             "sealing did not restore the digests a flipped byte broke (seed {seed})"
         );
         checked += 1;
     }
-    println!("ONBF sealer: {checked} images flipped and resealed");
+    println!("VNBF sealer: {checked} images flipped and resealed");
     assert!(checked >= 10, "too few images to test sealing: {checked}");
 }
 
@@ -162,23 +162,23 @@ fn written_documents_validate_and_manifests_decode() {
         let data = fixed_bytes(seed, 2048);
         let mut u = Unstructured::new(&data);
         let mut doc = Vec::new();
-        if crate::ocbor::item(&mut u, &mut doc, 0).is_ok() {
-            valid += u64::from(ocbor::validate(&doc).is_ok());
-            crate::ocbor::exercise(&doc);
+        if crate::vcbor::item(&mut u, &mut doc, 0).is_ok() {
+            valid += u64::from(vcbor::validate(&doc).is_ok());
+            crate::vcbor::exercise(&doc);
         }
         let mut u = Unstructured::new(&data);
-        if let Ok(fields) = crate::ocbor::KrnFields::arbitrary_from(&mut u)
-            && let Ok(m) = crate::ocbor::krn_manifest(&mut u, &fields)
+        if let Ok(fields) = crate::vcbor::KrnFields::arbitrary_from(&mut u)
+            && let Ok(m) = crate::vcbor::krn_manifest(&mut u, &fields)
         {
             decoded += u64::from(KrnManifest::decode(&m).is_ok());
-            crate::ocbor::exercise(&m);
+            crate::vcbor::exercise(&m);
         }
     }
-    println!("OCBOR-1 writer: of {RUNS}, {valid} items validated and {decoded} manifests decoded");
+    println!("VCBOR-1 writer: of {RUNS}, {valid} items validated and {decoded} manifests decoded");
     // The writer breaks about a third of its choices on purpose, and nesting compounds it.
     assert!(
         valid * 3 >= RUNS,
-        "the OCBOR-1 writer's items are mostly refused: {valid} of {RUNS}"
+        "the VCBOR-1 writer's items are mostly refused: {valid} of {RUNS}"
     );
     assert!(
         decoded * 3 >= RUNS,
@@ -220,7 +220,7 @@ fn written_aml_loads() {
             .expect("the interpreter starts");
         let block = DefinitionBlock {
             signature: *b"DSDT",
-            oem_id: *b"ORIGIN",
+            oem_id: *b"TSTOEM",
             oem_table_id: *b"FUZZ    ",
             aml: &aml,
         };
@@ -234,7 +234,7 @@ fn written_aml_loads() {
     );
 }
 
-/// ONBF's N-version corpus (TASKS item 164) holds exactly what the `*_built` writers make of
+/// VNBF's N-version corpus (TASKS item 164) holds exactly what the `*_built` writers make of
 /// the committed seeds. Rerun `examples/seeds.rs` when this fails.
 #[test]
 fn the_nversion_built_inputs_are_current() {
@@ -295,7 +295,7 @@ fn a_changed_mldsa65_signature_is_refused() {
         for at in [
             sig,
             sig + crate::mldsa::CHALLENGE_BYTES + 100,
-            sig + origin_crypto::MLDSA65_SIGNATURE_BYTES - 1,
+            sig + intuence_crypto::MLDSA65_SIGNATURE_BYTES - 1,
         ] {
             let mut t = data.clone();
             t[at] ^= 0x01;
@@ -337,7 +337,7 @@ fn the_mldsa65_control_s_plant_is_reachable() {
     data[z] ^= 0x01;
     assert_eq!(
         crate::mldsa::exercise(&data),
-        Some(Err(origin_crypto::MlDsaError::ChallengeMismatch))
+        Some(Err(intuence_crypto::MlDsaError::ChallengeMismatch))
     );
     let caught = std::panic::catch_unwind(|| crate::mldsa::exercise_planted(&data));
     assert!(caught.is_err(), "the plant did not fire");
@@ -389,7 +389,7 @@ fn the_signature_targets_ml_dsa_65_key_is_real() {
         changed[crate::mldsa::CHALLENGE_BYTES] ^= 0x01;
         assert_eq!(
             crate::signature::suite1(&s.message, &s.context, &changed),
-            Some(Err(origin_crypto::MlDsaError::ChallengeMismatch))
+            Some(Err(intuence_crypto::MlDsaError::ChallengeMismatch))
         );
     }
     assert_eq!(crate::signature::suite1(b"", b"", &[0; 64]), None);

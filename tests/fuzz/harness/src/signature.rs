@@ -1,28 +1,28 @@
-//! The signature block (ONBF §7.1) written from the fuzzer's choices, and its parser and
+//! The signature block (VNBF §7.1) written from the fuzzer's choices, and its parser and
 //! verifiers run.
 //!
 //! A fuzzed signature never verifies, so what is reached is everything before the arithmetic
-//! succeeds: the block's framing, each entry's OCBOR-1 map and statement, the key and digest
-//! checks of `onbf-verify`, and the signature verifiers' decoding of what they are given.
+//! succeeds: the block's framing, each entry's VCBOR-1 map and statement, the key and digest
+//! checks of `vnbf-verify`, and the signature verifiers' decoding of what they are given.
 //! The verifiers are also called directly on each entry's signature bytes, because
 //! `verify_entry` stops at the first signature that fails and so never hands a fuzzed ML-DSA
 //! signature to its verifier: Ed25519 and ML-DSA-87 with the test kernel key, and ML-DSA-65 with
-//! a real ML-DSA-65 test key (TASKS item 153). No committed ML-DSA-65 signature is over an ONBF
+//! a real ML-DSA-65 test key (TASKS item 153). No committed ML-DSA-65 signature is over a VNBF
 //! statement, so no input here passes ML-DSA-65's comparison of c̃ under that key either.
 
 use arbitrary::{Result, Unstructured};
-use onbf_format::signature::{Entry, Role, SignatureBlock, Suite};
-use onbf_verify::{TrustedKey, key_id, verify_entry, verify_krn_block, verify_program_block};
-use origin_boot_uefi::trust::STORE;
-use origin_crypto::{
+use vnbf_format::signature::{Entry, Role, SignatureBlock, Suite};
+use vnbf_verify::{TrustedKey, key_id, verify_entry, verify_krn_block, verify_program_block};
+use intuence_boot_uefi::trust::STORE;
+use intuence_crypto::{
     MLDSA65_SIGNATURE_BYTES, MLDSA87_PUBLIC_KEY_BYTES, MLDSA87_SIGNATURE_BYTES, MlDsaError,
     ed25519_verify, mldsa65_verify, mldsa87_verify,
 };
 
-use crate::ocbor::{bytes, head, item, text, uint};
+use crate::vcbor::{bytes, head, item, text, uint};
 
 /// The block's magic (§7.1).
-const MAGIC: &[u8; 8] = b"ONBFSIG1";
+const MAGIC: &[u8; 8] = b"VNBFSIG1";
 /// The kernel role and its suite (§7.2): what the test key in the loader's store signs as.
 const ROLE_KERNEL: u64 = 4;
 /// The role of a program that the boot loader reads (errata EX2), and the EXE profile's ID.
@@ -30,7 +30,7 @@ const ROLE_BOOT_PROGRAM: u64 = 6;
 const EXE: u64 = 1;
 
 /// Writes a signature block whose statements carry `content_digest` and `profile`, so that
-/// the checks of `onbf-verify` before the signature arithmetic are reached. With probability
+/// the checks of `vnbf-verify` before the signature arithmetic are reached. With probability
 /// set by `u`, the framing or one field is broken.
 pub fn block(u: &mut Unstructured<'_>, content_digest: &[u8; 64], profile: u64) -> Result<Vec<u8>> {
     let mut out = Vec::new();
@@ -67,7 +67,7 @@ pub fn block(u: &mut Unstructured<'_>, content_digest: &[u8; 64], profile: u64) 
     Ok(out)
 }
 
-/// One entry's OCBOR-1 map (§7.1): seven fields in key order, one of them perhaps replaced
+/// One entry's VCBOR-1 map (§7.1): seven fields in key order, one of them perhaps replaced
 /// by an arbitrary item. Entry `index` takes a role of its own (kernel, or for an EXE its program's,
 /// then release, then publisher), since a block may not hold two entries of one role and one key.
 fn entry(
@@ -118,7 +118,7 @@ fn entry(
             }
             4 => {
                 // The chain of certificates (§7.3) is empty in every block the parser takes (errata
-                // A28), so it is mostly that. Now and then it holds maps, mostly valid OCBOR-1
+                // A28), so it is mostly that. Now and then it holds maps, mostly valid VCBOR-1
                 // bytes, or an arbitrary item.
                 let n = if u.ratio(31, 32)? {
                     0
@@ -186,7 +186,7 @@ fn statement(
     }
     uint(out, 3);
     if u.ratio(31, 32)? {
-        text(out, "origin-kernel");
+        text(out, "system-kernel");
     } else {
         let t: &str = u.arbitrary()?;
         text(out, t);
@@ -238,41 +238,41 @@ pub fn exercise(block: &[u8], content_digest: &[u8; 64], profile: u64) {
             assert_eq!(
                 e.key_id.len(),
                 32,
-                "ONBF §7.1: an accepted key_id is 32 bytes"
+                "VNBF §7.1: an accepted key_id is 32 bytes"
             );
             assert_eq!(
                 e.sig_ed25519.len(),
                 64,
-                "ONBF §7.1: an accepted Ed25519 signature is 64 bytes"
+                "VNBF §7.1: an accepted Ed25519 signature is 64 bytes"
             );
             assert_eq!(
                 e.sig_mldsa.len(),
                 e.suite.mldsa_signature_len(),
-                "ONBF §7.1: an accepted ML-DSA signature has its suite's length"
+                "VNBF §7.1: an accepted ML-DSA signature has its suite's length"
             );
             assert_eq!(
                 e.suite,
                 e.role.suite(),
-                "ONBF §7.2: an accepted entry's suite is its role's"
+                "VNBF §7.2: an accepted entry's suite is its role's"
             );
             assert_eq!(
                 e.statement.role, e.role,
-                "ONBF §7.1: an accepted statement names its entry's role"
+                "VNBF §7.1: an accepted statement names its entry's role"
             );
             assert_eq!(
                 e.statement.content_digest.len(),
                 64,
-                "ONBF §7.1: an accepted statement's digest is 64 bytes"
+                "VNBF §7.1: an accepted statement's digest is 64 bytes"
             );
             let after_id = e.key_id.as_ptr() as usize - block.as_ptr() as usize + e.key_id.len();
             assert_eq!(
                 block.get(after_id..after_id + 2),
                 Some(&[0x04, 0x80][..]),
-                "ONBF errata A28: an accepted entry's chain (key 4) is not the empty array"
+                "VNBF errata A28: an accepted entry's chain (key 4) is not the empty array"
             );
             assert!(
                 (1..=8).contains(&e.statement.profile),
-                "ONBF errata A30: an accepted statement names profile {}",
+                "VNBF errata A30: an accepted statement names profile {}",
                 e.statement.profile
             );
             for trusted in STORE {
@@ -282,7 +282,7 @@ pub fn exercise(block: &[u8], content_digest: &[u8; 64], profile: u64) {
         }
         assert!(
             (1..=8).contains(&entries),
-            "ONBF §7.1: an accepted block holds 1 to 8 entries, not {entries}"
+            "VNBF §7.1: an accepted block holds 1 to 8 entries, not {entries}"
         );
     }
     let programs: Vec<TrustedKey<'_>> = STORE
@@ -296,7 +296,7 @@ pub fn exercise(block: &[u8], content_digest: &[u8; 64], profile: u64) {
     let program = verify_program_block(block, &programs, content_digest).is_ok();
     assert!(
         !(krn && program),
-        "ONBF errata EX2: one block verified as a kernel's and as a program's"
+        "VNBF errata EX2: one block verified as a kernel's and as a program's"
     );
     for (store, what) in [(STORE, "kernel"), (&programs[..], "program")] {
         let wrong = if what == "kernel" {
@@ -306,7 +306,7 @@ pub fn exercise(block: &[u8], content_digest: &[u8; 64], profile: u64) {
         };
         assert!(
             wrong.is_err(),
-            "ONBF errata EX2: a block verified under a key that is trusted for the {what} role only"
+            "VNBF errata EX2: a block verified under a key that is trusted for the {what} role only"
         );
     }
 }
@@ -372,7 +372,7 @@ pub fn raw(data: &[u8]) {
 }
 
 /// What the `signature_built` target writes from `data`'s choices: the content digest and
-/// profile a block is written against, and the block, if the writer finishes. ONBF's
+/// profile a block is written against, and the block, if the writer finishes. VNBF's
 /// N-version corpus (TASKS item 164) exports the block.
 pub fn written(data: &[u8]) -> Option<([u8; 64], u64, Vec<u8>)> {
     let mut u = Unstructured::new(data);

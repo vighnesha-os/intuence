@@ -3,20 +3,20 @@
 //! Each fuzz target in `tests/fuzz/targets` is a few lines over this crate:
 //!
 //! - **Writers** turn the fuzzer's bytes into well-formed or nearly well-formed inputs, through
-//!   an [`arbitrary::Unstructured`]: an ONBF image with its layout and digests sealed
-//!   ([`onbf::image`]), an OCBOR-1 document ([`ocbor::item`], [`ocbor::krn_manifest`],
-//!   [`ocbor::exe_manifest`]), a
+//!   an [`arbitrary::Unstructured`]: a VNBF image with its layout and digests sealed
+//!   ([`vnbf::image`]), a VCBOR-1 document ([`vcbor::item`], [`vcbor::krn_manifest`],
+//!   [`vcbor::exe_manifest`]), a
 //!   signature block ([`signature::block`]) and an AML term list ([`aml::definition_block`]).
 //!   A fuzzer that mutates bytes rarely gets past a digest or a length field; these let it
 //!   reach the code behind them. Each writer can also break what it writes, so the refusals
 //!   are reached too.
-//! - **Exercisers** run every reader of untrusted bytes Origin has for one input
-//!   ([`onbf::exercise`], [`onbf::exercise_loader`], [`ocbor::exercise`],
+//! - **Exercisers** run every reader of untrusted bytes Intuence Operating System has for one input
+//!   ([`vnbf::exercise`], [`vnbf::exercise_loader`], [`vcbor::exercise`],
 //!   [`signature::exercise`], [`aml::exercise`]), and judge it: no panic, and, for what a
 //!   parser accepts, the rules of the specification that its public interface shows.
 //! - **ACPI's tables fed directly** (TASKS item 153): [`acpi::exercise`] runs every reader of
-//!   `origin-acpi-tables` on one table, written by [`acpi::table`] or as raw bytes, and
-//!   [`spcr::exercise`] runs the header check and `origin-spcr`'s parser, as their callers do.
+//!   `intuence-acpi-tables` on one table, written by [`acpi::table`] or as raw bytes, and
+//!   [`spcr::exercise`] runs the header check and `intuence-spcr`'s parser, as their callers do.
 //! - **The kernel's parsers of what a device hands it** (TASKS item 153, the device parsers),
 //!   through the kernel library's host build: [`nvme::exercise`], [`virtio::exercise`],
 //!   [`virtqueue::exercise`] and [`pci::exercise`], each over the target's own model of the
@@ -27,7 +27,7 @@
 //!   [`dhcp::client`] and [`tftp::download`] on frames in the proof's own order. A mode byte
 //!   can have the harness write the right checksums first, so mutations reach past them.
 //!
-//! Written for Origin from `docs/spec/ONBF.md`, ACPI 6.6 chapter 20 and the crates' public
+//! Written for Intuence Operating System from `docs/spec/VNBF.md`, ACPI 6.6 chapter 20 and the crates' public
 //! interfaces. No other project's harnesses or grammars were read (CLAUDE.md §3). The device
 //! targets (TASKS item 153) were written from NVMe Base 2.4, the NVM Command Set 1.3 and NVMe over
 //! PCIe Transport 1.4, virtio 1.1, the PCI Local Bus 3.0 and PCI Express Base specifications, PCI
@@ -46,8 +46,8 @@ pub mod dhcp;
 pub mod mldsa;
 pub mod network;
 pub mod nvme;
-pub mod ocbor;
-pub mod onbf;
+pub mod vcbor;
+pub mod vnbf;
 pub mod pci;
 pub mod signature;
 pub mod spcr;
@@ -91,21 +91,21 @@ pub fn fixed_bytes(seed: u64, n: usize) -> Vec<u8> {
     out
 }
 
-/// ONBF's N-version corpus (TASKS item 164) exports what the `*_built` targets' writers make
+/// VNBF's N-version corpus (TASKS item 164) exports what the `*_built` targets' writers make
 /// from their committed seeds, so that both parsers read those inputs too: each target, the
 /// stem its files are named with, and their extension. The stem says the mode they are read
 /// in: `image`, `manifest` (`manifest-6`) and `sigblock`.
 pub const NVERSION_BUILT: [(&str, &str, &str); 3] = [
-    ("onbf_image_built", "image", "onbf"),
-    ("ocbor_built", "manifest", "ocbor"),
+    ("vnbf_image_built", "image", "vnbf"),
+    ("vcbor_built", "manifest", "vcbor"),
     ("signature_built", "sigblock", "sig"),
 ];
 
 /// What `target`'s writer makes of `seed`, if it finishes.
 pub fn nversion_written(target: &str, seed: &[u8]) -> Option<Vec<u8>> {
     match target {
-        "onbf_image_built" => onbf::written(seed),
-        "ocbor_built" => ocbor::written(seed),
+        "vnbf_image_built" => vnbf::written(seed),
+        "vcbor_built" => vcbor::written(seed),
         "signature_built" => signature::written(seed).map(|(_, _, block)| block),
         _ => None,
     }
@@ -118,12 +118,12 @@ pub fn seeds_dir() -> std::path::PathBuf {
 
 /// Where the N-version corpus keeps the written inputs.
 pub fn nversion_built_dir() -> std::path::PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../onbf-nversion/corpus/built")
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../vnbf-nversion/corpus/built")
 }
 
 /// The written inputs of the seeds under `seeds`, as `<stem>-NNNN.<extension>`, numbered from 1
 /// in each target's seeds' order. Only the seeds named `seed-*` are taken: the EXE images that
-/// `onbf_image_built`'s `exe-*` seeds write are in `onbf_image`'s own seeds, which the
+/// `vnbf_image_built`'s `exe-*` seeds write are in `vnbf_image`'s own seeds, which the
 /// comparison reads already (TASKS item 238). `examples/seeds.rs` writes them into [`nversion_built_dir`],
 /// and the harness's test `the_nversion_built_inputs_are_current` checks them.
 pub fn nversion_built(seeds: &std::path::Path) -> std::io::Result<Vec<(String, Vec<u8>)>> {

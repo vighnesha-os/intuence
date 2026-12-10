@@ -7,7 +7,7 @@
 See [CONTRIBUTING.md](../CONTRIBUTING.md) for each rule.
 
 - [ ] Every commit is signed off (`git commit -s`), with the declaration of original work that `CONTRIBUTING.md` asks for.
-- [ ] The code is written for Origin OS. Nothing in it is copied, translated or reproduced from another project (CLAUDE.md §3).
+- [ ] The code is written for Intuence Operating System. Nothing in it is copied, translated or reproduced from another project (CLAUDE.md §3).
 - [ ] The pinned toolchain built it, and `rust-toolchain.toml` is unchanged.
 - [ ] I ran these, and they passed (paste the last lines under Evidence):
   - [ ] `cargo xtask check`

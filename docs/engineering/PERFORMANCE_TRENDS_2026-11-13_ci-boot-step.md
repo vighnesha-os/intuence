@@ -1,6 +1,6 @@
 # Performance trends: how long CI's real-CPU boots take, by the runner's processor, to 2026-11-13
 
-**These figures claim nothing** (CLAUDE.md §53; ADR-0018 V9). Every one of them comes from a KVM guest on a GitHub-hosted runner: the `virt` environment, not a declared machine. They measure the runner as much as Origin. They are here so that a reader of a slow run checks the runner's processor before calling the run stuck or a change slow. The figures beside this file are in [PERFORMANCE_TRENDS_2026-11-12.md](PERFORMANCE_TRENDS_2026-11-12.md).
+**These figures claim nothing** (CLAUDE.md §53; ADR-0018 V9). Every one of them comes from a KVM guest on a GitHub-hosted runner: the `virt` environment, not a declared machine. They measure the runner as much as Intuence Operating System. They are here so that a reader of a slow run checks the runner's processor before calling the run stuck or a change slow. The figures beside this file are in [PERFORMANCE_TRENDS_2026-11-12.md](PERFORMANCE_TRENDS_2026-11-12.md).
 
 ## Why this exists
 

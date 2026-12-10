@@ -5,7 +5,7 @@
 | Date | 2026-11-10 |
 | For | `docs/adr/ADR-0016-kernel-random-numbers.md` (accepted by the owner on 2026-11-10, after this ledger was written); `security/crypto/src/hmac.rs` and `hmac_drbg.rs`; TASKS item 18 (task 18a) |
 | Requires | CLAUDE.md §3, §16, §17, §59; decision items 93, 96, 97, 113 |
-| Method | NIST's four documents and one errata sheet were read from NIST's own servers, in memory: each PDF was piped from `curl` into a text extractor and nothing was written to disk. §2 gives each one's size, SHA-256 and the pages read. NIST's vector file for HMAC_DRBG was fetched on the owner's word (decision item 145; §11). NIST's publication pages, three RFCs and Intel's guide were read through a fetch tool, which returns a language model's reading of a page and not the page itself, so every hexadecimal value taken that way was confirmed by recomputing it (§9). AMD's bulletin was read in the in-app browser as the page's own text. §11 lists what was not read. Vendor and RFC text is given in Origin's words, not quoted |
+| Method | NIST's four documents and one errata sheet were read from NIST's own servers, in memory: each PDF was piped from `curl` into a text extractor and nothing was written to disk. §2 gives each one's size, SHA-256 and the pages read. NIST's vector file for HMAC_DRBG was fetched on the owner's word (decision item 145; §11). NIST's publication pages, three RFCs and Intel's guide were read through a fetch tool, which returns a language model's reading of a page and not the page itself, so every hexadecimal value taken that way was confirmed by recomputing it (§9). AMD's bulletin was read in the in-app browser as the page's own text. §11 lists what was not read. Vendor and RFC text is given in the project's words, not quoted |
 
 ## 1. Why this was needed
 
@@ -72,7 +72,7 @@ Every row is from the standard's text (S1). "Code" says where `security/crypto/s
 
 | # | Requirement | Code, or where it falls |
 |---|---|---|
-| A7 | **The randomness source** (§8.6.5) must be approved: an entropy source that conforms to SP 800-90B, or a generator that conforms to SP 800-90C | The caller's. The ADR says plainly that Origin's sources are not validated |
+| A7 | **The randomness source** (§8.6.5) must be approved: an entropy source that conforms to SP 800-90B, or a generator that conforms to SP 800-90C | The caller's. The ADR says plainly that the system's sources are not validated |
 | A8 | **Entropy input and seed are secret** (§8.6.6), protected as strongly as what the output protects | The caller's; the mechanism overwrites what it copies |
 | A9 | **The nonce** (§8.6.7) holds at least half the security strength in entropy, or repeats no more often than such a value would. A random value, a time stamp of enough resolution and a sequence number are named as components. Drawn with the entropy input, the two together are an entropy input of at least 3/2 of the strength | `MIN_NONCE_LEN` 16 bytes. The mechanism can only count them |
 | A10 | **A seed's life is finite** (§8.6.8). The limit, or a stricter one, shall be enforced, and at its end the generator gives nothing until reseeded. The standard prefers reseeding to a new instantiation, because an instantiation that was well seeded keeps its entropy if a later source fails unnoticed | A5 step 1, tested for intervals of 1, 2, 3 and 10 |
@@ -119,7 +119,7 @@ From the standard's §4 (S2).
 
 A cutoff of 1 is met by the window's first sample itself, so the test would fail on every window: the adaptive proportion test, as its formula stands, cannot be applied to whole 64-bit samples at the entropy a processor's vendor claims for them. The tightest cutoff that means anything is 2: the window's first value came again. A healthy source of 64-bit values trips that about once in 2^55 windows.
 
-**What these tests can and cannot do here.** RDSEED and RDRAND are not noise sources. Each returns the output of a conditioner or of a generator inside the processor (§7), and the raw noise is not reachable from software. The tests SP 800-90B requires are the ones on raw noise, and those run inside the processor, where the kernel cannot see them. What the kernel can run are B1's optional tests on conditioned output. They catch gross failure, which is B3's own description of continuous tests: a value that repeats, a source cycling through a few values, a constant. They cannot see a source whose outputs look random and are predictable. Nothing here makes Origin's kernel an SP 800-90B entropy source.
+**What these tests can and cannot do here.** RDSEED and RDRAND are not noise sources. Each returns the output of a conditioner or of a generator inside the processor (§7), and the raw noise is not reachable from software. The tests SP 800-90B requires are the ones on raw noise, and those run inside the processor, where the kernel cannot see them. What the kernel can run are B1's optional tests on conditioned output. They catch gross failure, which is B3's own description of continuous tests: a value that repeats, a source cycling through a few values, a constant. They cannot see a source whose outputs look random and are predictable. Nothing here makes the system's kernel an SP 800-90B entropy source.
 
 ## 6. What SP 800-90C adds
 
@@ -138,15 +138,15 @@ From the standard's text (S4). This is the document for the question finding 8 l
 | C9 | **General requirements** (§7.3.1): no output before instantiation; a generator whose health test fails is terminated; seed material and state stay secret and stay on the platform; an output used as seed material is used for nothing else |
 | C10 | **Copies** (Appendix A.3.2). A generator's state must not move to another platform by backup, snapshot or cloning. A copy made by forking on one platform must be reseeded before it answers any request |
 
-**How the ADR's design sits against this.** The root and a generator for each processor are C5's tree, by the standard's own example. Counting RDSEED and mixing in the loader's seed uncounted is C2's Method 1. Three things differ, and Origin claims no conformance (ADR R1):
+**How the ADR's design sits against this.** The root and a generator for each processor are C5's tree, by the standard's own example. Counting RDSEED and mixing in the loader's seed uncounted is C2's Method 1. Three things differ, and Intuence Operating System claims no conformance (ADR R1):
 
-- **The sources are not validated by Origin.** Whether a given processor's RDSEED holds an entropy-source validation was not checked, and the kernel cannot check it.
+- **The sources are not validated by Intuence Operating System.** Whether a given processor's RDSEED holds an entropy-source validation was not checked, and the kernel cannot check it.
 - **A child also takes its own processor's draws when it is instantiated.** The standard seeds a child from its parent alone. The draws go in as the kind of extra input C4 and C5 allow, and are not counted.
 - **A child reseeds from its own processor's instruction first,** and from the root only when that is not healthy. The standard has the parent first and the initial randomness source as the alternative.
 
 ## 7. The processor's instructions
 
-Vendor text is given here in Origin's words, not quoted.
+Vendor text is given here in the project's words, not quoted.
 
 **Intel (V1).**
 
@@ -161,7 +161,7 @@ Vendor text is given here in Origin's words, not quoted.
 
 **AMD (V2).** AMD's bulletin of 2025-10-23 describes a bug in Zen 5 processors in which RDSEED can return zero far more often than a random source would, while the carry flag reports success. The 16-bit and 32-bit forms are affected. AMD states that the 64-bit form is not. It is CVE-2025-62626, rated 7.2. Until fixed firmware is installed AMD gives three workarounds: use the 64-bit form; hide RDSEED from software through CPUID; or treat a returned zero as a failure and retry later until a non-zero value comes with the flag set. Fixed AGESA and microcode versions are listed for each Zen 5 product, with release dates from 2025-10-28 to 2025-12-26.
 
-Zen 5 is the oldest AMD core in Origin's declared scope (ADR-0009 Amendment 1). This is the failure finding 8 names, on in-scope hardware, a year old. It is also what B6 means by a known failure mode. Origin's kernel and loader use the 64-bit form only (`framekernel/frame/src/cpu.rs`, `boot/uefi/src/main.rs`), which AMD says is not affected. No gate holds them to it.
+Zen 5 is the oldest AMD core in the system's declared scope (ADR-0009 Amendment 1). This is the failure finding 8 names, on in-scope hardware, a year old. It is also what B6 means by a known failure mode. The system's kernel and loader use the 64-bit form only (`framekernel/frame/src/cpu.rs`, `boot/uefi/src/main.rs`), which AMD says is not affected. No gate holds them to it.
 
 **Not read:** the Intel SDM's and the AMD APM's own entries for the two instructions; AMD's description of its generator; any entropy-source validation certificate for either vendor's processors. For Intel the guide above is the vendor's statement of the instructions' semantics. AMD's design is not described from a source here at all.
 
@@ -202,13 +202,13 @@ RFC 6979 is Informational, not a standard, and it exercises instantiation and on
 
 `core::hint::black_box`'s own documentation, in the pinned toolchain, says two things: the function is provided on a best-effort basis only, and it gives no guarantee for cryptographic or security purposes. The only write the language guarantees is never removed is `core::ptr::write_volatile`, which is `unsafe`. `core` has no safe function that overwrites memory with that guarantee.
 
-What the pinned compiler does today, read from `origin-crypto`'s release object for `x86_64-unknown-none`: the two overwrite functions exist as functions of their own, each a `memset` followed by the opaque use, and every function of the generator that should call them does (the counts are in `SOURCE_PROVENANCE.md`). That is an observation of one build, not a promise.
+What the pinned compiler does today, read from `intuence-crypto`'s release object for `x86_64-unknown-none`: the two overwrite functions exist as functions of their own, each a `memset` followed by the opaque use, and every function of the generator that should call them does (the counts are in `SOURCE_PROVENANCE.md`). That is an observation of one build, not a promise.
 
 ## 11. Not read, and how the files were handled
 
 | Not read | Why | What rests on it |
 |---|---|---|
-| The rest of S1, S2 and S4: in SP 800-90A, §1 to §8.5, the other mechanisms and the appendices; in SP 800-90B, entropy estimation and conditioning (§3, §5, §6, with §6.4's alphabet reduction); in SP 800-90C, RBG1 to RBG3 in detail (§4 to §6), §8, and the rest of the appendices | Not needed for the mechanism or the tree | §6.4 of SP 800-90B, if the adaptive proportion test is ever run on a reduced alphabet. SP 800-90C §5, for what an RBG2 construction is held to, if Origin ever claims more than it does |
+| The rest of S1, S2 and S4: in SP 800-90A, §1 to §8.5, the other mechanisms and the appendices; in SP 800-90B, entropy estimation and conditioning (§3, §5, §6, with §6.4's alphabet reduction); in SP 800-90C, RBG1 to RBG3 in detail (§4 to §6), §8, and the rest of the appendices | Not needed for the mechanism or the tree | §6.4 of SP 800-90B, if the adaptive proportion test is ever run on a reduced alphabet. SP 800-90C §5, for what an RBG2 construction is held to, if Intuence Operating System ever claims more than it does |
 | UEFI 2.11 §37.5 | `uefi.org` refuses automated access | What the firmware's generator must deliver |
 | The Intel SDM's and AMD APM's entries for RDRAND and RDSEED; AMD's account of its generator; the vendors' entropy-source validation certificates | Not fetched | AMD's design; whether RDSEED on a declared target is a validated source |
 
@@ -229,4 +229,4 @@ So the five documents were read before the owner's word had arrived and without 
 | `MdePkg/Include/Guid/Rng.h` (blob `bf7956af`) | EDK II | The same | BSD-2-Clause-Patent | 2026-11-10 | The same | The two functions, their failures, the algorithm GUIDs |
 | `OvmfPkg/Include/Dsc/OvmfRngComponents.dsc.inc` | EDK II | `edk2-stable202408` (`b158dad150bf02879668f72ce306445250838201`), which the test firmware is built from, and `edk2-stable202608` | BSD-2-Clause-Patent | 2026-11-10 | Research into what the reference firmware supports (item 97) | Whether the firmware 18b will be tested on offers the protocol at all |
 
-No code, identifier or file structure was carried over: §8 states the interface in Origin's own words (item 121). This session wrote no loader code. The session that does, 18b, writes it from §8 and from the specification if the owner can supply it, without these files open (item 92).
+No code, identifier or file structure was carried over: §8 states the interface in the project's own words (item 121). This session wrote no loader code. The session that does, 18b, writes it from §8 and from the specification if the owner can supply it, without these files open (item 92).

@@ -2,7 +2,7 @@
 //! (TASKS items 239 and 242; ADR-0021 G1 (b); owner item 450).
 //!
 //! [`begin`] is called before the first line of it. It stops every other processor for good
-//! (`origin_frame::stop`), takes the screen if a process had it, and says what it did. So the report is
+//! (`intuence_frame::stop`), takes the screen if a process had it, and says what it did. So the report is
 //! whole and is the last thing said: nothing runs on that could print into it, draw over it or change
 //! what it is about.
 //!
@@ -28,7 +28,7 @@
 
 use core::fmt;
 
-use origin_frame::stop::{self, ReportFailed, Stopped};
+use intuence_frame::stop::{self, ReportFailed, Stopped};
 
 use crate::console::{self, Console};
 use crate::cpu::without_interrupts_here;
@@ -47,7 +47,7 @@ pub(crate) fn begin() {
             console::end_line();
             let _ = out.write_str(if stop_ended { FAILED } else { FAILED_FIRST });
             // Unless it was the copy itself that failed.
-            #[cfg(origin_alpha)]
+            #[cfg(intuence_alpha)]
             crate::alpha::reveal();
             // The fence rule (ADR-0021 Amendment 1), as before every halt after a report.
             crate::cpu::store_fence();
@@ -58,18 +58,18 @@ pub(crate) fn begin() {
     let _ = if taken {
         writeln!(
             out,
-            "origin-kernel: display: taken from its holder for this report; {others}"
+            "intuence-kernel: display: taken from its holder for this report; {others}"
         )
     } else {
-        writeln!(out, "origin-kernel: for this report: {others}")
+        writeln!(out, "intuence-kernel: for this report: {others}")
     };
 }
 
 /// What ends a report that failed in its turn.
-const FAILED: &str = "origin-kernel: this report failed in its turn, and ends here\n";
+const FAILED: &str = "intuence-kernel: this report failed in its turn, and ends here\n";
 
 /// The same, if it failed while it was still stopping the others: asking them, or waiting for them.
-const FAILED_FIRST: &str = "origin-kernel: this report failed while it was stopping the other processors, and ends here: they may still run\n";
+const FAILED_FIRST: &str = "intuence-kernel: this report failed while it was stopping the other processors, and ends here: they may still run\n";
 
 /// What became of the other processors, in words.
 struct Others(Option<Stopped>);

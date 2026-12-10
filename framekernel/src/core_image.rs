@@ -1,16 +1,16 @@
-//! `origin.core`, as the kernel carries it (ADR-0011 N5; Amendment 2, L2 to L7; task S4-2).
+//! `system.core`, as the kernel carries it (ADR-0011 N5; Amendment 2, L2 to L7; task S4-2).
 //!
-//! `origin.core` is the kernel's only door for a program: the generated system-call stubs and
+//! `system.core` is the kernel's only door for a program: the generated system-call stubs and
 //! nothing else, one image a release. Until the Loader Service exists (milestone M6) the kernel
 //! carries it in its own image, whose signature covers it, as it carries its programs
-//! ([`crate::program`]). The build links it once, and `onbf-pack corelib` lays it out as a
+//! ([`crate::program`]). The build links it once, and `vnbf-pack corelib` lays it out as a
 //! [`CoreImage`]: its code, each export's name and place, the place of each call's one `syscall`
 //! instruction, and the release fingerprint of the definition its stubs were generated from.
 //! For the kernel's own target that description is compiled in here. Nothing is parsed at run
 //! time, and nothing of the linker's own tables reaches the kernel or a process.
 //!
 //! [`check`] holds a description to what the kernel relies on, and it runs when the kernel is
-//! compiled: a kernel whose `origin.core` was generated from another definition than its own
+//! compiled: a kernel whose `system.core` was generated from another definition than its own
 //! dispatcher, or whose description names a `syscall` where the code has none, does not build.
 //!
 //! # One set of frames (L2)
@@ -26,7 +26,7 @@
 //! space, and three readers for the boot proof, which give numbers and a yes or no: a page's
 //! physical address, the count of mappings, and whether the frames still hold the image
 //! ([`intact`]). The framework counts each frame's executable mappings and refuses a writable
-//! mapping of a frame that is executable anywhere (`origin_frame::aliases`), so no process can
+//! mapping of a frame that is executable anywhere (`intuence_frame::aliases`), so no process can
 //! come to write them either.
 //!
 //! What the framework does not refuse is a write by the kernel itself into these frames. There
@@ -36,38 +36,38 @@
 //!   maps the image holds a clone, which no kernel code asks for;
 //! - `UserSpace::write_frame`, through the `UserFrame` that `UserSpace::frame_of` or
 //!   `Process::frame_of` gives for any page a space maps, the image's among them. The kernel's
-//!   own `Process::write_page` refuses a frame of `origin.core` ([`is_core_frame`]), and the
+//!   own `Process::write_page` refuses a frame of `system.core` ([`is_core_frame`]), and the
 //!   boot proof shows that refusal. The framework's function is not refused, and the names gate
 //!   in `cargo xtask check` lets only `process.rs` (the wrapper) and the address-space proofs,
-//!   whose spaces never map `origin.core`, name it.
+//!   whose spaces never map `system.core`, name it.
 //!
 //! That nothing writes them is held by reading, and shown after the fact by [`intact`] at the end
 //! of the boot proof. A rule in the framework that covers both paths, and the launch path's own
 //! filling of a code page it has mapped read-execute, is TASKS item 51.
 #![forbid(unsafe_code)]
 
-use origin_syscalls::origin_kernel::kernel::server::{CALLS, Pins, RELEASE_FINGERPRINT};
+use intuence_syscalls::system_kernel::kernel::server::{CALLS, Pins, RELEASE_FINGERPRINT};
 
 /// Bytes in a page.
 pub const PAGE: u64 = 4096;
-/// The most `origin.core`'s code may map: far above what stubs alone come to (a few hundred
+/// The most `system.core`'s code may map: far above what stubs alone come to (a few hundred
 /// bytes today), and small enough that its pages are counted in a `u32` anywhere.
 pub const MAX_SPAN: u64 = 1 << 20;
 /// The two bytes of a `syscall` instruction (Intel SDM Volume 2, `SYSCALL`; AMD APM Volume 3).
 pub const SYSCALL: [u8; 2] = [0x0F, 0x05];
 
-/// One export of `origin.core`: what an import of a program is bound to.
+/// One export of `system.core`: what an import of a program is bound to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CoreExport {
-    /// Its name: `origin_kernel_<method>`.
+    /// Its name: `system_kernel_<method>`.
     pub name: &'static str,
     /// Where its stub starts, from the image's base.
     pub offset: u64,
-    /// The version of `origin.kernel` its method arrived in: `(major, minor)` (L5).
+    /// The version of `system.kernel` its method arrived in: `(major, minor)` (L5).
     pub since: (u16, u16),
 }
 
-/// `origin.core`, as the build laid it out.
+/// `system.core`, as the build laid it out.
 #[derive(Clone, Copy, Debug)]
 pub struct CoreImage {
     /// The bytes its code maps, a whole number of pages. The image's base is where the first
@@ -81,7 +81,7 @@ pub struct CoreImage {
     /// Where each call's one `syscall` instruction is, from the image's base (L7).
     pub pins: Pins,
     /// The release fingerprint of the definition the stubs were generated from
-    /// (`docs/spec/OIDL.md` §13).
+    /// (`docs/spec/VIDL.md` §13).
     pub release: [u8; 32],
 }
 
@@ -101,9 +101,9 @@ pub enum CoreError {
     Release,
 }
 
-/// What every export's name starts with: `origin.kernel`'s module name and an underscore, as the
-/// generator names each entry point (`docs/spec/OIDL.md` §10).
-const EXPORT_PREFIX: &[u8] = b"origin_kernel_";
+/// What every export's name starts with: `system.kernel`'s module name and an underscore, as the
+/// generator names each entry point (`docs/spec/VIDL.md` §10).
+const EXPORT_PREFIX: &[u8] = b"system_kernel_";
 
 /// Whether `export` is the name of `method`'s entry point.
 const fn names_method(export: &str, method: &str) -> bool {
@@ -179,7 +179,7 @@ const fn before(a: &str, b: &str) -> bool {
 /// Whether `image` keeps every rule the kernel relies on: a span of whole pages up to
 /// [`MAX_SPAN`] that holds all of the code; exports strictly ascending by name, each inside the
 /// code; every call's pin at a `syscall` instruction of the code, inside its own method's stub
-/// (from the export `origin_kernel_<method>` up to the next export), no two calls at one; and
+/// (from the export `system_kernel_<method>` up to the next export), no two calls at one; and
 /// the release fingerprint of this kernel's own dispatcher. The stub rule ties each pin to its
 /// own call by name, apart from the description's field names (the independent review of
 /// 2026-11-13, finding K6).
@@ -267,31 +267,31 @@ pub const fn image_word(image: &CoreImage, at: usize) -> u64 {
     u64::from_le_bytes(bytes)
 }
 
-// The description `onbf-pack corelib` wrote for this build (`cargo xtask` names its directory in
-// ORIGIN_CARRIED_PROGRAMS, with the carried programs' descriptions).
+// The description `vnbf-pack corelib` wrote for this build (`cargo xtask` names its directory in
+// INTUENCE_CARRIED_PROGRAMS, with the carried programs' descriptions).
 #[cfg(target_os = "none")]
 include!(concat!(
     env!(
-        "ORIGIN_CARRIED_PROGRAMS",
-        "build the kernel with `cargo xtask`, which links origin.core and names its description's directory in ORIGIN_CARRIED_PROGRAMS"
+        "INTUENCE_CARRIED_PROGRAMS",
+        "build the kernel with `cargo xtask`, which links system.core and names its description's directory in INTUENCE_CARRIED_PROGRAMS"
     ),
-    "/origin_core.rs"
+    "/intuence_core.rs"
 ));
 
-// The kernel is compiled only with an `origin.core` that passes: a description from another
+// The kernel is compiled only with a `system.core` that passes: a description from another
 // definition's stubs, or one whose pins are not its code's `syscall` instructions, stops the
 // build here.
 #[cfg(target_os = "none")]
 const _: () = assert!(
-    check(&ORIGIN_CORE).is_ok(),
-    "the description of origin.core this kernel carries does not pass core_image::check"
+    check(&INTUENCE_CORE).is_ok(),
+    "the description of system.core this kernel carries does not pass core_image::check"
 );
 
-/// `origin.core`, as this kernel carries it.
+/// `system.core`, as this kernel carries it.
 #[cfg(target_os = "none")]
 #[must_use]
 pub(crate) fn image() -> &'static CoreImage {
-    &ORIGIN_CORE
+    &INTUENCE_CORE
 }
 
 #[cfg(target_os = "none")]
@@ -302,21 +302,21 @@ pub(crate) use shared::{frame, install, intact, is_core_frame, map_into, mapping
 mod shared {
     use alloc::vec::Vec;
 
-    use origin_frame::addr::PhysAddr;
-    use origin_frame::once::SetOnce;
-    use origin_frame::userspace::{ChangeError, SharedFrame, UserSpace};
-    use origin_paging::{Access, MapError};
+    use intuence_frame::addr::PhysAddr;
+    use intuence_frame::once::SetOnce;
+    use intuence_frame::userspace::{ChangeError, SharedFrame, UserSpace};
+    use intuence_paging::{Access, MapError};
 
-    use super::{ORIGIN_CORE, PAGE, image_word};
+    use super::{INTUENCE_CORE, PAGE, image_word};
 
     /// Words in a page.
     const WORDS: usize = PAGE as usize / 8;
 
-    /// `origin.core`'s frames, one a page, in order: made by [`install`], and never written
+    /// `system.core`'s frames, one a page, in order: made by [`install`], and never written
     /// after it returns.
     static FRAMES: SetOnce<Vec<SharedFrame>> = SetOnce::new();
 
-    /// Why `origin.core` could not be put into its frames.
+    /// Why `system.core` could not be put into its frames.
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     pub(crate) enum InstallError {
         /// No frame, or no kernel memory for their record.
@@ -328,7 +328,7 @@ mod shared {
         Twice,
     }
 
-    /// Takes one frame for each page of `origin.core`, writes the image into them and reads
+    /// Takes one frame for each page of `system.core`, writes the image into them and reads
     /// every word back: once, at boot, before any process exists and so before any mapping of
     /// them does. Returns how many frames it took.
     ///
@@ -341,7 +341,7 @@ mod shared {
         if FRAMES.get().is_some() {
             return Err(InstallError::Twice);
         }
-        let pages = (ORIGIN_CORE.span / PAGE) as usize;
+        let pages = (INTUENCE_CORE.span / PAGE) as usize;
         let mut frames = Vec::new();
         frames
             .try_reserve_exact(pages)
@@ -350,7 +350,7 @@ mod shared {
             let frame = SharedFrame::new().ok_or(InstallError::NoMemory)?;
             // Every word of the page: the code, then the linker's padding to its end.
             for word in 0..WORDS {
-                let value = image_word(&ORIGIN_CORE, page * PAGE as usize + word * 8);
+                let value = image_word(&INTUENCE_CORE, page * PAGE as usize + word * 8);
                 if !frame.write_u64(word * 8, value) {
                     return Err(InstallError::NoMemory);
                 }
@@ -372,12 +372,12 @@ mod shared {
         frames.iter().enumerate().all(|(page, frame)| {
             (0..WORDS).all(|word| {
                 frame.read_u64(word * 8)
-                    == Some(image_word(&ORIGIN_CORE, page * PAGE as usize + word * 8))
+                    == Some(image_word(&INTUENCE_CORE, page * PAGE as usize + word * 8))
             })
         })
     }
 
-    /// Whether `phys` is one of `origin.core`'s frames: the kernel's own write path into a
+    /// Whether `phys` is one of `system.core`'s frames: the kernel's own write path into a
     /// process's pages (`Process::write_page`) refuses those.
     #[must_use]
     pub(crate) fn is_core_frame(phys: PhysAddr) -> bool {
@@ -386,14 +386,14 @@ mod shared {
             .is_some_and(|frames| frames.iter().any(|frame| frame.phys() == phys))
     }
 
-    /// Whether `origin.core`'s frames hold the image, word for word, as [`install`] wrote it:
+    /// Whether `system.core`'s frames hold the image, word for word, as [`install`] wrote it:
     /// for the boot proof's last clause. `false` if it was never installed.
     #[must_use]
     pub(crate) fn intact() -> bool {
         FRAMES.get().is_some_and(|frames| holds_image(frames))
     }
 
-    /// Maps `origin.core` into `space` at `base`: every page, or none, each read-execute, each
+    /// Maps `system.core` into `space` at `base`: every page, or none, each read-execute, each
     /// the same frame in every space. The framework counts each frame's executable mappings and
     /// refuses a writable mapping of it anywhere while one exists.
     ///
@@ -401,21 +401,21 @@ mod shared {
     ///
     /// The framework's, as `UserSpace::map_shared_run` gives them: a place that is not free
     /// pages of the user half, the bound on a space's page tables, or no memory; and
-    /// [`MapError::OutOfMemory`] if `origin.core` was never installed. Nothing is mapped on any
+    /// [`MapError::OutOfMemory`] if `system.core` was never installed. Nothing is mapped on any
     /// of them.
     pub(crate) fn map_into(space: &UserSpace, base: u64) -> Result<(), ChangeError> {
         let frames = FRAMES.get().ok_or(MapError::OutOfMemory)?;
         space.map_shared_run(base, frames, Access::ReadExecute)
     }
 
-    /// The physical address of page `page` of `origin.core`, for the boot proof that two
+    /// The physical address of page `page` of `system.core`, for the boot proof that two
     /// processes map the same frames.
     #[must_use]
     pub(crate) fn frame(page: usize) -> Option<PhysAddr> {
         FRAMES.get()?.get(page).map(SharedFrame::phys)
     }
 
-    /// How many mappings make `origin.core`'s first frame writable, and how many executable, in
+    /// How many mappings make `system.core`'s first frame writable, and how many executable, in
     /// every space: the first is always 0 (the framework refuses one beside the other).
     #[must_use]
     pub(crate) fn mappings() -> Option<(u32, u32)> {

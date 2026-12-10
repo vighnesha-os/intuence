@@ -1,8 +1,8 @@
-  Arnava OS 0.1.0-dev, build 0                        A development snapshot
+  Intuence Operating System 0.1.0-dev, build 0        A development snapshot
 
   RESULT: 83 of 84 checks passed. 1 FAILED, as expected here.
 
-  Arnava OS has started, checked itself and finished. This page stays here.
+  Intuence Operating System has started, checked itself and finished.
   Programs   Worked. Programs that broke a memory rule on purpose were ended.
   Isolation  Worked. One example program could not change another's memory.
   Messages   Worked. Two example programs talked, and every answer was right.
@@ -15,7 +15,7 @@
     from learning another's secrets by timing. So this check always fails on
     it, and programs are not fully protected from each other.
 
-  The full record is in arnava-log.txt, in the folder you unpacked.
+  The full record is in intuence-log.txt, in the folder you unpacked.
   It calls this result "degraded", because not every check passed.
   To leave, close this window. If you are asked whether to quit, say yes.
   In a Mac's full screen: press Command+Tab, then Control+C in the terminal.

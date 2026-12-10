@@ -1,5 +1,5 @@
 //! The typed part of the keyboard proof (ADR-0022 I2 to I5; TASKS item 289, K3, ruling Q4): only in the
-//! kernel built with `--cfg origin_typed_keys`, which `cargo xtask boot-typed-keys` and `boot-test`'s typed
+//! kernel built with `--cfg intuence_typed_keys`, which `cargo xtask boot-typed-keys` and `boot-test`'s typed
 //! scenario boot. Every line here says "typed keys boot", a text F2 keeps out of every other image.
 //!
 //! xtask types through QEMU's second monitor, with `sendkey`, at five of these lines:
@@ -90,7 +90,7 @@ fn time(event: &[u8; EVENT]) -> u64 {
 }
 
 fn say(com1: &mut Console, line: core::fmt::Arguments<'_>) {
-    let _ = writeln!(com1, "origin-kernel: keyboard: typed keys boot: {line}");
+    let _ = writeln!(com1, "intuence-kernel: keyboard: typed keys boot: {line}");
 }
 
 /// Collects what `program` sends until `enough` accepts the events so far, it ends, or [`PATIENCE`] is up.

@@ -493,7 +493,7 @@ mod tests {
         fs::read_to_string(path).unwrap()
     }
 
-    const MARKERS: [&str; 2] = ["origin-kernel: first", "origin-kernel: second"];
+    const MARKERS: [&str; 2] = ["intuence-kernel: first", "intuence-kernel: second"];
 
     fn markers() -> Vec<String> {
         MARKERS.iter().map(|m| (*m).to_string()).collect()
@@ -515,9 +515,9 @@ mod tests {
             timeout: Duration::from_secs(600),
             qemu_exit: "Ok(ExitStatus(unix_wait_status(9)))".into(),
             exited: false,
-            verdict: "the serial log shows \"origin-kernel: boot refused\"",
+            verdict: "the serial log shows \"intuence-kernel: boot refused\"",
             markers,
-            failures: &["origin-kernel: boot refused"],
+            failures: &["intuence-kernel: boot refused"],
             revision: Revision {
                 commit: Some("0123456789abcdef0123456789abcdef01234567".into()),
                 clean: Some(true),
@@ -530,7 +530,7 @@ mod tests {
             qemu_stderr: "qemu-system-x86_64: a warning\n",
             logs: vec![(
                 "serial.log",
-                "origin-kernel: first\norigin-kernel: boot refused\n".into(),
+                "intuence-kernel: first\nintuence-kernel: boot refused\n".into(),
             )],
             screen: None,
             picture: None,
@@ -552,7 +552,7 @@ mod tests {
     fn each_capture_writes_its_files_and_no_other() {
         let folder = scratch("captures");
         let markers = markers();
-        let repo = "/work/origin-os";
+        let repo = "/work/intuence";
 
         let serial = boot(&markers, repo);
         let dir = keep(&folder, &serial, &prefixes(repo)).unwrap();
@@ -567,18 +567,18 @@ mod tests {
         spcr.capture = "SpcrUart".into();
         spcr.dumps_screen = false;
         spcr.logs = vec![
-            ("spcr-uart.log", "origin-kernel: first\n".into()),
-            ("com1.log", "origin-boot: exiting\n".into()),
+            ("spcr-uart.log", "intuence-kernel: first\n".into()),
+            ("com1.log", "intuence-boot: exiting\n".into()),
         ];
         let dir = keep(&folder, &spcr, &prefixes(repo)).unwrap();
         assert_eq!(files(&dir), ["boot.txt", "com1.log", "spcr-uart.log"]);
-        assert_eq!(read(&dir.join("com1.log")), "origin-boot: exiting\n");
+        assert_eq!(read(&dir.join("com1.log")), "intuence-boot: exiting\n");
         assert!(
             read(&dir.join("boot.txt"))
                 .contains("screen: this capture has no monitor, so no screen was read")
         );
 
-        let text = "origin-kernel: first\norigin-kernel: boot refused\n";
+        let text = "intuence-kernel: first\nintuence-kernel: boot refused\n";
         let ppm = screen::tests::console_ppm(text);
         let mut no_uart = boot(&markers, repo);
         no_uart.capture = "Screen".into();
@@ -603,7 +603,7 @@ mod tests {
         // The markers were looked for on the screen, so the missing one is the screen's.
         assert!(
             summary
-                .contains("first marker missing from the screen's rows: \"origin-kernel: second\""),
+                .contains("first marker missing from the screen's rows: \"intuence-kernel: second\""),
             "{summary}"
         );
 
@@ -654,7 +654,7 @@ mod tests {
     fn the_summary_names_the_boot() {
         let folder = scratch("summary");
         let markers = markers();
-        let repo = "/home/someone/work/origin-os";
+        let repo = "/home/someone/work/intuence";
         let mut failed = boot(&markers, repo);
         failed.revision.clean = Some(false);
         let dir = keep(&folder, &failed, &prefixes(repo)).unwrap();
@@ -666,9 +666,9 @@ mod tests {
             "started: 2026-11-27 10:00:00 UTC\n",
             "took: 12.3 s of its 600 s timeout\n",
             "source: commit 0123456789abcdef0123456789abcdef01234567, tree not clean\n",
-            "verdict:\n  the serial log shows \"origin-kernel: boot refused\"\n",
-            "first marker missing from the serial log: \"origin-kernel: second\"\n",
-            "markers, in order:\n  origin-kernel: first\n  origin-kernel: second\n",
+            "verdict:\n  the serial log shows \"intuence-kernel: boot refused\"\n",
+            "first marker missing from the serial log: \"intuence-kernel: second\"\n",
+            "markers, in order:\n  intuence-kernel: first\n  intuence-kernel: second\n",
             "    ovmf: Some(\"<repo>/firmware/code.fd\"),\n",
             "  file=<target>/xtask/esp.img\n",
         ] {
@@ -693,7 +693,7 @@ mod tests {
     fn directories_are_numbered_after_those_already_kept() {
         let folder = scratch("numbering");
         let markers = markers();
-        let repo = "/work/origin-os";
+        let repo = "/work/intuence";
         fs::create_dir(folder.join("01-kernel-boot")).unwrap();
         fs::create_dir(folder.join("05-console--no-UART-at-all")).unwrap();
         fs::write(folder.join("notes"), "").unwrap();
@@ -718,7 +718,7 @@ mod tests {
     fn a_full_folder_keeps_nothing_and_says_so() {
         let folder = scratch("full");
         let markers = markers();
-        let repo = "/work/origin-os";
+        let repo = "/work/intuence";
         for n in 1..=MOST_KEPT {
             fs::create_dir(folder.join(format!("{n:02}-kernel-boot"))).unwrap();
         }
@@ -736,7 +736,7 @@ mod tests {
     /// the number of bytes cut between them; a text at the limit is written whole.
     #[test]
     fn a_long_log_keeps_its_start_and_its_end() {
-        let line = "origin-kernel: a line of the boot, numbered so the cut can be found 0000\n";
+        let line = "intuence-kernel: a line of the boot, numbered so the cut can be found 0000\n";
         let lines = TEXT_LIMIT / line.len() + 1000;
         let text: String = (0..lines)
             .map(|n| line.replace("0000", &format!("{n:07}")))
@@ -751,7 +751,7 @@ mod tests {
         assert!(tail.len() <= TEXT_LIMIT - TEXT_HEAD);
         assert!(tail.len() > TEXT_LIMIT - TEXT_HEAD - 200);
         assert!(text.starts_with(head) && text.ends_with(tail));
-        assert!(head.ends_with('\n') && tail.starts_with("origin-kernel: "));
+        assert!(head.ends_with('\n') && tail.starts_with("intuence-kernel: "));
         assert_eq!(
             count.parse::<usize>().unwrap(),
             text.len() - head.len() - tail.len()
@@ -766,7 +766,7 @@ mod tests {
 
         let folder = scratch("long");
         let markers = markers();
-        let repo = "/work/origin-os";
+        let repo = "/work/intuence";
         let mut failed = boot(&markers, repo);
         failed.logs = vec![("serial.log", text.clone())];
         let dir = keep(&folder, &failed, &prefixes(repo)).unwrap();
@@ -778,7 +778,7 @@ mod tests {
     fn a_dump_over_the_limit_is_left_out() {
         let folder = scratch("screen-limit");
         let markers = markers();
-        let repo = "/work/origin-os";
+        let repo = "/work/intuence";
         let mut failed = boot(&markers, repo);
         let mut ppm = b"P6\n1 1\n255\n".to_vec();
         ppm.resize(SCREEN_LIMIT + 1, 0);
@@ -808,7 +808,7 @@ mod tests {
             "axcyz\n"
         );
         // What `serial::clean` made of it: the path's prefixes, which no replacement catches.
-        let path = "/home/someone/origin-os/target/xtask/screen.ppm";
+        let path = "/home/someone/intuence/target/xtask/screen.ppm";
         let mut typed = b"(qemu) ".to_vec();
         for n in 1..=path.len() {
             typed.extend_from_slice(&path.as_bytes()[..n]);
@@ -816,7 +816,7 @@ mod tests {
             typed.extend(std::iter::repeat_n(*b"\x1b[D", n).flatten());
         }
         typed.extend_from_slice(b"\r\n");
-        let p = prefixes("/home/someone/origin-os");
+        let p = prefixes("/home/someone/intuence");
         assert!(p.apply(&serial::clean(&typed)).contains("/home/someon~"));
         assert_eq!(
             p.apply(&as_a_terminal_shows(&typed)),
@@ -829,12 +829,12 @@ mod tests {
     #[test]
     fn host_paths_are_replaced() {
         let p = Prefixes::new(
-            Path::new("/home/someone/origin-os/target/"),
-            Path::new("/home/someone/origin-os"),
+            Path::new("/home/someone/intuence/target/"),
+            Path::new("/home/someone/intuence"),
             Some(Path::new("/home/someone")),
         );
         assert_eq!(
-            p.apply("/home/someone/origin-os/target/xtask/a /home/someone/origin-os/b /home/someone/c /opt/d"),
+            p.apply("/home/someone/intuence/target/xtask/a /home/someone/intuence/b /home/someone/c /opt/d"),
             "<target>/xtask/a <repo>/b ~/c /opt/d"
         );
         let root = Prefixes::new(

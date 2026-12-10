@@ -50,7 +50,7 @@ use core::arch::asm;
 use core::fmt::Write;
 use core::ptr;
 use core::sync::atomic::{AtomicBool, Ordering, fence};
-use origin_boot_info::MemoryRegion;
+use intuence_boot_info::MemoryRegion;
 
 use crate::addr::{Iova, PhysAddr};
 use crate::amdvi;
@@ -426,7 +426,7 @@ fn report_range(com1: &mut dyn Write, r: &ReservedRange, devices: &str) {
     };
     let _ = writeln!(
         com1,
-        "origin-kernel: IOMMU: reserved memory {span} ({what}; {devices}): {outcome}"
+        "intuence-kernel: IOMMU: reserved memory {span} ({what}; {devices}): {outcome}"
     );
 }
 
@@ -864,7 +864,7 @@ fn bring_up_all(
     let failed = |com1: &mut dyn Write, why: &str| {
         let _ = writeln!(
             com1,
-            "origin-kernel: IOMMU: the firmware's IOMMU tables cannot be read ({why}): IOMMU failed"
+            "intuence-kernel: IOMMU: the firmware's IOMMU tables cannot be read ({why}): IOMMU failed"
         );
         Failed
     };
@@ -885,7 +885,7 @@ fn bring_up_all(
                 Ok(None) => {
                     let _ = writeln!(
                         com1,
-                        "origin-kernel: IOMMU: no DMAR or IVRS ({NOT_LISTED}): device DMA is not confined and interrupts are not remapped"
+                        "intuence-kernel: IOMMU: no DMAR or IVRS ({NOT_LISTED}): device DMA is not confined and interrupts are not remapped"
                     );
                     Absent
                 }
@@ -897,7 +897,7 @@ fn bring_up_all(
         Err(e) => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: IOMMU: the DMAR is invalid ({e:?}): IOMMU failed"
+                "intuence-kernel: IOMMU: the DMAR is invalid ({e:?}): IOMMU failed"
             );
             return Failed;
         }
@@ -905,7 +905,7 @@ fn bring_up_all(
     let units: Vec<_> = dmar.units().collect();
     let _ = writeln!(
         com1,
-        "origin-kernel: IOMMU: DMAR: host address width {} bits, interrupt remapping {}, x2APIC opt-out {}, DMA protection opt-in {}, DMA remapping opt-out {}; {} remapping unit(s), {} reserved memory region(s)",
+        "intuence-kernel: IOMMU: DMAR: host address width {} bits, interrupt remapping {}, x2APIC opt-out {}, DMA protection opt-in {}, DMA remapping opt-out {}; {} remapping unit(s), {} reserved memory region(s)",
         dmar.host_address_width,
         dmar.interrupt_remapping(),
         dmar.x2apic_opt_out(),
@@ -917,7 +917,7 @@ fn bring_up_all(
     if units.is_empty() || units.len() > MAX_UNITS {
         let _ = writeln!(
             com1,
-            "origin-kernel: IOMMU: {} remapping units (1-{MAX_UNITS} supported): IOMMU failed",
+            "intuence-kernel: IOMMU: {} remapping units (1-{MAX_UNITS} supported): IOMMU failed",
             units.len()
         );
         return Failed;
@@ -938,7 +938,7 @@ fn bring_up_all(
             .collect();
         let _ = write!(
             com1,
-            "origin-kernel: IOMMU: unit {i} at {:#x} (segment {}, {} KiB of registers): {}{} PCI scope(s)",
+            "intuence-kernel: IOMMU: unit {i} at {:#x} (segment {}, {} KiB of registers): {}{} PCI scope(s)",
             u.register_base,
             u.segment,
             u.register_pages * 4,
@@ -959,7 +959,7 @@ fn bring_up_all(
                 let e = b.unit.ecap;
                 let _ = writeln!(
                     com1,
-                    "origin-kernel: IOMMU: unit {i}: VT-d {}.{}; CAP {:#x}: {}-bit domain IDs, {}-level tables ({}-bit), {} fault record(s) at {:#x}, page-selective invalidation {}, drain reads/writes {}/{}, caching mode {}, write-buffer flush {}; ECAP {:#x}: queued invalidation {}, interrupt remapping {}, extended interrupt mode {}, coherent walks {}",
+                    "intuence-kernel: IOMMU: unit {i}: VT-d {}.{}; CAP {:#x}: {}-bit domain IDs, {}-level tables ({}-bit), {} fault record(s) at {:#x}, page-selective invalidation {}, drain reads/writes {}/{}, caching mode {}, write-buffer flush {}; ECAP {:#x}: queued invalidation {}, interrupt remapping {}, extended interrupt mode {}, coherent walks {}",
                     b.version.0,
                     b.version.1,
                     b.cap_raw,
@@ -982,7 +982,7 @@ fn bring_up_all(
                 let remapping = b.unit.irt.as_ref().map(|t| t.x2apic);
                 let _ = writeln!(
                     com1,
-                    "origin-kernel: IOMMU: unit {i}: queued invalidation on (256 descriptors); empty root table at {:#x}, context and IOTLB caches invalidated; {}; translation on (GSTS {:#x}){}: every device's DMA faults until its driver attaches it; {} stale fault(s) cleared",
+                    "intuence-kernel: IOMMU: unit {i}: queued invalidation on (256 descriptors); empty root table at {:#x}, context and IOTLB caches invalidated; {}; translation on (GSTS {:#x}){}: every device's DMA faults until its driver attaches it; {} stale fault(s) cleared",
                     b.unit.root.phys,
                     match remapping {
                         Some(true) =>
@@ -1008,7 +1008,7 @@ fn bring_up_all(
                 for u in &running {
                     u.shut_down();
                 }
-                let _ = writeln!(com1, "origin-kernel: IOMMU: unit {i}: {why}: IOMMU failed");
+                let _ = writeln!(com1, "intuence-kernel: IOMMU: unit {i}: {why}: IOMMU failed");
                 return Failed;
             }
         }

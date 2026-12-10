@@ -3,7 +3,7 @@
 //! This runs between `GetMemoryMap` and `ExitBootServices`, so it must not allocate: it
 //! writes into a caller-provided array.
 
-use origin_boot_info::{MemoryRegion, RegionKind};
+use intuence_boot_info::{MemoryRegion, RegionKind};
 
 /// Smallest `EFI_MEMORY_DESCRIPTOR` (§7.2); firmware may report a larger stride.
 pub const DESCRIPTOR_MIN_SIZE: usize = 40;
@@ -70,7 +70,7 @@ pub const fn kind_of(uefi_type: u32) -> RegionKind {
         15 => RegionKind::Unaccepted,
         // PalCode (13), the OEM and the OS types, and every type this loader does not know:
         // firmware memory the kernel never uses, and never one an RMRR or IVMD may name. Since
-        // ADR-0002 Amendment 7 no Origin loader allocates `0x8000_0002` or `0x8000_0003`, so a
+        // ADR-0002 Amendment 7 no Intuence Operating System loader allocates `0x8000_0002` or `0x8000_0003`, so a
         // descriptor of either is the firmware's, and is never boot info or a kernel stack: the
         // kernel takes its secret area only from boot info (TASKS item 133's ruling Q2).
         _ => RegionKind::FirmwareOther,
@@ -308,7 +308,7 @@ pub struct LoaderRegions {
     pub kernel: (u64, u64),
     /// The kernel stack's allocation: the guard page's base, and the stack's pages with the
     /// guard's. The page tables leave the first page of a kernel-stack region unmapped only when
-    /// the region starts at the guard (`origin_paging::layout`), so it is named from there.
+    /// the region starts at the guard (`intuence_paging::layout`), so it is named from there.
     pub stack: (u64, u64),
     /// The boot info: the header, the region and segment arrays, and the secret area.
     pub info: (u64, u64),
@@ -331,7 +331,7 @@ impl LoaderRegions {
     }
 
     /// The boot stack's guard page: the page the kernel-stack region starts at, which the page
-    /// tables are told to leave unmapped (`origin_paging::layout::Placement::stack_guard`), the
+    /// tables are told to leave unmapped (`intuence_paging::layout::Placement::stack_guard`), the
     /// loader's and the kernel's alike (TASKS item 133's review, R133-6).
     pub const fn stack_guard(&self) -> u64 {
         self.stack.0
@@ -528,7 +528,7 @@ mod tests {
             0x6FFF_FFFF, // the last below the OEM types
             0x7000_0000, // the OEM types
             0x7FFF_FFFF,
-            0x8000_0000, // the OS types, Origin's own two apart
+            0x8000_0000, // the OS types, the system's own two apart
             0x8000_0001,
             0x8000_0004,
             u32::MAX,
@@ -559,7 +559,7 @@ mod tests {
             assert_eq!(kind_of(t as u32), kind, "type {t}");
         }
         assert_eq!(kind_of(1), RegionKind::LoaderReclaimable); // LoaderCode, incl. the kernel image before carving
-        // ADR-0002 Amendment 7: no Origin loader allocates these any more, so they are the
+        // ADR-0002 Amendment 7: no Intuence Operating System loader allocates these any more, so they are the
         // firmware's (TASKS item 133's ruling Q2).
         assert_eq!(
             kind_of(memory_type::OS_BOOT_INFO),
@@ -701,7 +701,7 @@ mod tests {
             ]
         );
         // The kernel-stack region starts at the guard page, which is what makes the page tables
-        // leave that page unmapped (`origin_paging::layout`, its `stack_guard`), the loader's
+        // leave that page unmapped (`intuence_paging::layout`, its `stack_guard`), the loader's
         // tables and the kernel's alike (TASKS item 133's ruling Q3).
         let stack = out[..n]
             .iter()
@@ -803,11 +803,11 @@ mod tests {
                 RegionKind::FirmwareOther as u32
             ]
         );
-        let info = |seed| origin_boot_info::BootInfo {
-            magic: origin_boot_info::MAGIC,
-            version_major: origin_boot_info::VERSION.0,
-            version_minor: origin_boot_info::VERSION.1,
-            size: core::mem::size_of::<origin_boot_info::BootInfo>() as u32,
+        let info = |seed| intuence_boot_info::BootInfo {
+            magic: intuence_boot_info::MAGIC,
+            version_major: intuence_boot_info::VERSION.0,
+            version_minor: intuence_boot_info::VERSION.1,
+            size: core::mem::size_of::<intuence_boot_info::BootInfo>() as u32,
             regions: 0x1000,
             region_count: n as u64,
             kernel_base: 0x20_0000,
@@ -822,19 +822,19 @@ mod tests {
             direct_map_base: 0xFFFF_8000_0000_0000,
             kernel_virtual_base: 0xFFFF_FFFF_8000_0000,
             flags: 0,
-            framebuffer: origin_boot_info::Framebuffer::NONE,
+            framebuffer: intuence_boot_info::Framebuffer::NONE,
             boot_seed: seed,
-            early_uart: origin_boot_info::EarlyUart::NONE,
+            early_uart: intuence_boot_info::EarlyUart::NONE,
             cit_roots: 0,
             cit_root_count: 0,
         };
         assert_eq!(
-            origin_boot_info::boot_seed(&info(0x40_0100), 0x31_1000, &out[..n]),
+            intuence_boot_info::boot_seed(&info(0x40_0100), 0x31_1000, &out[..n]),
             None
         );
         let n = carve_loader_regions(&mut out, n, &AT).unwrap();
         assert_eq!(
-            origin_boot_info::boot_seed(&info(0x31_1800), 0x31_1000, &out[..n]),
+            intuence_boot_info::boot_seed(&info(0x31_1800), 0x31_1000, &out[..n]),
             Some(0x31_1800)
         );
     }
@@ -845,25 +845,25 @@ mod tests {
         // builds them, with the guard the loader passes: the guard page is not mapped, the stack's
         // pages and the boot info are, in the direct map.
         use core::sync::atomic::AtomicU64;
-        use origin_paging::layout::{self, Placement};
+        use intuence_paging::layout::{self, Placement};
         const DIRECT: u64 = 0xFFFF_8040_0000_0000;
         let mut out = [region(0, 0, RegionKind::Reserved); 12];
         let n = translate(&amendment_7_map(), 48, &mut out).unwrap();
         let n = carve_loader_regions(&mut out, n, &AT).unwrap();
-        let tables: Vec<origin_paging::Table> = (0..64)
+        let tables: Vec<intuence_paging::Table> = (0..64)
             .map(|_| core::array::from_fn(|_| AtomicU64::new(0)))
             .collect();
-        let mut mem = origin_paging::TablePool::new(&tables, 0x80_0000);
+        let mut mem = intuence_paging::TablePool::new(&tables, 0x80_0000);
         let at = Placement {
             direct_map_base: DIRECT,
             kernel_virtual_base: 0xFFFF_FFFF_8460_0000,
             kernel_physical_base: AT.kernel.0,
             stack_guard: AT.stack_guard(),
         };
-        let segments = [origin_boot_info::KernelSegment {
+        let segments = [intuence_boot_info::KernelSegment {
             rva: 0,
             pages: 4,
-            access: origin_boot_info::SEGMENT_READ,
+            access: intuence_boot_info::SEGMENT_READ,
             reserved: 0,
         }];
         let (space, _) = layout::build(&mut mem, &at, &out[..n], &segments).unwrap();

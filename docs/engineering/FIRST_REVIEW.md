@@ -63,7 +63,7 @@ In the gate's order, with the gate's own reason for each file:
 | `runtime/rt-mem/src/lib.rs` | the bodies of those five functions: `rep movsb`, `rep stosb` and the byte reads of a comparison, on raw pointers | 109 | 24 |
 | `runtime/rt-mem/src/tests.rs` | the host tests of those bodies, which are unsafe to call, against `core::ptr::copy`, and the direction flag read after a copy down | 136 | 10 |
 | `tests/kernel/first-program/src/faults.rs` | the proof's deliberate faults: a write to its own code, a jump into its own data and a write to its relocated read-only data | 27 | 4 |
-| `tests/kernel/pin-program/src/calls.rs` | each entry point of `origin.core` declared with six whole registers, so that the pin proof's scripts can pass a stub any register values, hostile ones among them | 54 | 3 |
+| `tests/kernel/pin-program/src/calls.rs` | each entry point of `system.core` declared with six whole registers, so that the pin proof's scripts can pass a stub any register values, hostile ones among them | 54 | 3 |
 | `tests/kernel/pin-program/src/raw.rs` | the pin proof's script and scratch memory at the kernel's fixed addresses; its entry, which reads RFLAGS first; and the two calls the pin must stop: its one `syscall` of its own, and a jump into a stub | 61 | 12 |
 | **Total** | | **478** | **79** |
 

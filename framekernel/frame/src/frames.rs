@@ -7,7 +7,7 @@
 //! memory the caller provides, so this module needs no `unsafe` and is tested on the host.
 #![forbid(unsafe_code)]
 
-use origin_boot_info::{MemoryRegion, RegionKind};
+use intuence_boot_info::{MemoryRegion, RegionKind};
 
 /// Frame size.
 pub const FRAME: u64 = 4096;
@@ -47,7 +47,7 @@ pub enum FrameError {
 pub const MAX_RESERVED: usize = 8;
 /// Most ranges [`FrameAllocator::reclaim_except`] keeps: an image and its page hashes for each
 /// entry the boot info may have.
-pub const MAX_KEPT: usize = 2 * origin_boot_info::MAX_CIT_ROOTS;
+pub const MAX_KEPT: usize = 2 * intuence_boot_info::MAX_CIT_ROOTS;
 
 /// End of the highest `Usable` region: the memory the bitmap must cover.
 pub fn usable_end(regions: &[MemoryRegion]) -> u64 {
@@ -821,7 +821,7 @@ mod tests {
 
     /// TASKS item 154: `reclaim`'s walk, a plain one over the regions that stops at the
     /// bitmap's end, against the form before it, from the same states. Over 20,000 drawn cases
-    /// (times `ORIGIN_MUTATION_SCALE`: [`crate::testing::cases`]), each a map of up to 4 sorted,
+    /// (times `INTUENCE_MUTATION_SCALE`: [`crate::testing::cases`]), each a map of up to 4 sorted,
     /// disjoint regions of six kind values (one past 31), up to 2 reserved ranges (some
     /// unaligned), and up to 4 reclaims of drawn kinds with frames handed out and given back
     /// before and between them, the two leave the same bitmap, free count and kinds taken over.

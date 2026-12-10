@@ -1,5 +1,5 @@
 //! Ed25519 signature verification (RFC 8032 §5.1, the pure variant; not Ed25519ph or
-//! Ed25519ctx), with the strict encoding checks ONBF §7.1 requires so that the host signer
+//! Ed25519ctx), with the strict encoding checks VNBF §7.1 requires so that the host signer
 //! and the OS verifier always agree.
 //!
 //! Strict semantics, checked in this order; the first failure is the result:
@@ -14,7 +14,7 @@
 //! accepted as A and as R. The cofactorless equation still gives them one deterministic
 //! verdict, and an honest signer never produces them.
 //!
-//! Variable time: verification handles public data only (ONBF §7.2).
+//! Variable time: verification handles public data only (VNBF §7.2).
 
 pub(crate) mod constants;
 pub(crate) mod field;

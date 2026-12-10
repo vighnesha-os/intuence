@@ -1,5 +1,5 @@
 [package]
-name = "origin-boot-info"
+name = "intuence-boot-info"
 description = "The boot-info structure the Origin boot loader hands the Framekernel (ADR-0002, Proposed)"
 edition.workspace = true
 license.workspace = true
@@ -7,8 +7,8 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
-origin-spcr.workspace = true
-origin-version.workspace = true
+intuence-spcr.workspace = true
+intuence-version.workspace = true
 
 [lints]
 workspace = true

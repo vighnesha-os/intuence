@@ -10,12 +10,12 @@
 //!   would rest on which constructor a later task picks.
 //! - **The framework's raw write into a process's page** (task S4-2; the review of 2026-11-13,
 //!   finding K1). `UserSpace::write_frame` writes through the kernel's direct map into any frame
-//!   a space maps, `origin.core`'s shared frames among them. The kernel's way in is
+//!   a space maps, `system.core`'s shared frames among them. The kernel's way in is
 //!   `Process::write_page`, which refuses those. Only the wrapper's file, and proofs that hold a
 //!   bare space and no process, may name `write_frame`, until a rule in the framework holds it
 //!   (TASKS item 51).
 //! - **The private call numbers in ring 3** (CLAUDE.md §42; ADR-0011 L3 and N13). A program
-//!   reaches the kernel through `origin.core`'s imports and names no call number. `origin_abi`
+//!   reaches the kernel through `system.core`'s imports and names no call number. `intuence_abi`
 //!   has a public `syscall` module of the numbers, for the kernel and for proofs. A ring-3 file
 //!   may name it only if it is listed here.
 //!
@@ -111,15 +111,15 @@ const PROOF_PROCESS_FILES: &[(&str, &str)] = &[
 const RAW_WRITE_FILES: &[(&str, &str)] = &[
     (
         "framekernel/src/process.rs",
-        "`Process::write_page`, the kernel's one way into a process's pages, calls it after refusing a frame of `origin.core`",
+        "`Process::write_page`, the kernel's one way into a process's pages, calls it after refusing a frame of `system.core`",
     ),
     (
         "framekernel/src/aspace.rs",
-        "the address-space proofs hold a bare `UserSpace` and no process, and write into a page while a thread of it runs; none of their spaces maps `origin.core`",
+        "the address-space proofs hold a bare `UserSpace` and no process, and write into a page while a thread of it runs; none of their spaces maps `system.core`",
     ),
 ];
 
-/// The ring-3 files that may name `origin_abi::syscall`, and why.
+/// The ring-3 files that may name `intuence_abi::syscall`, and why.
 const CALL_NUMBER_FILES: &[(&str, &str)] = &[(
     "tests/kernel/pin-program/src/calls.rs",
     "the pin proof's interpreter maps a script's call number to the import of that call; the numbers are this program's on purpose, and the proof's scripts are written in them",
@@ -361,12 +361,12 @@ fn names_raw_write(tokens: &[Token<'_>]) -> bool {
     })
 }
 
-/// Whether `tokens` name `origin_abi::syscall`: as a path, or among the items of a `use
-/// origin_abi::{…}` group at any depth.
+/// Whether `tokens` name `intuence_abi::syscall`: as a path, or among the items of a `use
+/// intuence_abi::{…}` group at any depth.
 fn names_call_numbers(tokens: &[Token<'_>]) -> bool {
     let colon = |t: Option<&Token<'_>>| t.is_some_and(|t| t.kind == Kind::Punct && t.text == ":");
     tokens.iter().enumerate().any(|(i, token)| {
-        if !token.is_ident("origin_abi") || !colon(tokens.get(i + 1)) || !colon(tokens.get(i + 2)) {
+        if !token.is_ident("intuence_abi") || !colon(tokens.get(i + 1)) || !colon(tokens.get(i + 2)) {
             return false;
         }
         match tokens.get(i + 3) {
@@ -456,7 +456,7 @@ pub(crate) fn gate() -> Result {
         names_proof_process,
     );
     found.extend(problems(
-        "`write_frame`, the framework's raw write into a page, which does not refuse `origin.core`'s frames (use `Process::write_page`)",
+        "`write_frame`, the framework's raw write into a page, which does not refuse `system.core`'s frames (use `Process::write_page`)",
         &kernel,
         RAW_WRITE_FILES,
         names_raw_write,
@@ -476,7 +476,7 @@ pub(crate) fn gate() -> Result {
         ));
     }
     found.extend(problems(
-        "`origin_abi::syscall`, the private call numbers (CLAUDE.md §42; ADR-0011 L3)",
+        "`intuence_abi::syscall`, the private call numbers (CLAUDE.md §42; ADR-0011 L3)",
         &ring3,
         CALL_NUMBER_FILES,
         names_call_numbers,

@@ -2,7 +2,7 @@
 //! K1). Scan code set 1, which an i8042 controller delivers once it translates (`src/i8042.rs`), is
 //! turned into key events: a physical key, and whether it went down or up. Each key names its usage
 //! on the HID keyboard and keypad page (page 0x07), which is what a program receives (ADR-0022 I3).
-//! Characters are not made here: the US layout is the library `origin-keys`, above the kernel.
+//! Characters are not made here: the US layout is the library `intuence-keys`, above the kernel.
 //!
 //! Pure and table-driven, and tested on the host; the kernel's i8042 driver feeds bytes in. The
 //! tables are authored here from two documents, read on 2026-12-07 and stated in the project's own

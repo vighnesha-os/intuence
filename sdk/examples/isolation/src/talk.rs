@@ -2,17 +2,17 @@
 
 use core::fmt::{self, Write};
 
-use origin_kernel_client::oidl_rt::{CallError, Handle};
-use origin_kernel_client::origin_kernel::Signals;
-use origin_kernel_client::origin_kernel::kernel::client;
-use origin_kernel_client::origin_kernel::kernel::server::ChannelReadError;
+use intuence_kernel_client::vidl_rt::{CallError, Handle};
+use intuence_kernel_client::system_kernel::Signals;
+use intuence_kernel_client::system_kernel::kernel::client;
+use intuence_kernel_client::system_kernel::kernel::server::ChannelReadError;
 
 /// How long a program waits for the other one: 5 seconds, in nanoseconds. A message that never
 /// comes is then reported, and nothing waits for ever.
 const PATIENCE: u64 = 5_000_000_000;
 
 /// The longest line the kernel takes from a program.
-const LONGEST: usize = origin_kernel_client::origin_kernel::DEBUG_WRITE_MAX as usize;
+const LONGEST: usize = intuence_kernel_client::system_kernel::DEBUG_WRITE_MAX as usize;
 
 /// Prints one line, as `println!` does elsewhere.
 macro_rules! say {

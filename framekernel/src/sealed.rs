@@ -1,4 +1,4 @@
-//! The first touch of a page of a sealed image (ADR-0005 K5 and K6; ONBF §8.2, "pages are verified
+//! The first touch of a page of a sealed image (ADR-0005 K5 and K6; VNBF §8.2, "pages are verified
 //! when filled"; TASKS item 244). The rules are here and tested on the host; the framework's
 //! `sealedpage` has those of what a touch can race with.
 //!
@@ -32,7 +32,7 @@ use core::fmt::Write as _;
 use core::sync::atomic::{AtomicU64, Ordering};
 
 #[cfg(target_os = "none")]
-use origin_frame::userspace::{Entered, UserSpace};
+use intuence_frame::userspace::{Entered, UserSpace};
 
 /// The vector of a page fault.
 pub const PAGE_FAULT: u64 = 14;
@@ -168,7 +168,7 @@ pub(crate) fn serve(space: &UserSpace, addr: u64, touch: Touch) -> Served {
                 let mut line = crate::console::Console::new();
                 let _ = writeln!(
                     line,
-                    "origin-kernel: code integrity: {damaged}: it is not mapped, and each thread that touches it ends"
+                    "intuence-kernel: code integrity: {damaged}: it is not mapped, and each thread that touches it ends"
                 );
             }
             return Served::Damaged(damaged);

@@ -329,7 +329,7 @@ fn the_count_saturates() {
     assert_eq!(d.unknown(), u32::MAX);
 }
 
-/// Bytes through the decoder and the US layout above the kernel (`origin-keys`), as a program would
+/// Bytes through the decoder and the US layout above the kernel (`intuence-keys`), as a program would
 /// type them: the layout's own tests are in its crate, and these are its tests from before it
 /// moved, kept from end to end.
 fn typed(bytes: &[u8]) -> String {
@@ -348,7 +348,7 @@ fn typed(bytes: &[u8]) -> String {
         } else if e.pressed {
             if e.key == Key::CapsLock {
                 caps_lock = !caps_lock;
-            } else if let Some(c) = origin_keys::to_char(u, modifiers, caps_lock) {
+            } else if let Some(c) = intuence_keys::to_char(u, modifiers, caps_lock) {
                 out.push(c);
             }
         }

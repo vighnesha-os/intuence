@@ -424,7 +424,7 @@ set -- "$@" \
     -drive if=pflash,format=raw,file=run/firmware-variables.fd \
     -device intel-iommu,intremap=on,eim=on \
     -drive if=none,id=nvme0,format=raw,file=run/test-disk.img \
-    -device nvme,serial=ORIGIN0001,drive=nvme0 \
+    -device nvme,serial=INTUENCE0001,drive=nvme0 \
     -netdev user,id=net0,restrict=on,tftp=net \
     -device virtio-net-pci,netdev=net0,mac=52:54:00:aa:bb:cc,disable-legacy=on,iommu_platform=on \
     -drive if=none,id=boot,format=raw,readonly=on,file=fat:boot \
@@ -433,7 +433,7 @@ set -- "$@" \
     -device virtio-tablet-pci,disable-legacy=on \
     -display $display$pointer$size \
     -monitor none \
-    -serial file:arnava-log.txt
+    -serial file:intuence-log.txt
 "#;
         assert!(script.contains(expected), "{script}");
     }
@@ -461,7 +461,7 @@ set machine=^
  -drive if=pflash,format=raw,file=run/firmware-variables.fd ^
  -device intel-iommu,intremap=on,eim=on ^
  -drive if=none,id=nvme0,format=raw,file=run/test-disk.img ^
- -device nvme,serial=ORIGIN0001,drive=nvme0 ^
+ -device nvme,serial=INTUENCE0001,drive=nvme0 ^
  -netdev user,id=net0,restrict=on,tftp=net ^
  -device virtio-net-pci,netdev=net0,mac=52:54:00:aa:bb:cc,disable-legacy=on,iommu_platform=on ^
  -drive if=none,id=boot,format=raw,readonly=on,file=fat:boot ^
@@ -571,10 +571,10 @@ goto stopped
     fn a_late_timer_is_told_of_behind_the_result() {
         let windows = text("start.cmd").replace("\r\n", "\n");
         let order = [
-            "/c:\"The parts: \" arnava-log.txt",
+            "/c:\"The parts: \" intuence-log.txt",
             "if defined parts echo   Did not work, or was not tested: %parts:~11%\n",
             "if not defined result goto told\nif \"%result:*as expected.=%\"==\"\" goto late\nif not \"%result:~12%\"==\"All passed.\" goto told\n:late\n",
-            "/l /c:\"came late\" arnava-log.txt >nul 2>nul && echo   Your computer ",
+            "/l /c:\"came late\" intuence-log.txt >nul 2>nul && echo   Your computer ",
             "\n:told\necho The full record is in ",
         ];
         let mut rest = windows.as_str();
@@ -594,7 +594,7 @@ goto stopped
         let windows = text("start.cmd").replace("\r\n", "\n");
         let order = [
             "if defined parts echo   Did not work, or was not tested: %parts:~11%\n",
-            "/c:\"kernel: not measured: \" arnava-log.txt",
+            "/c:\"kernel: not measured: \" intuence-log.txt",
             "if not defined unmeasured goto measured\necho   NOT MEASURED: %unmeasured:~22%\necho(    It was not measured.\necho(    Try it's 100%% again.\n:measured\n",
             "if not defined result goto told\n",
         ];
@@ -618,13 +618,13 @@ goto stopped
     /// ended early, read from the record only where it ended early (TASKS item 269).
     #[test]
     fn a_refused_timer_has_rows_of_its_own_in_both_files() {
-        let rows = "It ended before The System had finished. Its record, arnava-log.txt, says \"the timer is wrong\".\n\
+        let rows = "It ended before The System had finished. Its record, intuence-log.txt, says \"the timer is wrong\".\n\
             That can happen when your computer is slow or has too much else to do.\n\
             Close other programs and try again: each start is a new one.\n\
-            If it happens again, please keep arnava-log.txt and report it. START-HERE.txt says how.";
+            If it happens again, please keep intuence-log.txt and report it. START-HERE.txt says how.";
         let windows = text("start.cmd").replace("\r\n", "\n");
         let order = [
-            "\n:early\n\"%system%\\findstr.exe\" /l /c:\": the timer is wrong\" arnava-log.txt >nul 2>nul && goto refused_timer\necho(\necho It ended before The System had finished.\necho Did it end by itself",
+            "\n:early\n\"%system%\\findstr.exe\" /l /c:\": the timer is wrong\" intuence-log.txt >nul 2>nul && goto refused_timer\necho(\necho It ended before The System had finished.\necho Did it end by itself",
             "\n:refused_timer\necho(\n",
         ];
         let mut rest = windows.as_str();

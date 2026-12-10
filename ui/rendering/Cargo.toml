@@ -1,6 +1,6 @@
 [package]
-name = "origin-rendering"
-description = "ORIGINS UI's 2D software renderer (no_std, no alloc, safe), shared by the Framekernel's rasterizer proof and the UI (ADR-0021 G5)"
+name = "intuence-rendering"
+description = "Intuence UI's 2D software renderer (no_std, no alloc, safe), shared by the Framekernel's rasterizer proof and the UI (ADR-0021 G5)"
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true

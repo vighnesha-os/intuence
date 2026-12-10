@@ -1,9 +1,9 @@
 //! **TEST ONLY, never shipped.** `efi_main` of the application that gives the boot test
 //! firmware tables with reserved memory (TASKS item 40; the library's documentation says why
-//! and what). It runs as `\EFI\BOOT\BOOTX64.EFI`, before Origin's loader:
+//! and what). It runs as `\EFI\BOOT\BOOTX64.EFI`, before the system's loader:
 //!
-//! 1. reads `\EFI\ORIGIN\RESERVED.CFG` (the regions, from `cargo xtask`) and
-//!    `\EFI\ORIGIN\LOADER.EFI` (the unchanged test loader) from its own volume;
+//! 1. reads `\EFI\INTUENCE\RESERVED.CFG` (the regions, from `cargo xtask`) and
+//!    `\EFI\INTUENCE\LOADER.EFI` (the unchanged test loader) from its own volume;
 //! 2. allocates each region: reserved pages (filled with [`fill_byte`], or with another page's
 //!    fill), loader-data pages (RAM the kernel will own, which it must refuse), a fixed
 //!    address, or the pages of the table copy itself;
@@ -35,15 +35,15 @@ use core::ffi::c_void;
 use core::fmt::Write;
 use core::ptr;
 
-use origin_boot_uefi::console::ConOut;
-use origin_boot_uefi::protocols::BOOT_SERVICES_SIGNATURE;
-use origin_boot_uefi::protocols::{
+use intuence_boot_uefi::console::ConOut;
+use intuence_boot_uefi::protocols::BOOT_SERVICES_SIGNATURE;
+use intuence_boot_uefi::protocols::{
     ACPI_20_TABLE, BootServices, ConfigurationTable, FILE_INFO, FILE_INFO_FILE_SIZE_OFFSET,
     FILE_MODE_READ, FileProtocol, Guid, LOADED_IMAGE_PROTOCOL, LoadedImageProtocol,
     SIMPLE_FILE_SYSTEM_PROTOCOL, SimpleFileSystemProtocol,
 };
-use origin_boot_uefi::uefi::{Handle, Status, SystemTable};
-use origin_test_reserved_memory::{
+use intuence_boot_uefi::uefi::{Handle, Status, SystemTable};
+use intuence_test_reserved_memory::{
     FBPT_LEN, FPDT_LEN, MAX_REGIONS, PAGE, Placement, RSDP_LEN, Region, S3PT_LEN, STRUCTURE, Shape,
     Table, decode, facs_by_32_bit_field, facs_fields, fbpt, fill_byte, fpdt, grow, names_an_xsdt,
     rsdp_naming, rsdt_entries, rsdt_set, s3pt, structure, xsdt_entries, xsdt_set,
@@ -105,7 +105,7 @@ pub unsafe extern "efiapi" fn efi_main(image: Handle, system_table: *const Syste
     match run(image, st, &mut out) {
         Ok(status) => status,
         Err((status, why)) => {
-            let _ = writeln!(out, "origin-test-reserved: {why}: {status:?}");
+            let _ = writeln!(out, "intuence-test-reserved: {why}: {status:?}");
             status
         }
     }
@@ -132,8 +132,8 @@ fn run(image: Handle, st: &SystemTable, out: &mut ConOut) -> Result<Status, Fail
     // SAFETY: `HandleProtocol` returned this image's live loaded-image protocol.
     let device = unsafe { (*loaded).device_handle };
     let root = open_volume(bs, device)?;
-    let config = read_file(bs, root, "\\EFI\\ORIGIN\\RESERVED.CFG")?;
-    let loader = read_file(bs, root, "\\EFI\\ORIGIN\\LOADER.EFI")?;
+    let config = read_file(bs, root, "\\EFI\\INTUENCE\\RESERVED.CFG")?;
+    let loader = read_file(bs, root, "\\EFI\\INTUENCE\\LOADER.EFI")?;
     let mut regions = [Region {
         table: Table::Dmar,
         ivmd_kind: 0,
@@ -149,7 +149,7 @@ fn run(image: Handle, st: &SystemTable, out: &mut ConOut) -> Result<Status, Fail
     if count != 0 {
         let _ = writeln!(
             out,
-            "origin-test-reserved: TEST ONLY: planting reserved memory in the firmware's tables"
+            "intuence-test-reserved: TEST ONLY: planting reserved memory in the firmware's tables"
         );
     }
     let rsdp = rsdp_address(st)?;
@@ -325,13 +325,13 @@ fn plant(
             Table::Dmar => {
                 let _ = writeln!(
                     out,
-                    "origin-test-reserved: RMRR {base:#x}-{last:#x} ({what}) for {bus:02x}:{dev:02x}.{fun}"
+                    "intuence-test-reserved: RMRR {base:#x}-{last:#x} ({what}) for {bus:02x}:{dev:02x}.{fun}"
                 );
             }
             Table::Ivrs => {
                 let _ = writeln!(
                     out,
-                    "origin-test-reserved: IVMD type {:#x} flags {:#06b} {base:#x}-{last:#x} ({what}) for DeviceID {:#06x}",
+                    "intuence-test-reserved: IVMD type {:#x} flags {:#06b} {base:#x}-{last:#x} ({what}) for DeviceID {:#06x}",
                     r.ivmd_kind, r.flags, r.device
                 );
             }
@@ -346,7 +346,7 @@ fn plant(
     xsdt_set(xsdt, index, new).ok_or((Status::LOAD_ERROR, "the XSDT cannot be changed"))?;
     let _ = writeln!(
         out,
-        "origin-test-reserved: the XSDT now names {} at {new:#x} ({new_len} bytes) in place of the firmware's at {addr:#x}",
+        "intuence-test-reserved: the XSDT now names {} at {new:#x} ({new_len} bytes) in place of the firmware's at {addr:#x}",
         core::str::from_utf8(sig).unwrap_or("the table")
     );
     Ok(())
@@ -368,7 +368,7 @@ fn shape_tables(
     let only_spcr = shape.spcr_in_ram && !(shape.acpi_nvs || shape.facs_32 || shape.fpdt);
     let _ = writeln!(
         out,
-        "origin-test-reserved: TEST ONLY: shaping the firmware's tables {}",
+        "intuence-test-reserved: TEST ONLY: shaping the firmware's tables {}",
         if only_spcr {
             "with the SPCR in RAM the kernel owns"
         } else {
@@ -381,7 +381,7 @@ fn shape_tables(
         let last = base + pages as u64 * PAGE - 1;
         let _ = writeln!(
             out,
-            "origin-test-reserved: reserved {base:#x}-{last:#x} ({pages} pages) at the top of the RAM"
+            "intuence-test-reserved: reserved {base:#x}-{last:#x} ({pages} pages) at the top of the RAM"
         );
     }
     let mut fadt_copy = None;
@@ -390,7 +390,7 @@ fn shape_tables(
         if let Some((legacy, x)) = facs_fields(old) {
             let _ = writeln!(
                 out,
-                "origin-test-reserved: the firmware's FADT names the FACS by FIRMWARE_CTRL {legacy:#x} and X_FIRMWARE_CTRL {x:#x}"
+                "intuence-test-reserved: the firmware's FADT names the FACS by FIRMWARE_CTRL {legacy:#x} and X_FIRMWARE_CTRL {x:#x}"
             );
         }
         let new = allocate(bs, ACPI_RECLAIM, old.len().div_ceil(PAGE as usize))?;
@@ -404,7 +404,7 @@ fn shape_tables(
         fadt_copy = Some((addr, new));
         let _ = writeln!(
             out,
-            "origin-test-reserved: the XSDT now names FACP at {new:#x} in place of the firmware's at {addr:#x}: the FACS at {facs:#x} by FIRMWARE_CTRL alone"
+            "intuence-test-reserved: the XSDT now names FACP at {new:#x} in place of the firmware's at {addr:#x}: the FACS at {facs:#x} by FIRMWARE_CTRL alone"
         );
     }
     if shape.spcr_in_ram {
@@ -418,7 +418,7 @@ fn shape_tables(
         xsdt_set(xsdt, index, new).ok_or((Status::LOAD_ERROR, "the XSDT cannot be changed"))?;
         let _ = writeln!(
             out,
-            "origin-test-reserved: the XSDT now names SPCR at {new:#x} (loader data, RAM the kernel owns) in place of the firmware's at {addr:#x}"
+            "intuence-test-reserved: the XSDT now names SPCR at {new:#x} (loader data, RAM the kernel owns) in place of the firmware's at {addr:#x}"
         );
     }
     let mut appended = None;
@@ -435,7 +435,7 @@ fn shape_tables(
         unsafe { physical_mut(fpdt_at, FPDT_LEN) }.copy_from_slice(&fpdt(fbpt_at, s3pt_at));
         let _ = writeln!(
             out,
-            "origin-test-reserved: FPDT at {fpdt_at:#x}, its FBPT at {fbpt_at:#x} and S3PT at {s3pt_at:#x} in reserved pages"
+            "intuence-test-reserved: FPDT at {fpdt_at:#x}, its FBPT at {fbpt_at:#x} and S3PT at {s3pt_at:#x} in reserved pages"
         );
         appended = Some(fpdt_at);
     }
@@ -463,7 +463,7 @@ fn shape_tables(
     }
     let _ = writeln!(
         out,
-        "origin-test-reserved: the XSDT is copied to {new_xsdt:#x} ({name}), {new_len} bytes"
+        "intuence-test-reserved: the XSDT is copied to {new_xsdt:#x} ({name}), {new_len} bytes"
     );
     // SAFETY: the RSDP the firmware published, 36 bytes (`xsdt_at` checked it names an XSDT).
     let old_rsdp = unsafe { physical(rsdp, RSDP_LEN) };
@@ -483,7 +483,7 @@ fn shape_tables(
         install_configuration_table(bs, &ACPI_20_TABLE, at)?;
         let _ = writeln!(
             out,
-            "origin-test-reserved: the RSDP is copied to {at:#x} ({name}), and the configuration table names it"
+            "intuence-test-reserved: the RSDP is copied to {at:#x} ({name}), and the configuration table names it"
         );
     } else {
         // SAFETY: the firmware's RSDP, 36 bytes of identity-mapped memory this application
@@ -491,7 +491,7 @@ fn shape_tables(
         unsafe { physical_mut(rsdp, RSDP_LEN) }.copy_from_slice(&new_rsdp);
         let _ = writeln!(
             out,
-            "origin-test-reserved: the RSDP at {rsdp:#x} now names it"
+            "intuence-test-reserved: the RSDP at {rsdp:#x} now names it"
         );
     }
     Ok(())
@@ -545,7 +545,7 @@ fn rsdt_copy(
     }
     let _ = writeln!(
         out,
-        "origin-test-reserved: the RSDT is copied to {new:#x} ({name}), {new_len} bytes"
+        "intuence-test-reserved: the RSDT is copied to {new:#x} ({name}), {new_len} bytes"
     );
     below_4g(new)
 }
@@ -753,7 +753,7 @@ fn read_file(
 }
 
 /// Loads `loader` from memory and starts it with `device` as the volume it was loaded from,
-/// where it finds `\EFI\ORIGIN\KERNEL.ONBF`. Returns only if it does.
+/// where it finds `\EFI\INTUENCE\KERNEL.VNBF`. Returns only if it does.
 fn start_loader(
     bs: &BootServices,
     out: &mut ConOut,
@@ -791,7 +791,7 @@ fn start_loader(
     // SAFETY: the loader's live loaded-image protocol, before it runs: it reads its volume
     // from this field.
     unsafe { (*loaded).device_handle = device };
-    let _ = writeln!(out, "origin-test-reserved: starting the loader");
+    let _ = writeln!(out, "intuence-test-reserved: starting the loader");
     // SAFETY: valid `StartImage` on the image just loaded; no exit data is asked for.
     let status = unsafe { start(child, ptr::null_mut(), ptr::null_mut()) };
     Ok(status)

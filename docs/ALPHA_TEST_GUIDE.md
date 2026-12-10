@@ -94,14 +94,14 @@ If something is missing, the start file says what it is and does not start the s
 
 **How long it takes:** half a minute to a minute on the Mac where it was measured, with an Apple M1 Max. A slower computer needs longer.
 
-This build still shows the project's earlier names: Arnava OS on its pages and in the name of its log file, and Origin OS in the technical lines, the full record and the report form. They are the same system.
+This build still shows the project's earlier names: Intuence Operating System on its pages and in the name of its log file, and Intuence Operating System in the technical lines, the full record and the report form. They are the same system.
 
 ### If it does not get that far
 
 - **Small technical lines take the page's place, and stay.** Then it could not go on.
 - **No new dot comes for 2 minutes.** Then it is stuck. This figure comes from the same Mac.
 
-In both cases close the window, copy `arnava-log.txt` to another folder, and [report it](#report-a-fault). Then you can start it again: each start is a new try.
+In both cases close the window, copy `intuence-log.txt` to another folder, and [report it](#report-a-fault). Then you can start it again: each start is a new try.
 
 ### Is a FAILED line normal?
 
@@ -138,7 +138,7 @@ Please report it if:
 - a page was cut off or could not be read;
 - a step on this page did not work, or you did not understand it.
 
-**Keep the file `arnava-log.txt`.** It is in the folder you unpacked, and says how far the start came. The next start renames it to `arnava-log-before.txt`, and the one after that replaces it. So copy it to another folder before you try again.
+**Keep the file `intuence-log.txt`.** It is in the folder you unpacked, and says how far the start came. The next start renames it to `intuence-log-before.txt`, and the one after that replaces it. So copy it to another folder before you try again.
 
 **What is in it:** what the system said while it started, the date and time, and which processor it was given. On Linux that can be your computer's own: its maker, its model numbers and its speed. Its network addresses are QEMU's own, and can stay. It should hold no name and no file of yours. Please look through it before you send it, because **a report is public.**
 
@@ -147,7 +147,7 @@ Please report it if:
 | Field | What to write |
 |---|---|
 | Title | A few words after "Bug:" |
-| What happened | What you saw, and what you expected. **Then drag `arnava-log.txt` into this field** |
+| What happened | What you saw, and what you expected. **Then drag `intuence-log.txt` into this field** |
 | How to reproduce it | "Double-click", or "sh start.sh". Leave out the folders before the file's name: they can hold your own name |
 | Source revision | The long number after "commit" in the second line of `MANIFEST.txt` |
 | Where it ran | "QEMU, software processor (TCG)" on a Mac and on Windows. On Linux, the line "Processor:" in the terminal says which: KVM or software |

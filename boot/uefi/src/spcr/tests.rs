@@ -2,8 +2,8 @@
 //! good, short, mis-summed, without an SPCR, with a memory-mapped SPCR and with a refused one.
 //! The boot scenarios prove the path on QEMU's tables and on the rented board's shapes.
 
-use origin_boot_info::{EARLY_UART_BAUD, EarlyUart, MemoryRegion, RegionKind};
-use origin_spcr::SpcrError;
+use intuence_boot_info::{EARLY_UART_BAUD, EarlyUart, MemoryRegion, RegionKind};
+use intuence_spcr::SpcrError;
 
 use super::{
     Found, HeaderFault, MAX_SPCR_LENGTH, MAX_XSDT_LENGTH, Missing, Refused, RsdpError, XsdtError,
@@ -58,7 +58,7 @@ fn seal(t: &mut [u8], at: usize) {
 fn rsdp(xsdt: u64) -> Vec<u8> {
     let mut r = vec![0u8; 36];
     r[..8].copy_from_slice(b"RSD PTR ");
-    r[9..15].copy_from_slice(b"ORIGIN");
+    r[9..15].copy_from_slice(b"TSTOEM");
     r[15] = 2;
     r[20..24].copy_from_slice(&36u32.to_le_bytes());
     r[24..32].copy_from_slice(&xsdt.to_le_bytes());
@@ -79,7 +79,7 @@ fn table(signature: &[u8; 4], body: &[u8]) -> Vec<u8> {
     let mut t = vec![0u8; 36];
     t[..4].copy_from_slice(signature);
     t[8] = 1;
-    t[10..16].copy_from_slice(b"ORIGIN");
+    t[10..16].copy_from_slice(b"TSTOEM");
     t.extend_from_slice(body);
     let len = t.len() as u32;
     t[4..8].copy_from_slice(&len.to_le_bytes());
@@ -98,7 +98,7 @@ fn spcr() -> Vec<u8> {
     t[..4].copy_from_slice(b"SPCR");
     t[4..8].copy_from_slice(&80u32.to_le_bytes());
     t[8] = 2;
-    t[10..16].copy_from_slice(b"ORIGIN");
+    t[10..16].copy_from_slice(b"TSTOEM");
     t[40..52].copy_from_slice(&[1, 8, 0, 1, 0xF8, 0x02, 0, 0, 0, 0, 0, 0]);
     t[58] = 7;
     t[60] = 1;

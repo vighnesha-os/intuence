@@ -42,7 +42,7 @@ const SMP: &str = "framekernel/frame/src/smp.rs";
 /// The kernel's VERW.
 const VERW: &str = "verw word ptr [rip + {selector}]";
 /// The park loop's VERW.
-const VERW_PARK: &str = "verw origin_ap_trampoline_selector(%rip)";
+const VERW_PARK: &str = "verw intuence_ap_trampoline_selector(%rip)";
 /// The word's test.
 const TEST: &str = "cmp byte ptr [rip + {tsa}], 0";
 /// How the trap exit ends, from the word's test on, after its registers are restored.
@@ -505,10 +505,10 @@ global_asm!(
     "callq *%rax",
     "1:",
     "cli",
-    "verw origin_ap_trampoline_selector(%rip)",
+    "verw intuence_ap_trampoline_selector(%rip)",
     "hlt",
     "jmp 1b",
-    "origin_ap_trampoline_selector:",
+    "intuence_ap_trampoline_selector:",
     ".word {kernel_data}",
     kernel_data = const crate::descriptors::KERNEL_DATA,
     options(att_syntax),
@@ -720,7 +720,7 @@ global_asm!(
         assert_ne!(sti_first, EXIT_GOOD);
         fails(&sti_first, PARK_GOOD, "", "right before its HLT");
         // A park loop without its VERW.
-        let park = PARK_GOOD.replacen("    \"verw origin_ap_trampoline_selector(%rip)\",\n", "", 1);
+        let park = PARK_GOOD.replacen("    \"verw intuence_ap_trampoline_selector(%rip)\",\n", "", 1);
         fails(EXIT_GOOD, &park, "", "the park loop must halt once");
         // A HLT anywhere else.
         fails(
@@ -764,7 +764,7 @@ global_asm!(
         fails(
             EXIT_GOOD,
             PARK_GOOD,
-            "fn f() { unsafe { asm!(\"verw origin_ap_trampoline_selector(%rip)\") } }",
+            "fn f() { unsafe { asm!(\"verw intuence_ap_trampoline_selector(%rip)\") } }",
             "a VERW must be",
         );
     }

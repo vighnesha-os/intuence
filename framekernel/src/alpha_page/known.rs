@@ -27,7 +27,7 @@
 //! through, and nothing is recorded. Under KVM the pages would call that failure expected.
 #![forbid(unsafe_code)]
 
-use origin_frame::speculation::{Lack, Plan};
+use intuence_frame::speculation::{Lack, Plan};
 
 use crate::bootproof::{Proof, Tally};
 
@@ -84,7 +84,7 @@ pub enum Controls {
     /// None is offered.
     None,
     /// All of them but VERW_CLEAR, on AMD's family 1AH or later: only AMD's family 19H and later are open to TSA
-    /// (`origin_frame::speculation::Tsa`), and family 19H is the next one. An update of the computer's firmware may
+    /// (`intuence_frame::speculation::Tsa`), and family 19H is the next one. An update of the computer's firmware may
     /// add it (ADR-0017 Amendment 3).
     AllButVerwClear,
     /// All of them but VERW_CLEAR, on AMD's family 19H, which never reports it whatever the update.
@@ -270,7 +270,7 @@ impl Known {
 
 #[cfg(test)]
 mod tests {
-    use origin_frame::speculation::Reported;
+    use intuence_frame::speculation::Reported;
 
     use super::*;
 

@@ -2,7 +2,7 @@
 //! searches, nearest first, with each group's move period and whether its processors share a
 //! last-level cache; and the choice among the threads a pull may take.
 //!
-//! Pure: built once from the scheduling domains (`origin_frame::domains`), no `unsafe`, tested on
+//! Pure: built once from the scheduling domains (`intuence_frame::domains`), no `unsafe`, tested on
 //! the host. `sched`'s idle pull, idle kick and periodic pull read it.
 //!
 //! # Levels
@@ -53,8 +53,8 @@
 
 use alloc::vec::Vec;
 
-use origin_frame::domains::{Kind, Tree};
-use origin_frame::sync::balance::Load;
+use intuence_frame::domains::{Kind, Tree};
+use intuence_frame::sync::balance::Load;
 
 /// The cache-hot window H, in microseconds (ADR-0020 S10: "H starts at 1 ms", a hypothesis).
 pub const HOT_MICROS: u64 = 1000;
@@ -223,7 +223,7 @@ impl Plan {
         self.near.get(cpu)?.get(level).copied()
     }
 
-    /// Processor `cpu`'s groups, narrowest first: what `origin_sync::balance`'s searches take.
+    /// Processor `cpu`'s groups, narrowest first: what `intuence_sync::balance`'s searches take.
     pub fn levels(&self, cpu: usize) -> Vec<&[u32]> {
         self.near
             .get(cpu)
@@ -405,7 +405,7 @@ pub fn idle_stale(word: Load, now: Load) -> bool {
     word.has_surplus() && !now.has_surplus()
 }
 
-/// What a queue publishes of its waiting threads (`origin_sync::balance::Load`), from the slots
+/// What a queue publishes of its waiting threads (`intuence_sync::balance::Load`), from the slots
 /// that wait (`waiting`, a bit a slot), those its processor judged not cache-hot (`cold`, as
 /// `RunQueue::cold` gives them) and each slot's weight: the lightest weight among the waiting
 /// threads judged cold, 0 when none is, and whether one is, `cold & waiting != 0` (the
@@ -928,7 +928,7 @@ mod tests {
     /// processor 7, beside it and worth a look, is never looked at.
     #[test]
     fn a_second_stale_source_at_a_narrower_level_keeps_a_wider_source_from_being_looked_at() {
-        use origin_frame::sync::balance::{Element, Masks, Victim, busiest};
+        use intuence_frame::sync::balance::{Element, Masks, Victim, busiest};
         let elements: Vec<Element> = (0..8).map(|_| Element::new()).collect();
         let masks = Masks::new(8).unwrap();
         let thread = 1024;
@@ -977,7 +977,7 @@ mod tests {
     /// at its level, passed over, sends the look to a wider due level, or to none.
     #[test]
     fn the_only_source_worth_a_look_passed_over_sends_the_look_wider_or_nowhere() {
-        use origin_frame::sync::balance::{Element, Masks, Victim, busiest};
+        use intuence_frame::sync::balance::{Element, Masks, Victim, busiest};
         let elements: Vec<Element> = (0..8).map(|_| Element::new()).collect();
         let masks = Masks::new(8).unwrap();
         let thread = 1024;

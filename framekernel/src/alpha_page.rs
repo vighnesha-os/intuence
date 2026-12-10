@@ -12,7 +12,7 @@
 
 use core::fmt::{self, Write};
 
-use origin_version::{BUILD, PUBLIC_NAME, VERSION};
+use intuence_version::{BUILD, PUBLIC_NAME, VERSION};
 
 use crate::bootproof::{Consequence, NOT_CHECKED, NOT_MEASURED, Proof, Tally};
 
@@ -28,7 +28,7 @@ pub const ROWS: usize = 25;
 pub const PICTURE_SECONDS: u64 = 8;
 
 /// The full record's file, in the folder a tester unpacked: the launcher has QEMU write it.
-pub const LOG_FILE: &str = "arnava-log.txt";
+pub const LOG_FILE: &str = "intuence-log.txt";
 
 /// The limits, with the requirement rows they rest on.
 pub const LIMITS: &str = include_str!("alpha_limits.txt");
@@ -413,7 +413,7 @@ const NOT_RUN: &str = "Not run, because an earlier check failed.";
 /// words): the kernel sent nothing after the first DHCP offer, and the check was not counted as passed.
 const NOT_QEMUS_NETWORK: &str = "Not checked. Not QEMU's own network, so it sent nothing more.";
 const WENT_ON_WITHOUT: &str = "FAILED. <name> went on without it.";
-const SHOWED_WRONG: &str = "FAILED. It did not show what it should. <name> went on.";
+const SHOWED_WRONG: &str = "FAILED. It did not show what it should. The system went on.";
 
 /// What `proof` came to: its text if it passed, `failed`, or that it did not run.
 fn answer(tally: Tally, proof: Proof, worked: &'static str, failed: &'static str) -> &'static str {
@@ -502,7 +502,7 @@ not fully protected from each other.";
 
 /// The same, on AMD's family 1AH or later with every guard but VERW_CLEAR and no hypervisor
 /// ([`Controls::AllButVerwClear`]): the processor does not report it, and an update of the computer's firmware may
-/// add it. The rows name firmware alone, since Arnava loads no microcode itself (ADR-0017 Amendment 3, condition F;
+/// add it. The rows name firmware alone, since the system loads no microcode itself (ADR-0017 Amendment 3, condition F;
 /// the Founder session's words under owner item 472, 2026-12-07).
 const SPECULATION_1AH: &str = "\
 These guards keep one program from learning another's secrets by timing.
@@ -640,15 +640,15 @@ fn failures(
 }
 
 /// How the record's line begins that has the last page's result ([`write_recorded`]).
-pub const RECORDED: &str = "origin-kernel: alpha: RESULT: ";
+pub const RECORDED: &str = "intuence-kernel: alpha: RESULT: ";
 
 /// How the record's line begins that names each part of the machine that did not work or was not tested: the disk, the
 /// network, the picture and [`Others`]. The record has it only if there is one ([`write_recorded`]).
-pub const RECORDED_PARTS: &str = "origin-kernel: alpha: did not work, or was not tested: ";
+pub const RECORDED_PARTS: &str = "intuence-kernel: alpha: did not work, or was not tested: ";
 
 /// How the record's line begins that names each check that could not be measured (TASKS item 278). The record has it
 /// only if there is one ([`write_recorded`]).
-pub const RECORDED_UNMEASURED: &str = "origin-kernel: alpha: not measured: ";
+pub const RECORDED_UNMEASURED: &str = "intuence-kernel: alpha: not measured: ";
 
 /// What the last page and the start files say under the checks that could not be measured (TASKS item 278). Only
 /// what is true (the Founder session's amendment A, owner item 478): why it was not measured, that it is not
@@ -871,7 +871,7 @@ fn write_last_as(
     write_wrapped(page, "          ", &sentence)?;
     writeln!(
         page,
-        "\n\n  {PUBLIC_NAME} has started, checked itself and finished. This page stays here."
+        "\n\n  {PUBLIC_NAME} has started, checked itself and finished."
     )?;
     let disk = match found.disk {
         Disk::Written => "Worked. Test data was written to a virtual disk and read back.",

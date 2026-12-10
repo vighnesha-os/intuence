@@ -270,7 +270,7 @@ fn any_other_file_is_not_unpacked() {
             person.refused(what, &person.fetches(&published));
             // What an earlier try left is judged by the same number.
             fs::create_dir_all(person.home.join(FOLDER)).unwrap();
-            fs::write(person.home.join(FOLDER).join("arnava.zip"), b"old").unwrap();
+            fs::write(person.home.join(FOLDER).join("intuence.zip"), b"old").unwrap();
             person.refused(what, &person.fetches(&published));
         });
     }

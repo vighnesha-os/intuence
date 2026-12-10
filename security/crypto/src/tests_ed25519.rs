@@ -1,4 +1,4 @@
-//! Ed25519 verification tests (CLAUDE.md §59; ONBF §13 items 1, 2 and 4).
+//! Ed25519 verification tests (CLAUDE.md §59; VNBF §13 items 1, 2 and 4).
 //!
 //! The oracle is `tools/ed25519_reference.py`, an independent pure-Python RFC 8032
 //! implementation: affine big-integer arithmetic, Euler's-criterion square roots and
@@ -522,7 +522,7 @@ fn group_law_sanity() {
 
 /// Verifications per second on the build host. Indicative only: the target is x86-64.
 /// Run with
-/// `cargo test -p origin-crypto --release -- --ignored --nocapture ed25519_throughput`.
+/// `cargo test -p intuence-crypto --release -- --ignored --nocapture ed25519_throughput`.
 #[test]
 #[ignore = "benchmark; run explicitly in release mode"]
 fn ed25519_throughput() {

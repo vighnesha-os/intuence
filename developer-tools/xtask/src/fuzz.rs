@@ -40,7 +40,7 @@
 //!
 //! **The seeds** are written by the harness's own writers, its examples `seeds`, `seeds_acpi`,
 //! `seeds_devices` and `seeds_network` (`tests/fuzz/harness/examples/`), each run by hand:
-//! `cargo run --manifest-path tests/fuzz/Cargo.toml -p origin-fuzz-harness --example <name>
+//! `cargo run --manifest-path tests/fuzz/Cargo.toml -p intuence-fuzz-harness --example <name>
 //! -- tests/fuzz/seeds`. They are committed.
 //!
 //! **What it cannot show:** fuzzing finds bugs and proves nothing (matrix row S73-12); a run
@@ -110,11 +110,11 @@ struct Target {
 
 /// Every target but the smoke targets, in the order CI lists them.
 const TARGETS: [Target; 24] = [
-    target("onbf_image", 128 * 1024),
-    target("onbf_image_built", 64 * 1024),
+    target("vnbf_image", 128 * 1024),
+    target("vnbf_image_built", 64 * 1024),
     target("loader_place", 128 * 1024),
-    target("ocbor", 64 * 1024),
-    target("ocbor_built", 16 * 1024),
+    target("vcbor", 64 * 1024),
+    target("vcbor_built", 16 * 1024),
     target("signature", 64 * 1024),
     target("signature_built", 64 * 1024),
     Target {
@@ -908,7 +908,7 @@ fn sealed_line(
     match done {
         Ok(sealed_bytes) => format!(
             "  {label}, {len} bytes, sealed as {name}, SHA-256 {}",
-            crate::reproducible::hex(&origin_crypto::Sha256::digest(&sealed_bytes), "")
+            crate::reproducible::hex(&intuence_crypto::Sha256::digest(&sealed_bytes), "")
         ),
         Err(e) => {
             let _ = fs::remove_file(&sealed);
@@ -1144,32 +1144,32 @@ mod tests {
 
     #[test]
     fn a_request_is_read_and_a_long_local_run_refused() {
-        let onbf = TARGETS[0];
+        let vnbf = TARGETS[0];
         assert_eq!(parse(&["list"], false), Ok(Request::List));
         assert_eq!(
-            parse(&["onbf_image"], false),
+            parse(&["vnbf_image"], false),
             Ok(Request::Run {
-                target: onbf,
+                target: vnbf,
                 seconds: DEFAULT_SECONDS
             })
         );
         assert_eq!(
-            parse(&["onbf_image", "--seconds", "300"], false),
+            parse(&["vnbf_image", "--seconds", "300"], false),
             Ok(Request::Run {
-                target: onbf,
+                target: vnbf,
                 seconds: 300
             })
         );
-        assert!(parse(&["onbf_image", "--seconds", "301"], false).is_err());
+        assert!(parse(&["vnbf_image", "--seconds", "301"], false).is_err());
         assert_eq!(
-            parse(&["onbf_image", "--seconds", "600"], true),
+            parse(&["vnbf_image", "--seconds", "600"], true),
             Ok(Request::Run {
-                target: onbf,
+                target: vnbf,
                 seconds: 600
             })
         );
-        assert!(parse(&["onbf_image", "--seconds", "0"], true).is_err());
-        assert!(parse(&["onbf_image", "--seconds", "ten"], true).is_err());
+        assert!(parse(&["vnbf_image", "--seconds", "0"], true).is_err());
+        assert!(parse(&["vnbf_image", "--seconds", "ten"], true).is_err());
         assert!(parse(&["no_such_target"], false).is_err());
         assert!(
             parse(&[CONTROL], false).is_err(),
@@ -1282,7 +1282,7 @@ mod tests {
         // Every [[bin]] but the smoke targets and the targets' controls is a target here.
         for line in fuzz.lines().filter_map(|l| l.strip_prefix("name = \"")) {
             let name = line.trim_end_matches('"');
-            if name.starts_with("origin-fuzz")
+            if name.starts_with("intuence-fuzz")
                 || name.starts_with("smoke_")
                 || TARGETS.iter().any(|t| t.control == Some(name))
             {
@@ -2252,7 +2252,7 @@ mod tests {
     /// The workflow's top-level keys and its environment, exactly as they are: a `defaults:` or
     /// another variable there reaches the fuzz job (the CSA's ruling §12).
     const WORKFLOW_KEYS: [&str; 6] = ["name", "on", "permissions", "concurrency", "env", "jobs"];
-    const WORKFLOW_ENV: [&str; 1] = ["  ORIGIN_BOOT_TEST_TIMEOUT: 600"];
+    const WORKFLOW_ENV: [&str; 1] = ["  INTUENCE_BOOT_TEST_TIMEOUT: 600"];
 
     /// What in `ci`'s frame would let a run reach more than it should (FR3): its triggers other
     /// than a pull request and a push to `main`, permissions beyond reading, a checkout that
@@ -2512,8 +2512,8 @@ mod tests {
                 "\n  fuzz:\n    permissions:\n      contents: read\n      actions: read\n",
             ),
             ci.replace(
-                "\n  onbf-nversion:\n",
-                "\n  onbf-nversion:\n    permissions:\n      contents: read\n      actions: read\n",
+                "\n  vnbf-nversion:\n",
+                "\n  vnbf-nversion:\n    permissions:\n      contents: read\n      actions: read\n",
             ),
             ci.replacen(
                 "      actions: read\n",
@@ -2523,12 +2523,12 @@ mod tests {
             // The workflow's top level (the CSA's §12): a `defaults:` with a working folder, and
             // a second variable.
             ci.replace(
-                "  ORIGIN_BOOT_TEST_TIMEOUT: 600\n",
-                "  ORIGIN_BOOT_TEST_TIMEOUT: 600\n\ndefaults:\n  run:\n    working-directory: target/fuzz\n",
+                "  INTUENCE_BOOT_TEST_TIMEOUT: 600\n",
+                "  INTUENCE_BOOT_TEST_TIMEOUT: 600\n\ndefaults:\n  run:\n    working-directory: target/fuzz\n",
             ),
             ci.replace(
-                "  ORIGIN_BOOT_TEST_TIMEOUT: 600\n",
-                "  ORIGIN_BOOT_TEST_TIMEOUT: 600\n  CARGO_TARGET_DIR: elsewhere\n",
+                "  INTUENCE_BOOT_TEST_TIMEOUT: 600\n",
+                "  INTUENCE_BOOT_TEST_TIMEOUT: 600\n  CARGO_TARGET_DIR: elsewhere\n",
             ),
         ];
         for (n, planted) in planted.iter().enumerate() {
