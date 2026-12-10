@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | **Accepted** by the owner, 2026-11-07. Amendment 1 (Arnava's names, and a file whose name and contents disagree) accepted on 2026-12-03 by the Founder session under item 440, as item 463: not built |
+| Status | **Accepted** by the owner, 2026-11-07. Amendment 1 (a set of names, and a file whose name and contents disagree) accepted on 2026-12-03 by the Founder session under item 440, as item 463: its names were never built, and Amendment 2 replaces them. Its rules for a file whose extension and contents disagree (N4 to N7) stand. Amendment 2 (the formats' brand-free names) accepted on 2026-12-10 by the owner, as item 535: applied by the rename |
 | Covers these CLAUDE.md §18 topics | application executable format; package format; cryptographic profile; driver packaging and trust (the runtime Driver ABI gets its own ADR) |
 | Specification | `docs/spec/ONBF.md` v1.0 (design) |
 | Evidence | `docs/research/2026-11-07-onbf.md` (R1–R20, E1–E4) |
@@ -228,3 +228,101 @@ N4 compares bytes, but a person reads the screen. Characters that change the dir
 **Performance cost (ADR-0018 V3).** Unmeasured, owed (CL69): for each request by name, one read of the file's first 128 bytes, and one comparison. N7 draws a name as two pieces of text in place of one. Nothing on the path of an installed program, a page fault or a system call.
 
 **Migration consequences.** None for users, because nothing has shipped. `docs/spec/ONBF.md` §1, §4.2, §6.2, §8.3, §8.4 and §9.1 take the names and N4 to N6 when they are applied.
+
+## Amendment 2 (Accepted, 2026-12-10, by the owner, as item 535): the formats' brand-free names
+
+**This amendment replaces Amendment 1's names (item 463).** Amendment 1 above is kept as it was accepted, with the names of its day. For the formats' names, read this amendment, not Amendment 1's N1 to N3.
+
+**Status: Accepted** by the owner on 2026-12-10, as item 535, on the Founder session's recommendation. It records the names the rename applies (TASKS item 263):
+- owner item 523, "Brand-free names", and owner item 526, the set, with `.drvpkg` for driver packages;
+- the Founder session's items 527 and 528, under item 440.
+
+It replaces Amendment 1's N1 to N3. N4 to N7 stand, read with V1's extensions (V4). `docs/engineering/EARLIER_NAMES.md` gives each earlier name's new form.
+
+### V1. The container's name and the extensions
+
+The container is VNBF, the Verified Native Binary Format. Profile numbers and contents stay as they are. The names for people carry no product's name (item 527 (5)).
+
+| ID | Profile | Extension | Name for people |
+|---|---|---|---|
+| 1 | EXE | `.program` | Program |
+| 2 | LIB | `.shlib` | Shared Library |
+| 3 | APP | `.sealedapp` | Application |
+| 4 | PKG | `.installer` | Software Installer |
+| 5 | DRV | `.drvpkg` | Driver Package |
+| 6, 7 | KRN, SYS | `.vnbf` | none |
+| 8 | SYM | `.syms` | none |
+
+- **Interface sources** use `.iface`. They are text, not a profile of the container.
+- **The container's tools and crates** follow its letters: `vnbf-pack`, `vnbf-format`, `vnbf-merkle` and `vnbf-sig-1` (item 527 (3)).
+
+### V2. The bytes that carry the letters
+
+- **The magics.**
+  - The header's magic is `89 56 4E 42 46 0D 0A 1A`.
+  - The other magics are `VNBFSIG1`, `VNBFKEY1` and `VNBFTKEY`.
+  - The Merkle root's label is `VNBF-MERKLE-1`, 13 bytes.
+
+  Every length stays, so no offset moves. `format_major` stays 1, because nothing has shipped. No reader accepts an earlier magic (VNBF-R6).
+- **The signatures' contexts** are `vnbf/1/<role>` (item 527 (1)).
+  - The roles that are the operating system's own begin "system-": `system-driver-attest`, `system-kernel`, `system-release`, and `system-boot-program` (errata EX2, owner item 447).
+  - "system-" keeps the line between the system's roles and third parties' (`publisher`, `notary`).
+  - The key certificate's context is `vnbf/1/vkc` (item 528 (8)).
+- **The format's other names** (item 528 (2)):
+  - VCBOR-1, the VNBF CBOR profile;
+  - VKC, the Key Certificate;
+  - VSUITE-1 and VSUITE-1R, the signature suites.
+
+  Item 527 (2)'s lists and its four-character minimum are for file extensions only, not for these names.
+- **The interface language** is VIDL, the Versioned Interface Definition Language (item 528 (9)). Its sources keep `.iface` (V1).
+- **What is made again.** The header's magic is inside the content digest (§4.5), and the label is inside every root (§4.6). So the rename's remake makes every root, digest, signature, signed vector and stored fixture again, with the interfaces' fingerprints and IDs. It makes them once, with one AI review of them all (item 528 (11)).
+
+### V3. How a new native file type gets its extension
+
+This replaces N3 (item 527 (2), as the brief's §4 words it). It needs a written specification and a decision of its own. Its extension is:
+- a clear English word or abbreviation;
+- at least four characters, in lower case;
+- free of the letters of any product, owner or company.
+
+It is checked on the day against file(1)'s magic database, Wikipedia's lists of extensions and of signatures, IANA's media types and a public directory of extensions, and by a web search. The search is needed because the lists miss some platforms' own conventions. None is reserved in advance.
+
+The first rule (a specification and a decision of its own) and the last (none reserved in advance) are kept from item 462 (3) by the Founder session's reading of 2026-12-10, under item 527 (6). They stand on that reading, not on item 462 (3)'s own force, since 462 fell with item 461.
+
+### V4. N4 to N7, with these names
+
+N4 to N7 stand as accepted (item 463), with V1's extensions in place of N1's:
+- `.vnbf` stands for KRN and SYS, and each other extension of V1 stands for one profile;
+- N4's `.anidl` is `.iface`;
+- its example `photo.jpg.aexe` is `photo.jpg.program`, and its Cyrillic letter is one inside `program`;
+- N5's refusal of a manifest whose `file_types` names a native extension covers V1's seven.
+
+Nothing else in them changes. They are built with the services that open, start and install files (M6 and M7), and N7 with the desktop's file views (M8).
+
+### Why, and what it costs
+
+**Alternatives.**
+- **(a) Amendment 1's set.** Item 461 chose it. It was replaced on 2026-12-10 by items 523 and 526, after the product's name changed again (owner items 519 to 522). A set built on the product's letters must change whenever the name does.
+- **(b) A set beginning with the new name's first letter.** The Founder session recommended it, and the owner chose brand-free names instead (item 523).
+- **(c) `.driver` for driver packages.** The brief recommended it, and the owner chose `.drvpkg` (item 526).
+- **(d) For the contexts:**
+  - `vnbf/1/<role>` with the prefix dropped;
+  - `native/vnbf/1/<role>`, with a first namespace segment.
+
+  The brief's §3.3 recommends "system-" instead. The format's name already separates the domain, and the prefix keeps the line between the system's roles and third parties'.
+
+**Trade-offs.**
+- **Gain:** a brand-free name ties no file type to a product, so the next change of name leaves the formats alone.
+- **Cost:** a common word is likelier to be used elsewhere. V3's check looks for that, and the brief's controls show that the lists alone miss some uses (its §2).
+- **What was not done:** no trademark search. Whether a name is free to use is the attorney's question.
+
+**Evidence.** The Chief Researcher's briefs of 2026-12-10:
+- "Brand-free names for the native formats: candidates, collisions, recommendations";
+- "Brand-free names for the interface language and the filesystem's magic".
+
+They record the lists and versions read, and the web searches made. The first comes to `docs/research/` with this amendment (item 527 (6)).
+
+**Performance cost (ADR-0018 V3).** None, by construction: only the bytes compared change, on no new path.
+- Every magic and label keeps its length and offset.
+- The verifier builds each signing context from its own table (S1).
+
+**Migration consequences.** None for users, because nothing has shipped. The rename makes every root, digest, signature, signed vector and fixture again, and no reader accepts an earlier magic. `CLAUDE.md` 7.11's formats table and `docs/spec/VNBF.md` carry the names.

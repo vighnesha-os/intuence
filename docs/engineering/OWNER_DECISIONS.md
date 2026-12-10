@@ -3551,3 +3551,60 @@ TASKS item 296's contract (lane A's `t296-contract.md`, 2026-12-10) came to the 
 - **Built** by lane A in TASKS item 296, on `claude/lane-a-t296`. Not on `main`.
 - **Performance cost** (ADR-0018 V3): none after boot. IRQ 1 under AMD-Vi takes the one IRTE lookup every MSI already takes. The I/O APIC's table and the copy are 4 KiB each, kept for ever.
 - **Where it is written:** ADR-0007 Amendment 3 and a dated note on ADR-0022 I5, committed with the code; rows A07-A7, A22-I5, S24-05 and S32-08 name it; THREAT_MODEL_IOMMU T18. Lane A drafted this entry from the coordinating session's messages and notes, for that session to check. No person has reviewed it.
+
+### The rename's three documents: CLAUDE.md 7.11, ADR-0001 Amendment 2 and the MIT licence's line (items 534 to 536): your words, 2026-12-10
+
+The Founder session put three recommendations to you on 2026-12-10, after it had read each document and checked its fixes (item 527 (6)). Its message, as sent:
+
+> The rename has three documents that need your decision. I've read each one, and the fixes I asked for are made and checked.
+>
+> **1. The rules file, CLAUDE.md 7.11. Recommend: accept.**
+> - It renames the rules file for Intuence Operating System. Only names change, and every rule stays as it was.
+> - It follows your naming rules:
+>   - the full name is always written out, never shortened;
+>   - "Intuence" appears only before Desktop, Server, SDK, UI, Compositor, Setup or IntuenceFS;
+>   - "the system" or "the project" is used where the name isn't needed.
+> - It also uses the format names you accepted: `.program`, `.shlib`, `.sealedapp`, `.installer` and `.drvpkg`, with the container called VNBF, and VIDL for the interface language.
+> - The old version, 7.10, is kept as an archive.
+> - The shortened name still appears in two places only: the decision sheet's word-for-word record of your instructions (items 519 to 522), and the checking tool that looks for it.
+>
+> **2. The format-names record, ADR-0001 Amendment 2, with two dated notes. Recommend: accept as drafted.**
+> - It records the names you chose (items 523 and 526), plus the rules I set for them under item 440 (items 527 and 528).
+> - It has four parts:
+>   1. the extensions;
+>   2. new identifying bytes at the start of every native file, spelling "VNBF";
+>   3. how a future file type gets a name, with no product name in it;
+>   4. the earlier rules, carried over with the new names.
+> - One note goes at the top of the interface record (ADR-0011): the interface language is VIDL, and the interfaces are named `system.*`.
+> - **One difference from what you were told:** item 529 said IntuenceFS's identifying bytes, `NATIVEFS`, would go in "an amendment" to the filesystem record (ADR-0006). It goes in as a dated note at the top of that record instead. The content is the same. If you'd prefer a formal amendment heading, say so and it will be written that way.
+> - The requirements list gets four new rows. Three old rows for names that were never built stay, each marked as replaced.
+>
+> **3. The MIT licence's copyright line. Recommend: change it.**
+> - It reads "Copyright (c) 2026 The Origin OS contributors". It is the only old name the rename leaves, because changing a copyright notice is yours to decide.
+> - I recommend "Copyright (c) 2026 Intuence Operating System contributors".
+> - That corrects what I told you earlier, which had "The" in front. Your rule allows no article before the full name.
+> - If you'd like your attorney to look at it first, choose "Hold the licence line". It then stays as it is, and the rest goes ahead.
+>
+> On your yes, three pull requests land in this order: the format-names record first, then the rules file, then the rename itself. The rename's PR waits for its last fix round (the header bytes), which starts after batch 28 merges.
+
+Its reply box asked "Accept all three as recommended?", with the buttons "Accept all three" and "Hold the licence line". You typed in its chat:
+
+> "Accept all three"
+
+| # | Question | Answer |
+|---|---|---|
+| 534, answered | Accept the rules file, `CLAUDE.md` 7.11, in which only names change? | **"Accept all three"** |
+| 535, answered | Accept ADR-0001 Amendment 2, with its notes at the top of ADR-0011 and ADR-0006 and its rows, as drafted? | **"Accept all three"** |
+| 536, answered | Change the MIT licence's copyright line to "Copyright (c) 2026 Intuence Operating System contributors"? | **"Accept all three"** |
+
+- **What you accepted, by file** (sha256, as the Founder session checked them before it asked you; you read the summary above, not the files):
+  - 534: `CLAUDE.md` 7.11, `3ffcb72b61f0edcfa31ce1188f19e09d83167dfd953d548109a6131c1377f1d9`, with its 17 directive files and the requirements README's line for item 522. 7.10 is kept as `docs/engineering/CLAUDE-v7.10.md`.
+  - 535: Amendment 2, `44958dc8d411c151…`; the ADR-0011 note, `bb8d31b193475c76…`; the ADR-0006 note, `b16ef39eec94f26c…`; the rows, `5ee125956970bc3c…` (A01-V1 to V4 new; A01-N1 to N3 kept as `not-started`, each with "Replaced by ADR-0001 Amendment 2 (rows A01-V1 to V3); never built; kept because Amendment 1 is kept whole."; A06-M1 naming item 529). Point 2's "the earlier rules, carried over" is Amendment 2's V4 (Amendment 1's N4 to N7).
+  - 536: `LICENSE-MIT` line 1 only. `LICENSE-APACHE` is unchanged.
+- **Carried out:**
+  - 535: this entry's records pull request, from `records/adr-0001-amendment-2`, which lands first. Its merge is recorded when it lands.
+  - 534 and 536: 7.11's records pull request, from `records/claude-7.11`, which lands second and carries `LICENSE-MIT`'s line with 7.11. The coordinating session changes neither `CLAUDE.md` nor a licence on another session's message, so it asked you in its own chat on 2026-12-10, "Land CLAUDE.md 7.11 and the LICENSE-MIT line as you accepted?". You answered there, at about 15:57 UTC: **"Yes, land both"**. The coordinating session read that answer where you gave it.
+  - The rename itself (TASKS item 263) lands third, after its fifteenth review round.
+- **Performance cost** (ADR-0018 V3): none, by construction. These are records, names and a licence notice.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions"), §3, §6 and §79 (item 106); ADR-0001 Amendment 1; items 440, 519 to 529. The coordinating session wrote this entry from the Founder session's message, which quotes the text you read and your answer; it has not read them where you gave them. The answer is yours, quoted word for word; no person has reviewed this entry.
+- **Where it is written:** this sheet; 535 in rows A01-V1 to V4 of `docs/requirements/adr-0001.md`; 534 in `CLAUDE.md` 7.11's Revision line and row H-04 of `docs/requirements/directive-00-header.md`, and until 7.11 lands as owed in `docs/requirements/README.md`; 536 in that README's list of items without rows.
