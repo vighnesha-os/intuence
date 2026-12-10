@@ -498,8 +498,12 @@ fn rename(t: &Text, i: usize) -> Result<Verdict> {
             };
             return Ok(renamed(kind, i..without_os(bytes, end), table::NEW_UPPER));
         }
+        // The boot partition's folder, written as a path or joined after `EFI` the way the
+        // tools lay the partition out: the loader reads `\EFI\<NEW_UPPER>\`.
         Case::Upper
-            if matches!(before, Some(b'\\' | b'/')) || matches!(next, Some(b'\\' | b'/')) =>
+            if matches!(before, Some(b'\\' | b'/'))
+                || matches!(next, Some(b'\\' | b'/'))
+                || bytes[..i].ends_with(b"join(\"EFI\").join(\"") =>
         {
             return Ok(renamed(Kind::BootPath, i..end, table::NEW_UPPER));
         }

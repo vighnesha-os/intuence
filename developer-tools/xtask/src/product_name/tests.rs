@@ -1371,3 +1371,18 @@ fn a_hand_fix_still_applies_where_its_file_has_moved() {
         assert!(used.fixes.contains(fix.why), "{}: {}", fix.path, fix.why);
     }
 }
+
+#[test]
+fn the_boot_partitions_folder_is_the_loaders_wherever_it_is_laid_out() {
+    // The loader reads `\EFI\INTUENCE\`; the tools that lay the partition out join the same
+    // folder, and prose's full name never stands for it (round 12's boot).
+    assert_eq!(
+        renamed(
+            "x/a.rs",
+            "let dir = esp.join(\"EFI\").join(\"ORIGIN\");\nconst P: &str = \"\\\\EFI\\\\ORIGIN\\\\K\";\n"
+        ),
+        "let dir = esp.join(\"EFI\").join(\"INTUENCE\");\nconst P: &str = \"\\\\EFI\\\\INTUENCE\\\\K\";\n"
+    );
+    // Elsewhere a quoted ORIGIN in capitals is not the boot partition's folder.
+    assert!(!renamed("x/a.rs", "let s = join(\"ORIGIN\");\n").contains("\"INTUENCE\""));
+}
