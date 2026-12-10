@@ -821,10 +821,34 @@ const TENTH_TRUE: &str = " ms), each one's run its own measure within 10% true (
 const TENTH_UNMEASURED: &str = " ms), each one's run its own measure within 10% not measured (";
 /// Its third clause, the busy time of the threads' own processor, where it held.
 const BUSY_TRUE: &str = "its processor's busy time in that window their runs within a tick true (";
+/// Its third clause on a machine of one processor, each thread's run and wait its processor's busy time, where it
+/// held: it stands for the busy time there (TASKS item 297; owner item 530).
+const BUSY_ONE_TRUE: &str = "its processor's busy time in that window each one's run and wait within a tick (10000000 ns) true (";
+/// Where the line says how many processors the machine has: "… since its start on {whole} of {processors}; …".
+const PROCESSORS: &str = " its clock since its start on ";
+
+/// How many processors the CPU accounting proof's line `said` says the machine has.
+fn processors(said: &str) -> Option<u32> {
+    let (_, after) = said.split_once(PROCESSORS)?;
+    let (_, after) = after.split_once(" of ")?;
+    after.split(';').next()?.parse().ok()
+}
+
+/// Whether the CPU accounting proof's line `said` says that its busy time held, in the words for its machine: on one
+/// processor each thread's run and wait against it (TASKS item 297; owner item 530), on more the threads' runs. The
+/// one's words on a machine of more, or the more's on a machine of one, are no such word.
+fn busy_held(said: &str) -> bool {
+    match processors(said) {
+        Some(1) => said.contains(BUSY_ONE_TRUE),
+        Some(_) => said.contains(BUSY_TRUE),
+        None => false,
+    }
+}
 
 /// Fails unless the CPU accounting proof's line in the record `log`, if it has one, says its second clause held, or says
 /// that clause was not measured only as package-test may let it be (TASKS item 295; R295-4, owner item 518): its first
-/// clause and its busy time held, in the same line, and the record shows a slow host by another sign before that line
+/// clause and its busy time held, in the same line ([`busy_held`]: on one processor, each thread's run and wait against
+/// it, as TASKS item 297 and owner item 530 have it), and the record shows a slow host by another sign before that line
 /// ([`slow_host_shown`], as for TASKS item 278). The boots of ours refuse it whatever else the line says.
 fn accounting_clause(log: &str) -> Result {
     let mut before = 0;
@@ -842,7 +866,7 @@ fn accounting_clause(log: &str) -> Result {
                 Err(format!(
                     "the CPU accounting proof's 10% clause was {NOT_MEASURED}, and its 1% clause did not hold: {said:?}"
                 ))
-            } else if !said.contains(BUSY_TRUE) {
+            } else if !busy_held(said) {
                 Err(format!(
                     "the CPU accounting proof's 10% clause was {NOT_MEASURED}, and its busy time did not hold: {said:?}"
                 ))
@@ -1447,6 +1471,19 @@ mod tests {
         )
     }
 
+    /// The CPU accounting proof's line on a machine of one processor, its clauses as [`accounting`]'s, in the kernel's
+    /// words for one processor (TASKS item 297): written for these tests.
+    fn accounting_one(hundredth: &str, tenth: &str, busy: &str) -> String {
+        let end = match (hundredth, tenth, busy) {
+            ("true", "true", "true") => "",
+            ("true", "not measured", "true") => ": CPU accounting not measured",
+            _ => ": scheduler failed",
+        };
+        format!(
+            "{ACCOUNTING}0 for 1 s: each one's wait the other's run within 1% and a tick {hundredth} (ran 1037 and 1168 ms, waited 1171 and 1040 ms), each one's run its own measure within 10% {tenth} (468 and 524 ms of 496 and 566 ms in window 2 of 2, time it ran unseen 27 and 41 ms, at most a twentieth of its run), its processor's busy time in that window each one's run and wait within a tick (10000000 ns) {busy} (1066 and 1066 ms of 1066 ms), both preempted true; a thread that yielded 20 times gave the processor up 21 times; moves need two processors taking part (1): not run; every processor's busy, idle and running stretch its clock since its start on 1 of 1; accounting at a switch 115 ns (B25's 20 ns, a trend, judging nothing); ended true{end}"
+        )
+    }
+
     /// A sign of a slow host that is not the accounting proof's own: a scheduler window that stalled and was run again,
     /// as `slow_host_shown` reads it. Written for these tests.
     const STALLED: &str = "origin-kernel: scheduler: window of 517 ms, run 1, 0 s of 30 spent: CPU 1's 9th switch at 588 ms, longest gap 61 ms: stalled, run again";
@@ -1547,6 +1584,78 @@ mod tests {
         );
     }
 
+    /// TASKS item 297 (owner item 530): on one processor, each thread's run and wait against its processor's busy time
+    /// stands for the busy time, and the 10% clause not measured is let through as on more, with a sign before it.
+    #[test]
+    fn one_processor_s_not_measured_is_let_through_where_each_run_and_wait_held() {
+        let said = accounting_one("true", "not measured", "true");
+        assert_eq!(processors(&said), Some(1));
+        assert!(busy_held(&said));
+        assert_eq!(
+            unmeasured(&record(STALLED, &said, "")),
+            Ok(Some("CPU accounting"))
+        );
+        assert_eq!(
+            accounting_clause(&accounting_one("true", "true", "true")),
+            Ok(())
+        );
+    }
+
+    /// TASKS item 297: on one processor, without a sign before the line, with the 1% clause false or with each run and
+    /// wait off the busy time, the 10% clause not measured is refused.
+    #[test]
+    fn one_processor_s_not_measured_is_refused_without_its_terms() {
+        let said = accounting_one("true", "not measured", "true");
+        let refused = accounting_clause(&record("", &said, "")).unwrap_err();
+        assert!(
+            refused.contains("no other sign of a slow host before it"),
+            "{refused}"
+        );
+        let said = accounting_one("false", "not measured", "true");
+        let refused = accounting_clause(&record(STALLED, &said, "")).unwrap_err();
+        assert!(refused.contains("its 1% clause did not hold"), "{refused}");
+        let said = accounting_one("true", "not measured", "false");
+        let refused = accounting_clause(&record(STALLED, &said, "")).unwrap_err();
+        assert!(refused.contains("its busy time did not hold"), "{refused}");
+    }
+
+    /// TASKS item 297: the one processor's words stand for the busy time on a machine of one alone, and the clause it
+    /// had before, "not run", stands for nothing.
+    #[test]
+    fn one_processor_s_words_count_on_one_processor_alone() {
+        // The one processor's words in a line of two processors.
+        let two = accounting("true", "not measured", "true").replace(
+            "their runs within a tick true (999 and 999 ms)",
+            "each one's run and wait within a tick (10000000 ns) true (999 and 999 ms of 999 ms)",
+        );
+        assert_eq!(processors(&two), Some(2));
+        assert!(two.contains(BUSY_ONE_TRUE) && !two.contains(BUSY_TRUE));
+        let refused = accounting_clause(&record(STALLED, &two, "")).unwrap_err();
+        assert!(refused.contains("its busy time did not hold"), "{refused}");
+        // The two processors' words in a line of one.
+        let one = accounting_one("true", "not measured", "true").replace(
+            "each one's run and wait within a tick (10000000 ns) true (1066 and 1066 ms of 1066 ms)",
+            "their runs within a tick true (1066 and 1066 ms)",
+        );
+        assert!(one.contains(BUSY_TRUE) && !one.contains(BUSY_ONE_TRUE));
+        let refused = accounting_clause(&record(STALLED, &one, "")).unwrap_err();
+        assert!(refused.contains("its busy time did not hold"), "{refused}");
+        // The words before TASKS item 297.
+        let before = accounting_one("true", "not measured", "true").replace(
+            "in that window each one's run and wait within a tick (10000000 ns) true (1066 and 1066 ms of 1066 ms)",
+            "against their runs needs a processor apart from the boot flow's: not run",
+        );
+        assert!(
+            before.contains(": not run, both preempted true"),
+            "{before}"
+        );
+        let refused = accounting_clause(&record(STALLED, &before, "")).unwrap_err();
+        assert!(refused.contains("its busy time did not hold"), "{refused}");
+        // A line that says no number of processors.
+        assert_eq!(processors("origin-kernel: no such line"), None);
+        assert!(!busy_held(&format!("{ACCOUNTING}0 {BUSY_ONE_TRUE}")));
+    }
+
     /// TASKS item 295 (R295-4): the boots of ours still refuse the clause not measured, whatever its line says, by
     /// their marker and by the words they fail on.
     #[test]
@@ -1579,6 +1688,10 @@ mod tests {
             assert!(markers.contains(HUNDREDTH_TRUE));
         }
         assert!(crate::accounting_markers(2).concat().contains(BUSY_TRUE));
+        // On one processor, each thread's run and wait against the busy time (TASKS item 297).
+        let one = crate::accounting_markers(1).concat();
+        assert!(one.contains(BUSY_ONE_TRUE) && !one.contains(BUSY_TRUE));
+        assert!(!one.contains("apart from the boot flow's"));
     }
 
     /// No start whose result is no good one says that nothing is wrong, on neither screen. Of everything that the start
