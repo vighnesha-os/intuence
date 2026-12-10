@@ -444,10 +444,10 @@ mod tests {
             get("Rust's escape_ascii").as_deref(),
             Some(r#"CTRL\x00\x01\x7f\xff\\\"zz\r\n\t\' ~"#)
         );
-        assert_eq!(get("Base64").as_deref(), Some("T1JHTgABf/9cInp6DQoJJyB+"));
+        assert_eq!(get("Base64").as_deref(), Some("Q1RSTAABf/9cInp6DQoJJyB+"));
         assert_eq!(
             get("a Debug list of its bytes").as_deref(),
-            Some("[79, 82, 71, 78, 0, 1, 127, 255, 92, 34, 122, 122, 13, 10, 9, 39, 32, 126]")
+            Some("[67, 84, 82, 76, 0, 1, 127, 255, 92, 34, 122, 122, 13, 10, 9, 39, 32, 126]")
         );
         assert_eq!(
             get("hex").as_deref(),

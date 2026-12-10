@@ -1451,7 +1451,7 @@ mod tests {
         );
         // Only digits, from that field alone (FS3).
         assert_eq!(executions("stat::number_of_executed_units: 12ab\n"), None);
-        assert_eq!(executions("0x4f,0x52,\nBase64: T1JHTg==\n"), None);
+        assert_eq!(executions("0x43,0x54,\nBase64: Q1RSTA==\n"), None);
     }
 
     #[test]
