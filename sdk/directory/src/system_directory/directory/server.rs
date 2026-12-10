@@ -16,7 +16,7 @@ use super::super::super::vidl_rt as rt;
 use super::super::types::*;
 
 /// The interface's identity on the wire (§7.7).
-pub const INTERFACE_ID: u64 = 0x64b90f06950b5a55;
+pub const INTERFACE_ID: u64 = 0x2cb4a8d449ba87e2;
 
 /// Method ordinals (§7.1).
 pub mod ordinal {
