@@ -929,6 +929,21 @@ pub(super) const QUOTES_NAME: &str =
 /// the sentence the writer draws in one piece (fixed in `FIXES`) loses its second half, which the
 /// last rows already say ("To leave, close this window"). The KVM page has no row to spare.
 pub(super) const PAGE_FIXES: &[(&[&str], Fix)] = &[
+    // Round 15 (the coordinator's ruling of 2026-12-10, check A): the kernel image's ID is
+    // brand-free by function. The second side and the comparer name it once each; lane C never
+    // reads them, so the run rewrites them here, unseen.
+    (
+        &[
+            "tests/vnbf-nversion/compare/src/sweep.rs",
+            "tests/vnbf-nversion/second/src/tests.rs",
+        ],
+        Fix {
+            path: "",
+            old: "intuence.framekernel",
+            new: "system.framekernel",
+            why: "the kernel image's ID, brand-free by function (round 15), where lane C does not read",
+        },
+    ),
     (
         &[
             "framekernel/src/alpha_page/first.txt",
@@ -1646,7 +1661,13 @@ pub(super) struct ByteKeep {
 }
 
 /// The byte views' false matches, each with its reason. One that keeps nothing is stale.
-pub(super) const BYTE_KEEPS: &[ByteKeep] = &[];
+pub(super) const BYTE_KEEPS: &[ByteKeep] = &[ByteKeep {
+    // Round 15 (the coordinator's ruling of 2026-12-10): `verify.sh` now expects CTRL's bytes.
+    name: "a dated record of an observed verify.sh run, whose kept crash input began with the fuzz control's old magic: it stays as observed",
+    form: "ORGN",
+    files: &["docs/toolchain/VERIFICATION.md"],
+    line: "its first four bytes 4f52474e (4f52474e is ORGN)",
+}];
 
 /// The header that holds the container's magic: every other spelling of it must equal this one
 /// (check B, the Founder session's, 2026-12-10).
