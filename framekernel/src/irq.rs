@@ -213,6 +213,10 @@ fn pin_entry(route: &PinRoute, vector: u8, pin: &PitPin, masked: bool) -> Option
 pub(crate) fn route_keyboard(apic: u32) -> Result<KeyboardRoute, &'static str> {
     let pin = cpu::without_interrupts(|| *KEYBOARD_PIN.lock())
         .ok_or("no I/O APIC pin was found for IRQ 1")?;
+    // Never a compatibility-format entry where the IOMMU remaps: no key would arrive through it.
+    if crate::iommu::remapping() && !crate::iommu::routes_ioapic_pins() {
+        return Err("the IOMMU remaps interrupts, but routes no I/O APIC pin");
+    }
     if crate::iommu::routes_ioapic_pins() {
         let route = crate::iommu::route_ioapic_pin(pin.id, apic, cpu::KEYBOARD_VECTOR, pin.level)?;
         let Some((low, high)) = pin_entry(&route, cpu::KEYBOARD_VECTOR, &pin, false) else {
