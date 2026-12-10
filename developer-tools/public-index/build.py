@@ -19,8 +19,8 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 import xml.etree.ElementTree as ET
 
-REPOSITORY = "vighnesha-os/origins"
-BASE_URL = "https://vighnesha-os.github.io/origins/"
+REPOSITORY = "vighnesha-os/intuence"
+BASE_URL = "https://vighnesha-os.github.io/intuence/"
 MANIFEST = "developer-tools/public-index/files.json"
 GITHUB = "https://github.com/" + REPOSITORY
 SPONSORS = "https://github.com/sponsors/vighnesha-os"
