@@ -1338,3 +1338,36 @@ fn renamed_with_idl(path: &str, s: &str) -> String {
         .new
         .map_or_else(|| s.to_string(), |b| String::from_utf8(b).unwrap())
 }
+
+#[test]
+fn a_hand_fix_still_applies_where_its_file_has_moved() {
+    // On a tree already renamed, the gate reads each file at its new path: a fix written for the
+    // old path must still find its file, see its new text there, and count as applied.
+    let set = set();
+    let moved: Vec<(&table::Fix, String)> = table::FIXES
+        .iter()
+        .filter_map(|fix| {
+            renamed_path(fix.path, &mut Used::default(), Some(&set))
+                .unwrap()
+                .map(|to| (fix, to))
+        })
+        .collect();
+    assert!(!moved.is_empty(), "some fixed file moves with the set");
+    for (fix, to) in moved {
+        assert!(
+            fix_is_for(fix.path, &to, Some(&set)),
+            "{} to {to}",
+            fix.path
+        );
+        assert!(!fix_is_for(fix.path, "x/elsewhere.rs", Some(&set)));
+        // The file as the rename left it: every fix of its path applied.
+        let text: String = table::FIXES
+            .iter()
+            .filter(|other| other.path == fix.path)
+            .map(|other| format!("{}\n", other.new))
+            .collect();
+        let mut used = Used::default();
+        change_text(&to, text.as_bytes(), &mut used, Some(&set)).unwrap();
+        assert!(used.fixes.contains(fix.why), "{}: {}", fix.path, fix.why);
+    }
+}

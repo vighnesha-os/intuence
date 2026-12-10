@@ -1263,11 +1263,11 @@ fn change_text(
     out.extend_from_slice(&bytes[copied..]);
     let pages = table::PAGE_FIXES
         .iter()
-        .filter(|(paths, _)| paths.contains(&path))
+        .filter(|(paths, _)| paths.iter().any(|fixed| fix_is_for(fixed, path, set)))
         .map(|(_, fix)| (fix, true));
     let fixes = table::FIXES
         .iter()
-        .filter(|f| f.path == path)
+        .filter(|f| fix_is_for(f.path, path, set))
         .map(|f| (f, false));
     for (fix, every) in fixes.chain(pages) {
         let text =
@@ -1317,6 +1317,19 @@ fn change_text(
 struct Used {
     keeps: BTreeSet<&'static str>,
     fixes: BTreeSet<&'static str>,
+}
+
+/// Whether a hand fix written for `fixed`, a path before the rename, is for the file at `path`:
+/// the same path, or the path the rename gives it. The gate reads a tree already renamed, where a
+/// fix whose file has moved (`oidl/` to the set's interface language, the container's tools) must
+/// still count as applied, or the gate would call it stale.
+fn fix_is_for(fixed: &str, path: &str, set: Option<&FormatSet>) -> bool {
+    fixed == path
+        || (fixed.matches('/').count() == path.matches('/').count()
+            && renamed_path(fixed, &mut Used::default(), set)
+                .ok()
+                .flatten()
+                .is_some_and(|moved| moved == path))
 }
 
 /// Whether `bytes` are a binary file's: a NUL in its first 8,000 bytes, as git judges.
@@ -2189,14 +2202,32 @@ fn move_address(root: &Path, new: &str, dry: bool) -> Result {
 /// tracked file (text and binary) and path is English or kept by the table, "Intuence OS" is
 /// written nowhere but item 522's quote and rule, and every keep entry and hand fix in the table
 /// still applies to something.
+///
+/// With `--formats FILE`, the gate reads with the format set as well: a tree the rename has
+/// already run on then shows any old format name left in it, and a hand fix whose file moved with
+/// the set (`oidl/`, the container's tools) is found at its new path.
 pub(crate) fn gate(args: &[&str]) -> Result {
-    let root = match args {
-        [] => repo_root(),
-        ["--root", dir] => PathBuf::from(dir),
-        _ => return Err("product-name-gate [--root DIR]".into()),
+    const USAGE: &str = "product-name-gate [--root DIR] [--formats FILE]";
+    let (mut root, mut set_file) = (None, None);
+    let mut rest = args.iter();
+    while let Some(arg) = rest.next() {
+        let value = rest.next().ok_or(USAGE)?;
+        match *arg {
+            "--root" if root.is_none() => root = Some(PathBuf::from(value)),
+            "--formats" if set_file.is_none() => set_file = Some(*value),
+            _ => return Err(USAGE.into()),
+        }
+    }
+    let root = root.unwrap_or_else(repo_root);
+    let set = match set_file {
+        Some(file) => Some(
+            formats::parse(&String::from_utf8_lossy(&read_file(Path::new(file))?))
+                .map_err(|e| format!("product-name-gate --formats {file}: {e}"))?,
+        ),
+        None => None,
     };
     let paths = all_paths(&root)?;
-    let p = pass(&root, &paths, true, None)?;
+    let p = pass(&root, &paths, true, set.as_ref())?;
     let mut findings = Vec::new();
     for path in &paths {
         let full = root.join(path);
