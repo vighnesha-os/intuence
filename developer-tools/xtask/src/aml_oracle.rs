@@ -934,7 +934,7 @@ fn loaded(tables: &[&[u8]]) -> std::result::Result<(Interpreter<OracleHost>, Loa
 
 /// the system's results on the block `tables` make: a fresh interpreter, its load ([`loaded`]), its
 /// namespace, then each of `names` evaluated with no arguments, in order.
-fn run_intuence(tables: &[&[u8]], names: &[String]) -> std::result::Result<Results, String> {
+fn run_ours(tables: &[&[u8]], names: &[String]) -> std::result::Result<Results, String> {
     let (mut i, load) = loaded(tables)?;
     let names_made = namespace(&i)?;
     let mut evals = Vec::new();
@@ -1025,8 +1025,8 @@ fn names_read(text: &str) -> Vec<Vec<String>> {
 }
 
 /// One block's files in `dir`: its first table as `stem.aml`, any further ones as `stem.ssdt1` and
-/// on, in load order, the names for each of `acpiexec`'s runs as `stem.names`, and the system's results
-/// as `stem.origin`. Refuses a run whose batch `acpiexec` would: it is never cut short.
+/// on, in load order, the names for each of `acpiexec`'s runs as `stem.names`, and our interpreter's results
+/// as `stem.ours`. Refuses a run whose batch `acpiexec` would: it is never cut short.
 fn put(dir: &Path, stem: &str, tables: &[&[u8]], runs: &[Vec<&str>], results: &Results) -> Result {
     if let Some(long) = runs.iter().map(|r| batch_len(r)).find(|l| *l > BATCH) {
         return Err(format!(
@@ -1035,7 +1035,7 @@ fn put(dir: &Path, stem: &str, tables: &[&[u8]], runs: &[Vec<&str>], results: &R
     }
     let mut files = vec![
         (format!("{stem}.names"), names_text(runs).into_bytes()),
-        (format!("{stem}.origin"), results.render().into_bytes()),
+        (format!("{stem}.ours"), results.render().into_bytes()),
     ];
     for (k, table) in tables.iter().enumerate() {
         let file = if k == 0 {
@@ -1053,7 +1053,7 @@ fn put(dir: &Path, stem: &str, tables: &[&[u8]], runs: &[Vec<&str>], results: &R
 }
 
 /// `write <dir>`: each block as `NN-slug.aml`, its names as `NN-slug.names` (one path a line),
-/// and the system's results as `NN-slug.origin`, into `dir`, which must be new or empty so that no
+/// and our interpreter's results as `NN-slug.ours`, into `dir`, which must be new or empty so that no
 /// stale block is run beside them.
 fn write(dir: &Path) -> Result {
     if dir.exists() {
@@ -1072,8 +1072,7 @@ fn write(dir: &Path) -> Result {
     for (k, block) in blocks.iter().enumerate() {
         let stem = format!("{:02}-{}", k + 1, block.slug);
         let table = block.table();
-        let mut results =
-            run_intuence(&[&table], &block.names).map_err(|e| format!("{stem}: {e}"))?;
+        let mut results = run_ours(&[&table], &block.names).map_err(|e| format!("{stem}: {e}"))?;
         timed +=
             mark_timer(&block.slug, &mut results, TIMER).map_err(|e| format!("{stem}: {e}"))?;
         put(dir, &stem, &[&table], &[results.acpiexec_names()], &results)?;
@@ -1105,7 +1104,7 @@ fn write(dir: &Path) -> Result {
 
 /// the system's results from the text [`Results::render`] wrote. The inverse of that function, for
 /// the files `write` left beside the blocks.
-fn parse_intuence(text: &str) -> std::result::Result<Results, String> {
+fn parse_ours(text: &str) -> std::result::Result<Results, String> {
     let mut lines = text.lines();
     let width = lines
         .next()
@@ -1610,7 +1609,7 @@ struct Disagreement {
     aspect: Aspect,
     /// The name, or empty for the load.
     path: String,
-    origin: String,
+    ours: String,
     acpiexec: String,
 }
 
@@ -1623,7 +1622,7 @@ struct Listed {
     block: &'static str,
     aspect: Aspect,
     path: &'static str,
-    origin: &'static str,
+    ours: &'static str,
     acpiexec: &'static str,
 }
 
@@ -1636,7 +1635,7 @@ const LISTED: &[Listed] = &[
         block: "data",
         aspect: Aspect::Eval,
         path: "\\C7__",
-        origin: "int 0x1",
+        ours: "int 0x1",
         acpiexec: "int 0x20260930",
     },
     Listed {
@@ -1644,7 +1643,7 @@ const LISTED: &[Listed] = &[
         block: "constants",
         aspect: Aspect::Eval,
         path: "\\C7__",
-        origin: "int 0x1",
+        ours: "int 0x1",
         acpiexec: "int 0x20260930",
     },
     // A Device returned by name. It rests on no plain text of ACPI 6.6: Return's argument is a
@@ -1657,7 +1656,7 @@ const LISTED: &[Listed] = &[
         block: "data",
         aspect: Aspect::Eval,
         path: "\\R0__",
-        origin: "ref \\DV0_",
+        ours: "ref \\DV0_",
         acpiexec: "failed",
     },
     Listed {
@@ -1665,7 +1664,7 @@ const LISTED: &[Listed] = &[
         block: "data",
         aspect: Aspect::Eval,
         path: "\\R1__",
-        origin: "int 0x6",
+        ours: "int 0x6",
         acpiexec: "failed",
     },
     Listed {
@@ -1673,7 +1672,7 @@ const LISTED: &[Listed] = &[
         block: "load-time-code-and-multi-segment-names",
         aspect: Aspect::Eval,
         path: "\\MN1_",
-        origin: "ref \\_SB_.D1__",
+        ours: "ref \\_SB_.D1__",
         acpiexec: "failed",
     },
     // `RefOf`'s result, which `acpiexec`'s evaluate cannot report: its evaluation interface's
@@ -1683,7 +1682,7 @@ const LISTED: &[Listed] = &[
         block: "data",
         aspect: Aspect::Eval,
         path: "\\R2__",
-        origin: "ref \\DV0_",
+        ours: "ref \\DV0_",
         acpiexec: "failed",
     },
     // A Device concatenated is "[Device]" (ACPI 6.6 Table 19.31): our interpreter right.
@@ -1692,7 +1691,7 @@ const LISTED: &[Listed] = &[
         block: "concatenation",
         aspect: Aspect::Eval,
         path: "\\K5__",
-        origin: "str \"x[Device]\"",
+        ours: "str \"x[Device]\"",
         acpiexec: "str \"x[Device Object]\"",
     },
     Listed {
@@ -1700,17 +1699,17 @@ const LISTED: &[Listed] = &[
         block: "concatenation",
         aspect: Aspect::Eval,
         path: "\\K6__",
-        origin: "str \"[Device]y\"",
+        ours: "str \"[Device]y\"",
         acpiexec: "str \"[Device Object]y\"",
     },
-    // ConcatenateResTemplate's new end tag: Intuence Operating System computes its checksum (§19.6.13), ACPICA writes
+    // ConcatenateResTemplate's new end tag: our interpreter computes its checksum (§19.6.13), ACPICA writes
     // zero, which §6.4.2.9 treats as a checksum that succeeded. Both valid.
     Listed {
         finding: "F6",
         block: "concatenation",
         aspect: Aspect::Eval,
         path: "\\K7__",
-        origin: "buf [22 01 00 47 01 02 03 04 05 06 07 79 01]",
+        ours: "buf [22 01 00 47 01 02 03 04 05 06 07 79 01]",
         acpiexec: "buf [22 01 00 47 01 02 03 04 05 06 07 79 00]",
     },
     Listed {
@@ -1718,7 +1717,7 @@ const LISTED: &[Listed] = &[
         block: "concatenation",
         aspect: Aspect::Eval,
         path: "\\K9__",
-        origin: "buf [79 87]",
+        ours: "buf [79 87]",
         acpiexec: "buf [79 00]",
     },
     // A Store into `DerefOf (RefOf (IR0))`. The grammar decides: Store's target is a SuperName, and
@@ -1728,7 +1727,7 @@ const LISTED: &[Listed] = &[
         block: "references",
         aspect: Aspect::Eval,
         path: "\\RA__",
-        origin: "int 0x1",
+        ours: "int 0x1",
         acpiexec: "failed",
     },
     // SizeOf of an Integer is a fatal run-time error (ACPI 6.6 §19.6.126): our interpreter right.
@@ -1737,7 +1736,7 @@ const LISTED: &[Listed] = &[
         block: "sizes-and-types",
         aspect: Aspect::Eval,
         path: "\\S4__",
-        origin: "failed",
+        ours: "failed",
         acpiexec: "int 0x8",
     },
     // ObjectType of `\_SB`, a typeless predefined scope, is 0 (ACPI 6.6 §19.6.97): our interpreter right.
@@ -1746,7 +1745,7 @@ const LISTED: &[Listed] = &[
         block: "sizes-and-types",
         aspect: Aspect::Eval,
         path: "\\YG__",
-        origin: "int 0x0",
+        ours: "int 0x0",
         acpiexec: "int 0x6",
     },
     // An 8-bit CreateField field reads as an Integer (ACPI 6.6 §19.3.5.7, Table 19.7): our
@@ -1756,7 +1755,7 @@ const LISTED: &[Listed] = &[
         block: "buffer-fields",
         aspect: Aspect::Eval,
         path: "\\G3__",
-        origin: "int 0xf",
+        ours: "int 0xf",
         acpiexec: "buf [0f]",
     },
     // ObjectType of a field in a GenericSerialBus region is FieldUnit, 5 (§19.6.97, Table 19.36),
@@ -1766,12 +1765,12 @@ const LISTED: &[Listed] = &[
         block: "regions-and-fields-read-and-written-thro",
         aspect: Aspect::Eval,
         path: "\\FT2_",
-        origin: "int 0x5",
+        ours: "int 0x5",
         acpiexec: "failed",
     },
     // `\_OS` names the operating system (ACPI 6.6 §5.7.3): the system's is owner item 315's. Both
     // valid.
-    // An External's name, which `acpiexec` lists as an untyped node and Intuence Operating System does not create.
+    // An External's name, which `acpiexec` lists as an untyped node and our interpreter does not create.
     // It rests on no plain text of ACPI 6.6: the grammar has DefExternal among the named objects
     // (§20.2.5.2), while §19.6.46 describes External as a directive to the ASL compiler, its
     // opcode information for disassemblers, and says nothing of an interpreter creating a name.
@@ -1780,7 +1779,7 @@ const LISTED: &[Listed] = &[
         block: "what-reaches-the-host",
         aspect: Aspect::Name,
         path: "\\EXT0",
-        origin: "absent",
+        ours: "absent",
         acpiexec: "acpiexec's type Untyped",
     },
     Listed {
@@ -1788,7 +1787,7 @@ const LISTED: &[Listed] = &[
         block: "predefined-objects",
         aspect: Aspect::Eval,
         path: "\\O4__",
-        origin: "str \"Intuence Operating System\"",
+        ours: "str \"Intuence Operating System\"",
         acpiexec: "str \"Microsoft Windows NT\"",
     },
 ];
@@ -1802,7 +1801,7 @@ const LISTED: &[Listed] = &[
 /// none for `_PRT`, a method.
 ///
 /// The list is of QEMU 11.1.3's tables, and fails closed. An evaluation is left out only if it is
-/// named here, `acpiexec` printed its [`DEBUGGER_BUFFER`] lines for it, and Intuence Operating System gave a value.
+/// named here, `acpiexec` printed its [`DEBUGGER_BUFFER`] lines for it, and our interpreter gave a value.
 /// Any other that `acpiexec` cannot show is a disagreement, and `compare` fails on an entry that is
 /// not left out for this, so that the list cannot go stale.
 const TOO_LONG: &[(&str, &str)] = &[
@@ -1868,7 +1867,7 @@ fn eval_text(e: &Eval) -> String {
 /// whose object `acpiexec` could not show.
 fn compare_block(
     slug: &str,
-    origin: &Results,
+    ours: &Results,
     acpi: &Acpiexec,
     too_long: &[(&str, &str)],
 ) -> std::result::Result<(Vec<Disagreement>, Tally), String> {
@@ -1882,7 +1881,7 @@ fn compare_block(
             block: slug.to_string(),
             aspect,
             path: path.to_string(),
-            origin: o,
+            ours: o,
             acpiexec: a,
         });
     };
@@ -1893,7 +1892,7 @@ fn compare_block(
             "failed"
         }
     };
-    match origin.load {
+    match ours.load {
         Load::LeftOut(_) => {
             t.blocks_left_out = 1;
             return Ok((out, t));
@@ -1908,14 +1907,14 @@ fn compare_block(
         }
         Load::Loaded => t.loads_agree = 1,
     }
-    let ours: BTreeMap<&str, u64> = origin.names.iter().map(|(p, k)| (p.as_str(), *k)).collect();
-    let mut paths: Vec<&str> = ours.keys().copied().collect();
+    let our_names: BTreeMap<&str, u64> = ours.names.iter().map(|(p, k)| (p.as_str(), *k)).collect();
+    let mut paths: Vec<&str> = our_names.keys().copied().collect();
     paths.extend(acpi.names.keys().map(String::as_str));
     paths.sort_unstable();
     paths.dedup();
     for path in paths {
         t.names += 1;
-        match (ours.get(path), acpi.names.get(path)) {
+        match (our_names.get(path), acpi.names.get(path)) {
             (Some(o), Some(Kind::Code(a))) if o == a => t.names_agree += 1,
             // On both sides; its type is compared through an evaluation (see `Kind::Alias`).
             (Some(_), Some(Kind::Alias)) => t.names_agree += 1,
@@ -1932,7 +1931,7 @@ fn compare_block(
     // 2026-11-30, finding 2). `acpiexec` was given every name but those that reached a
     // `BreakPoint`, so those are not counted.
     let mut seen: BTreeMap<&str, usize> = BTreeMap::new();
-    for (path, eval) in &origin.evals {
+    for (path, eval) in &ours.evals {
         if *eval == Eval::LeftOut(Touch::Breakpoint) {
             t.left_breakpoint += 1;
             continue;
@@ -2012,7 +2011,7 @@ fn is(l: &Listed, d: &Disagreement) -> bool {
     l.block == d.block
         && l.aspect == d.aspect
         && l.path == d.path
-        && l.origin == d.origin
+        && l.ours == d.ours
         && l.acpiexec == d.acpiexec
 }
 
@@ -2047,7 +2046,7 @@ fn compare_with(dir: &Path, listed: &[Listed], too_long: &[(&str, &str)]) -> Res
         .filter_map(|e| {
             e.file_name()
                 .to_str()
-                .and_then(|n| n.strip_suffix(".origin"))
+                .and_then(|n| n.strip_suffix(".ours"))
                 .map(str::to_string)
         })
         .collect();
@@ -2067,10 +2066,10 @@ fn compare_with(dir: &Path, listed: &[Listed], too_long: &[(&str, &str)]) -> Res
             return Err(format!("two blocks share the slug {slug}"));
         }
         let outcome = (|| {
-            let origin = parse_intuence(&read(stem, "origin")?)?;
+            let ours = parse_ours(&read(stem, "ours")?)?;
             let runs = names_read(&read(stem, "names")?);
             let acpi = parse_runs(&read(stem, "acpiexec")?, &runs)?;
-            compare_block(slug, &origin, &acpi, too_long)
+            compare_block(slug, &ours, &acpi, too_long)
         })();
         match outcome {
             Ok((found, t)) => {
@@ -2114,7 +2113,7 @@ fn compare_with(dir: &Path, listed: &[Listed], too_long: &[(&str, &str)]) -> Res
         };
         println!(
             "xtask: aml-oracle: [{mark}] {} {what}: intuence-aml {}; acpiexec {}",
-            d.block, d.origin, d.acpiexec
+            d.block, d.ours, d.acpiexec
         );
     }
     for l in &gone {
@@ -2124,7 +2123,7 @@ fn compare_with(dir: &Path, listed: &[Listed], too_long: &[(&str, &str)]) -> Res
             l.block,
             l.aspect.word(),
             l.path,
-            l.origin,
+            l.ours,
             l.acpiexec
         );
     }
@@ -2192,9 +2191,9 @@ mod tests {
     use super::encode::*;
     use super::*;
 
-    fn origin(width: IntegerWidth, body: Vec<B>, names: &[&str]) -> Results {
+    fn ours(width: IntegerWidth, body: Vec<B>, names: &[&str]) -> Results {
         let block = Block::new("test", width, body, names);
-        match run_intuence(&[&block.table()], &block.names) {
+        match run_ours(&[&block.table()], &block.names) {
             Ok(r) => r,
             Err(e) => panic!("{e}"),
         }
@@ -2216,7 +2215,7 @@ mod tests {
 
     #[test]
     fn an_evaluation_that_touched_a_region_is_left_out_and_a_plain_one_is_compared() {
-        let r = origin(
+        let r = ours(
             IntegerWidth::Bits64,
             vec![
                 op_region("OR0", 1, word(0x80), byte(4)),
@@ -2234,7 +2233,7 @@ mod tests {
 
     #[test]
     fn an_evaluation_that_asked_for_a_table_is_left_out() {
-        let r = origin(
+        let r = ours(
             IntegerWidth::Bits64,
             vec![encode::method(
                 "LT",
@@ -2256,7 +2255,7 @@ mod tests {
 
     #[test]
     fn an_evaluation_that_reached_a_breakpoint_is_left_out_and_not_given_to_acpiexec() {
-        let r = origin(
+        let r = ours(
             IntegerWidth::Bits64,
             vec![
                 encode::method("BP", 0, &[breakpoint(), ret(one())]),
@@ -2268,7 +2267,7 @@ mod tests {
         assert_eq!(*eval_of(&r, "\\PL__"), Eval::Value("int 0x7".into()));
         assert_eq!(r.left_out(), (0, 0, 1, 0));
         assert_eq!(r.acpiexec_names(), ["\\PL__"]);
-        assert_eq!(ok(parse_intuence(&r.render())), r);
+        assert_eq!(ok(parse_ours(&r.render())), r);
     }
 
     #[test]
@@ -2279,8 +2278,8 @@ mod tests {
                 returns("C6", qword(0x0123_4567_89AB_CDEF)),
             ]
         };
-        let wide = origin(IntegerWidth::Bits64, body(), &["C2", "C6"]);
-        let narrow = origin(IntegerWidth::Bits32, body(), &["C2", "C6"]);
+        let wide = ours(IntegerWidth::Bits64, body(), &["C2", "C6"]);
+        let narrow = ours(IntegerWidth::Bits32, body(), &["C2", "C6"]);
         assert_eq!(wide.width, 64);
         assert_eq!(narrow.width, 32);
         assert_eq!(
@@ -2303,7 +2302,7 @@ mod tests {
 
     #[test]
     fn the_namespace_holds_what_the_block_made_with_each_type() {
-        let r = origin(
+        let r = ours(
             IntegerWidth::Bits64,
             vec![
                 device("DV0", &[]),
@@ -2331,7 +2330,7 @@ mod tests {
 
     #[test]
     fn a_failed_evaluation_is_failed_whatever_its_kind() {
-        let r = origin(
+        let r = ours(
             IntegerWidth::Bits64,
             vec![
                 encode::method(
@@ -2351,7 +2350,7 @@ mod tests {
 
     #[test]
     fn values_have_the_oracle_s_text() {
-        let r = origin(
+        let r = ours(
             IntegerWidth::Bits64,
             vec![
                 name("S0", string("a\"b\\c")),
@@ -2382,7 +2381,7 @@ mod tests {
 
     #[test]
     fn results_render_one_line_for_each_part() {
-        let r = origin(
+        let r = ours(
             IntegerWidth::Bits32,
             vec![returns("C1", one()), mutex("MX0", 0)],
             &["C1"],
@@ -2414,7 +2413,7 @@ mod tests {
     #[test]
     fn every_block_loads_and_each_of_its_names_is_in_its_namespace() {
         for block in own_blocks() {
-            let r = match run_intuence(&[&block.table()], &block.names) {
+            let r = match run_ours(&[&block.table()], &block.names) {
                 Ok(r) => r,
                 Err(e) => panic!("{}: {e}", block.slug),
             };
@@ -2437,15 +2436,15 @@ mod tests {
     }
 
     #[test]
-    fn intuence_s_results_read_back_as_they_were_written() {
+    fn our_results_read_back_as_they_were_written() {
         for block in own_blocks() {
-            let r = ok(run_intuence(&[&block.table()], &block.names));
-            assert_eq!(ok(parse_intuence(&r.render())), r, "{}", block.slug);
+            let r = ok(run_ours(&[&block.table()], &block.names));
+            assert_eq!(ok(parse_ours(&r.render())), r, "{}", block.slug);
         }
-        assert!(parse_intuence("width 16\nload loaded\n").is_err());
-        assert!(parse_intuence("width 64\nload maybe\n").is_err());
-        assert!(parse_intuence("width 64\nload loaded\nname \\A___ x\n").is_err());
-        assert!(parse_intuence("width 64\nload loaded\nother\n").is_err());
+        assert!(parse_ours("width 16\nload loaded\n").is_err());
+        assert!(parse_ours("width 64\nload maybe\n").is_err());
+        assert!(parse_ours("width 64\nload loaded\nname \\A___ x\n").is_err());
+        assert!(parse_ours("width 64\nload loaded\nother\n").is_err());
     }
 
     /// `acpiexec`'s output in the form the control run's log showed, written by hand with this
@@ -2563,7 +2562,7 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
             .map(|k| name(&format!("N{k:03}"), one()))
             .collect::<Vec<_>>();
         let dsdt = table(b"DSDT", 2, &body);
-        let results = ok(run_intuence(&[&dsdt], &names));
+        let results = ok(run_ours(&[&dsdt], &names));
         let d = Dir::new("batch", "", "");
         let mut given = results.acpiexec_names();
         // 9 characters, and 15 for each name: 939. Four names more are 999, and the last one makes
@@ -2650,8 +2649,8 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
             names: Vec::new(),
             evals: vec![("\\IX__".into(), eval)],
         };
-        let count = |origin: &Results, list: &[(&str, &str)]| {
-            let (found, t) = ok(compare_block("b", origin, &theirs, list));
+        let count = |ours: &Results, list: &[(&str, &str)]| {
+            let (found, t) = ok(compare_block("b", ours, &theirs, list));
             let evals = found.iter().filter(|d| d.aspect == Aspect::Eval).count();
             (t.left_size, t.evals, evals)
         };
@@ -2684,7 +2683,7 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
             found
                 .into_iter()
                 .filter(|d| d.aspect == Aspect::Eval)
-                .map(|d| (d.origin, d.acpiexec))
+                .map(|d| (d.ours, d.acpiexec))
                 .collect::<Vec<_>>()
         };
         assert_eq!(package("Elements 10"), []);
@@ -2849,7 +2848,7 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
 
     #[test]
     fn agreeing_results_give_no_disagreement_and_a_left_out_evaluation_is_counted() {
-        let origin = ok(parse_intuence(
+        let ours = ok(parse_ours(
             "width 64\nload loaded\nname \\AX__ 0\nname \\IX__ 1\neval \\IX__ int 0x5\n\
              eval \\RX__ left-out region\neval \\TX__ left-out table\n",
         ));
@@ -2860,7 +2859,7 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
                 ("\\RX__", Eval::Value("int 0x0".into())),
             ],
         );
-        let (found, t) = ok(compare_block("b", &origin, &theirs, &[]));
+        let (found, t) = ok(compare_block("b", &ours, &theirs, &[]));
         assert!(found.is_empty(), "{found:?}");
         assert_eq!(
             t,
@@ -2880,7 +2879,7 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
 
     #[test]
     fn each_difference_is_a_disagreement_with_both_results() {
-        let origin = ok(parse_intuence(
+        let ours = ok(parse_ours(
             "width 64\nload loaded\nname \\A___ 1\nname \\B___ 8\neval \\A___ int 0x1\n\
              eval \\B___ failed\neval \\C___ nothing\n",
         ));
@@ -2895,14 +2894,14 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
                 ("\\C___", Eval::Value("int 0x0".into())),
             ],
         );
-        let (found, t) = ok(compare_block("b", &origin, &theirs, &[]));
+        let (found, t) = ok(compare_block("b", &ours, &theirs, &[]));
         let seen: Vec<(Aspect, &str, &str, &str)> = found
             .iter()
             .map(|d| {
                 (
                     d.aspect,
                     d.path.as_str(),
-                    d.origin.as_str(),
+                    d.ours.as_str(),
                     d.acpiexec.as_str(),
                 )
             })
@@ -2928,26 +2927,24 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
     #[test]
     fn a_load_that_differs_or_was_left_out_stops_the_block_s_comparison() {
         let theirs = acpi(&[("\\A___", Kind::Code(1))], &[]);
-        let failed = ok(parse_intuence(
-            "width 64\nload failed\neval \\A___ failed\n",
-        ));
+        let failed = ok(parse_ours("width 64\nload failed\neval \\A___ failed\n"));
         let (found, t) = ok(compare_block("b", &failed, &theirs, &[]));
         assert_eq!(found.len(), 1);
         assert_eq!(
             (
                 found[0].aspect,
-                found[0].origin.as_str(),
+                found[0].ours.as_str(),
                 found[0].acpiexec.as_str()
             ),
             (Aspect::Load, "failed", "loaded")
         );
         assert_eq!((t.loads_agree, t.names, t.evals), (0, 0, 0));
-        let left = ok(parse_intuence("width 64\nload left-out region\n"));
+        let left = ok(parse_ours("width 64\nload left-out region\n"));
         let (found, t) = ok(compare_block("b", &left, &theirs, &[]));
         assert!(found.is_empty());
         assert_eq!(t.blocks_left_out, 1);
-        // An evaluation Intuence Operating System made and `acpiexec`'s output does not hold is refused.
-        let more = ok(parse_intuence(
+        // An evaluation our interpreter made and `acpiexec`'s output does not hold is refused.
+        let more = ok(parse_ours(
             "width 64\nload loaded\nname \\A___ 1\neval \\A___ int 0x1\n",
         ));
         assert!(compare_block("b", &more, &theirs, &[]).is_err());
@@ -2960,14 +2957,14 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
             block: "b",
             aspect: Aspect::Eval,
             path: "\\A___",
-            origin: "int 0x1",
+            ours: "int 0x1",
             acpiexec: "int 0x2",
         }];
         let d = Disagreement {
             block: "b".into(),
             aspect: Aspect::Eval,
             path: "\\A___".into(),
-            origin: "int 0x1".into(),
+            ours: "int 0x1".into(),
             acpiexec: "int 0x2".into(),
         };
         assert_eq!(listed_as(&d, &listed), Some("F9"));
@@ -2978,7 +2975,7 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
                 ..d.clone()
             },
             Disagreement {
-                origin: "int 0x4".into(),
+                ours: "int 0x4".into(),
                 ..d.clone()
             },
             Disagreement {
@@ -2996,14 +2993,14 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
     struct Dir(std::path::PathBuf);
 
     impl Dir {
-        fn new(tag: &str, origin: &str, acpiexec: &str) -> Self {
+        fn new(tag: &str, ours: &str, acpiexec: &str) -> Self {
             let d =
                 std::env::temp_dir().join(format!("xtask-aml-oracle-{tag}-{}", std::process::id()));
             let _ = fs::remove_dir_all(&d);
             ok(fs::create_dir_all(&d));
             let mut names = shown_names().join("\n");
             names.push('\n');
-            ok(fs::write(d.join("01-shown.origin"), origin));
+            ok(fs::write(d.join("01-shown.ours"), ours));
             ok(fs::write(d.join("01-shown.names"), names));
             ok(fs::write(d.join("01-shown.acpiexec"), acpiexec));
             Self(d)
@@ -3018,7 +3015,7 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
 
     #[test]
     fn compare_passes_on_agreement_and_fails_on_an_unlisted_disagreement_or_unread_output() {
-        let origin = "width 64\nload loaded\nname \\AX__ 0\nname \\BK__ 5\nname \\IX__ 1\n\
+        let ours = "width 64\nload loaded\nname \\AX__ 0\nname \\BK__ 5\nname \\IX__ 1\n\
                       name \\MX__ 8\nname \\SX__ 2\nname \\_SB_.DX__ 6\nname \\_SB_.DX__.VX__ 1\n\
                       eval \\IX__ int 0x5\neval \\SX__ str \"a\\x22b\"\n\
                       eval \\BX__ buf [00 01 02 03 04 05 06 07 08 09 0a 0b 0c 0d 0e 0f 2f 2f]\n\
@@ -3032,7 +3029,7 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
             .map(|l| format!("{l}\n"))
             .collect();
         assert_ne!(without_qx, SHOWN);
-        let agree = Dir::new("agree", origin, &without_qx);
+        let agree = Dir::new("agree", ours, &without_qx);
         assert!(compare_with(&agree.0, &[], &[]).is_ok());
         // An object listed as too long for the debugger: left out if it is, and stale if not.
         let long = shown_with_a_long_object()
@@ -3041,14 +3038,14 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
             .filter(|l| !l.contains("QX__ Processor"))
             .map(|l| format!("{l}\n"))
             .collect::<String>();
-        let too_long = Dir::new("too-long", origin, &long);
+        let too_long = Dir::new("too-long", ours, &long);
         assert!(compare_with(&too_long.0, &[], &[("shown", "\\IX__")]).is_ok());
         assert!(compare_with(&too_long.0, &[], &[]).is_err());
         assert!(compare_with(&agree.0, &[], &[("shown", "\\IX__")]).is_err());
-        // The Processor is a name Intuence Operating System does not list.
-        let differ = Dir::new("differ", origin, SHOWN);
+        // The Processor is a name our interpreter does not list.
+        let differ = Dir::new("differ", ours, SHOWN);
         assert!(compare_with(&differ.0, &[], &[]).is_err());
-        let unread = Dir::new("unread", origin, "(no output)");
+        let unread = Dir::new("unread", ours, "(no output)");
         assert!(compare_with(&unread.0, &[], &[]).is_err());
         // A listed finding the directory does not hold fails the comparison, as one gone stale.
         let listed = [Listed {
@@ -3056,7 +3053,7 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
             block: "shown",
             aspect: Aspect::Eval,
             path: "\\IX__",
-            origin: "int 0x5",
+            ours: "int 0x5",
             acpiexec: "int 0x6",
         }];
         assert!(compare_with(&agree.0, &listed, &[]).is_err());
@@ -3065,7 +3062,7 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
     #[test]
     fn a_listed_timer_evaluation_is_left_out_and_a_listed_name_the_block_lacks_is_refused() {
         let body = || vec![returns("TM", timer()), returns("PL", byte(7))];
-        let mut r = origin(IntegerWidth::Bits64, body(), &["TM", "PL"]);
+        let mut r = ours(IntegerWidth::Bits64, body(), &["TM", "PL"]);
         let list = [("b", "\\TM__"), ("other", "\\TM__")];
         assert_eq!(ok(mark_timer("b", &mut r, &list)), 1);
         assert_eq!(*eval_of(&r, "\\TM__"), Eval::LeftOut(Touch::Clock));
@@ -3073,8 +3070,8 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
         assert_eq!(r.left_out(), (0, 0, 0, 1));
         // Still given to `acpiexec`, so that both run the same sequence.
         assert_eq!(r.acpiexec_names(), ["\\TM__", "\\PL__"]);
-        assert_eq!(ok(parse_intuence(&r.render())), r);
-        let mut r = origin(IntegerWidth::Bits64, body(), &["TM", "PL"]);
+        assert_eq!(ok(parse_ours(&r.render())), r);
+        let mut r = ours(IntegerWidth::Bits64, body(), &["TM", "PL"]);
         assert!(mark_timer("b", &mut r, &[("b", "\\ZZ__")]).is_err());
     }
 
@@ -3086,7 +3083,7 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
                 block: "b",
                 aspect: Aspect::Eval,
                 path: "\\A___",
-                origin: "int 0x1",
+                ours: "int 0x1",
                 acpiexec: "int 0x2",
             },
             Listed {
@@ -3094,7 +3091,7 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
                 block: "b",
                 aspect: Aspect::Eval,
                 path: "\\B___",
-                origin: "int 0x3",
+                ours: "int 0x3",
                 acpiexec: "int 0x4",
             },
         ];
@@ -3102,7 +3099,7 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
             block: "b".into(),
             aspect: Aspect::Eval,
             path: "\\A___".into(),
-            origin: "int 0x1".into(),
+            ours: "int 0x1".into(),
             acpiexec: "int 0x2".into(),
         };
         // `\B___` agreed this time: its entry is stale though F9's other entry still occurs.
@@ -3113,7 +3110,7 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
 
     #[test]
     fn a_path_evaluated_twice_is_paired_by_occurrence() {
-        let origin = ok(parse_intuence(
+        let ours = ok(parse_ours(
             "width 64\nload loaded\nname \\F___ 8\neval \\F___ int 0x7\neval \\F___ int 0x7\n",
         ));
         let theirs = |second: Eval| {
@@ -3126,17 +3123,17 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
             )
         };
         // The second evaluation differs: found, not hidden by the first.
-        let (found, t) = ok(compare_block("b", &origin, &theirs(Eval::Failed), &[]));
+        let (found, t) = ok(compare_block("b", &ours, &theirs(Eval::Failed), &[]));
         assert_eq!(found.len(), 1);
         assert_eq!(
-            (found[0].origin.as_str(), found[0].acpiexec.as_str()),
+            (found[0].ours.as_str(), found[0].acpiexec.as_str()),
             ("int 0x7", "failed")
         );
         assert_eq!((t.evals, t.evals_agree), (2, 1));
         // Both agree in order: nothing found.
         let (found, t) = ok(compare_block(
             "b",
-            &origin,
+            &ours,
             &theirs(Eval::Value("int 0x7".into())),
             &[],
         ));
@@ -3144,7 +3141,7 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
         assert_eq!((t.evals, t.evals_agree), (2, 2));
         // A BreakPoint's evaluation is not given to `acpiexec`, so it takes no place in the
         // pairing.
-        let skipped = ok(parse_intuence(
+        let skipped = ok(parse_ours(
             "width 64\nload loaded\nname \\F___ 8\neval \\F___ left-out breakpoint\n\
              eval \\F___ int 0x7\n",
         ));
@@ -3159,20 +3156,20 @@ Evaluation of \WX__ returned object 0x0000000000003000, external buffer length 1
 
     #[test]
     fn an_integer_wider_than_the_block_s_width_differs() {
-        let origin = ok(parse_intuence(
+        let ours = ok(parse_ours(
             "width 32\nload loaded\nname \\W___ 8\neval \\W___ int 0xffffffff\n",
         ));
         let theirs = acpi(
             &[("\\W___", Kind::Code(8))],
             &[("\\W___", Eval::Value("int 0x1ffffffff".into()))],
         );
-        let (found, _) = ok(compare_block("b", &origin, &theirs, &[]));
+        let (found, _) = ok(compare_block("b", &ours, &theirs, &[]));
         assert_eq!(found.len(), 1);
     }
 
     #[test]
     fn a_breakpoint_ranks_before_a_region_so_acpiexec_is_not_given_the_name() {
-        let r = origin(
+        let r = ours(
             IntegerWidth::Bits64,
             vec![
                 op_region("OR0", 1, word(0x80), byte(4)),

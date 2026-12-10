@@ -225,7 +225,7 @@ pub enum Trace<'a> {
 /// session's rulings of 2026-11-19): firmware ACPI 6.6 calls wrong, accepted as TASKS 64's ledger
 /// (`docs/research/2026-11-14-aml-gaps-acpica.md`) says deployed interpreters accept it. Never a
 /// tolerance passed silently: each is one of these. One report is not a tolerance:
-/// [`Report::Pieces`] marks a place where Intuence Operating System knowingly differs from the deployed interpreter.
+/// [`Report::Pieces`] marks a place where this interpreter knowingly differs from the deployed interpreter.
 /// A place is a table and the offset in its term list. At most [`crate::REPORTS`] are given in one top-level evaluation (a load, an evaluation,
 /// one `_STA`, `_INI` or `_REG` of a walk, or [`crate::Interpreter::bind_deferred`]), then one
 /// [`Report::Suppressed`] with the count of the rest, by kind.
@@ -293,7 +293,7 @@ pub enum Report<'a> {
     },
     /// Data longer than a field unit was stored to it in `pieces` field-sized pieces, lowest
     /// first (ACPI 6.6 Table 19.7), where ACPICA writes one piece cut to the field. Not a
-    /// tolerance: a store where Intuence Operating System knowingly differs from the deployed interpreter (the
+    /// tolerance: a store where this interpreter knowingly differs from the deployed interpreter (the
     /// coordinating session's ruling of 2026-11-19 on step B5's point 1). Told once, before the
     /// first piece.
     Pieces {

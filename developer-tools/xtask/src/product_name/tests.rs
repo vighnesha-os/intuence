@@ -427,14 +427,6 @@ fn the_kept_forms_stay() {
         ("framekernel/src/syscall.rs", "the call's origin"),
         ("x/a.rs", "let o = CallOrigin::Range;"),
         (
-            "developer-tools/xtask/src/aml_oracle.rs",
-            "match origin.load {",
-        ),
-        (
-            "developer-tools/xtask/src/aml_oracle.rs",
-            "parse_x(&read(stem, \"origin\")?)",
-        ),
-        (
             "developer-tools/public-index/build.py",
             "first called Origin OS, then ORIGINS, and its public pages used Arnava OS. Many of the",
         ),
@@ -492,9 +484,17 @@ fn a_kept_form_applies_only_where_it_is_listed() {
     );
     // The six-byte OEM ID is kept only in the files that hold such fields.
     assert_eq!(refused("x/a.rs", "*b\"ORIGIN\""), vec![Kind::ShortName]);
-    // The AML oracle's field is kept in the oracle only.
+    // A field read through `origin.` is an identifier. The AML oracle's own results were kept
+    // under that name until they were renamed by function, to `ours`; no keep is left for them.
     assert_eq!(
         renamed("x/a.rs", "match origin.load {"),
+        "match intuence.load {"
+    );
+    assert_eq!(
+        renamed(
+            "developer-tools/xtask/src/aml_oracle.rs",
+            "match origin.load {"
+        ),
         "match intuence.load {"
     );
 }

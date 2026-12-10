@@ -471,26 +471,6 @@ pub(super) const KEPT: &[Keep] = &[
             end: End::Any,
         },
     },
-    // The AML oracle calls its own results `origin`, beside acpiexec's: the bare declarations
-    // read as the word, so the field uses stay with them, or the oracle would not build (the
-    // rehearsal, 2026-12-10). A person renames the side whole.
-    Keep {
-        name: "the AML oracle's own results, whose declarations read as the word",
-        scope: Scope::Form {
-            text: "origin.",
-            files: &["developer-tools/xtask/src/aml_oracle.rs"],
-            end: End::Any,
-        },
-    },
-    // And the extension its results are read back under, which its writer spells as the word.
-    Keep {
-        name: "the AML oracle's own results, whose declarations read as the word",
-        scope: Scope::Form {
-            text: "\"origin\")",
-            files: &["developer-tools/xtask/src/aml_oracle.rs"],
-            end: End::Any,
-        },
-    },
     // The public index says once what the project was called before, and its test counts those
     // names there (the rehearsal, 2026-12-10). Pull request 328 reworded the sentence with the
     // public pages' name, and the index's README says when the pages used it (item 528 (4) (c)).

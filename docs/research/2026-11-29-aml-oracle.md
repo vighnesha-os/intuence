@@ -115,14 +115,14 @@ Each entry of `LISTED` pins both results exactly, as `compare` prints them.
 - **ACPI 6.6:**
   - **§19.6.13 (page 1029):** a new end tag and checksum are appended.
   - **§6.4.2.9 (page 504):** the checksum makes the bytes sum to zero, and a zero checksum is treated as one that succeeded.
-- **The two sides:** Intuence Operating System computes the checksum, and both its sums are zero. ACPICA writes zero.
+- **The two sides:** our interpreter computes the checksum, and both its sums are zero. ACPICA writes zero.
 
 ### F7. A Store into `DerefOf`, `references`'s `\RA__`: listed, our interpreter right, by the grammar
 
 - **The case:** `Store (1, DerefOf (RefOf (IR0))); Return (IR0)`.
 - **Results:** `intuence-aml` gives `int 0x1`. `acpiexec` gives `failed`: its Store needed a reference as its target and found an Integer.
 - **The grammar decides:** Store's target is a SuperName, `SuperName := SimpleName | DebugObj | ReferenceTypeOpcode`, and `ReferenceTypeOpcode := DefRefOf | DefDerefOf | DefIndex | UserTermObj` (§20.2.2, page 1132; §20.2.5.4, page 1139).
-- **§19.6.30 (page 1035)** describes DerefOf as a source only: it gives the object its reference refers to. So Intuence Operating System stores into `IR0`.
+- **§19.6.30 (page 1035)** describes DerefOf as a source only: it gives the object its reference refers to. So our interpreter stores into `IR0`.
 
 ### F8. SizeOf of an Integer, `sizes-and-types`'s `\S4__`: listed, our interpreter right
 
@@ -159,7 +159,7 @@ Each entry of `LISTED` pins both results exactly, as `compare` prints them.
   - **The grammar, §20.2.5.2 (PDF page 1134):** `DefExternal` is one of the `NamedObj` forms, and is encoded as `ExternalOp NameString ObjectType ArgumentCount` (page 1136).
   - **§19.6.46 (pages 1049–1050):** External tells the ASL compiler that the object is declared outside the table, so that no error is raised for it, and the compiler places it in its own namespace. The opcode's information may be used by AML disassemblers.
   - Nothing says whether an interpreter creates a namespace object for it.
-- **The two readings:** Intuence Operating System creates no name, and ACPICA creates an untyped one.
+- **The two readings:** our interpreter creates no name, and ACPICA creates an untyped one.
 
 ## 4. The oracle's own errors in the second run, fixed (not findings)
 
@@ -195,7 +195,7 @@ Each entry of `LISTED` pins both results exactly, as `compare` prints them.
   - **Why:** the debugger's buffer holds 0x4000 bytes (16,384), and each of these objects needs 0x4418 (17,432). `acpiexec` prints that, and gives no value.
   - **Neither interpreter is wrong,** and no sentence of ACPI 6.6 decides it. ACPICA's interpreter makes the object and reports nothing of it.
   - **The number of elements:** `acpiexec`'s namespace gives 0x80 for `PRTP` and for `PRTA`, and the system's values have 128. `compare` checks both. It gives none for `_PRT`, a method, which returns one of the two, so nothing of what `_PRT` gives is compared but that it gives an object.
-  - **It fails closed:** an evaluation is left out only if the oracle's `TOO_LONG` list names it, `acpiexec` printed its two lines for that object, and Intuence Operating System gave a value. Any other is a disagreement, and an entry that is not left out for this fails the comparison.
+  - **It fails closed:** an evaluation is left out only if the oracle's `TOO_LONG` list names it, `acpiexec` printed its two lines for that object, and our interpreter gave a value. Any other is a disagreement, and an entry that is not left out for this fails the comparison.
 - **The parser** knows only the forms the control runs showed. Any other form fails the job, or is kept as printed and shown as a disagreement. It is never guessed.
 
 ## 6. QEMU's own tables (TASKS item 216)

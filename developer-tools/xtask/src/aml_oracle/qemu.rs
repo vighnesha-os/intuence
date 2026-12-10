@@ -47,9 +47,7 @@ use intuence_acpi_tables::{Signature, sums_to_zero};
 
 use intuence_aml::{ErrorKind, Interpreter};
 
-use super::{
-    BATCH, Eval, Load, OracleHost, Results, batch_len, loaded, namespace, put, run_intuence,
-};
+use super::{BATCH, Eval, Load, OracleHost, Results, batch_len, loaded, namespace, put, run_ours};
 use crate::reproducible::hex;
 use crate::settings::{Settings, Topology};
 use crate::{Capture, Result};
@@ -476,7 +474,7 @@ fn takes_arguments(i: &mut Interpreter<OracleHost>, path: &str) -> bool {
 /// The names of the block `tables` make that are evaluated. Choosing them runs its methods, so it
 /// has an interpreter of its own.
 ///
-/// A block whose load Intuence Operating System does not finish is refused. One that is left out, as it touched a
+/// A block whose load our interpreter does not finish is refused. One that is left out, as it touched a
 /// region say, would otherwise be compared in nothing and pass.
 fn names(tables: &[&[u8]]) -> Result<Names> {
     let (mut i, load) = loaded(tables)?;
@@ -540,9 +538,9 @@ fn evaluated(tables: &[&[u8]], names: &[String]) -> Result<(Vec<Vec<String>>, Re
     let mut left_out = Vec::new();
     loop {
         let runs = runs(&stay);
-        let mut results = run_intuence(tables, &[])?;
+        let mut results = run_ours(tables, &[])?;
         for run in &runs {
-            results.evals.extend(run_intuence(tables, run)?.evals);
+            results.evals.extend(run_ours(tables, run)?.evals);
         }
         let touched = |e: &Eval| matches!(e, Eval::LeftOut(_));
         if !results.evals.iter().any(|(_, e)| touched(e)) {
@@ -594,7 +592,7 @@ fn blocks_in(dir: &Path) -> Result<usize> {
                 dir.display()
             ));
         }
-        blocks += usize::from(name.ends_with(".origin"));
+        blocks += usize::from(name.ends_with(".ours"));
     }
     Ok(blocks)
 }
@@ -1272,7 +1270,7 @@ mod block_tests {
     use std::path::Path;
 
     use super::super::encode::*;
-    use super::super::{BATCH, Eval, Touch, parse_intuence, run_intuence};
+    use super::super::{BATCH, Eval, Touch, parse_ours, run_ours};
     use super::{blocks_in, evaluated, given_by, names, runs, write_block};
 
     /// The four names the boot proof checks, as tables give them.
@@ -1329,7 +1327,7 @@ mod block_tests {
             ]
         );
         assert_eq!((n.with_arguments, n.of_other_processors), (2, 0));
-        let r = run_intuence(&[&dsdt], &n.evaluated).unwrap();
+        let r = run_ours(&[&dsdt], &n.evaluated).unwrap();
         for failed in ["\\MT__", "\\MU__"] {
             assert!(
                 r.evals.contains(&(failed.into(), Eval::Failed)),
@@ -1471,7 +1469,7 @@ mod block_tests {
         let dir = std::env::temp_dir().join(format!("xtask-t216-{}-number", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         assert_eq!(blocks_in(&dir), Ok(0));
-        for file in ["01-a.aml", "01-a.names", "01-a.origin", "02-b.origin"] {
+        for file in ["01-a.aml", "01-a.names", "01-a.ours", "02-b.ours"] {
             fs::write(dir.join(file), "").unwrap();
         }
         assert_eq!(blocks_in(&dir), Ok(2));
@@ -1515,7 +1513,7 @@ mod block_tests {
                 bytes
             );
         }
-        let r = parse_intuence(&fs::read_to_string(dir.join("07-qemu-x.origin")).unwrap()).unwrap();
+        let r = parse_ours(&fs::read_to_string(dir.join("07-qemu-x.ours")).unwrap()).unwrap();
         // The DSDT's revision gives the width of every block (§5.2.11.1).
         assert_eq!(r.width, 32);
         assert!(r.evals.contains(&(
