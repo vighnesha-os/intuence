@@ -18,8 +18,8 @@
 use core::ops::Deref;
 use core::sync::atomic::{AtomicUsize, Ordering};
 
-use origin_boot_info::{MAX_CIT_ROOTS, MAX_PROGRAM_IMAGE};
-use origin_paging::PAGE;
+use intuence_boot_info::{MAX_CIT_ROOTS, MAX_PROGRAM_IMAGE};
+use intuence_paging::PAGE;
 
 use crate::addr::PhysAddr;
 use crate::early::VerifiedImage;

@@ -3,7 +3,7 @@
 //! It passes only if the double-fault handler runs on its own interrupt stack and prints its
 //! report (the kernel's `stack_overflow` module).
 //!
-//! The build is the kernel with one more flag, `--cfg origin_stack_overflow` ([`CFG`]), given by
+//! The build is the kernel with one more flag, `--cfg intuence_stack_overflow` ([`CFG`]), given by
 //! `toolchain::stack_overflow_config` alone, into `target/stack-overflow` ([`target`]). Its lines
 //! all say "stack overflow boot" ([`MARKER`]): F2 (`reproducible::gate`) refuses that text in
 //! every image a normal build makes, [`build`] requires it in this one, so the search is shown to
@@ -31,7 +31,7 @@ use crate::{
 pub(crate) const MARKER: &[u8] = b"stack overflow boot";
 
 /// The flag's name, which only [`FILES`] may hold (F1).
-pub(crate) const CFG: &str = "origin_stack_overflow";
+pub(crate) const CFG: &str = "intuence_stack_overflow";
 
 /// The files that may name the flag, each for a reason (F1, as for the bench flag).
 pub(crate) const FILES: &[(&str, &str)] = &[
@@ -69,7 +69,7 @@ pub(crate) const CONFIG_FILES: &[(&str, &str)] = &[
 const MACHINES: [u32; 2] = [4, 1];
 
 /// The start of the kernel's lines in this build.
-const LINE: &str = "origin-kernel: stack overflow boot";
+const LINE: &str = "intuence-kernel: stack overflow boot";
 
 /// How long the output is read on after the last line: nothing may follow it.
 const QUIET: Duration = Duration::from_secs(2);
@@ -80,7 +80,7 @@ pub(crate) fn target() -> std::path::PathBuf {
 }
 
 /// `cargo xtask boot-stack-overflow`: Clippy on the build, the build, and the two boots, with
-/// how long each took. `ORIGIN_BOOT_TEST_ONLY` picks boots by label, as for `boot-bench`.
+/// how long each took. `INTUENCE_BOOT_TEST_ONLY` picks boots by label, as for `boot-bench`.
 pub(crate) fn boot(base: &Settings) -> Result {
     let started = Instant::now();
     clippy_with(&target(), toolchain::stack_overflow_config()?)?;
@@ -127,7 +127,7 @@ pub(crate) fn boot(base: &Settings) -> Result {
     Ok(())
 }
 
-/// The label of the boot on `cpus` processors, which `ORIGIN_BOOT_TEST_ONLY` matches. It has no
+/// The label of the boot on `cpus` processors, which `INTUENCE_BOOT_TEST_ONLY` matches. It has no
 /// comma, which the filter splits on (the review's finding 4).
 fn label(cpus: u32) -> &'static str {
     if cpus == 1 {
@@ -159,7 +159,7 @@ pub(crate) fn build() -> Result<Vec<u8>> {
         &target(),
         &toolchain::stack_overflow_config()?,
         MARKER,
-        "KERNEL.stack-overflow.ONBF",
+        "KERNEL.stack-overflow.VNBF",
     )
 }
 
@@ -232,9 +232,9 @@ fn markers(cpus: u32, cpu: u32) -> Vec<String> {
         format!(
             "{LINE} (TASKS item 163): a kernel thread on CPU {cpu} of {cpus}, on its own stack of 16 KiB, recursing toward the unmapped page below it"
         ),
-        "origin-kernel: exception 8 (#DF double fault) at rip ".into(),
+        "intuence-kernel: exception 8 (#DF double fault) at rip ".into(),
         ", error code 0x0".into(),
-        "origin-kernel: rsp ".into(),
+        "intuence-kernel: rsp ".into(),
         format!("{LINE}: the double-fault report ran on CPU {cpu}'s double-fault stack (IST1), "),
         " bytes below its top".into(),
         format!("{LINE}: the deepest frame recorded was "),
@@ -272,7 +272,7 @@ fn check_text(serial: &str, cpus: u32) -> Result {
         .find(&format!("{LINE} (TASKS item 163)"))
         .ok_or("no first line of the stack-overflow boot")?;
     let after = &serial[start..];
-    let exceptions = after.matches("origin-kernel: exception ").count();
+    let exceptions = after.matches("intuence-kernel: exception ").count();
     if exceptions != 1 {
         return Err(format!(
             "{exceptions} exception reports after the first line, where only the double fault's may be"
@@ -340,11 +340,11 @@ mod tests {
     fn passing(cpus: u32) -> String {
         let cpu = cpus - 1;
         format!(
-            "origin-kernel: exception 3 (#BP breakpoint) at rip image +0x1f20, error code 0x0\n\
-             origin-kernel: boot proofs ...\n\
+            "intuence-kernel: exception 3 (#BP breakpoint) at rip image +0x1f20, error code 0x0\n\
+             intuence-kernel: boot proofs ...\n\
              {LINE} (TASKS item 163): a kernel thread on CPU {cpu} of {cpus}, on its own stack of 16 KiB, recursing toward the unmapped page below it\n\
-             origin-kernel: exception 8 (#DF double fault) at rip image +0x2000, error code 0x0\n\
-             origin-kernel: rsp region rflags 0x10002 cs 0x8 rax 0x0 rbx 0x0 rcx 0x0 rdx 0x0\n\
+             intuence-kernel: exception 8 (#DF double fault) at rip image +0x2000, error code 0x0\n\
+             intuence-kernel: rsp region rflags 0x10002 cs 0x8 rax 0x0 rbx 0x0 rcx 0x0 rdx 0x0\n\
              {LINE}: the double-fault report ran on CPU {cpu}'s double-fault stack (IST1), 1872 bytes below its top\n\
              {LINE}: the deepest frame recorded was 304 bytes above the bottom of the thread's 16 KiB stack, 53 levels down\n"
         )
@@ -366,7 +366,7 @@ mod tests {
 
     #[test]
     fn a_line_after_the_last_fails() {
-        let text = passing(4) + "origin-kernel: boot verdict: ...\n";
+        let text = passing(4) + "intuence-kernel: boot verdict: ...\n";
         assert!(
             check_text(&text, 4)
                 .unwrap_err()
@@ -377,8 +377,8 @@ mod tests {
     #[test]
     fn a_second_exception_report_after_the_first_line_fails() {
         let text = passing(4).replace(
-            "origin-kernel: rsp ",
-            "origin-kernel: exception 14 (#PF page fault) at rip image +0x2000, error code 0x2\norigin-kernel: rsp ",
+            "intuence-kernel: rsp ",
+            "intuence-kernel: exception 14 (#PF page fault) at rip image +0x2000, error code 0x2\nintuence-kernel: rsp ",
         );
         assert!(
             check_text(&text, 4)

@@ -1,11 +1,11 @@
 //! The kernel crate's per-processor tables, sized once when the processors are discovered
-//! (ADR-0008 Amendment 1, D1; `origin_frame::percpu`).
+//! (ADR-0008 Amendment 1, D1; `intuence_frame::percpu`).
 
-use origin_frame::percpu::Sizing;
+use intuence_frame::percpu::Sizing;
 
 /// This crate's one sizing function: every `PerCpu` table of the kernel crate, sized for the
 /// indexes `sizing` asks for. `smp::start` calls it once, after the framework's
-/// (`origin_frame::percpu`'s), after the MADT is read and before any application processor is
+/// (`intuence_frame::percpu`'s), after the MADT is read and before any application processor is
 /// sent INIT. `cargo xtask check` refuses a `PerCpu` static of this crate that it does not name.
 pub(crate) fn size_per_cpu(sizing: &mut Sizing) {
     sizing.table(&crate::irq::IOAPIC_IRQS_ON);

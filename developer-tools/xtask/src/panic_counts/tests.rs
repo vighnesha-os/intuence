@@ -44,7 +44,7 @@ fn a_malformed_line_fails_the_count() {
     );
     let cut = &line[..line.len() - 3];
     assert!(read(cut, frame).is_err());
-    assert!(read("Checking origin-frame v0.1.0", frame).is_err());
+    assert!(read("Checking intuence-frame v0.1.0", frame).is_err());
 }
 
 #[test]
@@ -237,10 +237,13 @@ fn a_finding_two_builds_report_counts_once() {
         end_column,
         expanded: false,
     };
-    counts.add(2, "origin-paging", finding(10, 12));
-    counts.add(3, "origin-paging", finding(10, 12));
-    counts.add(3, "origin-paging", finding(11, 12));
-    assert_eq!(counts.count("origin-paging", "clippy::indexing_slicing"), 2);
+    counts.add(2, "intuence-paging", finding(10, 12));
+    counts.add(3, "intuence-paging", finding(10, 12));
+    counts.add(3, "intuence-paging", finding(11, 12));
+    assert_eq!(
+        counts.count("intuence-paging", "clippy::indexing_slicing"),
+        2
+    );
     // `t[i][j]`: the outer and the inner indexing start at one place and end at two.
     let mut nested = Counts::default();
     nested.add(
@@ -260,28 +263,28 @@ fn a_finding_two_builds_report_counts_once() {
         },
     );
     assert_eq!(nested.count("framekernel", "clippy::indexing_slicing"), 2);
-    assert_eq!(counts.count("origin-paging", "clippy::unwrap_used"), 0);
+    assert_eq!(counts.count("intuence-paging", "clippy::unwrap_used"), 0);
     assert_eq!(counts.count("framekernel", "clippy::indexing_slicing"), 0);
     assert_eq!(counts.reported(2, "clippy::indexing_slicing"), 1);
     assert_eq!(counts.reported(3, "clippy::indexing_slicing"), 2);
     let report = counts.report();
     assert!(
-        report.contains("| `origin-paging` | 0 | 0 | 0 | 2 | 0 | 0 | 0 | 0 | 2 |"),
+        report.contains("| `intuence-paging` | 0 | 0 | 0 | 2 | 0 | 0 | 0 | 0 | 2 |"),
         "{report}"
     );
     assert!(
         report.contains("| All | 0 | 0 | 0 | 2 | 0 | 0 | 0 | 0 | 2 |"),
         "{report}"
     );
-    assert!(report.contains("- origin-paging for x86_64-unknown-uefi: unwrap_used 0, expect_used 0, panic 0, indexing_slicing 2,"), "{report}");
+    assert!(report.contains("- intuence-paging for x86_64-unknown-uefi: unwrap_used 0, expect_used 0, panic 0, indexing_slicing 2,"), "{report}");
     assert!(report.contains("expansion: 0."), "{report}");
     assert!(
-        report.contains("- `origin-paging`, most findings: framekernel/paging/src/a.rs 2"),
+        report.contains("- `intuence-paging`, most findings: framekernel/paging/src/a.rs 2"),
         "{report}"
     );
     let locations = counts.locations();
     assert_eq!(locations.lines().count(), 2);
-    assert!(locations.contains("origin-paging\tclippy::indexing_slicing\tframekernel/paging/src/a.rs:10:5-10:12\tdirect\torigin-paging for x86_64-unknown-none; origin-paging for x86_64-unknown-uefi"), "{locations}");
+    assert!(locations.contains("intuence-paging\tclippy::indexing_slicing\tframekernel/paging/src/a.rs:10:5-10:12\tdirect\tintuence-paging for x86_64-unknown-none; intuence-paging for x86_64-unknown-uefi"), "{locations}");
 }
 
 #[test]
@@ -335,9 +338,9 @@ fn the_configurations_are_the_crates_on_their_machine_targets() {
         [
             (KERNEL_PACKAGE, KERNEL_TARGET, None),
             (FRAMEWORK_PACKAGE, KERNEL_TARGET, None),
-            ("origin-paging", KERNEL_TARGET, None),
-            ("origin-paging", UEFI_TARGET, None),
-            ("origin-rendering", KERNEL_TARGET, None),
+            ("intuence-paging", KERNEL_TARGET, None),
+            ("intuence-paging", UEFI_TARGET, None),
+            ("intuence-rendering", KERNEL_TARGET, None),
             (LOADER_PACKAGE, UEFI_TARGET, None),
             (LOADER_PACKAGE, UEFI_TARGET, Some("test-trust-store")),
             (LOADER_PACKAGE, UEFI_TARGET, Some("developer-mode")),
@@ -393,7 +396,7 @@ fn the_lints_are_the_eight_and_their_stages() {
     );
 }
 
-/// Five lines of Cargo's output, captured from `cargo clippy --package origin-frame --lib
+/// Five lines of Cargo's output, captured from `cargo clippy --package intuence-frame --lib
 /// --target x86_64-unknown-none --message-format=json` with the eight lints, on the pinned
 /// toolchain on 2026-11-28, at `8012810d`. The worktree's path is replaced by `/w`; nothing else
 /// is changed.
@@ -408,7 +411,7 @@ fn captured_clippy_messages_are_read_as_cargo_wrote_them() {
     assert_eq!(
         read_all,
         [
-            // `panic!` in origin-frame's own code.
+            // `panic!` in intuence-frame's own code.
             Message::Finding(Finding {
                 lint: "clippy::panic",
                 file: "framekernel/frame/src/memory.rs".into(),
@@ -418,7 +421,7 @@ fn captured_clippy_messages_are_read_as_cargo_wrote_them() {
                 end_column: 75,
                 expanded: false,
             }),
-            // A slice in origin-frame's own code.
+            // A slice in intuence-frame's own code.
             Message::Finding(Finding {
                 lint: "clippy::indexing_slicing",
                 file: "framekernel/frame/src/topology.rs".into(),
@@ -428,7 +431,7 @@ fn captured_clippy_messages_are_read_as_cargo_wrote_them() {
                 end_column: 21,
                 expanded: false,
             }),
-            // Arithmetic in origin-paging, which origin-frame depends on: its own build counts it.
+            // Arithmetic in intuence-paging, which intuence-frame depends on: its own build counts it.
             Message::Ignored,
             // The warning `cargo xtask` expects on the kernel's target.
             Message::Ignored,
@@ -436,9 +439,9 @@ fn captured_clippy_messages_are_read_as_cargo_wrote_them() {
             Message::Ignored,
         ]
     );
-    // The same lines read for origin-paging's build: its finding counts there, and origin-frame's
+    // The same lines read for intuence-paging's build: its finding counts there, and intuence-frame's
     // two do not.
-    let paging = configuration("origin-paging");
+    let paging = configuration("intuence-paging");
     let findings = lines
         .iter()
         .filter(|l| matches!(read(l, paging).unwrap(), Message::Finding(_)))

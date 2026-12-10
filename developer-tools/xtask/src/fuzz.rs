@@ -40,7 +40,7 @@
 //!
 //! **The seeds** are written by the harness's own writers, its examples `seeds`, `seeds_acpi`,
 //! `seeds_devices` and `seeds_network` (`tests/fuzz/harness/examples/`), each run by hand:
-//! `cargo run --manifest-path tests/fuzz/Cargo.toml -p origin-fuzz-harness --example <name>
+//! `cargo run --manifest-path tests/fuzz/Cargo.toml -p intuence-fuzz-harness --example <name>
 //! -- tests/fuzz/seeds`. They are committed.
 //!
 //! **What it cannot show:** fuzzing finds bugs and proves nothing (matrix row S73-12); a run
@@ -75,7 +75,7 @@ const LOCAL_LIMIT: u64 = 300;
 /// a short run (`tests/fuzz/targets/smoke_finds.rs`).
 const CONTROL: &str = "smoke_finds";
 /// The bytes the control's crash starts with.
-const CONTROL_MAGIC: &[u8; 4] = b"ORGN";
+const CONTROL_MAGIC: &[u8; 4] = b"CTRL";
 /// The longest the control may take; it is found in under a second on the development machine.
 const CONTROL_SECONDS: u64 = 120;
 /// libFuzzer's per-input time limit (the ruling on Q7): an input that runs longer is a finding.
@@ -110,11 +110,11 @@ struct Target {
 
 /// Every target but the smoke targets, in the order CI lists them.
 const TARGETS: [Target; 24] = [
-    target("onbf_image", 128 * 1024),
-    target("onbf_image_built", 64 * 1024),
+    target("vnbf_image", 128 * 1024),
+    target("vnbf_image_built", 64 * 1024),
     target("loader_place", 128 * 1024),
-    target("ocbor", 64 * 1024),
-    target("ocbor_built", 16 * 1024),
+    target("vcbor", 64 * 1024),
+    target("vcbor_built", 16 * 1024),
     target("signature", 64 * 1024),
     target("signature_built", 64 * 1024),
     Target {
@@ -908,7 +908,7 @@ fn sealed_line(
     match done {
         Ok(sealed_bytes) => format!(
             "  {label}, {len} bytes, sealed as {name}, SHA-256 {}",
-            crate::reproducible::hex(&origin_crypto::Sha256::digest(&sealed_bytes), "")
+            crate::reproducible::hex(&intuence_crypto::Sha256::digest(&sealed_bytes), "")
         ),
         Err(e) => {
             let _ = fs::remove_file(&sealed);
@@ -1144,32 +1144,32 @@ mod tests {
 
     #[test]
     fn a_request_is_read_and_a_long_local_run_refused() {
-        let onbf = TARGETS[0];
+        let vnbf = TARGETS[0];
         assert_eq!(parse(&["list"], false), Ok(Request::List));
         assert_eq!(
-            parse(&["onbf_image"], false),
+            parse(&["vnbf_image"], false),
             Ok(Request::Run {
-                target: onbf,
+                target: vnbf,
                 seconds: DEFAULT_SECONDS
             })
         );
         assert_eq!(
-            parse(&["onbf_image", "--seconds", "300"], false),
+            parse(&["vnbf_image", "--seconds", "300"], false),
             Ok(Request::Run {
-                target: onbf,
+                target: vnbf,
                 seconds: 300
             })
         );
-        assert!(parse(&["onbf_image", "--seconds", "301"], false).is_err());
+        assert!(parse(&["vnbf_image", "--seconds", "301"], false).is_err());
         assert_eq!(
-            parse(&["onbf_image", "--seconds", "600"], true),
+            parse(&["vnbf_image", "--seconds", "600"], true),
             Ok(Request::Run {
-                target: onbf,
+                target: vnbf,
                 seconds: 600
             })
         );
-        assert!(parse(&["onbf_image", "--seconds", "0"], true).is_err());
-        assert!(parse(&["onbf_image", "--seconds", "ten"], true).is_err());
+        assert!(parse(&["vnbf_image", "--seconds", "0"], true).is_err());
+        assert!(parse(&["vnbf_image", "--seconds", "ten"], true).is_err());
         assert!(parse(&["no_such_target"], false).is_err());
         assert!(
             parse(&[CONTROL], false).is_err(),
@@ -1282,7 +1282,7 @@ mod tests {
         // Every [[bin]] but the smoke targets and the targets' controls is a target here.
         for line in fuzz.lines().filter_map(|l| l.strip_prefix("name = \"")) {
             let name = line.trim_end_matches('"');
-            if name.starts_with("origin-fuzz")
+            if name.starts_with("intuence-fuzz")
                 || name.starts_with("smoke_")
                 || TARGETS.iter().any(|t| t.control == Some(name))
             {
@@ -1451,7 +1451,7 @@ mod tests {
         );
         // Only digits, from that field alone (FS3).
         assert_eq!(executions("stat::number_of_executed_units: 12ab\n"), None);
-        assert_eq!(executions("0x4f,0x52,\nBase64: T1JHTg==\n"), None);
+        assert_eq!(executions("0x43,0x54,\nBase64: Q1RSTA==\n"), None);
     }
 
     #[test]
@@ -1463,7 +1463,7 @@ mod tests {
         let mut child = Command::new("/bin/sh");
         child.args([
             "-c",
-            "printf 'out:%s\\n' ORGN; printf 'err:%s\\n' ORGN >&2; cat",
+            "printf 'out:%s\\n' CTRL; printf 'err:%s\\n' CTRL >&2; cat",
         ]);
         let out = hidden(&mut child, &log).unwrap().output().unwrap();
         assert!(out.status.success());
@@ -1473,7 +1473,7 @@ mod tests {
         );
         let kept = fs::read_to_string(&log).unwrap();
         assert!(
-            kept.contains("out:ORGN") && kept.contains("err:ORGN"),
+            kept.contains("out:CTRL") && kept.contains("err:CTRL"),
             "{kept}"
         );
     }
@@ -1526,7 +1526,7 @@ mod tests {
         let dir = target_dir().join("xtask").join("fuzz-sealed-line-test");
         fresh(&dir).unwrap();
         let input = dir.join("crash-0123456789abcdef0123456789abcdef01234567");
-        let bytes = b"ORGN\x00\x01\x02\x03\xfe\xff smoke input".to_vec();
+        let bytes = b"CTRL\x00\x01\x02\x03\xfe\xff smoke input".to_vec();
         fs::write(&input, &bytes).unwrap();
         let sealed_dir = dir.join(SEALED);
         let sealing = |recipient: Option<seal::Recipient>| Sealing {
@@ -1605,7 +1605,7 @@ mod tests {
             artifacts.join("crash-1111111111111111111111111111111111111111"),
             artifacts.join("timeout-2222222222222222222222222222222222222222"),
         ];
-        fs::write(&inputs[0], b"ORGN the first input, as found").unwrap();
+        fs::write(&inputs[0], b"CTRL the first input, as found").unwrap();
         fs::write(&inputs[1], b"the second input, as it was found").unwrap();
         let smallest = artifacts.join("minimized-from-1111111111111111111111111111111111111111");
         let sealing = Sealing {
@@ -1621,7 +1621,7 @@ mod tests {
             );
             minimized.borrow_mut().push(input.to_path_buf());
             if input == inputs[0] {
-                fs::write(&smallest, b"ORGN").unwrap();
+                fs::write(&smallest, b"CTRL").unwrap();
                 smallest.clone()
             } else {
                 input.to_path_buf()
@@ -1642,7 +1642,7 @@ mod tests {
             |name: &str| seal::tests::open(&sealed_dir.join(name), key, cert, &dir.join("opened"));
         assert_eq!(opened("aml-1.p7m"), Ok(fs::read(&inputs[0]).unwrap()));
         assert_eq!(opened("aml-2.p7m"), Ok(fs::read(&inputs[1]).unwrap()));
-        assert_eq!(opened("aml-1-smallest.p7m"), Ok(b"ORGN".to_vec()));
+        assert_eq!(opened("aml-1-smallest.p7m"), Ok(b"CTRL".to_vec()));
         assert_eq!(fs::read_dir(&sealed_dir).unwrap().count(), 3);
     }
 
@@ -1849,7 +1849,7 @@ mod tests {
         fs::create_dir_all(&smoke).unwrap();
         fs::write(
             smoke.join("crash-1111111111111111111111111111111111111111"),
-            b"ORGN, the control's own",
+            b"CTRL, the control's own",
         )
         .unwrap();
         let kept_by_control = work.join(control).join("artifacts");
@@ -1922,7 +1922,7 @@ mod tests {
         fs::create_dir_all(&control).unwrap();
         fs::write(
             control.join("crash-1111111111111111111111111111111111111111"),
-            b"ORGN, the control's own",
+            b"CTRL, the control's own",
         )
         .unwrap();
         let kept = work.join("mldsa65_finds").join("artifacts");
@@ -1962,7 +1962,7 @@ mod tests {
         let artifacts = work.join(CONTROL).join("artifacts");
         fs::create_dir_all(&artifacts).unwrap();
         let name = "crash-3333333333333333333333333333333333333333";
-        let input = b"ORGN\x00\x01 a planted input";
+        let input = b"CTRL\x00\x01 a planted input";
         fs::write(artifacts.join(name), input).unwrap();
         let panic = dir.join("panic.txt");
         fs::write(
@@ -1994,7 +1994,7 @@ mod tests {
             refused.contains("panicked at") && refused.contains("assertion `left"),
             "{refused}"
         );
-        assert!(!refused.contains("ORGN"), "{refused}");
+        assert!(!refused.contains("CTRL"), "{refused}");
     }
 
     /// The fuzz job of `ci`, up to the next job: the next line indented exactly two spaces whose
@@ -2252,7 +2252,7 @@ mod tests {
     /// The workflow's top-level keys and its environment, exactly as they are: a `defaults:` or
     /// another variable there reaches the fuzz job (the CSA's ruling §12).
     const WORKFLOW_KEYS: [&str; 6] = ["name", "on", "permissions", "concurrency", "env", "jobs"];
-    const WORKFLOW_ENV: [&str; 1] = ["  ORIGIN_BOOT_TEST_TIMEOUT: 600"];
+    const WORKFLOW_ENV: [&str; 1] = ["  INTUENCE_BOOT_TEST_TIMEOUT: 600"];
 
     /// What in `ci`'s frame would let a run reach more than it should (FR3): its triggers other
     /// than a pull request and a push to `main`, permissions beyond reading, a checkout that
@@ -2512,8 +2512,8 @@ mod tests {
                 "\n  fuzz:\n    permissions:\n      contents: read\n      actions: read\n",
             ),
             ci.replace(
-                "\n  onbf-nversion:\n",
-                "\n  onbf-nversion:\n    permissions:\n      contents: read\n      actions: read\n",
+                "\n  vnbf-nversion:\n",
+                "\n  vnbf-nversion:\n    permissions:\n      contents: read\n      actions: read\n",
             ),
             ci.replacen(
                 "      actions: read\n",
@@ -2523,12 +2523,12 @@ mod tests {
             // The workflow's top level (the CSA's §12): a `defaults:` with a working folder, and
             // a second variable.
             ci.replace(
-                "  ORIGIN_BOOT_TEST_TIMEOUT: 600\n",
-                "  ORIGIN_BOOT_TEST_TIMEOUT: 600\n\ndefaults:\n  run:\n    working-directory: target/fuzz\n",
+                "  INTUENCE_BOOT_TEST_TIMEOUT: 600\n",
+                "  INTUENCE_BOOT_TEST_TIMEOUT: 600\n\ndefaults:\n  run:\n    working-directory: target/fuzz\n",
             ),
             ci.replace(
-                "  ORIGIN_BOOT_TEST_TIMEOUT: 600\n",
-                "  ORIGIN_BOOT_TEST_TIMEOUT: 600\n  CARGO_TARGET_DIR: elsewhere\n",
+                "  INTUENCE_BOOT_TEST_TIMEOUT: 600\n",
+                "  INTUENCE_BOOT_TEST_TIMEOUT: 600\n  CARGO_TARGET_DIR: elsewhere\n",
             ),
         ];
         for (n, planted) in planted.iter().enumerate() {

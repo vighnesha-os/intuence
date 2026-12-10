@@ -16,7 +16,7 @@ use crate::{Machine, QEMU_NVME_PAIRS, RTC_BASE, Settings};
 const SMP_CACHE: &str = "smp-cache.0.cache=l1d,smp-cache.0.topology=core,smp-cache.1.cache=l1i,smp-cache.1.topology=core,smp-cache.2.cache=l2,smp-cache.2.topology=core,smp-cache.3.cache=l3,smp-cache.3.topology=socket";
 
 /// The QEMU arguments of the `boot-acpi` machine beyond the usual ones (TASKS item 62; ADR-0019
-/// A7): `nvdimm=on,hmat=on` go in through `ORIGIN_QEMU_MACHINE`; here, an NVDIMM in node 1 (the
+/// A7): `nvdimm=on,hmat=on` go in through `INTUENCE_QEMU_MACHINE`; here, an NVDIMM in node 1 (the
 /// NFIT), a third node with no memory and no processor holding the NVMe controller as a generic
 /// initiator (SRAT type 5), every distance to it, and latencies, bandwidths and a memory-side
 /// cache for every processor's node and every node with memory (the HMAT). It adds no PCI
@@ -156,7 +156,7 @@ pub(crate) fn description(settings: &Settings, machine: &Machine) -> Vec<Argumen
         "if=none,id=nvme0,format=raw,file=",
         Place::TestDisk,
     );
-    let mut nvme = "nvme,serial=ORIGIN0001,drive=nvme0".to_string();
+    let mut nvme = "nvme,serial=TESTDISK0001,drive=nvme0".to_string();
     if settings.nvme_pairs != QEMU_NVME_PAIRS {
         nvme.push_str(&format!(",max_ioqpairs={}", settings.nvme_pairs));
     }

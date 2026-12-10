@@ -1,12 +1,12 @@
 //! The Code Integrity Table: the images whose pages may ever be mapped executable, by the root of
-//! each image's Merkle tree (ONBF §8.2; ADR-0002 Amendment 8, F3 to F5).
+//! each image's Merkle tree (VNBF §8.2; ADR-0002 Amendment 8, F3 to F5).
 //!
 //! The boot loader verifies a signature and describes the image in the boot info. This module makes
 //! the table from that, once, at boot. Nothing adds to it afterwards, and no system call reaches it
 //! (F5): [`Cit`] has one constructor, which takes the boot data, and no method that changes it.
 //!
 //! What the loader says of an image is trusted, and its shape is checked all the same: in
-//! `origin_boot_info::check_cit_roots`, before anything the entry names is read, and here, where the
+//! `intuence_boot_info::check_cit_roots`, before anything the entry names is read, and here, where the
 //! root is computed again from the page hashes. So a root the table holds is the root of the hashes
 //! it holds, and pages are checked against those: each page of a sealed mapping the first time it is
 //! filled (ADR-0005 K6), and here the first and the last, so that the image is known to lie where the
@@ -15,18 +15,18 @@
 
 use core::fmt;
 
-use origin_boot_info::{CitArrayError, CitRoot, CitRootError, MAX_CIT_ROOTS};
+use intuence_boot_info::{CitArrayError, CitRoot, CitRootError, MAX_CIT_ROOTS};
 
 #[cfg(target_os = "none")]
 use core::fmt::Write;
 #[cfg(target_os = "none")]
 use core::sync::atomic::{AtomicBool, Ordering};
 #[cfg(target_os = "none")]
-use origin_frame::early::{BootData, VerifiedImage};
+use intuence_frame::early::{BootData, VerifiedImage};
 #[cfg(target_os = "none")]
-use origin_frame::once::SetOnce;
+use intuence_frame::once::SetOnce;
 #[cfg(target_os = "none")]
-use origin_frame::sealed::{NotSealed, SealedImage};
+use intuence_frame::sealed::{NotSealed, SealedImage};
 
 /// One image of the table.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -121,13 +121,13 @@ impl Listed {
         pages: &[u8],
         page_hashes: &'static [[u8; 32]],
     ) -> Result<Self, Refusal> {
-        if onbf_merkle::root_of_leaves(entry.image_len, page_hashes) != Ok(entry.root) {
+        if vnbf_merkle::root_of_leaves(entry.image_len, page_hashes) != Ok(entry.root) {
             return Err(Refusal::Root);
         }
         for at in [0, entry.page_hash_count.saturating_sub(1)] {
             let right = u32::try_from(at).is_ok_and(|number| {
                 pages
-                    .chunks(onbf_merkle::BLOCK_SIZE)
+                    .chunks(vnbf_merkle::BLOCK_SIZE)
                     .nth(number as usize)
                     .is_some_and(|page| page_is_right(page_hashes, number, page))
             });
@@ -149,7 +149,7 @@ impl Listed {
 pub fn page_is_right(page_hashes: &[[u8; 32]], at: u32, page: &[u8]) -> bool {
     page_hashes
         .get(at as usize)
-        .is_some_and(|hash| onbf_merkle::leaf_hash(u64::from(at), page) == *hash)
+        .is_some_and(|hash| vnbf_merkle::leaf_hash(u64::from(at), page) == *hash)
 }
 
 /// The run of pages that may be mapped executable of the image with the root `root`, as the first
@@ -163,7 +163,7 @@ pub fn executable<'a>(
         .map(|listed| listed.execute)
 }
 
-const PAGE: u64 = onbf_merkle::BLOCK_SIZE as u64;
+const PAGE: u64 = vnbf_merkle::BLOCK_SIZE as u64;
 
 /// A listed image as the boot names it: the first eight bytes of its root, and what it is.
 impl fmt::Display for Listed {
@@ -283,7 +283,7 @@ pub fn start(com1: &mut dyn Write, data: &BootData) {
         Err(error) => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: code integrity: the boot loader's list is refused: {}",
+                "intuence-kernel: code integrity: the boot loader's list is refused: {}",
                 ListRefusal(*error)
             );
         }
@@ -291,11 +291,11 @@ pub fn start(com1: &mut dyn Write, data: &BootData) {
             for (i, image) in images.iter().flatten().enumerate() {
                 let _ = match image {
                     Ok(Image { listed, .. }) => {
-                        writeln!(com1, "origin-kernel: code integrity: image {i}: {listed}")
+                        writeln!(com1, "intuence-kernel: code integrity: image {i}: {listed}")
                     }
                     Err(why) => writeln!(
                         com1,
-                        "origin-kernel: code integrity: image {i} is refused: {why}"
+                        "intuence-kernel: code integrity: image {i} is refused: {why}"
                     ),
                 };
             }
@@ -303,7 +303,7 @@ pub fn start(com1: &mut dyn Write, data: &BootData) {
     }
     let _ = writeln!(
         com1,
-        "origin-kernel: code integrity: {} in the table, in {took} us",
+        "intuence-kernel: code integrity: {} in the table, in {took} us",
         cit.images().count()
     );
 }
@@ -317,7 +317,7 @@ mod tests {
         let hashes = std::vec![[0u8; 32]; content.len().div_ceil(4096)].leak();
         let mut pages = content.to_vec();
         pages.resize(hashes.len() * 4096, 0);
-        let root = onbf_merkle::root_and_leaves(content, hashes).unwrap();
+        let root = vnbf_merkle::root_and_leaves(content, hashes).unwrap();
         let entry = CitRoot {
             root,
             kind: 1,
@@ -380,7 +380,7 @@ mod tests {
         let (entry, pages, hashes) = verified(&content);
         assert!(hashes.len() > 128, "the tree has two levels");
         let listed = Listed::check(&entry, &pages, hashes).unwrap();
-        assert_eq!(listed.root, onbf_merkle::root(&content).unwrap());
+        assert_eq!(listed.root, vnbf_merkle::root(&content).unwrap());
         assert_eq!((listed.len, listed.execute), (700_001, (2, 3)));
         assert_eq!(listed.page_hashes, hashes);
         let said = std::format!("{listed}");

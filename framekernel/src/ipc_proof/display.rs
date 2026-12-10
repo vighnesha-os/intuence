@@ -49,11 +49,11 @@ use alloc::vec::Vec;
 use core::fmt::Write;
 use core::ops::Range;
 
-use origin_abi::limits::MAX_MESSAGE_BYTES;
-use origin_abi::{
+use intuence_abi::limits::MAX_MESSAGE_BYTES;
+use intuence_abi::{
     Error, Handle, OK, display_info, map_access, pixel_format, rights, syscall as sys,
 };
-use origin_frame::display::{DisplayMemory, PixelOrder};
+use intuence_frame::display::{DisplayMemory, PixelOrder};
 
 use super::memory_objects::{
     FIXED, OBJECT_1, PLENTY, Program, READ, READ_WRITE, create_object, faulting_read, limits,
@@ -73,7 +73,7 @@ use crate::mapping::PAGE;
 use crate::process::{Ending, Process};
 use crate::{memory, sched};
 
-#[cfg(origin_panic_boot)]
+#[cfg(intuence_panic_boot)]
 pub(crate) mod unreached;
 
 /// Where a holder's mapping of a display of `pages` pages is.
@@ -405,7 +405,7 @@ fn first(
         Err(why) => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: display: the first holder was not lent it: {why}{}",
+                "intuence-kernel: display: the first holder was not lent it: {why}{}",
                 verdict(false)
             );
             return None;
@@ -420,7 +420,7 @@ fn first(
     let mapped = mapped_as_it_must_be(&ready.process, memory);
     let _ = writeln!(
         com1,
-        "origin-kernel: display: a holder has the screen, and this line is on the UART alone"
+        "intuence-kernel: display: a holder has the screen, and this line is on the UART alone"
     );
     let all_of_it = shows(memory, FIRST);
     let uncharged = ready.process.account.committed() == 0;
@@ -458,7 +458,7 @@ fn first(
     let held = lent && still && script && mapped && all_of_it && uncharged;
     let _ = writeln!(
         com1,
-        "origin-kernel: display: lent as {pages} pages, read and write; display_info told its holder {} by {} pixels, {} bytes a line, {} first, and refused a short structure, one it could not write and what is not the display; its handle maps nothing executable, no part, not for reading alone, not into another process and not twice, and is neither duplicated nor sent; its holder read zero first in each of the {} words looked at: {script}; its mapping is write-combining and no page of it can be executed: {mapped}; what it wrote is in each of those words, after a line the kernel printed meanwhile: {all_of_it}; it was charged no memory: {uncharged}{}",
+        "intuence-kernel: display: lent as {pages} pages, read and write; display_info told its holder {} by {} pixels, {} bytes a line, {} first, and refused a short structure, one it could not write and what is not the display; its handle maps nothing executable, no part, not for reading alone, not into another process and not twice, and is neither duplicated nor sent; its holder read zero first in each of the {} words looked at: {script}; its mapping is write-combining and no page of it can be executed: {mapped}; what it wrote is in each of those words, after a line the kernel printed meanwhile: {all_of_it}; it was charged no memory: {uncharged}{}",
         memory.width(),
         memory.height(),
         memory.stride(),
@@ -472,24 +472,24 @@ fn first(
     let alone = second_lend && no_handle;
     let _ = writeln!(
         com1,
-        "origin-kernel: display: while it was lent another process was refused it: {second_lend}; a process without the handle could neither map nor close it: {no_handle}{}",
+        "intuence-kernel: display: while it was lent another process was refused it: {second_lend}; a process without the handle could neither map nor close it: {no_handle}{}",
         verdict(alone)
     );
     let _ = writeln!(
         com1,
-        "origin-kernel: display: its holder closed the handle, and the console had the screen with no page of it left mapped: {none}; its next read faulted: {faulted}{}",
+        "intuence-kernel: display: its holder closed the handle, and the console had the screen with no page of it left mapped: {none}; its next read faulted: {faulted}{}",
         verdict(closed)
     );
     let shown = figures(&ready.process.reports(), clocks);
     let _ = match shown {
         Some([frame, from, to]) => writeln!(
             com1,
-            "origin-kernel: display: {} KiB handed over, cleared, in {micros} us; one frame written through the mapping in {frame} us; the largest message copied from the screen in {from} us and to it in {to} us, with interrupts on (figures of this machine; no budget)",
+            "intuence-kernel: display: {} KiB handed over, cleared, in {micros} us; one frame written through the mapping in {frame} us; the largest message copied from the screen in {from} us and to it in {to} us, with interrupts on (figures of this machine; no budget)",
             memory.bytes() >> 10
         ),
         None => writeln!(
             com1,
-            "origin-kernel: display: its holder's clocks could not be read{}",
+            "intuence-kernel: display: its holder's clocks could not be read{}",
             verdict(false)
         ),
     };
@@ -510,7 +510,7 @@ fn second(
     if let Err(why) = lend(com1, ready, tsc_hz) {
         let _ = writeln!(
             com1,
-            "origin-kernel: display: the second holder was not lent it: {why}{}",
+            "intuence-kernel: display: the second holder was not lent it: {why}{}",
             verdict(false)
         );
         return None;
@@ -523,7 +523,7 @@ fn second(
     ready.explain(com1, "display", "second");
     let _ = writeln!(
         com1,
-        "origin-kernel: display: a second holder read zero, nothing of the first's: {cleared}; it jumped into its mapping and the fetch faulted: {fetch}; it ended with the display mapped, and the console had the screen by its TERMINATED: {back}{}",
+        "intuence-kernel: display: a second holder read zero, nothing of the first's: {cleared}; it jumped into its mapping and the fetch faulted: {fetch}; it ended with the display mapped, and the console had the screen by its TERMINATED: {back}{}",
         verdict(cleared && fetch && back)
     );
     // It has ended: it can be lent nothing.
@@ -533,7 +533,7 @@ fn second(
     ) && with_the_console();
     let _ = writeln!(
         com1,
-        "origin-kernel: display: a process that has ended is not lent it, and the console keeps the screen: {dead}{}",
+        "intuence-kernel: display: a process that has ended is not lent it, and the console keeps the screen: {dead}{}",
         verdict(dead)
     );
     Some(cleared && fetch && back && dead)
@@ -556,7 +556,7 @@ fn instead(com1: &mut Console, memory: &DisplayMemory, cpu: CpuIndex, tsc_hz: u6
     if let Err(why) = lend(com1, &ready, tsc_hz) {
         let _ = writeln!(
             com1,
-            "origin-kernel: display: a holder that unmaps it was not lent it: {why}{}",
+            "intuence-kernel: display: a holder that unmaps it was not lent it: {why}{}",
             verdict(false)
         );
         return None;
@@ -568,7 +568,7 @@ fn instead(com1: &mut Console, memory: &DisplayMemory, cpu: CpuIndex, tsc_hz: u6
     ready.explain(com1, "display", "unmapping");
     let _ = writeln!(
         com1,
-        "origin-kernel: display: a holder unmapped it, mapped an object of its own in its place and closed its handle: the object stayed: {stays}; the console had the screen: {back}{}",
+        "intuence-kernel: display: a holder unmapped it, mapped an object of its own in its place and closed its handle: the object stayed: {stays}; the console had the screen: {back}{}",
         verdict(stays && back)
     );
     Some(stays && back)
@@ -597,7 +597,7 @@ fn stale(com1: &mut Console, memory: &DisplayMemory, cpu: CpuIndex, tsc_hz: u64)
     if let Err(why) = lend(com1, &ready, tsc_hz) {
         let _ = writeln!(
             com1,
-            "origin-kernel: display: a holder that waits was not lent it: {why}{}",
+            "intuence-kernel: display: a holder that waits was not lent it: {why}{}",
             verdict(false)
         );
         return None;
@@ -620,7 +620,7 @@ fn stale(com1: &mut Console, memory: &DisplayMemory, cpu: CpuIndex, tsc_hz: u64)
     ready.explain(com1, "display", "waiting");
     let _ = writeln!(
         com1,
-        "origin-kernel: display: the kernel took it from a holder that waited, with no page of it left mapped: {none}; and lent it to another: the first one's handle mapped nothing, still described it and was closed: {nothing}; the second kept the display: {kept}; it was abandoned before it ran, and the console had the screen: {back}{}",
+        "intuence-kernel: display: the kernel took it from a holder that waited, with no page of it left mapped: {none}; and lent it to another: the first one's handle mapped nothing, still described it and was closed: {nothing}; the second kept the display: {kept}; it was abandoned before it ran, and the console had the screen: {back}{}",
         verdict(none && nothing && kept && back)
     );
     Some(none && nothing && kept && back)
@@ -661,7 +661,7 @@ pub(crate) fn draw_for_ever(
     if let Err(why) = lend(com1, &ready, tsc_hz) {
         let _ = writeln!(
             com1,
-            "origin-kernel: display: a holder that draws without pause was not lent it: {why}{}",
+            "intuence-kernel: display: a holder that draws without pause was not lent it: {why}{}",
             verdict(false)
         );
         return None;
@@ -701,7 +701,7 @@ fn third(
     let ok = drawing && recalled && with_console && stopped && gone && nobody;
     let _ = writeln!(
         com1,
-        "origin-kernel: display: a third holder drew without pause{}: {drawing}; the kernel took the display from it, in {micros} us with the console's line: {}; its next write faulted: {stopped}{}",
+        "intuence-kernel: display: a third holder drew without pause{}: {drawing}; the kernel took the display from it, in {micros} us with the console's line: {}; its next write faulted: {stopped}{}",
         if elsewhere {
             " on another processor"
         } else {
@@ -748,7 +748,7 @@ fn holders(
         None => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: display: the proof's programs could not be built, lent the display or started{}",
+                "intuence-kernel: display: the proof's programs could not be built, lent the display or started{}",
                 verdict(false)
             );
             false
@@ -770,7 +770,7 @@ pub(crate) fn prove_display(
         Err(why) => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: display: {why}; it is lent to nobody, and there is nothing to prove"
+                "intuence-kernel: display: {why}; it is lent to nobody, and there is nothing to prove"
             );
             return true;
         }
@@ -793,7 +793,7 @@ pub(crate) fn prove_display(
     let (heap_before, frames_before) = before.map_or((0, 0), |(h, f)| (h.bytes_in_use, f));
     let _ = writeln!(
         com1,
-        "origin-kernel: display: every process and object of the proof is gone: heap {heap_now} bytes (was {heap_before}), {frames_now} free frames (was {frames_before}){unsettled}{}",
+        "intuence-kernel: display: every process and object of the proof is gone: heap {heap_now} bytes (was {heap_before}), {frames_now} free frames (was {frames_before}){unsettled}{}",
         verdict(back)
     );
     // The PAT rule (ADR-0021 Amendment 1): the mapping's PAT entry is write-combining on every
@@ -806,7 +806,7 @@ pub(crate) fn prove_display(
     let boot_ticks = crate::cpu::pat_write_ticks();
     let _ = writeln!(
         com1,
-        "origin-kernel: display: PAT entry 1 is write-combining, entries 0 and 3 write-back and uncached, and the PAT the boot processor wrote, on every processor: {pat} ({pat_ready} of {}); its write with the flushes took {boot_ticks} TSC ticks on the boot processor{}",
+        "intuence-kernel: display: PAT entry 1 is write-combining, entries 0 and 3 write-back and uncached, and the PAT the boot processor wrote, on every processor: {pat} ({pat_ready} of {}); its write with the flushes took {boot_ticks} TSC ticks on the boot processor{}",
         cpus.len(),
         verdict(pat)
     );

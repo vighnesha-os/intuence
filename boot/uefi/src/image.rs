@@ -3,9 +3,9 @@
 
 use core::fmt;
 
-use onbf_format::{Compression, Image, Integrity, Kind, NO_MERKLE, Section};
-use onbf_verify::{BlockError, VerifyError};
-use origin_crypto::{Sha256, Sha512};
+use intuence_crypto::{Sha256, Sha512};
+use vnbf_format::{Compression, Image, Integrity, Kind, NO_MERKLE, Section};
+use vnbf_verify::{BlockError, VerifyError};
 
 /// Why a section's bytes are refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,7 +41,7 @@ pub(crate) fn sha512(parts: &[&[u8]; 3]) -> [u8; 64] {
 }
 
 /// Checks every section against its digest, so that every byte of the image is verified
-/// before any of it is used (ONBF §4.5). A MERKLE section is not hashed on its own: it is
+/// before any of it is used (VNBF §4.5). A MERKLE section is not hashed on its own: it is
 /// compared with the hash blocks of the section it serves, which `parse` has shown exists and
 /// is unique (errata C9), in the pass that hashes that section.
 pub(crate) fn check_sections(image: &Image<'_>) -> Result<(), SectionFault> {
@@ -55,7 +55,7 @@ pub(crate) fn check_sections(image: &Image<'_>) -> Result<(), SectionFault> {
         match s.entry.integrity {
             Integrity::Sha256 if Sha256::digest(s.stored) == s.entry.digest => {}
             Integrity::Merkle if s.entry.merkle_index != NO_MERKLE => check_tree(image, &s)?,
-            Integrity::Merkle if onbf_merkle::root(s.stored).is_ok_and(|r| r == s.entry.digest) => {
+            Integrity::Merkle if vnbf_merkle::root(s.stored).is_ok_and(|r| r == s.entry.digest) => {
             }
             _ => return Err(SectionFault::Digest(s.index)),
         }
@@ -69,8 +69,8 @@ fn check_tree(image: &Image<'_>, s: &Section<'_>) -> Result<(), SectionFault> {
         .ok()
         .and_then(|i| image.section(i))
         .ok_or(SectionFault::Digest(s.index))?;
-    onbf_merkle::verify_tree(&s.entry.digest, s.stored, merkle.stored).map_err(|e| match e {
-        onbf_merkle::Error::HashMismatch { .. } => SectionFault::MerkleBlocks(merkle.index),
+    vnbf_merkle::verify_tree(&s.entry.digest, s.stored, merkle.stored).map_err(|e| match e {
+        vnbf_merkle::Error::HashMismatch { .. } => SectionFault::MerkleBlocks(merkle.index),
         _ => SectionFault::Digest(s.index),
     })
 }

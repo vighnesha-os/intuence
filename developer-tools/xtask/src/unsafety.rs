@@ -22,7 +22,7 @@
 //! ([`RING3_CRATES`]) only the listed files may hold `unsafe`, each for a reason, and the crate
 //! roots that can deny it do ([`RING3_ROOTS`]). `runtime/kernel-client` and `runtime/core`
 //! commit no generated code: the shims they include (the client's imports in `abi.rs`, and
-//! `origin.core`'s stubs, OIDL §11's two named shims) are the generator's output under the
+//! `system.core`'s stubs, VIDL §11's two named shims) are the generator's output under the
 //! target directory, written at each build.
 //!
 //! The gate ends with two on the assembly inside those sites: what a block promises the
@@ -36,7 +36,7 @@ use std::path::Path;
 use crate::{Result, asmflags, cargo, collect_files, lex, mnemonics, repo_root};
 
 /// Under this directory is the privileged framework, the one place `unsafe` may appear: the
-/// crate `origin-frame`, and its lock package, `origin-sync`, kept as a package of its own
+/// crate `intuence-frame`, and its lock package, `intuence-sync`, kept as a package of its own
 /// because the Loom models build it alone.
 pub(crate) const FRAMEWORK: &str = "framekernel/frame";
 /// The directory holding the rest of the kernel.
@@ -56,13 +56,13 @@ const KERNEL_LEAVES: &[&str] = &[
     "runtime/abi",
     // The Merkle hashes the kernel's Code Integrity Table is checked with (ADR-0002 Amendment 8, F4;
     // TASKS item 245): it forbids `unsafe`, and it parses nothing.
-    "runtime/onbf/merkle",
+    "runtime/vnbf/merkle",
     "runtime/version",
     "sdk/directory",
     // The random-number generator's mechanism and policy (ADR-0016 R2): both forbid `unsafe`.
     "security/crypto",
     "security/random",
-    // ORIGINS UI's 2D software renderer, which the kernel's rasterizer proof links (ADR-0021 G5;
+    // Intuence UI's 2D software renderer, which the kernel's rasterizer proof links (ADR-0021 G5;
     // TASKS item 237): it forbids `unsafe`.
     "ui/rendering",
 ];
@@ -178,7 +178,7 @@ const UNSAFE_FILES: &[(&str, &str)] = &[
     ),
 ];
 
-/// The crates that run in ring 3 (CLAUDE.md §11; tasks S4-1 and S4-2): `origin.core`, the
+/// The crates that run in ring 3 (CLAUDE.md §11; tasks S4-1 and S4-2): `system.core`, the
 /// runtime and the bodies of its `mem*` functions, the generated client, the SDK's examples
 /// (TASKS item 256), and the kernel's Rust proof programs.
 pub(crate) const RING3_CRATES: &[&str] = &[
@@ -227,7 +227,7 @@ const RING3_UNSAFE_FILES: &[(&str, &str)] = &[
     ),
     (
         "tests/kernel/pin-program/src/calls.rs",
-        "each entry point of `origin.core` declared with six whole registers, so that the pin proof's scripts can pass a stub any register values, hostile ones among them",
+        "each entry point of `system.core` declared with six whole registers, so that the pin proof's scripts can pass a stub any register values, hostile ones among them",
     ),
     (
         "tests/kernel/pin-program/src/raw.rs",
@@ -258,66 +258,66 @@ const ABOVE_UNSAFE_FILES: &[&str] = &["framekernel/frame/src/lib.rs"];
 
 /// What each kernel crate may depend on, directly or not (normal edges, packages in this
 /// workspace). Every package under `framekernel/` must be listed: a crate of unknown place
-/// in the layering fails the gate. `origin-frame` is the framework: the crates it may use
+/// in the layering fails the gate. `intuence-frame` is the framework: the crates it may use
 /// are the leaves below it, and everything that is the kernel proper sits above it.
 const LAYERS: &[(&str, &[&str])] = &[
-    ("origin-version", &[]),
-    ("origin-acpi-tables", &[]),
+    ("intuence-version", &[]),
+    ("intuence-acpi-tables", &[]),
     // The AML interpreter, which the kernel's boot proof runs (TASKS item 63, step B3). It checks
-    // every table `Load`, `LoadTable` and `DataTableRegion` read with `origin-acpi-tables` (B4).
-    ("origin-aml", &["origin-acpi-tables"]),
+    // every table `Load`, `LoadTable` and `DataTableRegion` read with `intuence-acpi-tables` (B4).
+    ("intuence-aml", &["intuence-acpi-tables"]),
     // The SPCR's parser (TASKS item 84): boot info's `EarlyUart::check` holds its port rule.
-    ("origin-spcr", &[]),
-    ("origin-boot-info", &["origin-spcr", "origin-version"]),
-    ("origin-abi", &["origin-version"]),
-    ("origin-sync", &[]),
-    ("origin-crypto", &[]),
-    ("origin-random", &["origin-crypto"]),
-    // ONBF's page hashes and their root, which the Code Integrity Table computes again (ADR-0002
+    ("intuence-spcr", &[]),
+    ("intuence-boot-info", &["intuence-spcr", "intuence-version"]),
+    ("intuence-abi", &["intuence-version"]),
+    ("intuence-sync", &[]),
+    ("intuence-crypto", &[]),
+    ("intuence-random", &["intuence-crypto"]),
+    // VNBF's page hashes and their root, which the Code Integrity Table computes again (ADR-0002
     // Amendment 8, F4; TASKS item 245). Not the parser: the kernel parses no program's image.
-    ("onbf-merkle", &["origin-crypto"]),
-    ("origin-syscalls", &[]),
+    ("vnbf-merkle", &["intuence-crypto"]),
+    ("intuence-syscalls", &[]),
     // The service directory's generated client and stub, which a boot proof uses.
-    ("origin-directory", &[]),
-    // ORIGINS UI's 2D software renderer (ADR-0021 G5; TASKS item 237): a plain library, which
+    ("intuence-directory", &[]),
+    // Intuence UI's 2D software renderer (ADR-0021 G5; TASKS item 237): a plain library, which
     // the kernel's rasterizer proof uses, depending on nothing.
-    ("origin-rendering", &[]),
+    ("intuence-rendering", &[]),
     (
-        "origin-paging",
-        &["origin-boot-info", "origin-spcr", "origin-version"],
+        "intuence-paging",
+        &["intuence-boot-info", "intuence-spcr", "intuence-version"],
     ),
     (
-        "origin-frame",
+        "intuence-frame",
         &[
-            "origin-abi",
-            "origin-acpi-tables",
-            "origin-boot-info",
-            "origin-crypto",
-            "origin-paging",
-            "origin-random",
-            "origin-spcr",
-            "origin-sync",
-            "origin-version",
+            "intuence-abi",
+            "intuence-acpi-tables",
+            "intuence-boot-info",
+            "intuence-crypto",
+            "intuence-paging",
+            "intuence-random",
+            "intuence-spcr",
+            "intuence-sync",
+            "intuence-version",
         ],
     ),
     (
         "framekernel",
         &[
-            "onbf-merkle",
-            "origin-abi",
-            "origin-acpi-tables",
-            "origin-aml",
-            "origin-boot-info",
-            "origin-crypto",
-            "origin-frame",
-            "origin-paging",
-            "origin-directory",
-            "origin-random",
-            "origin-rendering",
-            "origin-spcr",
-            "origin-sync",
-            "origin-syscalls",
-            "origin-version",
+            "vnbf-merkle",
+            "intuence-abi",
+            "intuence-acpi-tables",
+            "intuence-aml",
+            "intuence-boot-info",
+            "intuence-crypto",
+            "intuence-frame",
+            "intuence-paging",
+            "intuence-directory",
+            "intuence-random",
+            "intuence-rendering",
+            "intuence-spcr",
+            "intuence-sync",
+            "intuence-syscalls",
+            "intuence-version",
         ],
     ),
 ];
@@ -325,9 +325,9 @@ const LAYERS: &[(&str, &[&str])] = &[
 /// The kernel crates that sit directly above the framework: they must depend on it.
 const ABOVE_THE_FRAMEWORK: &[&str] = &["framekernel"];
 /// Only the framework may use the lock package directly: everything else takes it through
-/// `origin_frame::sync`.
-const FRAMEWORK_PACKAGE: &str = "origin-frame";
-const LOCK_PACKAGE: &str = "origin-sync";
+/// `intuence_frame::sync`.
+const FRAMEWORK_PACKAGE: &str = "intuence-frame";
+const LOCK_PACKAGE: &str = "intuence-sync";
 /// What every kernel file off [`UNSAFE_FILES`] carries, itself or through its crate's root.
 const FORBID: &str = "#![forbid(unsafe_code)]";
 
@@ -686,7 +686,7 @@ fn package_name(manifest: &Path) -> Result<String> {
 /// whose directory is not a listed leaf is linked into the kernel and never scanned for `unsafe`,
 /// nor its root checked for `forbid(unsafe_code)`; a listed leaf that `LAYERS` does not name is
 /// not the kernel's. So the two lists cannot drift apart (the review of TASKS 63's B3, B3-3: B3
-/// added `origin-aml` to `LAYERS` and not its directory to `KERNEL_LEAVES`).
+/// added `intuence-aml` to `LAYERS` and not its directory to `KERNEL_LEAVES`).
 fn leaf_problems(root: &Path) -> Result<Vec<String>> {
     let kernel = kernel_packages(root)?;
     let mut leaves = BTreeSet::new();
@@ -780,10 +780,10 @@ fn dependency_problems(root: &Path) -> Result<Vec<String>> {
         if ABOVE_THE_FRAMEWORK.contains(&package) && !tree.contains(FRAMEWORK_PACKAGE) {
             problems.push(format!("{package} does not depend on {FRAMEWORK_PACKAGE}"));
         }
-        // The lock package is the framework's: everyone else uses `origin_frame::sync`.
+        // The lock package is the framework's: everyone else uses `intuence_frame::sync`.
         if package != FRAMEWORK_PACKAGE && direct_dependencies_of(package)?.contains(LOCK_PACKAGE) {
             problems.push(format!(
-                "{package} names {LOCK_PACKAGE} directly: use `origin_frame::sync`"
+                "{package} names {LOCK_PACKAGE} directly: use `intuence_frame::sync`"
             ));
         }
     }
@@ -857,15 +857,15 @@ mod tests {
             leaves.insert(package_name(&root.join(dir).join("Cargo.toml")).unwrap());
         }
         let mut short = leaves.clone();
-        assert!(short.remove("origin-aml"));
+        assert!(short.remove("intuence-aml"));
         let problems = leaf_problems_of(LAYERS, &kernel, &short);
         assert_eq!(problems.len(), 1, "{problems:?}");
         assert!(
-            problems[0].starts_with("origin-aml is in LAYERS"),
+            problems[0].starts_with("intuence-aml is in LAYERS"),
             "{problems:?}"
         );
         let mut extra = leaves;
-        extra.insert("origin-not-the-kernels".to_string());
+        extra.insert("intuence-not-the-kernels".to_string());
         let problems = leaf_problems_of(LAYERS, &kernel, &extra);
         assert_eq!(problems.len(), 1, "{problems:?}");
         assert!(
@@ -875,18 +875,18 @@ mod tests {
         // B3-15: a crate named only in an allowed list, with no row and no listed directory, is
         // caught twice: no row of its own, and not scanned.
         let planted: &[(&str, &[&str])] = &[
-            ("framekernel", &["origin-frame", "origin-planted"]),
-            ("origin-frame", &[]),
+            ("framekernel", &["intuence-frame", "intuence-planted"]),
+            ("intuence-frame", &[]),
         ];
-        let kernel: BTreeSet<String> = ["framekernel", "origin-frame"].map(String::from).into();
+        let kernel: BTreeSet<String> = ["framekernel", "intuence-frame"].map(String::from).into();
         let problems = leaf_problems_of(planted, &kernel, &BTreeSet::new());
         assert_eq!(problems.len(), 2, "{problems:?}");
         assert!(
-            problems[0].starts_with("origin-planted is allowed for framekernel and has no row"),
+            problems[0].starts_with("intuence-planted is allowed for framekernel and has no row"),
             "{problems:?}"
         );
         assert!(
-            problems[1].starts_with("origin-planted is in LAYERS, outside framekernel"),
+            problems[1].starts_with("intuence-planted is in LAYERS, outside framekernel"),
             "{problems:?}"
         );
     }
@@ -1157,7 +1157,7 @@ mod tests {
         assert!(scanned.framework.len() > UNSAFE_FILES.len() + 20);
         assert_eq!(root_problems(&root).expect("the roots"), [""; 0]);
         let names = kernel_packages(&root).expect("the packages");
-        assert!(names.contains("origin-frame") && names.contains("framekernel"));
+        assert!(names.contains("intuence-frame") && names.contains("framekernel"));
     }
 
     /// Violations planted in the text of real files: the attribute deleted from one that carries

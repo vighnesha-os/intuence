@@ -88,9 +88,9 @@ The faults below need no changed file. Each is made with the command's own optio
 | E3 | Give it a processor below what it needs | It stops before the kernel runs, and says what the processor lacks | A black screen, or a restart in a circle |
 | E4 | Give it a processor without SMAP | The kernel refuses to start and says so on the screen (ADR-0013) | The calm progress stays on the screen as if it went on |
 | E5 | Give it too little memory | It stops and says so | A black screen, or a hang |
-| E6 | In files built for it: let one check fail that does not stop the start, then seven of them. Let each example program's check fail once | One: an X on page 1, and a "FAILED:" row on page 2 with its name and what is withheld. More than six in all: five rows, and a sixth that counts the rest and sends the reader to the end of the full record. The examples: "FAILED. It did not show what it should. Arnava OS went on.", each on its own line | It is not on page 2, or the numbers do not add up |
+| E6 | In files built for it: let one check fail that does not stop the start, then seven of them. Let each example program's check fail once | One: an X on page 1, and a "FAILED:" row on page 2 with its name and what is withheld. More than six in all: five rows, and a sixth that counts the rest and sends the reader to the end of the full record. The examples: "FAILED. It did not show what it should. Intuence Operating System went on.", each on its own line | It is not on page 2, or the numbers do not add up |
 | E7 | In a file built for it: let the kernel panic while it starts, and while page 2 is up | The page is cleared and the panic's lines take the screen. The log has every line of them (item 255) | It is hidden behind a page |
-| E8 | Open `arnava-log.txt` in the folder that was unpacked, as both pages say | Plain text, complete from the first line to the last, with the release identity in it. The launcher and the tester's page use the same name | It is elsewhere, cut off, or without the identity |
+| E8 | Open `intuence-log.txt` in the folder that was unpacked, as both pages say | Plain text, complete from the first line to the last, with the release identity in it. The launcher and the tester's page use the same name | It is elsewhere, cut off, or without the identity |
 | E9 | Look for the person in the log | No user name, home folder, computer name, real network address or serial number of real hardware | Any of them |
 | E10 | Report a fault as the page says, up to the last step, and do not send it | The page asks for what is needed to find the fault, and the steps work | A step that does not work, or a question a tester cannot answer |
 | E11 | In a file built for it: let one check never end | The dots stop. Page 1 still says how to leave, and that works. The tester's page says after how long to give up, and what to send | A screen that says nothing of how to leave, or a log that does not name the check that began last |
@@ -131,7 +131,7 @@ Another program has other firmware and other devices, so it finds other faults. 
 
 "As it comes" is a new virtual machine with nothing changed. **Every entry in the last column is a prediction from documents. Nothing has been tried.**
 
-| Part | What ORIGINS needs | What VirtualBox gives | What I expect |
+| Part | What Intuence Operating System needs | What VirtualBox gives | What I expect |
 |---|---|---|---|
 | **The computer** | x86-64 | On a PC, x86 and x86-64 guests. On an Arm computer, Arm guests only ("Host and Guest Combinations", "Arm Host Limitations") | Never on the owner's Mac |
 | **Firmware** | UEFI, 64-bit | BIOS as it comes. UEFI is a setting ("Alternative Firmware (UEFI)"; `--firmware=efi64`) | **As it comes, nothing starts.** With the setting, the loader should start |

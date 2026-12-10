@@ -26,8 +26,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  ORIGIN_QEMU_ACCEL: kvm
-  ORIGIN_BOOT_TEST_TIMEOUT: 600
+  INTUENCE_QEMU_ACCEL: kvm
+  INTUENCE_BOOT_TEST_TIMEOUT: 600
 
 jobs:
   sweep:
@@ -83,7 +83,7 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
             cargo --locked xtask boot-matrix
           fi
-          ORIGIN_QEMU_CPU=host ORIGIN_QEMU_SMP=4 ORIGIN_BOOT_TEST_ONLY='kernel boot' cargo --locked xtask boot-test
+          INTUENCE_QEMU_CPU=host INTUENCE_QEMU_SMP=4 INTUENCE_BOOT_TEST_ONLY='kernel boot' cargo --locked xtask boot-test
       # A failed boot's evidence (TASKS item 165): its serial log, the last screen boot-test read,
       # the QEMU command line and the line it failed on, under target/xtask/failed-boots. Only when
       # a step failed, under a name of this job's own, so no two jobs of a sweep share one. Its

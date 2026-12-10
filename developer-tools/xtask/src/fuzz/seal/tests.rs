@@ -105,7 +105,7 @@ pub(crate) fn pair() -> &'static (PathBuf, PathBuf) {
 /// The SHA-256 pin of the certificate in `pem`.
 fn pin_of(pem: &str) -> String {
     crate::reproducible::hex(
-        &origin_crypto::Sha256::digest(&pem_certificate(pem).unwrap()),
+        &intuence_crypto::Sha256::digest(&pem_certificate(pem).unwrap()),
         "",
     )
 }
@@ -166,7 +166,7 @@ fn a_sealed_input_opens_with_its_key_as_it_was_and_not_once_changed() {
         ("lf", b"\n"),
         ("crlf", b"\r\n"),
         ("empty", b""),
-        ("control", b"ORGN\x00planted"),
+        ("control", b"CTRL\x00planted"),
     ];
     for (name, bytes) in inputs {
         let input = dir.join(format!("{name}.input"));
@@ -486,7 +486,7 @@ fn a_recipient_issued_by_another_name_is_refused() {
     ]);
     let pem = fs::read_to_string(&cert).unwrap();
     let pin = crate::reproducible::hex(
-        &origin_crypto::Sha256::digest(&pem_certificate(&pem).unwrap()),
+        &intuence_crypto::Sha256::digest(&pem_certificate(&pem).unwrap()),
         "",
     );
     let refused = check_recipient(&pem, &pin).unwrap_err();
@@ -568,7 +568,7 @@ fn a_recipient_past_its_end_date_still_seals_and_opens() {
     // The recipient's own check takes it: the dates are not what it holds a recipient to.
     let pem = fs::read_to_string(&cert).unwrap();
     let pin = crate::reproducible::hex(
-        &origin_crypto::Sha256::digest(&pem_certificate(&pem).unwrap()),
+        &intuence_crypto::Sha256::digest(&pem_certificate(&pem).unwrap()),
         "",
     );
     assert_eq!(check_recipient(&pem, &pin), Ok(()));
@@ -705,7 +705,7 @@ fn the_checked_certificate_is_what_openssl_is_given() {
     let written = fs::read_to_string(&recipient.path).unwrap();
     let der = pem_certificate(&written).unwrap();
     assert_eq!(
-        crate::reproducible::hex(&origin_crypto::Sha256::digest(&der), ""),
+        crate::reproducible::hex(&intuence_crypto::Sha256::digest(&der), ""),
         pin
     );
     assert_eq!(written, pem_of(&der));

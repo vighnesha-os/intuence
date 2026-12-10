@@ -1,7 +1,7 @@
 //! TASKS item 289, K3 (ADR-0022; ruling Q4): the keyboard's typed boot. `cargo xtask boot-typed-keys` runs it
 //! alone, and `boot-test` runs it as one of its scenarios, so it is in CI's default set.
 //!
-//! The build is the kernel with one more flag, `--cfg origin_typed_keys` ([`CFG`]), given by
+//! The build is the kernel with one more flag, `--cfg intuence_typed_keys` ([`CFG`]), given by
 //! `toolchain::typed_keys_config` alone, into `target/typed-keys` ([`target`]). The flag adds only the
 //! keyboard proof's steps that wait for keys (`framekernel/src/keyboard_proof/typed.rs`), so the interrupt,
 //! the decoder, the queue and the read are the same code in both builds. F1 (`bench::gate`) holds the flag's
@@ -27,7 +27,7 @@ use crate::{Looks, Result, Scenario, Typing, stack_overflow, toolchain};
 pub(crate) const MARKER: &[u8] = b"typed keys boot";
 
 /// The flag's name, which only [`FILES`] may hold (F1).
-pub(crate) const CFG: &str = "origin_typed_keys";
+pub(crate) const CFG: &str = "intuence_typed_keys";
 
 /// The files that may name the flag, each for a reason (F1).
 pub(crate) const FILES: &[(&str, &str)] = &[
@@ -57,7 +57,7 @@ pub(crate) const CONFIG_FILES: &[(&str, &str)] = &[
     ("developer-tools/xtask/src/typed_keys.rs", "its one caller"),
 ];
 
-/// The scenario's label, which `ORIGIN_BOOT_TEST_ONLY` chooses by.
+/// The scenario's label, which `INTUENCE_BOOT_TEST_ONLY` chooses by.
 pub(crate) const LABEL: &str = "typed keys";
 
 /// How long x is held, in milliseconds: the kernel's `HOLD_MS`, copied (ruling Q15: not lengthened without a
@@ -70,15 +70,15 @@ const GAP: u64 = 300;
 
 /// The kernel's lines that xtask types at.
 const READY_LINE: &str =
-    "origin-kernel: keyboard: typed keys boot: typed_keys is ready; type the sequence";
-const HOLD_LINE: &str = "origin-kernel: keyboard: typed keys boot: hold x";
-const CHORD_LINE: &str = "origin-kernel: keyboard: typed keys boot: the secure attention key";
+    "intuence-kernel: keyboard: typed keys boot: typed_keys is ready; type the sequence";
+const HOLD_LINE: &str = "intuence-kernel: keyboard: typed keys boot: hold x";
+const CHORD_LINE: &str = "intuence-kernel: keyboard: typed keys boot: the secure attention key";
 /// A holder reads nothing more: y, typed now, is still queued when its loan ends (TASKS item 289's control 11).
-const UNREAD_LINE: &str = "origin-kernel: keyboard: typed keys boot: one key unread";
+const UNREAD_LINE: &str = "intuence-kernel: keyboard: typed keys boot: one key unread";
 /// The keyboard thread's rounds are held off: z, typed now, is queued, and its holder reads its press before any
 /// round (TASKS item 289's U1, (a)).
 const BEFORE_LINE: &str =
-    "origin-kernel: keyboard: typed keys boot: one key read before the thread's round";
+    "intuence-kernel: keyboard: typed keys boot: one key read before the thread's round";
 
 /// What xtask types, and at which line: QEMU's `sendkey` names (QEMU's manual), each with the pause after
 /// it. The burst, 1 to 5, has none. x is held for [`HOLD`] ms.
@@ -117,7 +117,7 @@ pub(crate) fn build() -> Result<Vec<u8>> {
         &target(),
         &toolchain::typed_keys_config()?,
         MARKER,
-        "KERNEL.typed-keys.ONBF",
+        "KERNEL.typed-keys.VNBF",
     )
 }
 
@@ -167,21 +167,21 @@ pub(crate) fn scenario(settings: &Settings) -> Scenario {
 fn markers() -> Vec<String> {
     vec![
         READY_LINE.into(),
-        "origin-kernel: keyboard: typed keys boot: typed_keys read 24 events: a, b, shift with c, return, delete and keypad enter, in order, each pressed then released, shift's bit on c: true; 1 to 5 at once, each pressed before it was released: true".into(),
+        "intuence-kernel: keyboard: typed keys boot: typed_keys read 24 events: a, b, shift with c, return, delete and keypad enter, in order, each pressed then released, shift's bit on c: true; 1 to 5 at once, each pressed before it was released: true".into(),
         HOLD_LINE.into(),
-        "origin-kernel: keyboard: typed_keys was lent the display and the keyboard, with read and wait alone, and its first read was told to wait and its copy and its send of the handle refused: true; taken back with the display, its read answered loan_ended after ".into(),
+        "intuence-kernel: keyboard: typed_keys was lent the display and the keyboard, with read and wait alone, and its first read was told to wait and its copy and its send of the handle refused: true; taken back with the display, its read answered loan_ended after ".into(),
         " through a port: true; it ended with its own code: true; the console had the screen again: true".into(),
         CHORD_LINE.into(),
-        "origin-kernel: keyboard: the secure attention key: process ".into(),
+        "intuence-kernel: keyboard: the secure attention key: process ".into(),
         "'s loan ended, and it is lent nothing more in this boot".into(),
-        "origin-kernel: keyboard: typed keys boot: the first holder waited through wait_one and through a port: true; x, held from its loan into the next one's, which began ".into(),
+        "intuence-kernel: keyboard: typed keys boot: the first holder waited through wait_one and through a port: true; x, held from its loan into the next one's, which began ".into(),
         format!(
             " ms after the press, within the hold of {HOLD} ms: true; the new holder's first read was told to wait, and it read no release of x: true; at the secure attention key it read left control and left alt pressed, and nothing of delete, then loan_ended: true; it is lent neither the display nor the keyboard again: true; it ended with its own code: true; the console had the screen again: true"
         ),
         UNREAD_LINE.into(),
-        "origin-kernel: keyboard: typed keys boot: a holder that read nothing after it was ready had y typed, and the display was taken back with y queued: true; the next holder's first read was told to wait, and it read nothing of y: true; taken back with the display, its read answered loan_ended: true; both ended with their own code: true; the console had the screen again: true".into(),
+        "intuence-kernel: keyboard: typed keys boot: a holder that read nothing after it was ready had y typed, and the display was taken back with y queued: true; the next holder's first read was told to wait, and it read nothing of y: true; taken back with the display, its read answered loan_ended: true; both ended with their own code: true; the console had the screen again: true".into(),
         BEFORE_LINE.into(),
-        "origin-kernel: keyboard: typed keys boot: a holder that read z's press before the keyboard thread's round, its release still queued, was woken through its port by that round: true; it ended with its own code: true; the console had the screen again: true".into(),
+        "intuence-kernel: keyboard: typed keys boot: a holder that read z's press before the keyboard thread's round, its release still queued, was woken through its port by that round: true; it ended with its own code: true; the console had the screen again: true".into(),
     ]
 }
 

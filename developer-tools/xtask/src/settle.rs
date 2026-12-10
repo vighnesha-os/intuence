@@ -36,7 +36,7 @@ const EXEMPT: &[(&str, &str, &str)] = &[
     ),
     (
         "framekernel/src/kernel.rs",
-        "install_origin_core",
+        "install_intuence_core",
         "prints the fall in free frames as a figure and judges nothing",
     ),
     (

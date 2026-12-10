@@ -1,5 +1,7 @@
 # Addendum to the review of TASKS item 63, step B5: the answers
 
+> 2026-12-09: the product's name became Intuence Operating System (owner items 519 to 522), and its formats took new names (owner items 523 and 526 to 529). Entries written before the rename keep the earlier names; [EARLIER_NAMES.md](EARLIER_NAMES.md) gives each one's new form.
+
 | | |
 |---|---|
 | **Scope** | `claude/aml-tolerance`, `6b4c5e09..caeb1008`: point 1 ruled again (`c4e0719d`, `77121794`), G15's stated limits (`fe40b139`), the hand-over's points 2 to 5 (`1abef830`), and the answers to B5-R1 to B5-R9 (`180bc6ad` to `8be81730`, records `caeb1008`). The merge `6b4c5e09` changes nothing in `origin-aml` or the AML proof: in the paths reviewed it touches only `developer-tools/xtask/src/main.rs`, with nothing AML-related |

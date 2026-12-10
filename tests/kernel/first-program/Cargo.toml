@@ -7,7 +7,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 # Built only for the userspace triple, with `.cargo/userspace.toml`, by `cargo xtask`; never a
-# default member. `onbf-pack carried` then describes its linker output for the kernel, which
+# default member. `vnbf-pack carried` then describes its linker output for the kernel, which
 # compiles the description in (`framekernel/src/program.rs`).
 [[bin]]
 name = "first-program"
@@ -16,9 +16,9 @@ test = false
 bench = false
 
 [dependencies]
-origin-abi = { path = "../../../runtime/abi" }
-origin-kernel-client = { path = "../../../runtime/kernel-client" }
-origin-rt = { path = "../../../runtime/rt" }
+intuence-abi = { path = "../../../runtime/abi" }
+intuence-kernel-client = { path = "../../../runtime/kernel-client" }
+intuence-rt = { path = "../../../runtime/rt" }
 
 [lints]
 workspace = true

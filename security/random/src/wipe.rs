@@ -12,7 +12,7 @@
 //!   compiler chooses, and those are the caller's to overwrite: every step runs on a stack the
 //!   Framekernel overwrites whole before it lets anything else run (R9 Z3; TASKS 18b S5).
 //!
-//! [`core::hint::black_box`] is used as `origin-crypto` uses it: it is documented as best
+//! [`core::hint::black_box`] is used as `intuence-crypto` uses it: it is documented as best
 //! effort and as no guarantee for security (`core::hint`, Rust 1.100.0), and it costs nothing
 //! to add.
 

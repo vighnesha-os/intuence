@@ -17,7 +17,7 @@
 //!
 //! On any other architecture, which only a host test runs on (the development Mac), each string
 //! instruction is replaced by a loop that does what the instruction does, byte by byte, in the
-//! same direction. There the tests check what is Origin's own: which way a move copies, and where
+//! same direction. There the tests check what is the system's own: which way a move copies, and where
 //! a backward copy starts. On an x86-64 host (CI) they check the instructions themselves.
 #![no_std]
 // These are the bodies of `memcpy`, `memmove`, `memset` and `memcmp`: the compiler must not

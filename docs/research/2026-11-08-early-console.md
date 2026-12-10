@@ -21,7 +21,7 @@ Backing notes for ADR-0010 (CLAUDE.md §16). What was read, what was observed on
 
 ## QEMU 11.1.3 with OVMF: what was observed
 
-- OVMF's GOP: one mode in use, `1280x800`, BGR (`red_mask 0xff0000, blue_mask 0xff`), stride 5120, at BAR0 of the VGA device (physical `0x80000000`). The loader line `origin-boot: framebuffer: 1280x800 at 0x80000000, stride 5120, red 0xff0000 green 0xff00 blue 0xff` is the evidence.
+- OVMF's GOP: one mode in use, `1280x800`, BGR (`red_mask 0xff0000, blue_mask 0xff`), stride 5120, at BAR0 of the VGA device (physical `0x80000000`). The loader line <!-- kept: verbatim, TASKS 215 -->`origin-boot: framebuffer: 1280x800 at 0x80000000, stride 5120, red 0xff0000 green 0xff00 blue 0xff`<!-- /kept --> is the evidence.
 - QEMU's `screendump` works with `-display none`, through the monitor multiplexed on stdio (`-serial mon:stdio`, then Ctrl-A C), and writes a `P6` PPM of the guest's mode. This is what `xtask`'s screen check reads.
 - A table added with `-acpitable file=` reaches OVMF's XSDT: OVMF installs tables from QEMU's linker script, and the XSDT lists it. The SPCR proof depends on this.
 - An unassigned I/O port reads 0xFF, and a UART can be placed anywhere with `-device isa-serial,iobase=`. A UART that never reports room to transmit can be mimicked by putting `isa-debugcon,iobase=<UART+5>,readback=0` at its line-status port; the proof uses this for the give-up path.

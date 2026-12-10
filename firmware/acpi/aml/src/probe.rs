@@ -89,7 +89,7 @@ pub fn no_panic_probe(aml: &[u8], path: &str, args: &[Value]) -> usize {
     };
     let block = DefinitionBlock {
         signature: *b"SSDT",
-        oem_id: *b"ORIGIN",
+        oem_id: *b"TSTOEM",
         oem_table_id: *b"PROBE   ",
         aml,
     };

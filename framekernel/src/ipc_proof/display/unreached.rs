@@ -24,11 +24,11 @@
 use core::fmt::Write;
 use core::sync::atomic::{AtomicBool, Ordering};
 
-use origin_abi::{Error, OK};
-use origin_frame::display::DisplayMemory;
-use origin_frame::objref::ObjectRef;
-use origin_frame::sync::SpinLock;
-use origin_frame::userspace::UserSpace;
+use intuence_abi::{Error, OK};
+use intuence_frame::display::DisplayMemory;
+use intuence_frame::objref::ObjectRef;
+use intuence_frame::sync::SpinLock;
+use intuence_frame::userspace::UserSpace;
 
 use super::{
     AT, DISPLAY, DrawsForEver, KERNEL, PATIENCE, PRESENT, Ready, WHOLE, WRITE, all_of, all_zero,
@@ -43,7 +43,7 @@ use crate::process::Ending;
 use crate::sched;
 
 /// How each line of it begins.
-const LINE: &str = "origin-kernel: panic boot: unreached";
+const LINE: &str = "intuence-kernel: panic boot: unreached";
 
 /// The space the thread that stays away goes into.
 static SPACE: SpinLock<Option<ObjectRef<UserSpace>>> = SpinLock::new(None);

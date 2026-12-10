@@ -85,9 +85,9 @@
 //! configurations of 2026-11-11 it is the run that was made then, seed for seed.
 //!
 //! ```text
-//! cargo test --package origin-random                        the short runs
-//! cargo test --package origin-random -- --ignored           the runs at length
-//! cargo test --package origin-random model -- --nocapture   what each configuration did
+//! cargo test --package intuence-random                        the short runs
+//! cargo test --package intuence-random -- --ignored           the runs at length
+//! cargo test --package intuence-random model -- --nocapture   what each configuration did
 //! ```
 //!
 //! A failure names the configuration, the machine's seed, the request during which the first

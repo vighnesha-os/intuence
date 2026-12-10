@@ -398,7 +398,7 @@ fn config(workspace: Workspace, exempted: &[(&str, &str)]) -> String {
         }
     }
     if workspace == Workspace::Fuzz {
-        for name in ["origin-fuzz", "origin-fuzz-harness"] {
+        for name in ["intuence-fuzz", "intuence-fuzz-harness"] {
             text.push_str(&format!("\n[policy.{name}]\ncriteria = \"{CRITERIA}\"\n"));
         }
     }
@@ -463,13 +463,13 @@ fn a_store_s_configuration_otherwise_is_refused() {
             .replace("[imports.x]", "[imports.mozilla]"),
         // A policy at other criteria, with a key more, or one more policy.
         good.replacen(
-            "[policy.origin-fuzz]\ncriteria = \"safe-to-run\"",
-            "[policy.origin-fuzz]\ncriteria = \"safe-to-deploy\"",
+            "[policy.intuence-fuzz]\ncriteria = \"safe-to-run\"",
+            "[policy.intuence-fuzz]\ncriteria = \"safe-to-deploy\"",
             1,
         ),
         good.replace(
-            "[policy.origin-fuzz]\n",
-            "[policy.origin-fuzz]\naudit-as-crates-io = true\n",
+            "[policy.intuence-fuzz]\n",
+            "[policy.intuence-fuzz]\naudit-as-crates-io = true\n",
         ),
         format!("{good}\n[policy.other]\ncriteria = \"safe-to-run\"\n"),
         // Another version of the format, a key outside any table, and a table not allowed.
@@ -967,7 +967,7 @@ fn the_vet_gate_catches_each_change() {
         (
             "KV3's line",
             Box::new(|t: &mut Tree| {
-                t.member = t.member.replace("origin-crypto.workspace = true\n", "")
+                t.member = t.member.replace("intuence-crypto.workspace = true\n", "")
             }),
         ),
         (
@@ -977,7 +977,7 @@ fn the_vet_gate_catches_each_change() {
             }),
         ),
         (
-            "an audit in ORIGINS' name",
+            "an audit in the system's name",
             Box::new(move |t: &mut Tree| {
                 t.stores[fuzz].2[1].push_str(
                     "\n[[audits.loom]]\ncriteria = \"safe-to-run\"\nversion = \"0.7.2\"\n",

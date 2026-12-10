@@ -16,7 +16,7 @@
 
 [Browse the public source and documentation index](https://vighnesha-os.github.io/intuence/).
 
-> **A note on names.** The repository's address, its crates and many of its files still carry the project's earlier working names, ORIGINS (Origin OS) and Arnava. They follow in one later change.
+> **A note on names.** The repository's address, its crates and many of its files still carry the project's earlier working names, Intuence Operating System (Intuence Operating System) and Intuence Operating System. They follow in one later change.
 
 ## What it is
 
@@ -94,24 +94,24 @@ cargo xtask run                                      # boot under QEMU with the 
 | [`framekernel/`](framekernel) | The kernel: its small privileged framework (`frame/`), paging, and the generated system-call code |
 | [`firmware/acpi/`](firmware/acpi) | ACPI tables and the AML interpreter |
 | [`security/`](security) | Cryptography and the random-number generator |
-| [`runtime/`](runtime) | The native binary format (ONBF), the ring-3 runtime and `origin.core`, and the release version |
-| [`sdk/`](sdk) | Interface definitions in the project's interface language (OIDL), the SDK's first library, and [two example programs](sdk/examples) |
+| [`runtime/`](runtime) | The native binary format (VNBF), the ring-3 runtime and `system.core`, and the release version |
+| [`sdk/`](sdk) | Interface definitions in the project's interface language (VIDL), the SDK's first library, and [two example programs](sdk/examples) |
 | [`services/`](services) | The first system service |
-| [`developer-tools/`](developer-tools) | `xtask` (the build tool), the ONBF packer and signer, the interface compiler, and the toolchain verification |
+| [`developer-tools/`](developer-tools) | `xtask` (the build tool), the VNBF packer and signer, the interface compiler, and the toolchain verification |
 | [`tests/`](tests) | Toolchain regression tests, the programs the kernel carries for its boot checks, and a test-only UEFI program for the emulated machines |
 | [`docs/`](docs) | Everything written down: see below |
 
 **In `docs/`:**
 - [`ARCHITECTURE.md`](docs/ARCHITECTURE.md): the one-page map of the system.
 - [`adr/`](docs/adr): the architecture decisions.
-- [`spec/`](docs/spec): the specifications the project defines, such as [ONBF](docs/spec/ONBF.md) and the [interface language](docs/spec/OIDL.md).
+- [`spec/`](docs/spec): the specifications the project defines, such as [VNBF](docs/spec/VNBF.md) and the [interface language](docs/spec/VIDL.md).
 - [`requirements/`](docs/requirements/README.md): the requirements matrix, one row for each statement of the directive and each decision of an ADR.
 - [`research/`](docs/research): what was read before each subsystem was designed, with sources and dates.
 - [`engineering/`](docs/engineering): the task list ([`TASKS.md`](docs/engineering/TASKS.md)), the owner's decisions, provenance, reviews, the threat model and the performance budgets.
 - [`hardware/`](docs/hardware): records of runs on real machines, and the shortlist of test machines.
 - [`toolchain/`](docs/toolchain/VERIFICATION.md): the toolchain's verification report.
 
-The release version is written only in `origin-version.toml`. Every module reads it through the generated `origin-version` crate, and `cargo xtask check` rejects a version in any Cargo manifest.
+The release version is written only in `intuence-version.toml`. Every module reads it through the generated `intuence-version` crate, and `cargo xtask check` rejects a version in any Cargo manifest.
 
 ## Contributing
 

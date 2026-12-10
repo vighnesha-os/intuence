@@ -1,14 +1,14 @@
-//! `origin-abi`: the definitions the Framekernel and `origin.core` share (ADR-0005,
+//! `intuence-abi`: the definitions the Framekernel and `system.core` share (ADR-0005,
 //! accepted 2026-11-07).
 //!
 //! - [`Error`] and [`OK`]: the stable status codes (P5). A system call returns `0` or a
 //!   negative code in RAX; new codes are only ever appended.
 //! - [`rights`], [`signals`], [`ObjectType`]: the capability model (P1–P3, P9).
-//! - [`syscall`]: system-call numbers. They are **private to the release** (P4, ONBF §6.1):
-//!   only `origin.core`, built in the same unified release, uses them.
+//! - [`syscall`]: system-call numbers. They are **private to the release** (P4, VNBF §6.1):
+//!   only `system.core`, built in the same unified release, uses them.
 //! - [`limits`]: message and wait limits (P8, P9).
 //! - [`start`]: the start record every process begins with (P6), encoded and decoded field
-//!   by field (ONBF-R7).
+//!   by field (VNBF-R7).
 //!
 //! `no_std`, no allocation, no `unsafe`, no panics.
 #![cfg_attr(not(test), no_std)]
@@ -28,8 +28,8 @@
 
 /// The userspace ABI version (`[compatibility] user-abi`, P12).
 pub const ABI_VERSION: (u16, u16) = (
-    origin_version::USER_ABI_MAJOR,
-    origin_version::USER_ABI_MINOR,
+    intuence_version::USER_ABI_MAJOR,
+    intuence_version::USER_ABI_MINOR,
 );
 
 /// A handle: a 64-bit name for a kernel object in one process's handle table (P1, Amendment 6
@@ -1124,7 +1124,7 @@ mod tests {
             channel_entry(0xFFFF_FF00_0000_0003, start::role::BOOTSTRAP),
             channel_entry(0x0000_0400_0000_0004, start::role::DIRECTORY),
         ];
-        let args: [&[u8]; 3] = [b"origin", b"", b"seven b"];
+        let args: [&[u8]; 3] = [b"sample", b"", b"seven b"];
         let env: [&[u8]; 1] = [b"LANG=te"];
         let mut buf = [0xAAu8; 512];
         let size = start::encode(&entries, &args, &env, &mut buf).unwrap();
@@ -1162,7 +1162,7 @@ mod tests {
             assert_eq!(&buf[padding..padding + 4], &[0; 4], "entry {i}'s padding");
         }
         let first_arg = start::HEADER + 4 * start::ENTRY;
-        assert_eq!(&buf[first_arg + 4..first_arg + 10], b"origin");
+        assert_eq!(&buf[first_arg + 4..first_arg + 10], b"sample");
         assert_eq!(&buf[first_arg + 10..first_arg + 16], &[0; 6]);
         assert_eq!(buf[size], 0xAA);
     }

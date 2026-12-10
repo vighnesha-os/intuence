@@ -119,7 +119,7 @@ fn judge(sources: &[(String, String)], allowed: &[(&str, &str)]) -> (Vec<String>
                     problems.push(format!("{path}:{}: {problem}", use_.line));
                 }
                 (None, Some(mnemonic)) if !listed => problems.push(format!(
-                    "{path}:{}: `{mnemonic}` outside the files that may run it: ask `origin_frame::random` for the value",
+                    "{path}:{}: `{mnemonic}` outside the files that may run it: ask `intuence_frame::random` for the value",
                     use_.line
                 )),
                 (None, _) => uses += 1,

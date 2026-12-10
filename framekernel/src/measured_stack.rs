@@ -1,4 +1,4 @@
-//! The boot proofs of the framework's measured stack, `origin_frame::stack::with_measured_stack`
+//! The boot proofs of the framework's measured stack, `intuence_frame::stack::with_measured_stack`
 //! (TASKS item 68; ADR-0013, both Report: nothing the kernel does uses a measured depth yet).
 //!
 //! Both run one recursion of known shape on a measured stack: each level writes an array of
@@ -45,8 +45,8 @@ use core::hint::black_box;
 use core::ptr;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-use origin_frame::once::SetOnce;
-use origin_frame::stack::{self, Measured, StackSlot, State};
+use intuence_frame::once::SetOnce;
+use intuence_frame::stack::{self, Measured, StackSlot, State};
 
 use crate::console::Console;
 use crate::cpu::{self, CpuIndex, rdtsc};
@@ -135,7 +135,7 @@ fn sampled_depth(sampled: usize) -> Option<usize> {
 /// thread exists. `flow` is its witness, which a measured stack asks for (ADR-0020 S2; TASKS
 /// item 93).
 pub(crate) fn prove_at_boot(
-    flow: origin_frame::trap::Pinned<'_>,
+    flow: intuence_frame::trap::Pinned<'_>,
     com1: &mut Console,
     tsc_hz: u64,
 ) -> bool {
@@ -145,13 +145,13 @@ pub(crate) fn prove_at_boot(
     let Some(empty) = empty else {
         let _ = writeln!(
             com1,
-            "origin-kernel: measured stack: no stack of {BOOT_STACK} bytes could be had: measured stack failed"
+            "intuence-kernel: measured stack: no stack of {BOOT_STACK} bytes could be had: measured stack failed"
         );
         return false;
     };
     let _ = write!(
         com1,
-        "origin-kernel: measured stack: at boot, on {BOOT_STACK} bytes: "
+        "intuence-kernel: measured stack: at boot, on {BOOT_STACK} bytes: "
     );
     let mut ok = true;
     let mut eight_more = false;
@@ -279,7 +279,7 @@ pub(crate) fn prove_in_thread(com1: &mut Console, bsp: CpuIndex) -> bool {
     if live(bsp) != 1 || crate::sched::spawn(bsp, worker, 0).is_err() {
         let _ = writeln!(
             com1,
-            "origin-kernel: measured stack: cannot start its thread: measured stack failed"
+            "intuence-kernel: measured stack: cannot start its thread: measured stack failed"
         );
         return false;
     }
@@ -327,7 +327,7 @@ pub(crate) fn prove_in_thread(com1: &mut Console, bsp: CpuIndex) -> bool {
         && given_back;
     let _ = writeln!(
         com1,
-        "origin-kernel: measured stack: in a thread, {THREAD_LEVELS} levels and a yield at the deepest: {depth} bytes measured, {sampled} sampled, {below} below the sample; switched away and back {switched} after {} yields; its own stack in use meanwhile {in_use}; value right {right}; ended {ended}; its own stack given back after the reap {given_back} ({}); {}",
+        "intuence-kernel: measured stack: in a thread, {THREAD_LEVELS} levels and a yield at the deepest: {depth} bytes measured, {sampled} sampled, {below} below the sample; switched away and back {switched} after {} yields; its own stack in use meanwhile {in_use}; value right {right}; ended {ended}; its own stack given back after the reap {given_back} ({}); {}",
         YIELDS.load(Ordering::Relaxed),
         match own {
             Some(State::Free) => "free",

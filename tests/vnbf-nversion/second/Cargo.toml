@@ -1,0 +1,13 @@
+[package]
+name = "vnbf-second"
+description = "Intuence Operating System, host only: VNBF's second parser, written from docs/spec/VNBF.md and its errata alone by a session that never read vnbf-format (VNBF §13 item 6; TASKS item 164)"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# No dependencies of any kind, by the task's rule: the parser, its SHA-2 and its VCBOR-1 decoder
+# are its own. A test reads this file and fails on any.
+
+[lints]
+workspace = true

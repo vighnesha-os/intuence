@@ -1,4 +1,4 @@
-//! The lookup through `origin.directory`'s generated client and stub, over a model of the
+//! The lookup through `system.directory`'s generated client and stub, over a model of the
 //! directory's handles: the host tests the ledger defines before the code
 //! (`docs/research/2026-11-10-service-directory.md`), and threats D2, D3 and D6-D9 of
 //! `docs/engineering/THREAT_MODEL_SYSCALLS.md`.
@@ -8,12 +8,12 @@ extern crate std;
 use core::cell::Cell;
 use std::vec::Vec;
 
-use origin_directory::oidl_rt::{self as rt, CallError, Handle, RecvHandle};
-use origin_directory::origin_directory::directory::client::DirectoryClient;
-use origin_directory::origin_directory::directory::server::{
+use intuence_directory::system_directory::directory::client::DirectoryClient;
+use intuence_directory::system_directory::directory::server::{
     ConnectError, ConnectRequestArgs, ConnectResponse, INTERFACE_ID, dispatch, ordinal,
 };
-use origin_directory::origin_kernel::{CHANNEL_RIGHTS, Error, ObjectType, Rights};
+use intuence_directory::system_kernel::{CHANNEL_RIGHTS, Error, ObjectType, Rights};
+use intuence_directory::vidl_rt::{self as rt, CallError, Handle, RecvHandle};
 
 use super::*;
 
@@ -96,7 +96,7 @@ fn received(value: u64) -> RecvHandle {
 struct Loopback<'d> {
     directory: &'d mut Directory<Model, 2>,
     connection: rt::Connection,
-    /// The handles of messages the stub refused, which its caller closes (OIDL §7.8).
+    /// The handles of messages the stub refused, which its caller closes (VIDL §7.8).
     closed_by_stub: Vec<u64>,
 }
 
@@ -193,7 +193,7 @@ fn client(directory: &mut Directory<Model, 2>) -> DirectoryClient<Loopback<'_>> 
     };
     let mut buffers = Buffers::new();
     let client = DirectoryClient::new(transport, &mut buffers.scratch()).expect("the hello");
-    assert_eq!(client.minor(), 1, "origin.directory 0.1");
+    assert_eq!(client.minor(), 1, "system.directory 0.1");
     client
 }
 
@@ -313,7 +313,7 @@ fn an_end_that_is_not_a_channel_or_lacks_a_right_never_reaches_the_directory() {
     let refused = Err(CallError::Refused(Error::InvalidArgs.raw()));
     assert_eq!(connect(&mut client, SERVICE, 1, WEAK_END), refused);
     assert_eq!(connect(&mut client, SERVICE, 1, EVENT), refused);
-    // The stub's caller closes them (OIDL §7.8); the directory saw nothing.
+    // The stub's caller closes them (VIDL §7.8); the directory saw nothing.
     assert_eq!(client.transport().closed_by_stub, [WEAK_END, EVENT]);
     drop(client);
     assert!(directory.providers().log.is_empty());

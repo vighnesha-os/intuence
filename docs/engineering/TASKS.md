@@ -1,5 +1,7 @@
 # Engineering backlog
 
+> 2026-12-09: the product's name became Intuence Operating System (owner items 519 to 522), and its formats took new names (owner items 523 and 526 to 529). Entries written before the rename keep the earlier names; [EARLIER_NAMES.md](EARLIER_NAMES.md) gives each one's new form.
+
 | | |
 |---|---|
 | Required by | CLAUDE.md §79 (persistent engineering memory) |
@@ -769,7 +771,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **What:** a second parser of ONBF images, written from `docs/spec/ONBF.md` and its errata by a different session that does not read `onbf-format`, host-only, which must agree with the first on the whole corpus (the fuzz seeds, the malicious corpus and the images the build makes). A disagreement is a specification bug, settled in the errata.
     - **Why now:** ONBF v1.0 becomes final only after §13's tests pass, and item 6 had no TASKS item.
 165. **A failed boot in CI leaves its evidence (CLAUDE.md §1, role 26; §69). Numbered by the coordinating session on 2026-11-27; built the same day on `claude/t165-boot-evidence-d5f6cc`, to the contract the coordinating session ruled on (Q1 to Q8); not landed.**
-    - **Why:** on 2026-11-27 PR 79's real-CPU job failed one boot, "console: no UART at all", with "origin-kernel: boot refused" on the screen (run 45927890180). That boot has no serial port, and the job kept neither the screen nor the logs, so its cause cannot be read. Its rerun passed.
+    - **Why:** on 2026-11-27 PR 79's real-CPU job failed one boot, "console: no UART at all", with <!-- kept: verbatim, TASKS 215 -->"origin-kernel: boot refused"<!-- /kept --> on the screen (run 45927890180). That boot has no serial port, and the job kept neither the screen nor the logs, so its cause cannot be read. Its rerun passed.
     - **What:** every boot job keeps, when a boot fails, that boot's serial log and the last screen capture `boot-test` read, as an artifact of the job.
     - **Why that run kept nothing:** two things lost it.
       - The next step's kernel boot wrote over `target/xtask/screen.ppm`.
@@ -799,7 +801,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - Then it was 226,127 bytes of QEMU's redrawn command line, whose partial host paths no replacement could catch (`796c7f69`).
     - **CI's failing side, shown in run 45985725312** ("TASKS 165 CI control", finished at about 11:09 UTC on 2026-11-27).
       - **The run:** the owner said "Yes, push it", and the coordinating session pushed `ci-control/t165` at `35f466ef` (ruling Q7). It is one commit on `7d5d320c`: `ci.yml` trimmed to the three boot jobs, starting only on a push to that branch, with C1 planted. The coordinating session read the job logs and the artifact list, and downloaded nothing.
-      - **The failure:** all three jobs failed at the planted boot with `the screen shows "origin-kernel: sysfs: built /sys"; it showed:` and the screen's rows. Each job's log named `target/xtask/failed-boots/01-console--no-UART-at-all`.
+      - **The failure:** all three jobs failed at the planted boot with <!-- kept: verbatim, TASKS 215 -->`the screen shows "origin-kernel: sysfs: built /sys"; it showed:`<!-- /kept --> and the screen's rows. Each job's log named `target/xtask/failed-boots/01-console--no-UART-at-all`.
       - **The uploads:** each job's "Keep the failed boot's evidence" step succeeded and uploaded 4 files:
         - `failed-boots-software-cpu`, 54,939 bytes (job 140460719288);
         - `failed-boots-ubuntu-26.04`, 53,850 bytes (job 140460719849);
@@ -1381,6 +1383,12 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **After it:** the remote address of the shared clone, and so of every worktree; the links on the Sponsors page and the owner's profile (the Founder session); the site's new address in Google's Search Console, which is the owner's account; then every workflow on `main` is looked at, and each link of the live site.
     - **Never again a repository named `origins` or `origin-os`** on the account. That would end the forwarding.
     - **The alpha's package** printed no address of this repository when this entry was written (looked at on `5c76bde2`, 2026-12-04). From item 253's fourth part, its `START-HERE.txt` gives the address of the issues on GitHub, which is forwarded, and not the site's. A package made after the rename gives the new one. The testers' page (item 257) and the testers' form (item 262) hold the old address too, and the form's pull request takes the new one before it merges.
+    - **2026-12-10, round 15 of the product's rename (lane C, branch `claude/lane-c-t263`):** what round 14 missed, and two records the coordinating session asked for.
+        - **The container's magic was not renamed in round 14.** The header's constant, and five other places that spell the magic as byte literals or hex (the second parser's among them), kept the old acronym's letters. Round 14's gate read the names as text only, so it passed them. Its remakes ran generators that read that constant, so all 153 corpus and seed files still began with the old magic. An independent AI review of round 14's labels file found it.
+        - **What round 15 changed:** the tool now decodes byte lists, hex constants, hex text, escapes and joined strings, and searches binary files. A test holds every spelling of the magic in the tree to the header's. Fixed-width values and labels hashed into outputs became brand-free by function, by hand, and every output made from them was made again.
+        - **The research note's command block** (`docs/research/2026-11-12-first-bare-metal-boot.md`, the coordinating session's Q3): its marked region wraps the whole block. The four lines the run had changed, 183 and 185 to 187, are back as typed on 2026-11-12.
+        - **Round 14's report of 71 gate findings** also counted the archive `docs/engineering/CLAUDE-v7.10.md`, which that report did not name.
+        - No person has reviewed this round.
 
 264. **The record says what a start was doing when it stopped (QA's finding 7 and test E5, `QA_REPORT_ALPHA_1.md`). Numbered by the coordinating session on 2026-12-04; lane A, with item 261: after the alpha, and before the first real machine.**
     - **What is wrong:** a check writes its lines when it ends. When one never ends, the last line of the record belongs to the check before it. The order is fixed, so a developer can work out which one it was, and the record alone does not say it. With 64 and with 96 MiB of memory, the checks that failed are named, and not that the memory was too little.
@@ -1539,7 +1547,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
         - The busy clause read "not run" on one processor, so item 518's allowance refused it. The same-bytes job failed only as a consequence.
         - Attempt 2 (job 148870916969) passed, with CPU accounting measured. This is TASKS item 297's evidence.
 296. **AMD-Vi's routing of I/O APIC pins, so the keyboard's IRQ 1 is delivered under AMD-Vi (owner item 533; ADR-0007; ADR-0022 I5; TASKS item 289, K3). Numbered by the coordinating session on 2026-12-09; lane A.**
-    - **What.** Under AMD-Vi (`ORIGIN_QEMU_IOMMU=amd`) the framework routed no I/O APIC pin (`origin_frame::iommu::routes_ioapic_pins` was false), so the keyboard said "not supported: IRQ 1 is not routed". This task routes the pins through AMD-Vi's interrupt remapping, with the keyboard's proof true on that machine.
+    - **What.** Under AMD-Vi (`INTUENCE_QEMU_IOMMU=amd`) the framework routed no I/O APIC pin (`intuence_frame::iommu::routes_ioapic_pins` was false), so the keyboard said "not supported: IRQ 1 is not routed". This task routes the pins through AMD-Vi's interrupt remapping, with the keyboard's proof true on that machine.
     - **The ruling (owner item 533):** the Founder session accepted lane A's contract under item 440, Q1 to Q6 as recommended, with conditions F1 to F6, and read F2 as form (a): while step 4 lends the I/O APIC's table, the I/O APIC's own entry remaps through a copy without the pin's IRTE, so the keyboard stays live.
     - **2026-12-10: built** by lane A on `claude/lane-a-t296`, from `main` at `7a44578f`: the code at `cb7b3231`, the lend's guard at `841040be`, the keyboard's guard at `5290bffe`, and the Founder session's R1 and R2 at `757c865f`, its controls and the gates. The entry under "Task contracts" holds them. The Founder session read the code under item 440 and accepted it in substance, with R1 to R3. Not on `main`. The run under KVM is `ci-control/t296`'s, which never lands. **No person has reviewed it.**
 297. **CPU accounting on one processor: each thread's run and wait against its processor's busy time (owner item 530, the Founder session's ruling of 2026-12-10 under item 440 on lane A's proposal, option 2; ADR-0020 S14 and S23; TASKS items 103, 278 and 295; CLAUDE.md §72). Numbered by the coordinating session; lane A.**
@@ -5131,7 +5139,7 @@ Asked for by the owner on 2026-11-21 ("Start breadcrumbs"), from rental C's find
 |---|---|---|
 | the firmware's key | 13.3 s | `… exited on the first call`, `RS12345678`, the kernel's lines to its verdict |
 | a stale key once | 13.1 s | `… exited on the retry; the first call returned EFI_INVALID_PARAMETER …`, `RS12345678`, the kernel's lines |
-| a stale key twice | 22.4 s | `origin-boot: ExitBootServices failed (first call EFI_INVALID_PARAMETER, retry EFI_INVALID_PARAMETER): halting`, then nothing for 20 s |
+| a stale key twice | 22.4 s | <!-- kept: verbatim, TASKS 215 -->`origin-boot: ExitBootServices failed (first call EFI_INVALID_PARAMETER, retry EFI_INVALID_PARAMETER): halting`<!-- /kept -->, then nothing for 20 s |
 | the bench kernel under the normal loader | 13.1 s | no breadcrumbs; `… no breadcrumbs: the loader handed over no port`; the kernel's lines |
 
   The state line under TCG: `CR0 0x80010033, CR4 0x668, EFER 0xd00, PAT 0x7040600070406; shadow stacks: not reported (CPUID 07H.0:ECX[7] = 0)`: QEMU's software processor reports no CET_SS, so the shadow-stack reads first run on the rented board.
@@ -7713,7 +7721,7 @@ Built on `claude/t171-marked-disk-7a0be1`, cut from `land/batch-11` at `34fdf164
 | D1, standing (`boot-disk`, "unmarked disk") | The third partition typed as Origin data, all else the same | Passed: the GPT lines withhold the disk GUID, the unique GUIDs and the names; `no mark of Origin's tests (no partition carries it)`; each write proof `not run`; `0 writes and 0 flushes … 0 commands refused`; the image unchanged, byte for byte |
 | D2, standing (`boot-disk`, "marked partition too small") | The marked partition 18432–18503 (72 blocks), the rest of the disk free | Passed: processor 1's write `refused: a write to blocks 18504-18504 lies outside the marked partition (blocks 18432-18503)`, the per-CPU proof failed as aimed, `boot verdict: degraded: … failed: speculation controls, NVMe (no storage)`, `2 writes and 2 flushes … 1 command refused`; the image changed inside the 72 blocks alone |
 | D1-before | `34fdf164`'s kernel and xtask, D1's disk staged, the byte check printed by a plant | Failed where aimed: the old identification took D1's disk for the test disk and wrote blocks 10240, 20000, 20008 and 32704 |
-| D4-before | `34fdf164`'s kernel boot, the serial search printed by a plant | Failed where aimed: `controller ready: model "QEMU NVMe Ctrl", serial "ORIGIN0001", …` |
+| D4-before | `34fdf164`'s kernel boot, the serial search printed by a plant | Failed where aimed: <!-- kept: verbatim, TASKS 215 -->`controller ready: model "QEMU NVMe Ctrl", serial "ORIGIN0001", …`<!-- /kept --> |
 | D3 | The merged tip with the guard's range check removed, on D2's disk | Caught twice: processor 1's write landed ("read back true"), so D2's marker was missing, `and the NVMe test disk changed outside the marked partition (blocks 18432-18503): blocks 18504` |
 | D1-lie | The merged tip, the polled proof on a disk without the mark writing one block past the guard, uncounted and unsaid | Caught by the bytes alone: every line as D1's, `the NVMe test disk changed outside any marked partition, for it has none: blocks 32704` |
 | D5 | The merged tip, the polled proof aimed one block before the marked partition | Caught: `the polled proof's write to LBA 18431: refused: a write to blocks 18431-18431 lies outside the marked partition (blocks 18432-32734): NVMe failed`, `and the NVMe test disk is unchanged after a boot whose write proofs say they wrote to it` |
@@ -7738,7 +7746,7 @@ Development Mac, Rust 1.100.0, QEMU 11.1.3 TCG with OVMF, on AC power, each insi
 **What a failed boot's evidence holds** (TASKS item 165's `failed-boots`, read with `grep` after D3, D1-lie and D5):
 - the disk without the mark (D1-lie): none of its GPT identifiers, in `boot.txt` or a log;
 - the marked disk (D3, D5): its disk GUID, unique GUIDs and names, xtask's fixed test values, which the kernel prints on that disk alone (ruling Q6);
-- `ORIGIN0001`, xtask's test serial: in `boot.txt`'s QEMU command line (`nvme,serial=ORIGIN0001`), and in `serial.log`'s first line, OVMF's own `BdsDxe: failed to load Boot0001 "UEFI QEMU NVMe Ctrl ORIGIN0001 1"`. No kernel line holds it. On a real machine the firmware's own console may name a disk the same way; that is the firmware's, not Origin's.
+- `ORIGIN0001`, xtask's test serial: in `boot.txt`'s QEMU command line (<!-- kept: verbatim, TASKS 215 -->`nvme,serial=ORIGIN0001`<!-- /kept -->), and in `serial.log`'s first line, OVMF's own <!-- kept: verbatim, TASKS 215 -->`BdsDxe: failed to load Boot0001 "UEFI QEMU NVMe Ctrl ORIGIN0001 1"`<!-- /kept -->. No kernel line holds it. On a real machine the firmware's own console may name a disk the same way; that is the firmware's, not Origin's.
 
 **Limits.**
 - Shown under QEMU alone (the development Mac's software processor; CI's KVM jobs run `boot-matrix`, `boot-disk` among it, once this lands). No physical disk.
@@ -16439,7 +16447,7 @@ Built by lane B on `claude/lane-b-t289-k3`, cut from K2's merge `45a363de` and b
 - **A lost break with nothing after it inside a key is not seen:** that key stays down until its next break, and Control or Alt left down that way can make the chord with a later Delete.
 - **A held key that repeats after a resynchronisation** is a press again, since the record that made it a repeat is gone: its holder sees a second press before the release.
 - **The way back:** a key sent while the display is on its way back is not typed by the proof. xtask cannot type into that window, which lasts as long as the kernel takes; K2's host test covers the core's side.
-- **Under AMD-Vi the keyboard is "not supported"** (`ORIGIN_QEMU_IOMMU=amd`): IRQ 1 is not routed, because the framework routes no I/O APIC pin through AMD-Vi yet (`origin_frame::iommu::routes_ioapic_pins` is false there; ADR-0007: the I/O APIC's device table entry blocks its fixed interrupts until it is given an interrupt table of its own). It is not the MADT's override, which `irq.rs` reads the same way under both IOMMUs. The keyboard proof says "not supported: IRQ 1 is not routed", and the typed scenario, whose lines xtask chooses from the machine's description, types nothing there. On a machine that routes IRQ 1 the same answer fails the typed boot: `only_a_machine_that_cannot_route_irq_1_boots_without_typing`, added at the coordinating session's question, with a control (the scenario's splice planted out). Until TASKS item 296 (not started) routes the I/O APIC's pins under AMD-Vi. *2026-12-10:* TASKS item 296 routes them, not yet on `main`. Under AMD-Vi the keyboard's IRQ 1 goes through IRTE 69, and the typed boot types there; `every_machine_that_routes_irq_1_boots_typing` replaces the test named here, since no machine of `boot-test`'s now leaves IRQ 1 unrouted.
+- **Under AMD-Vi the keyboard is "not supported"** (`INTUENCE_QEMU_IOMMU=amd`): IRQ 1 is not routed, because the framework routes no I/O APIC pin through AMD-Vi yet (`intuence_frame::iommu::routes_ioapic_pins` is false there; ADR-0007: the I/O APIC's device table entry blocks its fixed interrupts until it is given an interrupt table of its own). It is not the MADT's override, which `irq.rs` reads the same way under both IOMMUs. The keyboard proof says "not supported: IRQ 1 is not routed", and the typed scenario, whose lines xtask chooses from the machine's description, types nothing there. On a machine that routes IRQ 1 the same answer fails the typed boot: `only_a_machine_that_cannot_route_irq_1_boots_without_typing`, added at the coordinating session's question, with a control (the scenario's splice planted out). Until TASKS item 296 (not started) routes the I/O APIC's pins under AMD-Vi. *2026-12-10:* TASKS item 296 routes them, not yet on `main`. Under AMD-Vi the keyboard's IRQ 1 goes through IRTE 69, and the typed boot types there; `every_machine_that_routes_irq_1_boots_typing` replaces the test named here, since no machine of `boot-test`'s now leaves IRQ 1 unrouted.
 - **The capability is a stand-in** (`Limits::keyboard`) until ONBF manifests carry capabilities; only the boot proof grants it.
 - **The scheduler stops after the proofs,** so nothing is lent after them; the alpha uses the normal kernel and lends no keyboard.
 - QEMU only (`emu`); CI's KVM guests run it once it lands. No physical machine.
@@ -16499,7 +16507,7 @@ Numbered by the coordinating session on 2026-12-09. Contract (`t296-contract.md`
 | Performance constraints | None on any path after boot: IRQ 1 takes the IRTE lookup every MSI already takes; `sched.rs`, `runqueue.rs` and `shootdown.rs` unchanged |
 | Required tests | Host tests for the IVRS lookups, the index rule and the indexed redirection entry; xtask's marker tests; controls C296-1 to C296-11, each in a scratch copy, compiling and passing Clippy, never committed; then `ci-control/t296` under KVM |
 | Actual deliverables | The files above, and the records this entry names |
-| Acceptance | The host tests, the controls, the kernel's Clippy, the 31 quick gates, `check`, `boot-test`, `ORIGIN_QEMU_IOMMU=amd boot-test`, `boot-matrix` and `package-test`; then `ci-control/t296`'s KVM boots |
+| Acceptance | The host tests, the controls, the kernel's Clippy, the 31 quick gates, `check`, `boot-test`, `INTUENCE_QEMU_IOMMU=amd boot-test`, `boot-matrix` and `package-test`; then `ci-control/t296`'s KVM boots |
 
 **The contract and its ruling.** Lane A's contract (`t296-contract.md`, 2026-12-10) put six questions. The Founder session accepted all six as recommended, under item 440, as owner item 533, with conditions F1 to F6. Its reading of F2 (form (a)) came later the same day, on lane A's report that blocking the I/O APIC's own entry for step 4 would stop the keyboard. The relay of that reading reached lane A only at about 10:47 UTC. Lane A had already built form (a) from the coordinating session's notes (10:14 UTC). It then checked the code against the relayed text, and added the guard below for condition 1's "no route may change in the window". The Founder session then read the code at `97f5dab7` under item 440 and accepted it in substance, on three conditions: R1 and R2 below, and R3 for item 533's entry. Under F6 it accepted the amendment to ADR-0007 (Amendment 3), with one sentence added for R1, and the note on ADR-0022 I5 as drafted. Both are committed here.
 
@@ -16534,7 +16542,7 @@ Numbered by the coordinating session on 2026-12-09. Contract (`t296-contract.md`
 - `typed_keys.rs`: `every_machine_that_routes_irq_1_boots_typing`.
 - The lend's own steps have no host test, since they write the device table; the boot and controls C296-2, C296-8, C296-9 and C296-10 show them. The guard on `interrupt_table` and `attach` is not reached by any boot: nothing attaches or makes a table in the window.
 
-**The controls,** at `841040be`, 12:13 to 12:24 UTC, on the development Mac (AC power). Each plant was in a throwaway clone of the commit and never committed. Each compiled, passed `origin-frame`'s Clippy on the host and on the kernel's target with `-D warnings`, and was taken out after its run. Each boot plant also passed the kernel's Clippy on its target. Unplanted, the build, the three Clippy runs, the IVRS and AMD-Vi host tests (24 passed) and the AMD-Vi kernel boot all passed, with step 4's line true throughout.
+**The controls,** at `841040be`, 12:13 to 12:24 UTC, on the development Mac (AC power). Each plant was in a throwaway clone of the commit and never committed. Each compiled, passed `intuence-frame`'s Clippy on the host and on the kernel's target with `-D warnings`, and was taken out after its run. Each boot plant also passed the kernel's Clippy on its target. Unplanted, the build, the three Clippy runs, the IVRS and AMD-Vi host tests (24 passed) and the AMD-Vi kernel boot all passed, with step 4's line true throughout.
 
 | Control | Plant | Result |
 |---|---|---|
@@ -16555,10 +16563,10 @@ C296-1 to C296-7 are the contract's, C296-8 is F2's and C296-9 is F2's reading's
 - the 31 quick gates (the keeper's script): all passed, in 38 s;
 - `cargo xtask build`: passed;
 - the kernel's host tests: 806 passed and 1 ignored; its doc tests: 3;
-- `origin-frame`'s host tests: 487 passed and 1 ignored;
+- `intuence-frame`'s host tests: 487 passed and 1 ignored;
 - xtask's host tests: 1000 passed and 2 ignored;
 - `cargo xtask check`: passed in 1176 s, 3983 passed and 34 ignored;
-- `boot-test`: passed, 20 of 20 scenarios; with `ORIGIN_QEMU_IOMMU=amd`, passed, 20 of 20;
+- `boot-test`: passed, 20 of 20 scenarios; with `INTUENCE_QEMU_IOMMU=amd`, passed, 20 of 20;
 - the typed scenario alone under VT-d and under AMD-Vi: passed. Under AMD-Vi, `typed_keys` read its 24 events in order, and the keyboard's route named IRTE 69 of DeviceID 0x00a0's table;
 - `boot-matrix`: passed in 3164 s. Its ten AMD-Vi boots that run the pin proof each said step 4's line in full: "read back equal: true, a rewrite of IRTE 65 refused while lent: true: 0 interrupts arrived in 100 ms; fault recorded: none; table returned, DeviceID 0x00a1's entry restored: true, DeviceID 0x00a0's entry restored: true, the copy cleared: true", then 5 interrupts back, on CPU 0 with one processor and on CPU 1 otherwise;
 - `package-test`: passed in 65 s.
@@ -16568,12 +16576,12 @@ A first gate turn on `cb7b3231` was stopped after its host tests (all passed) to
 **After the code's read: the keyboard's guard, R1 and R2, 2026-12-10.** The code is unchanged since `757c865f`; `d343806d`, `868643f5` and the commit that records these results are records. On the development Mac (AC power):
 - **At `d343806d`,** 13:11 to 13:24 UTC, in one turn of the lock:
   - `cargo xtask build` passed;
-  - the kernel's Clippy on its target and on the host, and `origin-frame`'s on both, passed;
-  - the kernel's host tests: 806 passed and 1 ignored; its doc tests: 3; `origin-frame`'s: 487 passed and 1 ignored;
-  - `boot-test` passed 20 of 20 scenarios, under VT-d and with `ORIGIN_QEMU_IOMMU=amd`, and the typed scenario passed under each.
+  - the kernel's Clippy on its target and on the host, and `intuence-frame`'s on both, passed;
+  - the kernel's host tests: 806 passed and 1 ignored; its doc tests: 3; `intuence-frame`'s: 487 passed and 1 ignored;
+  - `boot-test` passed 20 of 20 scenarios, under VT-d and with `INTUENCE_QEMU_IOMMU=amd`, and the typed scenario passed under each.
   - Three quick gates (`progress`, `gate-progress` and `gate-roadmap`) and ten of xtask's tests failed for one reason: rows A07-P1 to A07-P7 were in no milestone. `868643f5` places them under M5 and regenerates the progress page.
 - **At `868643f5`,** 13:28 to 13:32 UTC, in one turn: the 31 quick gates all passed, and xtask's host tests passed, 1000 and 2 ignored.
-- **The controls,** each in a throwaway clone, compiling and passing `origin-frame`'s Clippy on both targets and the kernel's on its target:
+- **The controls,** each in a throwaway clone, compiling and passing `intuence-frame`'s Clippy on both targets and the kernel's on its target:
 
 | Control | Plant | Result |
 |---|---|---|

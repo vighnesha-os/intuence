@@ -1,4 +1,4 @@
-//! ML-DSA verification tests (CLAUDE.md §59; ONBF §13 items 1, 2 and 4).
+//! ML-DSA verification tests (CLAUDE.md §59; VNBF §13 items 1, 2 and 4).
 //!
 //! The oracle is `tools/mldsa_reference.py`, an independent pure-Python FIPS 204
 //! implementation (KeyGen, deterministic and hedged Sign, Verify) with a recursive CRT NTT,
@@ -7,7 +7,7 @@
 //! every key from its seed and every differential signature identical, and OpenSSL verifies
 //! them all); that comparison is a development check and no test here depends on OpenSSL.
 //! - Differential: 52 signatures per parameter set in `tests/vectors/mldsa-differential.txt`
-//!   (13 keys, messages of 0–4096 bytes, contexts of 0–255 bytes including the five ONBF
+//!   (13 keys, messages of 0–4096 bytes, contexts of 0–255 bytes including the five VNBF
 //!   role contexts, deterministic and hedged).
 //! - Negative corpus: `tests/vectors/mldsa-negative.txt`, single-bit flips over c̃, z and the
 //!   whole hint encoding plus constructed cases (every kind of malformed hint and the order
@@ -178,11 +178,11 @@ fn differential_vectors_verify() {
         for role in [
             "publisher",
             "notary",
-            "origin-driver-attest",
-            "origin-kernel",
-            "origin-release",
+            "system-driver-attest",
+            "system-kernel",
+            "system-release",
         ] {
-            let ctx = format!("origin/onbf/1/{role}");
+            let ctx = format!("vnbf/1/{role}");
             assert!(has(&|v| v.ctx == ctx.as_bytes()), "{role}");
         }
     }
@@ -857,7 +857,7 @@ fn verify_runs_on_a_16_kib_thread() {
 }
 
 /// Set in a child process of `verify_peak_stack_measured` to `<workload>:<levels>`.
-const STACK_PROBE_ENV: &str = "ORIGIN_MLDSA_STACK_PROBE";
+const STACK_PROBE_ENV: &str = "INTUENCE_MLDSA_STACK_PROBE";
 
 /// `levels` nested frames, each holding a live 128-byte array, then `f`. Records the
 /// deepest array address, so the padding's real size is measured, not assumed.
@@ -961,7 +961,7 @@ fn padding_limits(workload: &str) -> (usize, usize) {
 /// when p + V ≤ U, so bisecting p for an empty workload and for each verifier bounds V to
 /// within one padding level, whatever U is. The assertion is the budget: 24 KiB, inside
 /// the Framekernel's 64 KiB stack. Run with
-/// `cargo test -p origin-crypto --release -- --ignored --nocapture verify_peak_stack_measured`.
+/// `cargo test -p intuence-crypto --release -- --ignored --nocapture verify_peak_stack_measured`.
 #[test]
 #[ignore = "spawns child processes; run explicitly in release mode"]
 fn verify_peak_stack_measured() {
@@ -985,7 +985,7 @@ fn verify_peak_stack_measured() {
 
 /// Verifications per second on the build host. Indicative only: the target is x86-64.
 /// Run with
-/// `cargo test -p origin-crypto --release -- --ignored --nocapture mldsa_throughput`.
+/// `cargo test -p intuence-crypto --release -- --ignored --nocapture mldsa_throughput`.
 #[test]
 #[ignore = "benchmark; run explicitly in release mode"]
 fn mldsa_throughput() {

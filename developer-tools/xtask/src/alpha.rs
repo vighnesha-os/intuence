@@ -1,6 +1,6 @@
 //! TASKS items 240 and 255: `cargo xtask boot-alpha`, the developer alpha's kernel, in five boots.
 //!
-//! The build is the kernel with one more flag, `--cfg origin_alpha` ([`CFG`]), given by
+//! The build is the kernel with one more flag, `--cfg intuence_alpha` ([`CFG`]), given by
 //! `toolchain::alpha_config` alone, into `target/alpha` ([`target`]). It does all that the normal one does,
 //! up to the verdict. It then launches the program that draws the first frame once more, and its picture
 //! stays for 8 seconds, for a person to see. Its screen shows two pages in plain words
@@ -60,7 +60,7 @@ use crate::{
 pub(crate) const MARKER: &[u8] = b"alpha: the picture";
 
 /// The flag's name, which only [`FILES`] may hold (F1).
-pub(crate) const CFG: &str = "origin_alpha";
+pub(crate) const CFG: &str = "intuence_alpha";
 
 /// The files that may name the flag, each for a reason (F1, as for the bench flag).
 pub(crate) const FILES: &[(&str, &str)] = &[
@@ -112,11 +112,11 @@ pub(crate) const CONFIG_FILES: &[(&str, &str)] = &[
 
 /// How the kernel's line begins that says the picture is on the screen, and stays: the screen is looked at
 /// as soon as it is there.
-const STAYS: &str = "origin-kernel: alpha: the picture is on the screen for 8 s: ";
+const STAYS: &str = "intuence-kernel: alpha: the picture is on the screen for 8 s: ";
 
 /// The first look at the screen, at a line the check of the clocks prints: those before it have ended.
 pub(crate) const EARLY: Look = (
-    "origin-kernel: clock: one RTC second lasted ",
+    "intuence-kernel: clock: one RTC second lasted ",
     shows_first::<{ Proof::Clocks as usize }>,
 );
 
@@ -125,7 +125,7 @@ pub(crate) const EARLY: Look = (
 const DURING: [Look; 3] = [
     EARLY,
     (
-        "origin-kernel: first frame: every launched process and all they held are gone: heap ",
+        "intuence-kernel: first frame: every launched process and all they held are gone: heap ",
         shows_first::<{ Proof::FirstFrame as usize }>,
     ),
     (STAYS, check_picture),
@@ -171,7 +171,7 @@ pub(crate) fn build_unsigned() -> Result<std::path::PathBuf> {
 /// [`build_unsigned`] and signs the image, which it returns.
 fn build() -> Result<Vec<u8>> {
     let (trusted, _) = crate::test_keys()?;
-    crate::sign_kernel(&build_unsigned()?, &trusted, "KERNEL.alpha.ONBF")
+    crate::sign_kernel(&build_unsigned()?, &trusted, "KERNEL.alpha.VNBF")
 }
 
 /// The kernel's boot, with what this build adds between the verdict and the last line.
@@ -187,7 +187,7 @@ pub(crate) fn scenario(settings: &Settings) -> Scenario {
                 FIRST_FRAME_WIDTH * FIRST_FRAME_HEIGHT
             ),
             format!(" ended; {}", crate::SCREEN_AGAIN),
-            "origin-kernel: alpha: the picture: worked".into(),
+            "intuence-kernel: alpha: the picture: worked".into(),
             alpha_page::RECORDED.into(),
         ],
     );
@@ -222,9 +222,9 @@ fn refused(settings: &Settings) -> Scenario {
     Scenario {
         label: "the alpha's kernel on a processor it refuses",
         markers: vec![
-            "origin-boot: exiting boot services; entering the Framekernel".into(),
-            "origin-kernel: console: framebuffer ".into(),
-            "origin-kernel: this CPU is below the x86-64-v3 baseline ".into(),
+            "intuence-boot: exiting boot services; entering the Framekernel".into(),
+            "intuence-kernel: console: framebuffer ".into(),
+            "intuence-kernel: this CPU is below the x86-64-v3 baseline ".into(),
             " AVX2".into(),
             REFUSED.into(),
         ],
@@ -317,7 +317,7 @@ pub(crate) fn result(serial: &str, accel: Accel, found: Found) -> Result<String>
 /// its processor or take away from it.
 pub(crate) fn machine(settings: &Settings) -> Result<Vec<Argument>> {
     let mut machine = arguments(
-        origin_version::PUBLIC_NAME,
+        intuence_version::PUBLIC_NAME,
         match settings.accel {
             Accel::Tcg => Processor::Software,
             Accel::Kvm => Processor::Kvm,
@@ -757,7 +757,7 @@ mod tests {
     /// The screen with what `write` writes, drawn by the kernel's own code at QEMU's size.
     fn page(write: impl FnOnce(&mut Page) -> std::fmt::Result) -> Vec<u32> {
         let (width, height) = SIZE;
-        let display = origin_boot_info::Framebuffer {
+        let display = intuence_boot_info::Framebuffer {
             base: 0x1000,
             size: u64::from(width) * 4 * u64::from(height),
             virtual_base: 0,
@@ -888,7 +888,7 @@ mod tests {
     fn the_record_must_have_the_last_pages_result() {
         let serial = |failed: &str, results: &[&str]| {
             let verdict = format!(
-                "origin-kernel: boot verdict: degraded: some of {} proofs passed; failed: {failed}\n",
+                "intuence-kernel: boot verdict: degraded: some of {} proofs passed; failed: {failed}\n",
                 Proof::ALL.len()
             );
             results.iter().fold(verdict, |log, result| {
@@ -992,7 +992,7 @@ mod tests {
     fn the_last_page_must_say_what_the_verdict_says() {
         let verdict = |failed: &str| {
             format!(
-                "origin-kernel: boot verdict: degraded: some of {} proofs passed; failed: {failed}\n",
+                "intuence-kernel: boot verdict: degraded: some of {} proofs passed; failed: {failed}\n",
                 Proof::ALL.len()
             )
         };
@@ -1054,6 +1054,6 @@ mod tests {
             Some(": CPU baseline failed")
         );
         assert!(!refused.failures.contains(&": CPU baseline failed"));
-        assert!(refused.failures.contains(&"origin-kernel: panic:"));
+        assert!(refused.failures.contains(&"intuence-kernel: panic:"));
     }
 }

@@ -81,7 +81,7 @@ pub(super) const fn placed(offset: u64, period: u64) -> Placed {
 mod tests {
     use super::{Placed, placed, verdict_window, waker_window};
 
-    /// The timer's rate the kernel runs (`origin_frame::timer::HZ`), as a number here: this file
+    /// The timer's rate the kernel runs (`intuence_frame::timer::HZ`), as a number here: this file
     /// imports nothing.
     const HZ: u64 = 100;
 

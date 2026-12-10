@@ -1,9 +1,9 @@
-# Wycheproof vectors: Ed25519 signature verification, for origin-crypto's known-answer
+# Wycheproof vectors: Ed25519 signature verification, for intuence-crypto's known-answer
 # tests.
 # Source: https://github.com/C2SP/wycheproof commit d17cc89fa5c8f4f4d378b5385ebf75da5d0926c9,
 #   testvectors_v1/ed25519_test.json
 #   SHA-256 ea80ffebac085e21cb9d3e903e7fa2b448d96702da5b31f061d0b83b430b74b3, 172628 bytes.
-# Modified by Origin OS on 2026-11-08: converted from JSON to these lines by
+# Modified by Intuence Operating System on 2026-11-08: converted from JSON to these lines by
 #   security/crypto/tools/convert_kat_vectors.py, dropping each test's comment and the
 #   DER, PEM and JWK forms of the keys; every test is kept. Apache License 2.0: see
 #   LICENSE beside this file.

@@ -1,6 +1,6 @@
 # How the sessions work, and what they have learned
 
-Read this at the start of a session, after [`AGENTS.md`](../../AGENTS.md). ORIGINS is built by several AI sessions at once, and no session remembers another's work. What one learns must be here or in another record, or it is lost (CLAUDE.md §79).
+Read this at the start of a session, after [`AGENTS.md`](../../AGENTS.md). Intuence Operating System is built by several AI sessions at once, and no session remembers another's work. What one learns must be here or in another record, or it is lost (CLAUDE.md §79).
 
 - **Which text decides:** [`CLAUDE.md`](../../CLAUDE.md), then `AGENTS.md`, then this file. Where they differ, the lower one has a defect: say so.
 - **Where the rules come from:** items 438 and 442 of [`OWNER_DECISIONS.md`](OWNER_DECISIONS.md) for §1 and §2, and the record named beside each lesson of §5. Sessions are named here by their duties only.
@@ -18,8 +18,8 @@ Read this at the start of a session, after [`AGENTS.md`](../../AGENTS.md). ORIGI
 | Keeper, one for each batch | The only session that merges into a batch branch (`land/*`) and pushes it | None named in its records |
 | Lanes and task sessions | One piece at a time, from its contract to its hand-over | Those of the piece in flight. Lane D also holds QA, which item 456 added; its row comes with the directive's next revision |
 | R&D Lead | Prototypes and measurements for the Founder session, on branches of its own that are never merged. It never reads another system's source | None named in its records |
-| Chief Researcher | Reads specifications and vendors' documents, and keeps the research ledger and the standards baseline's weekly sweep. It writes no ORIGINS code (§3) | 27, under role 67's rules |
-| HCI Architect | How people and Arnava work together: the screens' words and the interaction paper, in documents only (item 456; TASKS item 259) | 20, as the Founder session reads it (2026-12-07). Item 456 made it a role of its own, whose row comes with the directive's next revision. For the draft of ADR-0022 (owner item 495), also 14 and 61 |
+| Chief Researcher | Reads specifications and vendors' documents, and keeps the research ledger and the standards baseline's weekly sweep. It writes no Intuence Operating System code (§3) | 27, under role 67's rules |
+| HCI Architect | How people and Intuence Operating System work together: the screens' words and the interaction paper, in documents only (item 456; TASKS item 259) | 20, as the Founder session reads it (2026-12-07). Item 456 made it a role of its own, whose row comes with the directive's next revision. For the draft of ADR-0022 (owner item 495), also 14 and 61 |
 
 - **The lanes' pieces in flight** (2026-12-07): lane A has TASKS item 103, roles 5 and 53; lane B item 269, role 48; lane C item 283, roles 25 and 45; lane D item 258, roles 24 and 32, with QA. No contract names its roles yet, so these are the coordinating session's reading of each piece's subject, and they change with the pieces.
 - **Roles no session holds** (2026-12-07): 4, 6 to 13, 15, 17, 18, 21, 22, 26, 29 to 31, 33 to 44, 46, 47, 49, 50, 52, 54 to 60, and 62 to 67.
@@ -81,7 +81,7 @@ Each one comes from a run, a merge or a record that went wrong, or nearly did. `
 | Lesson | Why | Learned in |
 |---|---|---|
 | Check which commit your branch was cut from before your first commit | Two worktrees started at `main`, not at the batch their task named | TASKS items 61 and 62 |
-| After a merge, build and run the tests even if Git reports no conflict | One side had replaced a decoder that the other side's new test called. The files merged cleanly, and the tests would not have compiled | `SOURCE_PROVENANCE.md`, "Integration: parser hardening, the ONBF soak and CPU topology merged" |
+| After a merge, build and run the tests even if Git reports no conflict | One side had replaced a decoder that the other side's new test called. The files merged cleanly, and the tests would not have compiled | `SOURCE_PROVENANCE.md`, "Integration: parser hardening, the VNBF soak and CPU topology merged" |
 | After an edit made to satisfy a lint, run that crate's tests again | Such an edit was committed without being compiled, and the host tests no longer built | TASKS item 78, finding T78-R1 |
 | Commit before you plant a fault, and restore only the file you touched | A `git checkout` of two folders also threw away lines not yet committed. Four controls then ran on the wrong tree | TASKS item 17, in `SOURCE_PROVENANCE.md` |
 | In the shared records, write only your own entry. In a conflict, keep both sides | Every branch appends to the same few files, and those are where merges conflict | TASKS items 66 and 97 |

@@ -7,7 +7,7 @@
 //! register; Intel 82C54 CHMOS Programmable Interval Timer data sheet: control word, mode 0
 //! and the 1.193182 MHz input clock of the PC platform.
 //!
-//! Origin targets 2026-era Intel and AMD platforms, which all implement x2APIC, so only
+//! Intuence Operating System targets 2026-era Intel and AMD platforms, which all implement x2APIC, so only
 //! x2APIC mode (MSR access, no MMIO mapping) is supported. Everything here is arithmetic
 //! and register encodings, tested on the host; the binary does the MSR and port I/O.
 #![forbid(unsafe_code)]
@@ -536,7 +536,7 @@ impl core::fmt::Display for CalibrationLine<'_> {
         let [least_start, least_end, least_reading] = c.least.map(micros);
         write!(
             f,
-            "origin-kernel: calibration: {kind} {} ms window: start {start} us, end {end}, reading {reading} (limit {}); least {least_start}, {least_end}, {least_reading}; {} short, {} long in {} ms",
+            "intuence-kernel: calibration: {kind} {} ms window: start {start} us, end {end}, reading {reading} (limit {}); min {least_start}, {least_end}, {least_reading}; {} short, {} long in {} ms",
             c.length.micros() / 1000,
             micros(c.taken.limit()),
             c.measured.short,
@@ -1032,7 +1032,7 @@ impl core::fmt::Display for CountLine {
                 .unwrap_or(u64::MAX)
         };
         let c = &self.figures;
-        write!(f, "origin-kernel: APIC timer: run {}: ", self.run)?;
+        write!(f, "intuence-kernel: APIC timer: run {}: ", self.run)?;
         match c.least_bracket {
             Some(b) => write!(
                 f,
@@ -1044,7 +1044,7 @@ impl core::fmt::Display for CountLine {
         let count = |n: u32| Capped(u64::from(n), LINE_MAX_COUNT);
         write!(
             f,
-            ", steps to {} us; spoiled: {} gap, {} short, {} wide, {} flat, {} aside; ",
+            ", steps to {} us; spoilt: {} gap, {} short, {} wide, {} flat, {} aside; ",
             Capped(per(c.longest_step, 1_000_000), LINE_MAX_US),
             count(c.gap),
             count(c.short),
@@ -1197,7 +1197,7 @@ impl core::fmt::Display for LateLine {
             micros(self.run.longest_gap) / 1000,
         );
         let median = micros(self.run.median_gap);
-        write!(f, "origin-kernel: APIC timer: ")?;
+        write!(f, "intuence-kernel: APIC timer: ")?;
         if self.passes {
             write!(
                 f,
@@ -1778,7 +1778,7 @@ mod tests {
         };
         assert_eq!(
             alloc::format!("{}", undisturbed.line(1, 1_000_000_000)),
-            "origin-kernel: APIC timer: run 1: brackets from 400 ns, steps to 1 us; spoiled: \
+            "intuence-kernel: APIC timer: run 1: brackets from 400 ns, steps to 1 us; spoilt: \
              0 gap, 0 short, 0 wide, 0 flat, 0 aside; best +/-200 ppm"
         );
         let undecided = CountFigures {
@@ -1791,7 +1791,7 @@ mod tests {
         };
         assert_eq!(
             alloc::format!("{}", undecided.line(4, 2_800_000_000)),
-            "origin-kernel: APIC timer: run 4: brackets from 300000 ns, steps to 600 us; spoiled: \
+            "intuence-kernel: APIC timer: run 4: brackets from 300000 ns, steps to 600 us; spoilt: \
              0 gap, 0 short, 24 wide, 0 flat, 2 aside; best +/-33266 ppm"
         );
         // Every figure at its widest: each is capped, and a run's number has one digit (`timer.rs`
@@ -1808,8 +1808,8 @@ mod tests {
         };
         assert_eq!(
             alloc::format!("{}", widest.line(9, 1)),
-            "origin-kernel: APIC timer: run 9: brackets from 999999+ ns, steps to 99999+ us; \
-             spoiled: 99+ gap, 99+ short, 99+ wide, 99+ flat, 99+ aside; best +/-99999+ ppm"
+            "intuence-kernel: APIC timer: run 9: brackets from 999999+ ns, steps to 99999+ us; \
+             spoilt: 99+ gap, 99+ short, 99+ wide, 99+ flat, 99+ aside; best +/-99999+ ppm"
         );
         let nothing = CountFigures::default();
         for figures in [undisturbed, undecided, widest, nothing] {
@@ -1826,7 +1826,7 @@ mod tests {
         }
         assert_eq!(
             alloc::format!("{}", nothing.line(1, 1)),
-            "origin-kernel: APIC timer: run 1: no reads, steps to 0 us; spoiled: 0 gap, 0 short, \
+            "intuence-kernel: APIC timer: run 1: no reads, steps to 0 us; spoilt: 0 gap, 0 short, \
              0 wide, 0 flat, 0 aside; best none"
         );
     }
@@ -2567,14 +2567,14 @@ mod tests {
         let run = judge_ticks(0, &runner(elapsed, median, longest), WANTED, PERIOD);
         assert_eq!(
             line(run, 2, false, 1_000_000_000, ppm),
-            "origin-kernel: APIC timer: run 2 of 4 late under a hypervisor (50 ticks in 886 ms, \
+            "intuence-kernel: APIC timer: run 2 of 4 late under a hypervisor (50 ticks in 886 ms, \
              median gap 16916 us, longest 36 ms, period 999895 ppm), measured again"
         );
         let (elapsed, median, longest, ppm) = RUNNER[4];
         let run = judge_ticks(0, &runner(elapsed, median, longest), WANTED, PERIOD);
         assert_eq!(
             line(run, 4, true, 1_000_000_000, ppm),
-            "origin-kernel: APIC timer: 50 interrupts at 100 Hz in 980 ms, late under a hypervisor, \
+            "intuence-kernel: APIC timer: 50 interrupts at 100 Hz in 980 ms, late under a hypervisor, \
              rate right (median gap 17043 us, longest 50 ms, period 1000798 ppm)"
         );
         // The widest a late run can be, at any TSC rate: two seconds, and half of the gaps as long as
@@ -3096,7 +3096,7 @@ mod tests {
         let found = calibrate(|_| Some(close_measured())).unwrap();
         assert_eq!(
             found.line().to_string(),
-            "origin-kernel: calibration: clean 10 ms window: start 2 us, end 2, reading 1 (limit 20); least 2, 2, 1; 1 short, 0 long in 10 ms"
+            "intuence-kernel: calibration: clean 10 ms window: start 2 us, end 2, reading 1 (limit 20); min 2, 2, 1; 1 short, 0 long in 10 ms"
         );
         // What a KVM guest inside another virtual machine is expected to say. The time is from the first
         // window's start to the last one's end: 130 ms, and the ends and readings of nine.
@@ -3113,11 +3113,11 @@ mod tests {
         assert_eq!(found.disturbed, 8);
         assert_eq!(
             found.line().to_string(),
-            "origin-kernel: calibration: clean 50 ms window: start 43 us, end 43, reading 43 (limit 100); least 43, 43, 43; 8 short, 1 long in 131 ms"
+            "intuence-kernel: calibration: clean 50 ms window: start 43 us, end 43, reading 43 (limit 100); min 43, 43, 43; 8 short, 1 long in 131 ms"
         );
         // At the limit itself, which is a little over 20 us: the widths do not print as over it.
         assert!(advancing(20_040).line().to_string().contains(
-            "clean 10 ms window: start 20 us, end 20, reading 20 (limit 20); least 20, 20, 20; 1 short, 0 long in 10 ms"
+            "clean 10 ms window: start 20 us, end 20, reading 20 (limit 20); min 20, 20, 20; 1 short, 0 long in 10 ms"
         ));
         // A rate of nothing, as from a window of no length, does not divide by nothing.
         let mut found = calibrate(|_| Some(close_measured())).unwrap();

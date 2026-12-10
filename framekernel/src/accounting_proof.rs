@@ -72,7 +72,7 @@ use alloc::vec::Vec;
 use core::fmt::Write;
 use core::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
-use origin_frame::sync::SpinLock;
+use intuence_frame::sync::SpinLock;
 
 use crate::accounting_window::{Checkpoint, Reading, Window};
 use crate::console::Console;
@@ -558,7 +558,7 @@ pub(crate) fn prove(com1: &mut Console, online: &Online, tsc_hz: u64) -> Outcome
     }
     let _ = writeln!(
         com1,
-        "origin-kernel: scheduler: CPU accounting: two equal threads on CPU {} for {SECONDS} s: each one's wait the other's run within 1% and a tick {shared} (ran {} and {} ms, waited {} and {} ms), each one's run its own measure within 10% {} ({} and {} ms of {} and {} ms in window {} of {WINDOWS}, time it ran unseen {} and {} ms, at most a twentieth of its run), {busy_words}, both preempted {preempted}; a thread that yielded {YIELDS} times gave the processor up {voluntary} times; {moved_words}; every processor's busy, idle and running stretch its clock since its start on {whole} of {}; accounting at a switch {cost} ns (B25's 20 ns, a trend, judging nothing); ended {ended}{}{}",
+        "intuence-kernel: scheduler: CPU accounting: two equal threads on CPU {} for {SECONDS} s: each one's wait the other's run within 1% and a tick {shared} (ran {} and {} ms, waited {} and {} ms), each one's run its own measure within 10% {} ({} and {} ms of {} and {} ms in window {} of {WINDOWS}, time it ran unseen {} and {} ms, at most a twentieth of its run), {busy_words}, both preempted {preempted}; a thread that yielded {YIELDS} times gave the processor up {voluntary} times; {moved_words}; every processor's busy, idle and running stretch its clock since its start on {whole} of {}; accounting at a switch {cost} ns (B25's 20 ns, a trend, judging nothing); ended {ended}{}{}",
         t.get(),
         ms(a.run),
         ms(b.run),

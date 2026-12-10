@@ -14,11 +14,11 @@
 //! **Only this module names the variables.** Their names are private here, and this module
 //! builds no command, so none can be handed to a child. A host test in `settings/tests.rs`
 //! refuses, in every other `.rs` file of `xtask`, test modules included, a string literal that
-//! begins `ORIGIN_QEMU_`, `ORIGIN_BOOT_` or `ORIGIN_OVMF_`. It is a tripwire, not a proof: it
+//! begins `INTUENCE_QEMU_`, `INTUENCE_BOOT_` or `INTUENCE_OVMF_`. It is a tripwire, not a proof: it
 //! reads tokens, so a name assembled from pieces split before its prefix ends
-//! (`concat!("ORIGIN_QE", "MU_SMP")`), a prefix written with escapes (`"\x4FRIGIN_QEMU_"`), or a
+//! (`concat!("INTUENCE_QE", "MU_SMP")`), a prefix written with escapes (`"\x4FRIGIN_QEMU_"`), or a
 //! name reached through another crate is not seen. `GITHUB_ACTIONS` is the runner's, not
-//! Origin's; it is read here too, and the tripwire does not cover it.
+//! The system's; it is read here too, and the tripwire does not cover it.
 //!
 //! **Each value is checked as it is read** (the rulings on the contract's questions 1 and 2): an
 //! empty value is an unset one, for every variable; a value a variable does not take is refused,
@@ -35,47 +35,47 @@ use std::time::Duration;
 use crate::{Accel, DEFAULT_BOOT_TEST_TIMEOUT, Iommu, QEMU_NVME_PAIRS, Result};
 
 /// `tcg` (the default) or `kvm`: how QEMU runs the guest's instructions.
-const ACCEL: &str = "ORIGIN_QEMU_ACCEL";
+const ACCEL: &str = "INTUENCE_QEMU_ACCEL";
 /// `intel` (the default), `amd`, or an `intel-iommu` `-device` value.
-const IOMMU: &str = "ORIGIN_QEMU_IOMMU";
+const IOMMU: &str = "INTUENCE_QEMU_IOMMU";
 /// The plain machine's processors: a whole number, 1 or more (default 2). Refused with a
 /// [`TOPOLOGY`], whose machine fixes its own.
-const SMP: &str = "ORIGIN_QEMU_SMP";
+const SMP: &str = "INTUENCE_QEMU_SMP";
 /// `x2apic`, `sparse`, `many` or `listed`; unset for the plain machine.
-const TOPOLOGY: &str = "ORIGIN_QEMU_TOPOLOGY";
+const TOPOLOGY: &str = "INTUENCE_QEMU_TOPOLOGY";
 /// The QEMU CPU model (default `max`).
-const CPU: &str = "ORIGIN_QEMU_CPU";
+const CPU: &str = "INTUENCE_QEMU_CPU";
 /// Extra `-machine` options, comma-separated.
-const MACHINE: &str = "ORIGIN_QEMU_MACHINE";
+const MACHINE: &str = "INTUENCE_QEMU_MACHINE";
 /// The I/O queue pairs QEMU's NVMe controller allocates: a whole number, 2 or more (default 64).
-const NVME_PAIRS: &str = "ORIGIN_QEMU_NVME_PAIRS";
+const NVME_PAIRS: &str = "INTUENCE_QEMU_NVME_PAIRS";
 /// `on` or `off`: the NIC behind a PCIe root port.
-const BRIDGE: &str = "ORIGIN_QEMU_BRIDGE";
+const BRIDGE: &str = "INTUENCE_QEMU_BRIDGE";
 /// `on` or `off`: firmware-reserved memory planted by the TEST ONLY application.
-const RESERVED: &str = "ORIGIN_QEMU_RESERVED";
+const RESERVED: &str = "INTUENCE_QEMU_RESERVED";
 /// `on` or `off`: the ACPI machine's NFIT, HMAT and generic initiator.
-const ACPI: &str = "ORIGIN_QEMU_ACPI";
+const ACPI: &str = "INTUENCE_QEMU_ACPI";
 /// The machine's RAM: `512M` (the default), a larger even number of MiB (`1024M`), or a whole
 /// number of GiB from 1 to 64 (`8G`). TASKS item 83.
-const MEMORY: &str = "ORIGIN_QEMU_MEMORY";
+const MEMORY: &str = "INTUENCE_QEMU_MEMORY";
 /// `on`, `refused`, `spcr-refused` or `off`: the firmware tables shaped as rental B's board has
 /// them, by the TEST ONLY application, with the console's UART at `0x2F8` (TASKS item 83);
 /// `refused` also puts the RSDP's copy in RAM the kernel owns, so the loader reads the SPCR and
 /// the kernel's own reading is refused (TASKS item 84); `spcr-refused` puts the SPCR alone there
 /// (its review, T84-3). See [`Shape`].
-const SHAPE: &str = "ORIGIN_QEMU_SHAPE";
+const SHAPE: &str = "INTUENCE_QEMU_SHAPE";
 /// On if set and not empty: QEMU logs interrupts and resets.
-const DEBUG: &str = "ORIGIN_QEMU_DEBUG";
+const DEBUG: &str = "INTUENCE_QEMU_DEBUG";
 /// A boot's timeout in whole seconds.
-const TIMEOUT: &str = "ORIGIN_BOOT_TEST_TIMEOUT";
+const TIMEOUT: &str = "INTUENCE_BOOT_TEST_TIMEOUT";
 /// Comma-separated parts of the labels of the scenarios to run.
-const ONLY: &str = "ORIGIN_BOOT_TEST_ONLY";
+const ONLY: &str = "INTUENCE_BOOT_TEST_ONLY";
 /// `on` or `off`: whether `boot-matrix` runs ADR-0008 Amendment 1, D7's machines in CI.
-const ANY_COUNT: &str = "ORIGIN_BOOT_MATRIX_ANY_COUNT";
+const ANY_COUNT: &str = "INTUENCE_BOOT_MATRIX_ANY_COUNT";
 /// The firmware's code image, with [`OVMF_VARS`]; neither for EDK2's beside QEMU.
-const OVMF_CODE: &str = "ORIGIN_OVMF_CODE";
+const OVMF_CODE: &str = "INTUENCE_OVMF_CODE";
 /// The firmware's NVRAM template, with [`OVMF_CODE`].
-const OVMF_VARS: &str = "ORIGIN_OVMF_VARS";
+const OVMF_VARS: &str = "INTUENCE_OVMF_VARS";
 /// `true` on a GitHub Actions runner (the runner's own variable).
 const GITHUB_ACTIONS: &str = "GITHUB_ACTIONS";
 
@@ -101,6 +101,13 @@ const VARIABLES: [&str; 19] = [
     OVMF_VARS,
     GITHUB_ACTIONS,
 ];
+
+/// Whether `name` is one of the variables [`Settings::from_env`] reads. The names stay private
+/// to this module (the ruling its tests' tripwire holds to): the product name's guard asks only
+/// this, so no other module holds a name it could pass to a child (TASKS item 215).
+pub(crate) fn reads(name: &str) -> bool {
+    VARIABLES.contains(&name)
+}
 
 /// The processors' layout QEMU builds ([`crate::machine`] describes each).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -330,7 +337,7 @@ impl Settings {
     }
 
     /// Whether `boot-matrix` runs the machines of ADR-0008 Amendment 1, D7: always on a
-    /// developer's machine; in CI (GitHub Actions) only with `ORIGIN_BOOT_MATRIX_ANY_COUNT=on`.
+    /// developer's machine; in CI (GitHub Actions) only with `INTUENCE_BOOT_MATRIX_ANY_COUNT=on`.
     /// D7's condition: none becomes required in CI until each one's boot has been measured on
     /// the development Mac, its share of the real-CPU job stated, and the coordinating session
     /// has accepted it.
@@ -352,7 +359,7 @@ impl Settings {
 
     /// Refuses the person's machine for `command`, one of `boot-matrix` and its scenario
     /// commands, which set each machine themselves (the coordinating session's ruling R5 of
-    /// 2026-11-19). With the children of before TASKS item 61, `ORIGIN_QEMU_TOPOLOGY=sparse
+    /// 2026-11-19). With the children of before TASKS item 61, `INTUENCE_QEMU_TOPOLOGY=sparse
     /// cargo xtask boot-matrix` booted the 67-processor machine under every "N processor(s)"
     /// label and passed. A named topology and the bridge, reserved-memory and ACPI machines are
     /// refused here; `boot-test`, `boot-console` and `run` take them. Every other setting
@@ -454,7 +461,7 @@ impl Topology {
     }
 }
 
-/// Why a scenario filter (`ORIGIN_BOOT_TEST_ONLY`) that matches none of `scenarios` scenarios is
+/// Why a scenario filter (`INTUENCE_BOOT_TEST_ONLY`) that matches none of `scenarios` scenarios is
 /// refused: a mistyped name must not report a passing run with nothing booted.
 pub(crate) fn no_scenario_matches(only: &str, scenarios: usize) -> String {
     format!("{ONLY}={only:?} matches none of the {scenarios} scenarios")

@@ -43,10 +43,10 @@ use alloc::vec::Vec;
 use core::cell::Cell;
 use core::fmt::Write;
 
-use origin_abi::{Error, OK, map_access, map_flags, rights, syscall as sys};
-use origin_frame::objref::ObjectRef;
-use origin_frame::proof_programs::{self, DATA, STACK};
-use origin_frame::userspace::UserFrame;
+use intuence_abi::{Error, OK, map_access, map_flags, rights, syscall as sys};
+use intuence_frame::objref::ObjectRef;
+use intuence_frame::proof_programs::{self, DATA, STACK};
+use intuence_frame::userspace::UserFrame;
 
 use super::Arg::{Handle as Hd, Imm};
 use super::{
@@ -130,14 +130,14 @@ pub(super) fn limits(pages: usize, mappings: usize, changes: Rate) -> Limits {
 
 /// An `object_request` for `pages` pages.
 pub(super) fn object_pages(pages: u64) -> Vec<u8> {
-    object_request(origin_abi::object_request::SIZE, pages * PAGE)
+    object_request(intuence_abi::object_request::SIZE, pages * PAGE)
 }
 
 /// A `map_request`: `access` and `flags` bits, the object's pages from `first`, `pages` of them,
 /// and with `FIXED` the address.
 pub(super) fn map_pages(access: u32, flags: u32, first: u64, pages: u64, address: u64) -> Vec<u8> {
     map_request(
-        origin_abi::map_request::SIZE,
+        intuence_abi::map_request::SIZE,
         access,
         flags,
         first * PAGE,
@@ -1121,7 +1121,7 @@ fn parts(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz: u64) -> b
     ) else {
         let _ = writeln!(
             com1,
-            "origin-kernel: memory: the proof's programs could not be built or started{}",
+            "intuence-kernel: memory: the proof's programs could not be built or started{}",
             verdict(false)
         );
         return false;
@@ -1140,7 +1140,7 @@ fn parts(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz: u64) -> b
     let read_fault = b.returned(b.marks.unmap, OK) && b.faulted_at(FIXED_B);
     let _ = writeln!(
         com1,
-        "origin-kernel: memory: two processes share an object by passing its handle, and each reads what the other wrote: {shared}; protect to read-only refuses an increase and makes a write fault at the mapping: {write_fault}; unmap makes a read fault there: {read_fault}{}",
+        "intuence-kernel: memory: two processes share an object by passing its handle, and each reads what the other wrote: {shared}; protect to read-only refuses an increase and makes a write fault at the mapping: {write_fault}; unmap makes a read fault there: {read_fault}{}",
         verdict(shared && write_fault && read_fault)
     );
 
@@ -1168,7 +1168,7 @@ fn parts(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz: u64) -> b
     let kept = b.returned(b.marks.close, OK) && b.word(b.marks.close + 1) == Some(VALUE_A);
     let _ = writeln!(
         com1,
-        "origin-kernel: memory: a fixed address over a mapping is refused, and the mapping keeps what was written to it: {no_replace}; execute is refused: {no_execute}; a handle without write maps nothing writable, and one without read maps nothing: {by_rights}; two random placements are apart, page-aligned and in their region: {random}; closing the handle leaves the mapping working: {kept}{}",
+        "intuence-kernel: memory: a fixed address over a mapping is refused, and the mapping keeps what was written to it: {no_replace}; execute is refused: {no_execute}; a handle without write maps nothing writable, and one without read maps nothing: {by_rights}; two random placements are apart, page-aligned and in their region: {random}; closing the handle leaves the mapping working: {kept}{}",
         verdict(no_replace && no_execute && by_rights && random && kept)
     );
 
@@ -1181,7 +1181,7 @@ fn parts(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz: u64) -> b
     let owes_nothing = q.process.account.committed() == 0;
     let _ = writeln!(
         com1,
-        "origin-kernel: memory: the quota refuses an object past its bound and takes one again once an object is closed; a closed object still mapped keeps its charge; a third mapping past the limit of two is refused: {quota}; once the process has ended its account owes nothing: {owes_nothing}{}",
+        "intuence-kernel: memory: the quota refuses an object past its bound and takes one again once an object is closed; a closed object still mapped keeps its charge; a third mapping past the limit of two is refused: {quota}; once the process has ended its account owes nothing: {owes_nothing}{}",
         verdict(quota && owes_nothing)
     );
 
@@ -1194,7 +1194,7 @@ fn parts(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz: u64) -> b
         && t.faulted_at(FIXED_T);
     let _ = writeln!(
         com1,
-        "origin-kernel: memory: mapping into another process needs write on its handle, and with it the two share the frame: {cross}; unmapping there needs it too, and the other's next read faults: {cross_unmap}{}",
+        "intuence-kernel: memory: mapping into another process needs write on its handle, and with it the two share the frame: {cross}; unmapping there needs it too, and the other's next read faults: {cross_unmap}{}",
         verdict(cross && cross_unmap)
     );
 
@@ -1203,14 +1203,14 @@ fn parts(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz: u64) -> b
     let served = hp.returned(hp.marks.served, OK) && hp.exited();
     let _ = writeln!(
         com1,
-        "origin-kernel: memory: a hostile unmap loop is refused with should_wait once its budget is spent, changing nothing: {refused}; it is served again once the budget refills: {served}{}",
+        "intuence-kernel: memory: a hostile unmap loop is refused with should_wait once its budget is spent, changing nothing: {refused}; it is served again once the budget refills: {served}{}",
         verdict(refused && served)
     );
 
     let Some(unreported) = unreported() else {
         let _ = writeln!(
             com1,
-            "origin-kernel: memory: the maps whose report fails could not be set up{}",
+            "intuence-kernel: memory: the maps whose report fails could not be set up{}",
             verdict(false)
         );
         return false;
@@ -1218,14 +1218,14 @@ fn parts(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz: u64) -> b
     let (nothing_left, charged) = (unreported.nothing_left, unreported.charged);
     let _ = writeln!(
         com1,
-        "origin-kernel: memory: a map whose address cannot be written to its caller leaves no page and no record, though the caller's budget pays for nothing: {nothing_left}; what taking it back cost is charged, and the caller's next unmap must wait: {charged}{}",
+        "intuence-kernel: memory: a map whose address cannot be written to its caller leaves no page and no record, though the caller's budget pays for nothing: {nothing_left}; what taking it back cost is charged, and the caller's next unmap must wait: {charged}{}",
         verdict(nothing_left && charged)
     );
 
     let Some(runs) = runs() else {
         let _ = writeln!(
             com1,
-            "origin-kernel: memory: the runs through the kernel's own calls could not be set up{}",
+            "intuence-kernel: memory: the runs through the kernel's own calls could not be set up{}",
             verdict(false)
         );
         return false;
@@ -1233,14 +1233,14 @@ fn parts(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz: u64) -> b
     let (own, later, tables) = (runs.own, runs.later, runs.tables);
     let _ = writeln!(
         com1,
-        "origin-kernel: memory: a fixed run over a page of the program's own is refused whole, and the page stays: {own}; a mapping of an object's later pages maps those pages' frames: {later}; a run past the space's page tables is refused with limit and leaves no page and no record: {tables}{}",
+        "intuence-kernel: memory: a fixed run over a page of the program's own is refused whole, and the page stays: {own}; a mapping of an object's later pages maps those pages' frames: {later}; a run past the space's page tables is refused with limit and leaves no page and no record: {tables}{}",
         verdict(own && later && tables)
     );
 
     let Some(busy) = busy() else {
         let _ = writeln!(
             com1,
-            "origin-kernel: memory: the mapping in another call's hands could not be set up{}",
+            "intuence-kernel: memory: the mapping in another call's hands could not be set up{}",
             verdict(false)
         );
         return false;
@@ -1248,7 +1248,7 @@ fn parts(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz: u64) -> b
     let (making, changing, untouched) = (busy.making, busy.changing, busy.untouched);
     let _ = writeln!(
         com1,
-        "origin-kernel: memory: an unmap and a protect of a mapping whose map has not returned yet are told to wait (should_wait): {making}; so are those of a mapping another change holds: {changing}; the refusals changed nothing and spent nothing: {untouched}{}",
+        "intuence-kernel: memory: an unmap and a protect of a mapping whose map has not returned yet are told to wait (should_wait): {making}; so are those of a mapping another change holds: {changing}; the refusals changed nothing and spent nothing: {untouched}{}",
         verdict(making && changing && untouched)
     );
 
@@ -1256,7 +1256,7 @@ fn parts(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz: u64) -> b
         (runs.bound_mapping, runs.bound_own, busy.asks_more);
     let _ = writeln!(
         com1,
-        "origin-kernel: memory: in a space at its bound of page tables, a fixed run that needs one more table and lies over a mapping's page is invalid_args: {bound_mapping}; so is one over a page of the program's own: {bound_own}; a protect that asks for more than a mapping allows is told to wait while another call holds the mapping, and is denied once it is free: {asks_more}{}",
+        "intuence-kernel: memory: in a space at its bound of page tables, a fixed run that needs one more table and lies over a mapping's page is invalid_args: {bound_mapping}; so is one over a page of the program's own: {bound_own}; a protect that asks for more than a mapping allows is told to wait while another call holds the mapping, and is denied once it is free: {asks_more}{}",
         verdict(bound_mapping && bound_own && asks_more)
     );
 
@@ -1274,7 +1274,7 @@ fn parts(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz: u64) -> b
         && hp.exited();
     let _ = writeln!(
         com1,
-        "origin-kernel: memory: every other call of the proof's programs returned what its script says, and each program ended as it should: {scripts}{}",
+        "intuence-kernel: memory: every other call of the proof's programs returned what its script says, and each program ended as it should: {scripts}{}",
         verdict(scripts)
     );
 
@@ -1282,13 +1282,13 @@ fn parts(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz: u64) -> b
         Some([map, protect, unmap]) => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: memory: map, protect and unmap of 16 pages took {map}, {protect} and {unmap} us (QEMU; the kernel's own calls, in a space no processor holds)"
+                "intuence-kernel: memory: map, protect and unmap of 16 pages took {map}, {protect} and {unmap} us (QEMU; the kernel's own calls, in a space no processor holds)"
             );
         }
         None => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: memory: the kernel's own map, protect and unmap failed{}",
+                "intuence-kernel: memory: the kernel's own map, protect and unmap failed{}",
                 verdict(false)
             );
             return false;
@@ -1299,14 +1299,14 @@ fn parts(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz: u64) -> b
     let Some(unmap) = shared_unmap(far, tsc_hz) else {
         let _ = writeln!(
             com1,
-            "origin-kernel: memory: the shared object's reader could not be set up{}",
+            "intuence-kernel: memory: the shared object's reader could not be set up{}",
             verdict(false)
         );
         return false;
     };
     let _ = writeln!(
         com1,
-        "origin-kernel: memory: unmapping a page of a shared object from a space a thread is reading it in took {} us (QEMU, no budget); the thread then faulted at the page: {}; the object stays mapped in its creator's space: {}{}",
+        "intuence-kernel: memory: unmapping a page of a shared object from a space a thread is reading it in took {} us (QEMU, no budget); the thread then faulted at the page: {}; the object stays mapped in its creator's space: {}{}",
         unmap.micros,
         unmap.faulted,
         unmap.kept,
@@ -1368,7 +1368,7 @@ pub(crate) fn prove_memory(
     let (heap_before, frames_before) = before.map_or((0, 0), |(h, f)| (h.bytes_in_use, f));
     let _ = writeln!(
         com1,
-        "origin-kernel: memory: every process, object and mapping of the proof is gone: heap {heap_now} bytes (was {heap_before}), {frames_now} free frames (was {frames_before}){unsettled}{}",
+        "intuence-kernel: memory: every process, object and mapping of the proof is gone: heap {heap_now} bytes (was {heap_before}), {frames_now} free frames (was {frames_before}){unsettled}{}",
         verdict(back)
     );
     ok && back

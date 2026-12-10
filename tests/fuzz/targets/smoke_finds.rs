@@ -7,7 +7,7 @@
 #![no_main]
 
 libfuzzer_sys::fuzz_target!(|data: &[u8]| {
-    if let [b'O', b'R', b'G', b'N', ..] = data {
+    if let [b'C', b'T', b'R', b'L', ..] = data {
         panic!("planted: the smoke target's magic was found");
     }
 });

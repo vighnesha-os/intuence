@@ -6,11 +6,11 @@ This folder holds one cargo-vet store for each lock file in the repository (owne
 - `fuzz/` for `tests/fuzz/Cargo.lock`;
 - `loom/` for `developer-tools/xtask/src/loom.lock`.
 
-CI's job `audits (cargo-vet)` checks every third-party crate in those locks against them. Every one of those crates is host-only: it runs on the development machine and on CI, and nothing of it ships in ORIGINS (CLAUDE.md §5).
+CI's job `audits (cargo-vet)` checks every third-party crate in those locks against them. Every one of those crates is host-only: it runs on the development machine and on CI, and nothing of it ships in Intuence Operating System (CLAUDE.md §5).
 
 ## The audit sets imported
 
-Each store's `imports.lock` copies, word for word, the audits of these sets that its crates use. cargo-vet writes the file, and no one edits it by hand. The audits are the organisations' own work, under each set's licence. ORIGINS has audited none of these crates: an exemption in `config.toml` says so where no imported audit covers a crate.
+Each store's `imports.lock` copies, word for word, the audits of these sets that its crates use. cargo-vet writes the file, and no one edits it by hand. The audits are the organisations' own work, under each set's licence. Intuence Operating System has audited none of these crates: an exemption in `config.toml` says so where no imported audit covers a crate.
 
 | Set | Address | Licence | Imported |
 |---|---|---|---|
@@ -20,7 +20,7 @@ Each store's `imports.lock` copies, word for word, the audits of these sets that
 | `mozilla` | https://raw.githubusercontent.com/mozilla/supply-chain/main/audits.toml | Apache-2.0 | 2026-12-08 |
 | `zcash` | https://raw.githubusercontent.com/zcash/rust-ecosystem/main/supply-chain/audits.toml | Apache-2.0 | 2026-12-08 |
 
-The licence in the table is the one each organisation publishes its own audits file under, as its repository's licence files said on 2026-12-08. ORIGINS relies on that Apache-2.0 grant.
+The licence in the table is the one each organisation publishes its own audits file under, as its repository's licence files said on 2026-12-08. Intuence Operating System relies on that Apache-2.0 grant.
 - `embark-studios`, `mozilla` and `zcash` also offer MIT.
 - `google`'s address now redirects to its repository's new name, `google/rust-crate-audits`.
 - The stores were written from the imports as they stood on 2026-12-08, by CI's `--propose` run 48027768249.
@@ -31,7 +31,7 @@ A set whose own file is under another licence is not imported. Adding one is a n
 
 ## Aggregated sets
 
-Three of the sets are aggregates. Each organisation gathers the audits of several projects into its one file, and cargo-vet records in each imported entry's `aggregated-from` the upstream file it came from. ORIGINS relies on the aggregator's grant in the table above.
+Three of the sets are aggregates. Each organisation gathers the audits of several projects into its one file, and cargo-vet records in each imported entry's `aggregated-from` the upstream file it came from. Intuence Operating System relies on the aggregator's grant in the table above.
 
 The upstream files that the stores' entries come from, each with its own licence as found on 2026-12-08:
 
@@ -44,7 +44,7 @@ The upstream files that the stores' entries come from, each with its own licence
 - **`zcash`,** aggregated in `zcash/rust-ecosystem` under Apache-2.0 or MIT:
   - https://raw.githubusercontent.com/zcash/librustzcash/main/supply-chain/audits.toml: MIT or Apache-2.0.
 
-**A stated limit.** Some entries in the `mozilla` and `google` aggregates come from upstream files under MPL-2.0 or with no stated licence. Entries that people outside those organisations wrote under MPL-2.0 may not have been the aggregator's to relicense. ORIGINS accepts that risk for this data: only CI reads it, and nothing of it ships (the Founder session's ruling of 2026-12-08).
+**A stated limit.** Some entries in the `mozilla` and `google` aggregates come from upstream files under MPL-2.0 or with no stated licence. Entries that people outside those organisations wrote under MPL-2.0 may not have been the aggregator's to relicense. Intuence Operating System accepts that risk for this data: only CI reads it, and nothing of it ships (the Founder session's ruling of 2026-12-08).
 
 **If a rights holder objects,** or the project's owner or attorney rules otherwise, the `mozilla` and `google` imports are dropped. The stores are regenerated without them, read again before they are committed, and committed through a reviewed pull request.
 

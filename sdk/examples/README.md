@@ -1,6 +1,6 @@
 # Example programs
 
-Two small programs in Rust that run on ORIGINS OS. Read one, then see it run.
+Two small programs in Rust that run on Intuence Operating System. Read one, then see it run.
 
 | Example | What it shows |
 |---|---|
@@ -20,17 +20,17 @@ cargo xtask run
 The kernel starts both examples at each boot, late in what it prints. It then stops, and the virtual machine stays. **To leave, press Ctrl-A and then X.** Look for lines like these:
 
 ```text
-origin-kernel: user mode: write: isolation: A: I keep the number 42 in my memory, and I tell B where.
-origin-kernel: user mode: write: isolation: B: I will now try to write over A's number.
-origin-kernel: user mode: write: isolation: A: B was ended before it could go on. My number is still 42.
-origin-kernel: user mode: write: isolation: result: works. B could not change A's number, and A went on.
+intuence-kernel: user mode: write: isolation: A: I keep the number 42 in my memory, and I tell B where.
+intuence-kernel: user mode: write: isolation: B: I will now try to write over A's number.
+intuence-kernel: user mode: write: isolation: A: B was ended before it could go on. My number is still 42.
+intuence-kernel: user mode: write: isolation: result: works. B could not change A's number, and A went on.
 ```
 
 **Without Rust:** the developer alpha's download will start the same system and show the same lines. It is not published yet.
 
 ## What to know before you write your own
 
-- **A program reaches the system through `origin.core` alone,** the library that `origin-kernel-client` calls. Here that means the calls in each example's `talk.rs`, and the runtime's one call that ends the program.
+- **A program reaches the system through `system.core` alone,** the library that `intuence-kernel-client` calls. Here that means the calls in each example's `talk.rs`, and the runtime's one call that ends the program.
 - **A program cannot be started from a file yet.** The kernel carries these two in its own image.
 - **The line a program prints uses a call for development,** `debug_write`. There is no console for programs yet.
 - **Nothing here is stable.** The interface's version is 0, and it changes without notice.

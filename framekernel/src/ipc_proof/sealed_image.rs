@@ -1,4 +1,4 @@
-//! Boot proof of sealed images (ADR-0005 K5 and K6; ONBF §8.2; TASKS items 244 and 245, part 2):
+//! Boot proof of sealed images (ADR-0005 K5 and K6; VNBF §8.2; TASKS items 244 and 245, part 2):
 //! ring-3 programs map the image the boot loader verified, read it, run it and are refused everything
 //! else, through the system calls, and the kernel looks at their page tables and counts its own
 //! comparisons.
@@ -53,13 +53,13 @@ use alloc::vec::Vec;
 use core::fmt::Write;
 use core::ops::Range;
 
-use origin_abi::limits::MAX_MESSAGE_BYTES;
-use origin_abi::{Error, Handle, OK, map_access, rights, syscall as sys};
-use origin_frame::objref::ObjectRef;
-use origin_frame::once::SetOnce;
-use origin_frame::proof_programs::{self, DATA};
-use origin_frame::sealed::SealedImage;
-use origin_frame::userspace::UserSpace;
+use intuence_abi::limits::MAX_MESSAGE_BYTES;
+use intuence_abi::{Error, Handle, OK, map_access, rights, syscall as sys};
+use intuence_frame::objref::ObjectRef;
+use intuence_frame::once::SetOnce;
+use intuence_frame::proof_programs::{self, DATA};
+use intuence_frame::sealed::SealedImage;
+use intuence_frame::userspace::UserSpace;
 
 use super::memory_objects::{
     FIXED, PLENTY, Program, READ, READ_WRITE, faulting_read, limits, map_object, map_pages, out,
@@ -166,7 +166,7 @@ impl Images {
     fn new(image: &SealedImage) -> Option<Self> {
         let hashes = image.page_hashes();
         let moved = hashes.get(1..)?;
-        let root = onbf_merkle::root_of_leaves(moved.len() as u64 * PAGE, moved).ok()?;
+        let root = vnbf_merkle::root_of_leaves(moved.len() as u64 * PAGE, moved).ok()?;
         let listed = *image.root();
         for (place, hashes, root) in [
             (&FRESH, hashes, listed),
@@ -482,7 +482,7 @@ fn reader(com1: &mut Console, images: &Images, cpu: CpuIndex, tsc_hz: u64) -> Op
         && image.right() == 1;
     let _ = writeln!(
         com1,
-        "origin-kernel: sealed image: a map of its {} pages entered none and compared none: {nothing}; a program then touched page {}, which was compared and entered alone, to be read and neither written nor executed: {one}{}",
+        "intuence-kernel: sealed image: a map of its {} pages entered none and compared none: {nothing}; a program then touched page {}, which was compared and entered alone, to be read and neither written nor executed: {one}{}",
         images.pages,
         images.alone(),
         verdict(nothing && one)
@@ -493,7 +493,7 @@ fn reader(com1: &mut Console, images: &Images, cpu: CpuIndex, tsc_hz: u64) -> Op
     let refused = answer == Some(Error::AccessDenied.raw() as u64);
     let _ = writeln!(
         com1,
-        "origin-kernel: sealed image: it was refused a change of the mapping to be written: {refused}; its unmap of all {} pages, with that one in, left none in: {taken}{}",
+        "intuence-kernel: sealed image: it was refused a change of the mapping to be written: {refused}; its unmap of all {} pages, with that one in, left none in: {taken}{}",
         images.pages,
         verdict(refused && taken)
     );
@@ -509,7 +509,7 @@ fn reader(com1: &mut Console, images: &Images, cpu: CpuIndex, tsc_hz: u64) -> Op
     let uncharged = process.account.committed() == 0;
     let _ = writeln!(
         com1,
-        "origin-kernel: sealed image: what it sent of the first {looked_at} pages, from this mapping and from a second, is the image: {same}; they were entered in both to be read alone: {read}; each was compared once: {once}; it is charged no memory for them: {uncharged}{}",
+        "intuence-kernel: sealed image: what it sent of the first {looked_at} pages, from this mapping and from a second, is the image: {same}; they were entered in both to be read alone: {read}; each was compared once: {once}; it is charged no memory for them: {uncharged}{}",
         verdict(same && read && once && uncharged)
     );
 
@@ -534,7 +534,7 @@ fn reader(com1: &mut Console, images: &Images, cpu: CpuIndex, tsc_hz: u64) -> Op
     reader.ready.explain(com1, "sealed image", "first");
     let _ = writeln!(
         com1,
-        "origin-kernel: sealed image: it called a ret in page {} of the {count} the table lists from page {first}, and that page alone was entered, executable and not writable: {ran}; it took execute away, from that page and from those it touched afterwards: {reduced}; execute was not given back, and its next call there ended it: {ended}{}",
+        "intuence-kernel: sealed image: it called a ret in page {} of the {count} the table lists from page {first}, and that page alone was entered, executable and not writable: {ran}; it took execute away, from that page and from those it touched afterwards: {reduced}; execute was not given back, and its next call there ended it: {ended}{}",
         first + ret_page,
         verdict(ran && reduced && ended)
     );
@@ -583,14 +583,14 @@ fn figures(com1: &mut Console, images: &Images, reader: &Reader) -> bool {
     else {
         let _ = writeln!(
             com1,
-            "origin-kernel: sealed image: its program's clocks could not be read{}",
+            "intuence-kernel: sealed image: its program's clocks could not be read{}",
             verdict(false)
         );
         return false;
     };
     let _ = writeln!(
         com1,
-        "origin-kernel: sealed image: a page: {first} ns at its first touch, {later} ns at its first touch in a second mapping, {there} ns once it is in, each with the proof's own loop, over {pages} pages; {alone} ns for the comparison alone, over {} (figures of this machine; no budget)",
+        "intuence-kernel: sealed image: a page: {first} ns at its first touch, {later} ns at its first touch in a second mapping, {there} ns once it is in, each with the proof's own loop, over {pages} pages; {alone} ns for the comparison alone, over {} (figures of this machine; no budget)",
         images.looked_at
     );
     true
@@ -679,7 +679,7 @@ fn refusals(com1: &mut Console, images: &Images, cpu: CpuIndex, tsc_hz: u64) -> 
     let runs = other.gone(tsc_hz, 10) && other.process.ending() == Some(Ending::Exited(0));
     let _ = writeln!(
         com1,
-        "origin-kernel: sealed image: through handles with every right it was not mapped writable, here or in another process, nor executable but for the {count} listed pages, nor was an image that is not listed, nor ordinary memory; a handle without execute did not give it, and the image's own handle was neither duplicated nor sent: {refused}; its listed pages, mapped into another process, ran there: {runs}{}",
+        "intuence-kernel: sealed image: through handles with every right it was not mapped writable, here or in another process, nor executable but for the {count} listed pages, nor was an image that is not listed, nor ordinary memory; a handle without execute did not give it, and the image's own handle was neither duplicated nor sent: {refused}; its listed pages, mapped into another process, ran there: {runs}{}",
         verdict(refused && runs)
     );
     Some(refused && runs)
@@ -709,7 +709,7 @@ fn not_allowed(com1: &mut Console, images: &Images, cpu: CpuIndex, tsc_hz: u64) 
     let ok = written && written_in && fetched;
     let _ = writeln!(
         com1,
-        "origin-kernel: sealed image: of pages mapped to be read, a write of one that was not in ended its thread: {written}; so did a write of one that was: {written_in}; and a call into one: {fetched}{}",
+        "intuence-kernel: sealed image: of pages mapped to be read, a write of one that was not in ended its thread: {written}; so did a write of one that was: {written_in}; and a call into one: {fetched}{}",
         verdict(ok)
     );
     Some(ok)
@@ -762,7 +762,7 @@ fn damaged(com1: &mut Console, images: &Images, cpu: CpuIndex, tsc_hz: u64) -> O
     let ok = touched && sent && asked && ran && once;
     let _ = writeln!(
         com1,
-        "origin-kernel: sealed image: with the list of hashes moved by one, under the listed root, a read of a page ended its thread with an integrity fault: {touched}; so did a message from one: {sent}; a request in one: {asked}; and a call into one mapped executable: {ran}; none was entered, and each was compared once, whoever touched it afterwards: {once}{}",
+        "intuence-kernel: sealed image: with the list of hashes moved by one, under the listed root, a read of a page ended its thread with an integrity fault: {touched}; so did a message from one: {sent}; a request in one: {asked}; and a call into one mapped executable: {ran}; none was entered, and each was compared once, whoever touched it afterwards: {once}{}",
         verdict(ok)
     );
     Some(ok)
@@ -837,7 +837,7 @@ fn unmapped_while_compared(
     let ok = right == pages && once;
     let _ = writeln!(
         com1,
-        "origin-kernel: sealed image: {pages} pages were each unmapped as soon as the comparison of them had begun: nothing was left in, and a program that came too late faulted, {right} times; the unmap was first at least once: {}, {unmap_first} times; each was compared: {once}{}",
+        "intuence-kernel: sealed image: {pages} pages were each unmapped as soon as the comparison of them had begun: nothing was left in, and a program that came too late faulted, {right} times; the unmap was first at least once: {}, {unmap_first} times; each was compared: {once}{}",
         unmap_first > 0,
         verdict(ok)
     );
@@ -930,7 +930,7 @@ fn against_unmaps(
     let ok = served == ROUNDS && unread && ended;
     let _ = writeln!(
         com1,
-        "origin-kernel: sealed image: two threads had its first page read without pause while it was mapped and unmapped, every other time once both had read it and otherwise at once: {served} of {ROUNDS} times nothing was entered once it was unmapped; their calls were refused then: {unread}; both ended when they were told: {ended}{}",
+        "intuence-kernel: sealed image: two threads had its first page read without pause while it was mapped and unmapped, every other time once both had read it and otherwise at once: {served} of {ROUNDS} times nothing was entered once it was unmapped; their calls were refused then: {unread}; both ended when they were told: {ended}{}",
         verdict(ok)
     );
     Some(ok)
@@ -964,7 +964,7 @@ fn parts(
         None => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: sealed image: the proof's programs could not be built or started{}",
+                "intuence-kernel: sealed image: the proof's programs could not be built or started{}",
                 verdict(false)
             );
             false
@@ -983,7 +983,7 @@ pub(crate) fn prove_sealed_image(
     let Some(image) = cit::table().and_then(|table| table.sealed().next()) else {
         let _ = writeln!(
             com1,
-            "origin-kernel: sealed image: the boot loader verified no program, so there is no image to map, and nothing to prove"
+            "intuence-kernel: sealed image: the boot loader verified no program, so there is no image to map, and nothing to prove"
         );
         return true;
     };
@@ -1008,7 +1008,7 @@ pub(crate) fn prove_sealed_image(
     let ok = ok && back && untouched && masked == 0;
     let _ = writeln!(
         com1,
-        "origin-kernel: sealed image: of the {} comparisons that a touch had made in this boot, {masked} were with interrupts off; none was through the table's own image: {untouched}; every process and object of the proof is gone: heap {heap_now} bytes (was {heap_before}), {frames_now} free frames (was {frames_before}){unsettled}{}",
+        "intuence-kernel: sealed image: of the {} comparisons that a touch had made in this boot, {masked} were with interrupts off; none was through the table's own image: {untouched}; every process and object of the proof is gone: heap {heap_now} bytes (was {heap_before}), {frames_now} free frames (was {frames_before}){unsettled}{}",
         sealed::compared(),
         verdict(ok)
     );
@@ -1017,7 +1017,7 @@ pub(crate) fn prove_sealed_image(
         let withheld = cit::table().is_none_or(|table| table.executable(image.root()).is_none());
         let _ = writeln!(
             com1,
-            "origin-kernel: sealed image: no image is executable from now on: {withheld}"
+            "intuence-kernel: sealed image: no image is executable from now on: {withheld}"
         );
     }
     ok

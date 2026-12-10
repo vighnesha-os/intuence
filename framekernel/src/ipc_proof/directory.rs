@@ -1,10 +1,10 @@
 //! Boot proof of the service directory (ADR-0005 C11, C12; ADR-0011 N9, S9; task S3-4): a
 //! launcher starts a directory, a service and a client through the launch path, and every message
-//! between them is one that `origin.directory`'s generated client or stub made.
+//! between them is one that `system.directory`'s generated client or stub made.
 //!
 //! The launcher is kernel code acting as a process with no threads, as in the launch proof. The
 //! client's start record names a DIRECTORY channel whose other end is the directory's. The
-//! directory holds one provider: a channel to the service, for `origin.directory` major 0. That
+//! directory holds one provider: a channel to the service, for `system.directory` major 0. That
 //! is the only channel interface there is, so the service is itself a directory, as a launcher
 //! might pass a child a narrower one. The client connects for that interface and major, and at
 //! once, before any reply, writes its first request on its own end; then it connects for major 1,
@@ -21,17 +21,17 @@
 use alloc::vec::Vec;
 use core::fmt::Write;
 
-use origin_abi::{
+use intuence_abi::{
     Error, OK, ObjectType, read_sizes, received_handle, rights, signals, syscall as sys,
 };
-use origin_directory::oidl_rt::{self as rt, CallError, Handle, RecvHandle};
-use origin_directory::origin_directory::directory::client::DirectoryClient;
-use origin_directory::origin_directory::directory::server::{
+use intuence_directory::system_directory::directory::client::DirectoryClient;
+use intuence_directory::system_directory::directory::server::{
     self as stub, ConnectError, ConnectRequest, ConnectRequestArgs, ConnectResponse,
     ConnectResponseArgs, DirectoryServer, INTERFACE_ID,
 };
-use origin_frame::objref::ObjectRef;
-use origin_frame::proof_programs::{self, DATA, STACK};
+use intuence_directory::vidl_rt::{self as rt, CallError, Handle, RecvHandle};
+use intuence_frame::objref::ObjectRef;
+use intuence_frame::proof_programs::{self, DATA, STACK};
 
 use super::Arg::{Handle as Hd, Imm};
 use super::{
@@ -75,13 +75,13 @@ const fn records(k: u64) -> u64 {
 /// (C2).
 const SIZES_ID: u64 = DATA + 0xE00;
 
-/// The proof's messages, each made by `origin.directory`'s generated client or stub.
+/// The proof's messages, each made by `system.directory`'s generated client or stub.
 struct Messages {
-    /// A client's hello: `origin.directory` 0.1, transaction 1.
+    /// A client's hello: `system.directory` 0.1, transaction 1.
     hello: Vec<u8>,
     /// The stub's answer to it.
     hello_reply: Vec<u8>,
-    /// `connect` for `origin.directory` major 0, transaction 2.
+    /// `connect` for `system.directory` major 0, transaction 2.
     connect_held: Vec<u8>,
     /// The stub's answer from a directory holding it: ok.
     connect_ok: Vec<u8>,
@@ -105,7 +105,7 @@ impl Messages {
     }
 }
 
-/// A directory holding one provider, of `origin.directory` major 0: what the generated stub turns
+/// A directory holding one provider, of `system.directory` major 0: what the generated stub turns
 /// into the answers the ring-3 directory sends.
 struct Holding;
 
@@ -213,7 +213,7 @@ impl rt::Transport for Replay<'_> {
     fn discard(&mut self, _handles: &[RecvHandle]) {}
 }
 
-/// What one connect asks for: `origin.directory`, at `major`.
+/// What one connect asks for: `system.directory`, at `major`.
 const fn asking(major: u16) -> ConnectRequestArgs {
     ConnectRequestArgs {
         interface_id: INTERFACE_ID,
@@ -624,7 +624,7 @@ fn exchange(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz: u64) -
     let Some(messages) = messages() else {
         let _ = writeln!(
             com1,
-            "origin-kernel: directory: the generated client and stub did not make the proof's messages{}",
+            "intuence-kernel: directory: the generated client and stub did not make the proof's messages{}",
             verdict(false)
         );
         return false;
@@ -654,7 +654,7 @@ fn exchange(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz: u64) -
     ) else {
         return false;
     };
-    // The arrangement (D11): the provider of origin.directory major 0, and the first client.
+    // The arrangement (D11): the provider of system.directory major 0, and the first client.
     let mut table = Vec::new();
     table.extend_from_slice(&INTERFACE_ID.to_le_bytes());
     table.extend_from_slice(&0u64.to_le_bytes());
@@ -705,7 +705,7 @@ fn exchange(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz: u64) -
     let (Some(service), Some(directory), Some(client)) = (service, directory, client) else {
         let _ = writeln!(
             com1,
-            "origin-kernel: directory: the launcher could not start all three{}",
+            "intuence-kernel: directory: the launcher could not start all three{}",
             verdict(false)
         );
         return false;
@@ -741,7 +741,7 @@ fn exchange(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz: u64) -
         && client.bytes(c.service_reply, m.hello_reply.len()) == Some(m.hello_reply.clone());
     let _ = writeln!(
         com1,
-        "origin-kernel: directory: a launcher started a directory, a service and a client; the client's connect, and the request it wrote on its own end before any reply, reached the service through the directory: {through}; the service read that request stamped with the client's process and principal, not the directory's: {client_seen}; the client read the service's reply stamped with the service's process: {service_seen}{}",
+        "intuence-kernel: directory: a launcher started a directory, a service and a client; the client's connect, and the request it wrote on its own end before any reply, reached the service through the directory: {through}; the service read that request stamped with the client's process and principal, not the directory's: {client_seen}; the client read the service's reply stamped with the service's process: {service_seen}{}",
         verdict(through && client_seen && service_seen)
     );
 
@@ -769,14 +769,14 @@ fn exchange(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz: u64) -
         && directory.bytes(d.from_provider[1], m.connect_ok.len()) == Some(m.connect_ok.clone());
     let _ = writeln!(
         com1,
-        "origin-kernel: directory: the client's replies, read in ring 3 and decoded by the generated client: ok for the interface and major the directory holds: {ok}; not_found ({}) for a major it does not hold: {not_found}; that connection's end reports peer_closed: {closed}; the service answered ok for the end passed to it: {taken}{}",
+        "intuence-kernel: directory: the client's replies, read in ring 3 and decoded by the generated client: ok for the interface and major the directory holds: {ok}; not_found ({}) for a major it does not hold: {not_found}; that connection's end reports peer_closed: {closed}; the service answered ok for the end passed to it: {taken}{}",
         Error::NotFound.raw(),
         verdict(ok && not_found && closed && taken)
     );
     if !ran {
         let _ = writeln!(
             com1,
-            "origin-kernel: directory: the scripts ran as written: client {:?} {}, directory {:?} {}, service {:?} {}{}",
+            "intuence-kernel: directory: the scripts ran as written: client {:?} {}, directory {:?} {}, service {:?} {}{}",
             client.process.ending(),
             client.ran_right(),
             directory.process.ending(),
@@ -788,7 +788,7 @@ fn exchange(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz: u64) -
     }
     let _ = writeln!(
         com1,
-        "origin-kernel: directory: the exchange took {micros} us, from the first launch until all three had ended (QEMU; the three waits for their ends included)"
+        "intuence-kernel: directory: the exchange took {micros} us, from the first launch until all three had ended (QEMU; the three waits for their ends included)"
     );
     ran && through && client_seen && service_seen && ok && not_found && closed && taken
 }
@@ -819,7 +819,7 @@ pub(crate) fn prove_directory(
     let (heap_before, frames_before) = before.map_or((0, 0), |(h, f)| (h.bytes_in_use, f));
     let _ = writeln!(
         com1,
-        "origin-kernel: directory: the directory, the service, the client and all they held are gone: heap {heap_now} bytes (was {heap_before}), {frames_now} free frames (was {frames_before}){unsettled}{}",
+        "intuence-kernel: directory: the directory, the service, the client and all they held are gone: heap {heap_now} bytes (was {heap_before}), {frames_now} free frames (was {frames_before}){unsettled}{}",
         verdict(back)
     );
     ok && back

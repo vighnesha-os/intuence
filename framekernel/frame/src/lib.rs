@@ -1,4 +1,4 @@
-//! `origin-frame`: the Framekernel's privileged framework (ADR-0011 N6; ADR-0001 R1;
+//! `intuence-frame`: the Framekernel's privileged framework (ADR-0011 N6; ADR-0001 R1;
 //! CLAUDE.md §13, §31).
 //!
 //! This is the one crate of the kernel where `unsafe` may appear. Everything else, the
@@ -13,7 +13,7 @@
 //! An operation that cannot be typed that way is an `unsafe fn` with a stated contract, used
 //! only inside this crate. Each `unsafe` block carries a `SAFETY:` argument.
 //!
-//! The locks live in the package `origin-sync`, in this directory, re-exported as [`sync`]:
+//! The locks live in the package `intuence-sync`, in this directory, re-exported as [`sync`]:
 //! it stays its own package because the Loom models build it alone (`cargo xtask loom`).
 //!
 //! Host builds: this crate compiles on the build host so that its logic is unit-tested
@@ -23,7 +23,7 @@
 
 extern crate alloc;
 
-pub use origin_sync as sync;
+pub use intuence_sync as sync;
 
 pub mod acpi;
 pub mod addr;
@@ -71,7 +71,7 @@ pub mod vtd;
 #[cfg(test)]
 mod testing;
 
-#[cfg(all(origin_bench, target_os = "none"))]
+#[cfg(all(intuence_bench, target_os = "none"))]
 pub mod bench;
 #[cfg(target_os = "none")]
 pub mod cpu;

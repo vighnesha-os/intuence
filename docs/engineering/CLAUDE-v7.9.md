@@ -1,4 +1,6 @@
 # ORIGIN OS — DEFINITIVE PRODUCTION ENGINEERING DIRECTIVE
+
+> The product's name has been Intuence Operating System since 2026-12-09 (owner items 519 to 522). This archived revision keeps the names it was written with.
 ## Version 7.9 — Original-Source, Rust 1.100.0, Research-Verified Operating System
 
 **Product:** Origin OS, in two editions of one release: Origin Desktop and Origin Server  

@@ -203,7 +203,7 @@ mod tests {
     /// What a read through the floor costs when every reader writes the shared variable on every
     /// read: the worst case for it, and close to how a real TSC behaves, since each read of a
     /// fine-grained counter is above the floor. Not a pass/fail test: the numbers are for
-    /// CLAUDE.md §66. `cargo test -p origin-sync --release floor_cost -- --ignored --nocapture`.
+    /// CLAUDE.md §66. `cargo test -p intuence-sync --release floor_cost -- --ignored --nocapture`.
     #[test]
     #[ignore = "a measurement, not a test"]
     fn floor_cost_with_every_reader_writing() {

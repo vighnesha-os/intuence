@@ -1,5 +1,7 @@
 # Independent review, addendum: TASKS item 71's answers
 
+> 2026-12-09: the product's name became Intuence Operating System (owner items 519 to 522), and its formats took new names (owner items 523 and 526 to 529). Entries written before the rename keep the earlier names; [EARLIER_NAMES.md](EARLIER_NAMES.md) gives each one's new form.
+
 | | |
 |---|---|
 | Reviewed | Branch `claude/acpi-area-a-71`, the answers `b5621ef2..26464513`. The code ends at `ceac9b0f`; `26464513` is records only, and its code is byte-identical to `ceac9b0f`'s. Read: every code commit (`78f67374`, `b627337d`, `1d9325e8`, `5c67e6f7`, `fe39cb31`, `6451df58`, `ceac9b0f`), the records commit, `6b192824` (the review as received), and the hand-over `t71-answers-handover.md`. |

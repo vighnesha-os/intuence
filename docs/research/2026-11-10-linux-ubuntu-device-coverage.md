@@ -5,11 +5,11 @@
 | Date | 2026-11-10 |
 | For | `docs/adr/ADR-0015-device-standards-sdk.md` (D6, D9); TASKS items 13 and 16; decision items 91–96 |
 | Requires | CLAUDE.md §3 (references for gaps only), §16 (current revisions), §17, §32–§35, §54, §74, rule 30 |
-| Method | First pass: published sources (kernel.org and Ubuntu's release lists, news reports, mailing-list archives, vendor support notes). Second pass, the same day, on the owner's instruction: "read Linux files under open source, but don't copy, just refer to understand". That pass settled section 6's open points from the files themselves: <br>• Linux **v7.4-rc2**, commit `7475ea8b58616b33c04afb976cf0fbaad9dd63fb` (2026-11-09), through GitHub's API; <br>• BlueZ's **5.88** tree (tagged 2026-11-05); <br>• Launchpad's records of Ubuntu's published kernels. <br>What was learned is written here in Origin's words; no code is copied into this ledger. No Origin code was written in this session after the reading (item 92). Versions are today's (item 96). Section 7 records the licence lines of Linux files read earlier the same day. |
+| Method | First pass: published sources (kernel.org and Ubuntu's release lists, news reports, mailing-list archives, vendor support notes). Second pass, the same day, on the owner's instruction: "read Linux files under open source, but don't copy, just refer to understand". That pass settled section 6's open points from the files themselves: <br>• Linux **v7.4-rc2**, commit `7475ea8b58616b33c04afb976cf0fbaad9dd63fb` (2026-11-09), through GitHub's API; <br>• BlueZ's **5.88** tree (tagged 2026-11-05); <br>• Launchpad's records of Ubuntu's published kernels. <br>What was learned is written here in the project's words; no code is copied into this ledger. No Intuence Operating System code was written in this session after the reading (item 92). Versions are today's (item 96). Section 7 records the licence lines of Linux files read earlier the same day. |
 
 ## 1. The question
 
-The owner asked whether the latest Linux kernel and Ubuntu already support the devices ADR-0015 covers, because if so they help Origin.
+The owner asked whether the latest Linux kernel and Ubuntu already support the devices ADR-0015 covers, because if so they help Intuence Operating System.
 
 Linux helps in two ways:
 
@@ -38,21 +38,21 @@ It never helps as a source of code.
 | Bluetooth 6.x | LE Audio and Auracast work. Upstream documentation for qualifying BlueZ products (May 2026) | **Channel Sounding** (6.0's main feature) **is now present.** v7.4-rc2's Bluetooth header defines its commands and events. BlueZ **5.88** (tagged 2026-11-05) adds a Channel Sounding test client and documents ranging interfaces. Whether it works on a given controller is unproven here. No support was mapped to 6.1 or 6.2 | [BlueZ weekly, April 2026](https://bluez.github.io/news/2026/weekly-report-w17/), [kernel patch](https://lkml.iu.edu/hypermail/linux/kernel/2512.2/02271.html), [Collabora LE Audio](https://www.collabora.com/news-and-blog/blog/2025/11/24/implementing-bluetooth-le-audio-and-auracast-on-linux-systems/), [Collabora qualification](https://collabora.com/news-and-blog/blog/2026/05/26/simplifying-bluetooth-qualification-for-linux-bluez-new-upstream-documentation) |
 | Intel 2026 CPUs | **Panther Lake:** power management and thermal hints (7.0), the rugged Panther Lake R (7.2–7.4), NPU. **Wildcat Lake:** NPU driver 1.32. **Nova Lake:** family 18 (as ADR-0009 Amendment 1 uses), audio (6.19, 7.0), graphics stable in 7.3, camera (IPU8) coming | Nova Lake NPU: nothing found | [7.0 PM](https://phoronix.com/news/linux-7.0-power-management), [7.4 PTL-R](https://phoronix.com/news/Linux-7.4-Rugged-Panther-Lake), [NPU 1.32](https://www.phoronix.com/news/Intel-NPU-Linux-Driver-1.32), [NVL family 18](https://www.tomshardware.com/pc-components/cpus/intel-prepares-for-nova-lake-cpus-with-new-linux-support-retiring-20-year-old-family-6-designation-in-favor-of-family-18), [NVL-S graphics](https://phoronix.com/news/Linux-7.3-Intel-NVL-S-Stable) |
 | AMD 2026 CPUs | **Gorgon Point** is Zen 5, already supported. **Zen 6:** early support in 7.3 (HSMP, PMF), more in 7.4 including amd-pstate tuning. A low-power Zen 6 core type is defined | EPYC Venice: v7.4-rc2's memory-error (EDAC) driver handles family 1Ah models 50h–57h. That is the range AMD's counter document 69163 covers, which the press ties to Venice. Nothing more Venice-specific was looked for | [7.3 Zen 6](https://www.digitalcitizen.life/linux-7-3-adds-early-amd-zen-6-support-ryzen-ai-halo-rgb-controls-and-major-laptop-improvements/), [7.4 amd-pstate](https://www.phoronix.com/news/Linux-7.4-AMD-P-State-Zen-6), [Zen 6 HSMP](https://phoronix.com/news/AMD-Zen-6-Client-HSMP-Linux) |
-| Displays | Linux 7.4 enables HDMI 2.1 by default in AMD's driver | That arrangement covers AMD's code, not Origin's (ADR-0015 D7) | [Phoronix rc1](https://phoronix.com/news/Linux-7.4-rc1) |
+| Displays | Linux 7.4 enables HDMI 2.1 by default in AMD's driver | That arrangement covers AMD's code, not the system's (ADR-0015 D7) | [Phoronix rc1](https://phoronix.com/news/Linux-7.4-rc1) |
 
 Rows marked "at v7.4-rc2" were read from the tree itself. The rest rest on news reports and mailing-list archives, not release notes. Where a source says "patches" or "under review", this ledger does not count the feature as present.
 
-## 4. What this means for Origin
+## 4. What this means for Intuence Operating System
 
-- **Gaps vendors leave.** Wi-Fi chip interfaces, Thunderbolt details, PCIe behaviour without the paid specification, and new platforms all have their best public description in Linux. Intel and AMD write that support before launch from their internal documents. Under items 91–96 such a gap may be read there, written into Origin's own specification, and implemented in a separate session.
-- **A known-good system for testing.** Booting Ubuntu on the same machine shows how the hardware behaves. That evidence comes from the hardware, not from Linux code. It does not replace Origin's own proofs (rules 14 and 30).
-- **Ubuntu 26.10's x86-64-v3 image** matches the CPU baseline Origin chose (§14). It is a sign that the baseline suits current machines, not evidence about Origin.
+- **Gaps vendors leave.** Wi-Fi chip interfaces, Thunderbolt details, PCIe behaviour without the paid specification, and new platforms all have their best public description in Linux. Intel and AMD write that support before launch from their internal documents. Under items 91–96 such a gap may be read there, written into the project's own specification, and implemented in a separate session.
+- **A known-good system for testing.** Booting Ubuntu on the same machine shows how the hardware behaves. That evidence comes from the hardware, not from Linux code. It does not replace the system's own proofs (rules 14 and 30).
+- **Ubuntu 26.10's x86-64-v3 image** matches the CPU baseline Intuence Operating System chose (§14). It is a sign that the baseline suits current machines, not evidence about Intuence Operating System.
 
 ## 5. Where Linux does not help
 
-- NVMe 2.4's new features, PCIe 7, PCIe 6 Flit logging and Nova Lake's USB4 controller, none of which v7.4-rc2 has. Origin works from the specification alone there.
-- Firmware-dependent features. Linux's support often rests on `linux-firmware`, wpa_supplicant and BlueZ. Origin needs that firmware under its own licences (§38).
-- Testing. Linux supporting a device says nothing about whether Origin's driver works.
+- NVMe 2.4's new features, PCIe 7, PCIe 6 Flit logging and Nova Lake's USB4 controller, none of which v7.4-rc2 has. Intuence Operating System works from the specification alone there.
+- Firmware-dependent features. Linux's support often rests on `linux-firmware`, wpa_supplicant and BlueZ. Intuence Operating System needs that firmware under its own licences (§38).
+- Testing. Linux supporting a device says nothing about whether the system's driver works.
 
 ## 6. Re-check when
 

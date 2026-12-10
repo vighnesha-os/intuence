@@ -329,7 +329,7 @@ fn the_count_saturates() {
     assert_eq!(d.unknown(), u32::MAX);
 }
 
-/// Bytes through the decoder and the US layout above the kernel (`origin-keys`), as a program would
+/// Bytes through the decoder and the US layout above the kernel (`intuence-keys`), as a program would
 /// type them: the layout's own tests are in its crate, and these are its tests from before it
 /// moved, kept from end to end.
 fn typed(bytes: &[u8]) -> String {
@@ -348,7 +348,7 @@ fn typed(bytes: &[u8]) -> String {
         } else if e.pressed {
             if e.key == Key::CapsLock {
                 caps_lock = !caps_lock;
-            } else if let Some(c) = origin_keys::to_char(u, modifiers, caps_lock) {
+            } else if let Some(c) = intuence_keys::to_char(u, modifiers, caps_lock) {
                 out.push(c);
             }
         }
@@ -386,16 +386,31 @@ fn ctrl_types_nothing() {
 
 #[test]
 fn a_full_sentence_round_trips() {
-    // "Origin OS!": Shift+o, r, i, g, i, n, space, Shift+o, Shift+s, Shift+1.
+    // Each key: the character it types, its set-1 scan code, and whether Shift is held. The
+    // expected text is these characters, so the test holds whatever they spell (TASKS item
+    // 215): Shift+letters, plain letters, a space and Shift+1.
+    const KEYS: [(char, u8, bool); 10] = [
+        ('O', 0x18, true),
+        ('r', 0x13, false),
+        ('i', 0x17, false),
+        ('g', 0x22, false),
+        ('i', 0x17, false),
+        ('n', 0x31, false),
+        (' ', 0x39, false),
+        ('O', 0x18, true),
+        ('S', 0x1F, true),
+        ('!', 0x02, true),
+    ];
     let mut bytes = Vec::new();
     let press = |b: &mut Vec<u8>, code: u8| b.extend([code, code | 0x80]);
     let shifted = |b: &mut Vec<u8>, code: u8| b.extend([0x2A, code, code | 0x80, 0xAA]);
-    shifted(&mut bytes, 0x18);
-    for code in [0x13, 0x17, 0x22, 0x17, 0x31, 0x39] {
-        press(&mut bytes, code);
+    for (_, code, shift) in KEYS {
+        if shift {
+            shifted(&mut bytes, code);
+        } else {
+            press(&mut bytes, code);
+        }
     }
-    shifted(&mut bytes, 0x18);
-    shifted(&mut bytes, 0x1F);
-    shifted(&mut bytes, 0x02);
-    assert_eq!(typed(&bytes), "Origin OS!");
+    let expected: String = KEYS.iter().map(|&(ch, _, _)| ch).collect();
+    assert_eq!(typed(&bytes), expected);
 }

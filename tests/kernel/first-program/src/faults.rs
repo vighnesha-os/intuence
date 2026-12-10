@@ -2,7 +2,7 @@
 //! writable data, and a write to its relocated read-only data. The only file of this program
 //! that may hold `unsafe` (`cargo xtask check`'s gate lists it), because each is meant to fault:
 //! the launch path must have mapped code read-execute, data writable but never executable, and
-//! RELRO read-only once relocated (ONBF §6.1, CLAUDE.md §14). Each reports the address it is
+//! RELRO read-only once relocated (VNBF §6.1, CLAUDE.md §14). Each reports the address it is
 //! about to fault at, then faults there; none returns.
 
 /// Bytes in writable data that would return at once if they ran: `ret`.

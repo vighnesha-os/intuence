@@ -5,11 +5,11 @@
 | Date | 2026-11-21 |
 | Kind | Research ledger (CLAUDE.md §16). Rental C of `docs/research/2026-11-12-first-bare-metal-boot.md`, after rental B (`docs/research/2026-11-20-rental-b-findings.md`) |
 | Decided by | Items 224–236 and 317 (boot info 0.8, TASKS item 84); the owner approved this rental's cost in chat on 2026-11-20 |
-| Ran | Origin's developer-mode loader and Framekernel at `1c9c7a96` (`main` after PR 47), three boots |
+| Ran | The system's developer-mode loader and Framekernel at `1c9c7a96` (`main` after PR 47), three boots |
 | Tool | `developer-tools/bench/latitude.py rental-b`, at `1c9c7a96` |
-| Record | `docs/hardware/records/2026-11-21-latitude-m4-metal-small.md`, with Origin's serial log beside it |
-| Raw data | Kept off the repository (item 232), under the owner's `~/.local/state/origin-bench/`. No IP address, MAC address, serial number, GUID or server ID is written here |
-| Sources read | Origin's own code at `1c9c7a96`, and the machine's own output: its serial console and the provider's system's `dmesg`, serial-port list and ACPI tables from the private dump. No operating system's source (CLAUDE.md §3) |
+| Record | `docs/hardware/records/2026-11-21-latitude-m4-metal-small.md`, with the system's serial log beside it |
+| Raw data | Kept off the repository (item 232), under the owner's `~/.local/state/intuence-bench/`. No IP address, MAC address, serial number, GUID or server ID is written here |
+| Sources read | The project's own code at `1c9c7a96`, and the machine's own output: its serial console and the provider's system's `dmesg`, serial-port list and ACPI tables from the private dump. No operating system's source (CLAUDE.md §3) |
 
 **The machine is bench equipment.** It is outside ADR-0009 Amendment 1's scope: its cores are Zen 4. It qualifies nothing (item 233).
 
@@ -34,7 +34,7 @@ The SPCR: revision 2, 80 bytes, a 16550 (interface 0) at I/O port `0x2F8` with 8
 One serial-over-LAN session lasted the whole rental; the BMC kept it open through all three resets. Each boot showed the same sequence (boot 1 began with the provider's system shutting down):
 
 1. The firmware's progress text, "Supermicro H13SRE-F BIOS Date:12/08/2025 Rev:2.5a", "Ready to Boot".
-2. Origin's loader, through the firmware's console, as on rental B and now with boot info 0.8:
+2. The system's loader, through the firmware's console, as on rental B and now with boot info 0.8:
    - `kernel verified: 10 sections, boot info 0.8, entry RVA 0x32000`
    - the generator's known-answer test and RDSEED and RDRAND health tests passed
    - `kernel placed at 0x7e061000`, at a different virtual address each boot (KASLR)
@@ -94,7 +94,7 @@ At `1c9c7a96`, in order. Nothing in this span prints anything this console shows
 3. **A refusal printed on COM1 only (K4, K6).** The loader built the boot info with the same crate the kernel checks it with, so a refusal needs the two to disagree about AMI's map; nothing points to it, and QEMU's boots with 64 GiB pass.
 4. **A slow step (K3, K8).** Bounded at seconds.
 
-Excluded: the UART, the table and the speed (E1, E2); a reset loop (E3); everything after the kernel's first line, rental B's causes 1 to 3; the network-boot entry (every reset started Origin's loader).
+Excluded: the UART, the table and the speed (E1, E2); a reset loop (E3); everything after the kernel's first line, rental B's causes 1 to 3; the network-boot entry (every reset started the system's loader).
 
 ## The next diagnostic, ranked
 
@@ -112,7 +112,7 @@ A line that says why the loader halts after a failed `ExitBootServices` would be
 
 ## What this rental cannot show
 
-- Anything about Origin's kernel on this machine.
+- Anything about the system's kernel on this machine.
 - Whether the stop is in the loader or the kernel: no byte separates them.
 
 ## Vendor documents read for TASKS item 112 (2026-11-21)

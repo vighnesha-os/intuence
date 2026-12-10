@@ -36,7 +36,7 @@
 //! before its thread has blocked (it registered with a wait queue and is about to block) is
 //! kept, and its next `block` returns at once: no wake-up is lost.
 //!
-//! The kernel names a thread by its record instead (`origin_sync::threads`, ADR-0020 S1). It
+//! The kernel names a thread by its record instead (`intuence_sync::threads`, ADR-0020 S1). It
 //! finds the slot through the record's location, checks the record's generation under this
 //! queue's lock, and then passes the slot's own generation, so here the slot's generation is not
 //! a second check: the record's location, cleared in the same critical section as
@@ -399,8 +399,8 @@ pub struct TickWatch {
 
 /// A processor's timer as read back at its first watched tick, against the initial count, divide
 /// configuration and LVT entry the boot processor's timed proof ran with
-/// (`origin_frame::apic::TimerProgramming::first_difference` compares them). Plain values, so
-/// that this file also builds in `origin-sync`'s Loom models.
+/// (`intuence_frame::apic::TimerProgramming::first_difference` compares them). Plain values, so
+/// that this file also builds in `intuence-sync`'s Loom models.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReadBack {
     /// Not read yet, or its registers could not be read.
@@ -576,7 +576,7 @@ pub enum QueueError {
 
 /// Names the refusal, never `BadContext`'s value: it is a frame's address, in the kernel
 /// stacks' region, which no line prints (ADR-0004 Amendment 2, A6 and A6.3; the review of TASKS
-/// items 76 and 80, T76-80-3). `core` only: `origin-sync`'s Loom models compile this file too.
+/// items 76 and 80, T76-80-3). `core` only: `intuence-sync`'s Loom models compile this file too.
 impl core::fmt::Debug for QueueError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.write_str(match self {
@@ -2177,7 +2177,7 @@ impl<R: Copy> RunQueue<R> {
     }
 
     /// Counts one balancing interrupt this queue's processor sent (a kick or an ask), against
-    /// this queue's own ticks and apart from the framework's rate (`origin_sync::balance::Rate`),
+    /// this queue's own ticks and apart from the framework's rate (`intuence_sync::balance::Rate`),
     /// so that the count would show a second one in a tick if the rate ever failed to stop it.
     pub fn note_sent(&mut self) {
         if self.bal.sent_counted_at != Some(self.ticks) {
@@ -2197,7 +2197,7 @@ impl<R: Copy> RunQueue<R> {
 }
 
 // TASKS item 129: integrity's capacity phase modelled on this queue. Its own file, named by
-// `path` so that it resolves the same where `origin-sync`'s Loom build compiles this file by
+// `path` so that it resolves the same where `intuence-sync`'s Loom build compiles this file by
 // `path`, and left out of that build.
 #[cfg(all(test, not(loom)))]
 #[path = "runqueue/capacity_model.rs"]
@@ -2468,7 +2468,7 @@ mod tests {
     #[test]
     fn a_timer_programmed_otherwise_fails_at_once() {
         // The review's T66-R1: any register read back otherwise than timed (which ones differ is
-        // `origin_frame::apic`'s tests'): divide-by-128 for 16, another count, a timer left in
+        // `intuence_frame::apic`'s tests'): divide-by-128 for 16, another count, a timer left in
         // one-shot mode or masked.
         let wrongs = [
             ReadBack::Otherwise("divide configuration", 0b1010, 0b0011),

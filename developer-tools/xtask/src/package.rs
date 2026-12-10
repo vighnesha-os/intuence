@@ -29,7 +29,7 @@ use crate::{
 };
 
 /// The name of the system in the package's file name and manifest.
-const PRODUCT: &str = origin_version::PUBLIC_NAME;
+const PRODUCT: &str = intuence_version::PUBLIC_NAME;
 
 /// `cargo xtask package`: [`build`].
 pub(crate) fn run() -> Result {
@@ -99,8 +99,8 @@ pub(crate) fn texts() -> Texts {
         name: PRODUCT.into(),
         version: format!(
             "{}, build {}",
-            origin_version::VERSION,
-            origin_version::BUILD
+            intuence_version::VERSION,
+            intuence_version::BUILD
         ),
         // The ones the first page has, so that the two cannot differ.
         limits: framekernel::alpha_page::limits()
@@ -137,8 +137,8 @@ pub(crate) fn build() -> Result<Package> {
         identity: Identity {
             release: format!(
                 "{PRODUCT} {}, build {}, a development snapshot that is not for publication",
-                origin_version::VERSION,
-                origin_version::BUILD
+                intuence_version::VERSION,
+                intuence_version::BUILD
             ),
             commit: commit.clone(),
             compiler: format!("rustc {}, commit {}", toolchain.krn.rustc, toolchain.commit),
@@ -159,7 +159,7 @@ pub(crate) fn build() -> Result<Package> {
             .map(|name| file(name, &root.join(name)))
             .collect::<Result<_>>()?,
     };
-    let name = contents::name(PRODUCT, origin_version::VERSION, &commit);
+    let name = contents::name(PRODUCT, intuence_version::VERSION, &commit);
     let zip = contents::write(&parts, &name).map_err(|e| e.to_string())?;
     let path = target_dir().join("package").join(format!("{name}.zip"));
     write_atomically(&path, &zip)?;
@@ -227,8 +227,8 @@ fn check_notice(notice: &Notice, sysroot: &Path) -> Result {
 fn boot_partition() -> Result<Vec<Entry>> {
     // The check that the loader trusts the test key, as every boot test makes it.
     test_keys()?;
-    let key = onbf_pack::HostKey::from_test_seed(TEST_KEY_TRUSTED, Box::new(FixedHedge));
-    let kernel = sign_kernel(&alpha::build_unsigned()?, &key, "KERNEL.package.ONBF")?;
+    let key = vnbf_pack::HostKey::from_test_seed(TEST_KEY_TRUSTED, Box::new(FixedHedge));
+    let kernel = sign_kernel(&alpha::build_unsigned()?, &key, "KERNEL.package.VNBF")?;
     let esp = target_dir().join("package").join("boot");
     // The machine's shape does not matter here: only the boot tests' planted tables do.
     lay_out_boot_partition(&esp, &kernel, Loader::Verifying, &Settings::default())?;
@@ -238,8 +238,8 @@ fn boot_partition() -> Result<Vec<Entry>> {
 /// Fixed bytes where ML-DSA signs with random ones (FIPS 204's `rnd`). For the test key alone.
 struct FixedHedge;
 
-impl onbf_pack::Random for FixedHedge {
-    fn fill(&mut self, out: &mut [u8]) -> std::result::Result<(), onbf_pack::RandomError> {
+impl vnbf_pack::Random for FixedHedge {
+    fn fill(&mut self, out: &mut [u8]) -> std::result::Result<(), vnbf_pack::RandomError> {
         out.fill(0xA5);
         Ok(())
     }

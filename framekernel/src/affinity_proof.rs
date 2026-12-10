@@ -60,7 +60,7 @@ use alloc::vec::Vec;
 use core::fmt::Write;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-use origin_frame::sync::SpinLock;
+use intuence_frame::sync::SpinLock;
 
 use crate::affinity::Hard;
 use crate::console::Console;
@@ -549,7 +549,7 @@ pub(crate) fn prove(com1: &mut Console, online: &Online, tsc_hz: u64) -> bool {
     let (Some(&bsp), Some(&src)) = (cpus.first(), cpus.get(1)) else {
         let _ = writeln!(
             com1,
-            "origin-kernel: scheduler: affinity: fewer than two processors take part in moves ({}): not run",
+            "intuence-kernel: scheduler: affinity: fewer than two processors take part in moves ({}): not run",
             cpus.len()
         );
         return true;
@@ -560,7 +560,7 @@ pub(crate) fn prove(com1: &mut Console, online: &Online, tsc_hz: u64) -> bool {
     if sched::pinned::withdrawn() {
         let _ = writeln!(
             com1,
-            "origin-kernel: scheduler: affinity: moves withdrawn: not run; no thread moves, so none runs outside its hard affinity"
+            "intuence-kernel: scheduler: affinity: moves withdrawn: not run; no thread moves, so none runs outside its hard affinity"
         );
         return true;
     }
@@ -597,7 +597,7 @@ pub(crate) fn prove(com1: &mut Console, online: &Online, tsc_hz: u64) -> bool {
             };
             let _ = writeln!(
                 com1,
-                "origin-kernel: scheduler: affinity: directed: six threads movable on CPU {}: pinned to CPU {} moved there {}; a set of CPU {} moved there {}; {group}; a set of CPUs {} and {} changed in place {}; moved back out of their affinity, refused (outside its hard affinity) {} and {}; a blocked thread's change refused (not ready) {}; a running thread's change of its own refused (not ready) {}; an empty set refused, and the first two changed to any processor in place, {}; switch-ins outside their hard affinity {} of {}{}",
+                "intuence-kernel: scheduler: affinity: directed: six threads movable on CPU {}: pinned to CPU {} moved there {}; a set of CPU {} moved there {}; {group}; a set of CPUs {} and {} changed in place {}; moved back out of their affinity, refused (outside its hard affinity) {} and {}; a blocked thread's change refused (not ready) {}; a running thread's change of its own refused (not ready) {}; an empty set refused, and the first two changed to any processor in place, {}; switch-ins outside their hard affinity {} of {}{}",
                 src.get(),
                 bsp.get(),
                 d.pinned,
@@ -623,7 +623,7 @@ pub(crate) fn prove(com1: &mut Console, online: &Online, tsc_hz: u64) -> bool {
         None => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: scheduler: affinity: directed: its six threads were not all spawned, started and ended on CPU {}: scheduler failed",
+                "intuence-kernel: scheduler: affinity: directed: its six threads were not all spawned, started and ended on CPU {}: scheduler failed",
                 src.get()
             );
         }
@@ -659,7 +659,7 @@ pub(crate) fn prove(com1: &mut Console, online: &Online, tsc_hz: u64) -> bool {
             };
             let _ = writeln!(
                 com1,
-                "origin-kernel: scheduler: affinity: pulls: {} threads declared for balancing in the set of CPUs {} on CPU {} (spawned {}, started {}, ended {}); after {} ms, looks that passed one over as outside its hard affinity {} ({}); {partner}; switch-ins outside their hard affinity {} of {}{}",
+                "intuence-kernel: scheduler: affinity: pulls: {} threads declared for balancing in the set of CPUs {} on CPU {} (spawned {}, started {}, ended {}); after {} ms, looks that passed one over as outside its hard affinity {} ({}); {partner}; switch-ins outside their hard affinity {} of {}{}",
                 p.threads,
                 named(&p.set),
                 p.start.get(),
@@ -681,13 +681,13 @@ pub(crate) fn prove(com1: &mut Console, online: &Online, tsc_hz: u64) -> bool {
         None if !balancing => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: scheduler: affinity: pulls: balancing is not set up, so no processor pulls: not run"
+                "intuence-kernel: scheduler: affinity: pulls: balancing is not set up, so no processor pulls: not run"
             );
         }
         None => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: scheduler: affinity: pulls: no set to start them in (no processor near CPU {} takes part): scheduler failed",
+                "intuence-kernel: scheduler: affinity: pulls: no set to start them in (no processor near CPU {} takes part): scheduler failed",
                 cpus.get(1).map_or(0, |cpu| cpu.get())
             );
         }
@@ -704,7 +704,7 @@ pub(crate) fn prove(com1: &mut Console, online: &Online, tsc_hz: u64) -> bool {
         directed_ok && pulls_ok && back && sets_back && settled.is_ok() && settled_after.is_ok();
     let _ = writeln!(
         com1,
-        "origin-kernel: scheduler: affinity: directed {directed_ok}, pulls {pulls_ok}; heap, frames and stacks back {back}; interned sets held afterwards none {sets_back}; settled {} and {}{}{}",
+        "intuence-kernel: scheduler: affinity: directed {directed_ok}, pulls {pulls_ok}; heap, frames and stacks back {back}; interned sets held afterwards none {sets_back}; settled {} and {}{}{}",
         settled.is_ok(),
         settled_after.is_ok(),
         after.since(&before),

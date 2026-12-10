@@ -77,7 +77,7 @@ The register is MSR 10AH, read-only, present when CPUID.07H.00H:EDX[29] is 1 (I3
 | 0 | RDCL_NO | Not susceptible to Rogue Data Cache Load (Meltdown) | Not affected | The kernel half stays mapped in every address space (ADR-0004 H5). A processor that leaves this clear is outside what that design defends |
 | 1 | IBRS_ALL | Supports enhanced IBRS | Branch Target Injection: hardware and software | Set `IA32_SPEC_CTRL.IBRS` once on each processor and leave it (§3.3) |
 | 2 | RSBA | A RET may use other predictors when the return stack buffer is empty, and those are not limited to the current domain (I8) | Not affected | Expected clear. Set, and without enhanced IBRS, it is a processor outside the scope |
-| 3 | SKIP_L1DFL_VMENTRY | A hypervisor need not flush the L1 data cache on VM entry | L1TF: not affected | None: Origin runs no guests |
+| 3 | SKIP_L1DFL_VMENTRY | A hypervisor need not flush the L1 data cache on VM entry | L1TF: not affected | None: Intuence Operating System runs no guests |
 | 4 | SSB_NO | Not susceptible to Speculative Store Bypass | Hardware and software | SSBD is the control (§3.6) |
 | 5 | MDS_NO | Not susceptible to Microarchitectural Data Sampling | Not affected | No buffer clearing on kernel exit |
 | 6 | IF_PSCHANGE_MC_NO | No machine check from changing a code page's size without a TLB invalidation | Not affected | None: a hypervisor's concern |
@@ -147,7 +147,7 @@ A write to `SPEC_CTRL` or `PRED_CMD` is not serializing on either vendor's proce
 - IBRS does not cover returns. If IBRS-style limits are wanted for RET, and the processor has no ERAPS, software clears the return predictor with 32 CALLs. AMD says none of that is needed when SMEP is on, the kernel and user address ranges do not overlap, and at least one unmapped 4 KiB page separates them.
 - With automatic IBRS on and no ERAPS, the processor clears the return predictor on a VM exit.
 
-Origin already meets AMD's three conditions: SMEP is on on every processor and proven at boot; user space is the lower half and the kernel the upper; the top page of the lower half is never mapped (ADR-0004 H1; `THREAT_MODEL_SYSCALLS.md` E5).
+Intuence Operating System already meets AMD's three conditions: SMEP is on on every processor and proven at boot; user space is the lower half and the kernel the upper; the top page of the lower half is never mapped (ADR-0004 H1; `THREAT_MODEL_SYSCALLS.md` E5).
 
 ### 3.4 IBPB
 
@@ -185,7 +185,7 @@ Intel's column is I9 for Panther Lake, Wildcat Lake and Clearwater Forest. AMD's
 | Speculative store bypass, predictive store forwarding | Hardware and software | SSBD and PSFD present (A4, A5) | SSBD and PSFD, for each process that asks. Intel knows of no practical attack on an operating system that does not rely on language-based isolation (I6 §4.1.2) |
 | SWAPGS (CVE-2019-1125) | Software | | LFENCE on each path that can skip or wrongly run SWAPGS (I13). `exception_common` has it |
 | Straight-line speculation past a branch | | For RET: every AMD processor. For indirect JMP and CALL: only families below 19h (A3 mitigation G-5) | An INT3 after RET |
-| Guest to host predictor isolation (AMD-SB-7046, 2025-09-11) | | Zen 1 to Zen 5 potentially | A hypervisor's. Not Origin's until it runs guests |
+| Guest to host predictor isolation (AMD-SB-7046, 2025-09-11) | | Zen 1 to Zen 5 potentially | A hypervisor's. Not the system's until it runs guests |
 | Floating-point value injection, speculative code store bypass | Software (footnote 4 of I9) | AMD-SB-7050 (2026-04-17) was not read | For a JIT or a sandboxed runtime, not for the kernel |
 | Meltdown, L1TF, MDS, TAA, SRBDS, the MMIO stale data issues, GDS, RFDS, LVI | Not affected | AMD has built no processor with the Meltdown behaviour (A3) | None |
 
@@ -221,7 +221,7 @@ I2 §4.3.
 - **Enumeration and enabling.** CPUID.07H.01H:EAX[6]; CR4 bit 27.
 - **Faults.** #GP, or #SS for a stack access, with a zero error code.
 - **Which processors.** I15 gives Sierra Forest, Grand Ridge, Arrow Lake H and Diamond Rapids as where it was introduced. AMD defines no such bit: bits 16:6 of Fn0000_0007_EAX_x1 are reserved (A2), and Model 51h reports them so (A4).
-- **What it constrains.** Any ring-0 code that runs at an address in the lower half. In Origin that is the AP trampoline (`framekernel/frame/src/smp.rs`), and it would be any firmware runtime service called from the kernel.
+- **What it constrains.** Any ring-0 code that runs at an address in the lower half. In Intuence Operating System that is the AP trampoline (`framekernel/frame/src/smp.rs`), and it would be any firmware runtime service called from the kernel.
 
 ### 3.9 Supervisor shadow stacks
 
@@ -318,7 +318,7 @@ Only AMD publishes register values model by model. Intel's values are known only
 - **The address-space threat model, T10.** A6 lists erratum 1621, "Spurious Page Fault May Occur for Some Initial Page Allocation Mappings", and 1617 on speculative page-table accesses, for the Zen 5 server parts. Their text was not read.
 - **`THREAT_MODEL_SYSTEM.md`.** AMD-SB-7033 (2025-03-05, revised 2025-06-03): a weakness in how the processor checked a microcode patch's signature let an administrator load patches AMD had not signed. Zen 5 is among the affected products, and the fix comes in platform firmware. AMD-SB-7048 (2025-09-15), on Rowhammer attacks against DDR5 memory, was seen in the list by its title and date only.
 
-## 7. What Origin's code has today
+## 7. What the project's code has today
 
 Checked against the tree at `2fbaea6`.
 
@@ -326,7 +326,7 @@ Checked against the tree at `2fbaea6`.
 - SMEP, SMAP and UMIP are on; `CR4.FSGSBASE` is off (`cpu.rs`, `init_cpu_state`, `enable_smep_smap`).
 - `exception_common` has an LFENCE after its conditional SWAPGS, on both paths.
 - The handle table's lookup is a bounds-checked slice access, `self.slots.get(index)`, on an index taken from the handle (`framekernel/src/handles.rs`, `HandleTable::get`).
-- The call table is a `match` on the call number in generated code (`framekernel/syscalls/src/origin_kernel/kernel/server.rs`, `dispatch`).
+- The call table is a `match` on the call number in generated code (`framekernel/syscalls/src/system_kernel/kernel/server.rs`, `dispatch`).
 - NMI and #MC use entries 2 and 3 of the interrupt stack table; the kernel returns with IRETQ everywhere (`cpu.rs`, `exception_saved`).
 - The only code-generation flag set for the kernel and the loader is `-C force-frame-pointers=yes` (`.cargo/config.toml`).
 

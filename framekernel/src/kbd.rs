@@ -20,7 +20,7 @@
 //! the display back from a process the chord escaped from, and says so on the console. It never
 //! prints a key (KB9).
 //!
-//! **The capability** (I1): until ONBF manifests carry capabilities, a process may be lent the
+//! **The capability** (I1): until VNBF manifests carry capabilities, a process may be lent the
 //! keyboard only if its creator granted it in its limits (`Limits::keyboard`), which only the boot
 //! proof does. That grant is a stand-in for the manifest's declaration.
 #![forbid(unsafe_code)]
@@ -28,10 +28,10 @@
 use core::fmt::Write as _;
 use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 
-use origin_abi::{Error, Handle, rights, signals};
-use origin_frame::objref::ObjectRef;
-use origin_frame::sync::SpinLock;
-use origin_frame::sync::ports::Source;
+use intuence_abi::{Error, Handle, rights, signals};
+use intuence_frame::objref::ObjectRef;
+use intuence_frame::sync::SpinLock;
+use intuence_frame::sync::ports::Source;
 
 use crate::cpu::{self, CpuIndex, without_interrupts};
 use crate::handles::Need;
@@ -265,7 +265,7 @@ pub(crate) static ESCAPES_SAID: AtomicU32 = AtomicU32::new(0);
 fn say(line: core::fmt::Arguments<'_>) {
     let _ = writeln!(
         crate::sched::here_console(),
-        "origin-kernel: keyboard: {line}"
+        "intuence-kernel: keyboard: {line}"
     );
 }
 
@@ -439,14 +439,14 @@ pub(crate) fn start(com1: &mut crate::console::Console, apic: u32) -> bool {
     if !crate::i8042::present() {
         let _ = writeln!(
             com1,
-            "origin-kernel: keyboard: not supported: no i8042 controller answered"
+            "intuence-kernel: keyboard: not supported: no i8042 controller answered"
         );
         return true;
     }
-    if origin_frame::irq::register(cpu::KEYBOARD_VECTOR, crate::i8042::on_interrupt).is_err() {
+    if intuence_frame::irq::register(cpu::KEYBOARD_VECTOR, crate::i8042::on_interrupt).is_err() {
         let _ = writeln!(
             com1,
-            "origin-kernel: keyboard: its vector is taken: keyboard failed"
+            "intuence-kernel: keyboard: its vector is taken: keyboard failed"
         );
         return false;
     }
@@ -455,7 +455,7 @@ pub(crate) fn start(com1: &mut crate::console::Console, apic: u32) -> bool {
         Err(why) => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: keyboard: not supported: IRQ 1 is not routed: {why}"
+                "intuence-kernel: keyboard: not supported: IRQ 1 is not routed: {why}"
             );
             return true;
         }
@@ -463,7 +463,7 @@ pub(crate) fn start(com1: &mut crate::console::Console, apic: u32) -> bool {
     if crate::sched::spawn(CpuIndex::BOOT, thread, 0).is_err() {
         let _ = writeln!(
             com1,
-            "origin-kernel: keyboard: its thread did not start: keyboard failed"
+            "intuence-kernel: keyboard: its thread did not start: keyboard failed"
         );
         return false;
     }
@@ -476,7 +476,7 @@ pub(crate) fn start(com1: &mut crate::console::Console, apic: u32) -> bool {
     };
     let _ = writeln!(
         com1,
-        "origin-kernel: keyboard: IRQ 1 {route} to vector {:#x} on the boot processor; its thread started; the controller's configuration read back {config:#04x}{}",
+        "intuence-kernel: keyboard: IRQ 1 {route} to vector {:#x} on the boot processor; its thread started; the controller's configuration read back {config:#04x}{}",
         cpu::KEYBOARD_VECTOR,
         if on {
             " (interrupt and translation on)"

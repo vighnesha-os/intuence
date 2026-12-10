@@ -19,7 +19,7 @@
 //! the invariant holds after it, with the method's own postcondition. By induction on the
 //! number of calls, it then holds after any sequence of calls of the methods so covered,
 //! within the bounds below. The induction also rests on each step leaving the slab table where
-//! `new` put it, since every harness starts from a table of 2 entries. `origin-frame` links
+//! `new` put it, since every harness starts from a table of 2 entries. `intuence-frame` links
 //! `alloc`, so safe code could replace the table with a longer copy of the same entries, which
 //! no older check sees (the review of TASKS item 177, R177-4; its prototype's turn 3 showed it
 //! with a plant in `free` and in `allocate`'s large-run branch). So each step's harness asserts,

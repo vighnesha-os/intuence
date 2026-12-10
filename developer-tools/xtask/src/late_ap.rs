@@ -1,9 +1,9 @@
 //! TASKS item 250 (ADR-0008 C7 and its correction): `cargo xtask boot-late-ap`, a boot of its own in which
 //! four processors give no answer at their start-up, the INIT sent to each is lost, and each goes on later.
 //! It passes only if each stops by itself and the rest of the machine runs to its verdict as if they had
-//! never been there (the kernel's `late_ap` module and `origin_frame::smp::late`).
+//! never been there (the kernel's `late_ap` module and `intuence_frame::smp::late`).
 //!
-//! The build is the kernel with one more flag, `--cfg origin_late_ap` ([`CFG`]), given by
+//! The build is the kernel with one more flag, `--cfg intuence_late_ap` ([`CFG`]), given by
 //! `toolchain::late_ap_config` alone, into `target/late-ap` ([`target`]). It is held apart from every other
 //! image as the stack-overflow boot's is ([`crate::stack_overflow`], whose build and Clippy it shares): its
 //! text, "late processor boot" ([`MARKER`]), by F2 (`reproducible::gate`), which [`build`] shows can see it,
@@ -42,7 +42,7 @@ use crate::{
 pub(crate) const MARKER: &[u8] = b"late processor boot";
 
 /// The flag's name, which only [`FILES`] may hold (F1).
-pub(crate) const CFG: &str = "origin_late_ap";
+pub(crate) const CFG: &str = "intuence_late_ap";
 
 /// The files that may name the flag, each for a reason (F1, as for the bench flag).
 pub(crate) const FILES: &[(&str, &str)] = &[
@@ -93,7 +93,7 @@ const START_FAILED: &str = ": AP start-up failed";
 /// under QEMU on every machine (decision item 154).
 const MAY_FAIL: &[&str] = &["application processors", "speculation controls"];
 
-/// The late processors' records in the kernel's image (`origin_frame::smp::GIVEN_UP`), by a part of
+/// The late processors' records in the kernel's image (`intuence_frame::smp::GIVEN_UP`), by a part of
 /// the symbol's name that no other symbol has.
 const RECORDS: &str = "3smp8GIVEN_UP";
 
@@ -342,7 +342,7 @@ pub(crate) fn build() -> Result<Vec<u8>> {
         &target(),
         &toolchain::late_ap_config()?,
         MARKER,
-        "KERNEL.late-ap.ONBF",
+        "KERNEL.late-ap.VNBF",
     )
 }
 
@@ -370,7 +370,7 @@ fn scenario() -> Scenario {
 
 /// The lines the boot must print, in order.
 fn markers() -> Vec<String> {
-    let cpu = |index: u32| format!("origin-kernel: CPU {index} (APIC ID {index})");
+    let cpu = |index: u32| format!("intuence-kernel: CPU {index} (APIC ID {index})");
     let given_up = |index: u32| {
         format!(
             "{}: no answer within 200 ms: given up on, with its start-up slot, and sent INIT{START_FAILED}",
@@ -378,9 +378,9 @@ fn markers() -> Vec<String> {
         )
     };
     let mut markers = vec![
-        "origin-kernel: SMP: 4 start-up slots, each a page of code and one of data below 640 KiB, at 0x".into(),
-        "origin-kernel: page protection: the tables other processors start on map 4 code pages".into(),
-        "origin-kernel: SMP: park drill: CPU 1 (APIC ID 1) ran a counting loop from the trampoline (count ".into(),
+        "intuence-kernel: SMP: 4 start-up slots, each a page of code and one of data below 640 KiB, at 0x".into(),
+        "intuence-kernel: page protection: the tables other processors start on map 4 code pages".into(),
+        "intuence-kernel: SMP: park drill: CPU 1 (APIC ID 1) ran a counting loop from the trampoline (count ".into(),
         format!("parked false; the INIT did not stop it, so it was told to stop, and is given up on with its start-up slot{START_FAILED}"),
     ];
     markers.extend([2, 3].map(given_up));
@@ -393,16 +393,16 @@ fn markers() -> Vec<String> {
             cpu(LEFT_OUT)
         ),
         format!(
-            "origin-kernel: SMP: {ONLINE} of {CPUS} enabled processors online; the kernel's own tables map none of the start-up pages: true"
+            "intuence-kernel: SMP: {ONLINE} of {CPUS} enabled processors online; the kernel's own tables map none of the start-up pages: true"
         ),
         format!("; start-up slots: {late} retired, each with a processor that was given up on"),
         format!(
-            "origin-kernel: late processor boot (TASKS item 250): {late} processors were given up on and no INIT reached them: CPU 1 in the park drill's loop, CPU 2 and CPU 3 before they had read their start-up data, CPU 7 at its answer; {} of them had stopped by themselves while CPU 3 was still held, and {late} have now that it was let go on; the first three have set up nothing: true; {ONLINE} processors are online",
+            "intuence-kernel: late processor boot (TASKS item 250): {late} processors were given up on and no INIT reached them: CPU 1 in the park drill's loop, CPU 2 and CPU 3 before they had read their start-up data, CPU 7 at its answer; {} of them had stopped by themselves while CPU 3 was still held, and {late} have now that it was let go on; the first three have set up nothing: true; {ONLINE} processors are online",
             late - 1
         ),
     ]);
     markers.push(format!(
-        "origin-kernel: late processor boot (TASKS item 276): the boot processor sent an NMI to each of the {late} processors that stopped by themselves; {late} took it on the held tables and recorded vector 2 and nothing else"
+        "intuence-kernel: late processor boot (TASKS item 276): the boot processor sent an NMI to each of the {late} processors that stopped by themselves; {late} took it on the held tables and recorded vector 2 and nothing else"
     ));
     markers.extend(LATE.map(|index| {
         format!(
@@ -464,7 +464,7 @@ mod tests {
     fn log() -> String {
         let mut log = String::new();
         for i in LATE.into_iter().chain([LEFT_OUT]) {
-            log += &format!("origin-kernel: CPU {i} (APIC ID {i}): no answer{START_FAILED}\n");
+            log += &format!("intuence-kernel: CPU {i} (APIC ID {i}): no answer{START_FAILED}\n");
         }
         log + BOOT_VERDICT
             + "degraded: 98 of 100 proofs passed; failed: application processors (fewer processors), speculation controls\n"
@@ -605,7 +605,7 @@ mod tests {
         assert_eq!(check_text(&log, Accel::Tcg), Ok(()));
         let failures = scenario().failures;
         assert!(failures.contains(&crate::NOT_MEASURED));
-        let wait = "origin-kernel: wait queues: timed waits: ticks lost 7 and 2, boot flow away 0 per mille, run 8 of 8 (after a stalled run): wait timing not measured";
+        let wait = "intuence-kernel: wait queues: timed waits: ticks lost 7 and 2, boot flow away 0 per mille, run 8 of 8 (after a stalled run): wait timing not measured";
         for text in [format!("{wait}\n{log}"), log.clone()] {
             let judged = crate::verdict_so_far(&text, &text, &failures, &[BOOT_VERDICT]);
             assert!(
@@ -618,7 +618,7 @@ mod tests {
     #[test]
     fn another_start_up_that_fails_fails_the_boot() {
         let more = format!(
-            "origin-kernel: CPU 5 (APIC ID 5): no answer{START_FAILED}\n{}",
+            "intuence-kernel: CPU 5 (APIC ID 5): no answer{START_FAILED}\n{}",
             log()
         );
         assert!(
@@ -647,7 +647,7 @@ mod tests {
 
     /// As the kernel printed it under KVM on a runner (Actions run 47539180097): the PIT's
     /// interrupts came through an entry made not present, as KVM's split I/O APIC lets them.
-    const KVM_NOT_PRESENT: &str = "origin-kernel: I/O APIC: IRTE 7 not present: 10 interrupts arrived in 100 ms; fault recorded: none; IRTE restored, 5 interrupts arrived on CPU 1 (APIC ID 1) again: true; consistent false: I/O APIC failed";
+    const KVM_NOT_PRESENT: &str = "intuence-kernel: I/O APIC: IRTE 7 not present: 10 interrupts arrived in 100 ms; fault recorded: none; IRTE restored, 5 interrupts arrived on CPU 1 (APIC ID 1) again: true; consistent false: I/O APIC failed";
 
     /// [`log`] as a boot under KVM ends it: KVM's line, and its proof among those failed.
     fn kvm_log() -> String {

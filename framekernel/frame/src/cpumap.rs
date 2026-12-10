@@ -4,7 +4,7 @@
 //! `docs/research/2026-11-13-any-processor-count.md`).
 //!
 //! The kernel keeps its per-CPU state (CPU-local areas, run queues, shootdown records,
-//! per-CPU device queues) in tables indexed by a dense index (`origin_frame::percpu`). Indexing
+//! per-CPU device queues) in tables indexed by a dense index (`intuence_frame::percpu`). Indexing
 //! them by APIC ID would tie their size to the largest ID, and x2APIC IDs are 32-bit and sparse:
 //! firmware builds an ID from topology fields (package, die, module, core, thread), each rounded
 //! up to a power of two, so IDs above 255 appear on machines with only a few hundred processors,

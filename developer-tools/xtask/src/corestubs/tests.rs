@@ -1,4 +1,4 @@
-//! The `origin.core` gate against listings, tables and code made by hand: what a good image
+//! The `system.core` gate against listings, tables and code made by hand: what a good image
 //! looks like, and each way it can be wrong.
 
 use std::fmt::Write as _;
@@ -52,7 +52,7 @@ impl Image {
     /// `(listing, description, code)`.
     fn files(&self) -> (String, String, Vec<u8>) {
         let mut listing = String::from(
-            "\nliborigin_core.so:\tfile format elf64-x86-64\n\nDisassembly of section .text:\n",
+            "\nlibintuence_core.so:\tfile format elf64-x86-64\n\nDisassembly of section .text:\n",
         );
         let mut exports = String::new();
         let mut pins = String::new();
@@ -106,7 +106,7 @@ impl Image {
             }
         }
         let description = format!(
-            "// @generated\npub(crate) static ORIGIN_CORE: CoreImage = CoreImage {{\n    span: 0x1000,\n    exports: &[\n{exports}    ],\n    pins: Pins {{\n{pins}    }},\n    release: [\n        0x00,\n    ],\n}};\n"
+            "// @generated\npub(crate) static INTUENCE_CORE: CoreImage = CoreImage {{\n    span: 0x1000,\n    exports: &[\n{exports}    ],\n    pins: Pins {{\n{pins}    }},\n    release: [\n        0x00,\n    ],\n}};\n"
         );
         (listing, description, code)
     }
@@ -204,7 +204,7 @@ fn what_each_stub_must_be_follows_from_its_parameters() {
             format!("mov eax, {:#x}", stub.number)
         );
         assert_eq!(stub.instructions[at + 1], "syscall");
-        assert_eq!(stub.symbol, format!("origin_kernel_{}", stub.method));
+        assert_eq!(stub.symbol, format!("system_kernel_{}", stub.method));
     }
     assert_eq!(stubs.len(), 22);
     assert!(
@@ -270,7 +270,7 @@ fn every_narrow_width_and_sign_has_its_own_instruction_in_each_register() {
     ];
     let definition = |ty: &str| {
         format!(
-            "/// Fixture.\nlibrary origin.kernel;\ntransport syscall;\nversion 1.0;\n\
+            "/// Fixture.\nlibrary system.kernel;\ntransport syscall;\nversion 1.0;\n\
              /// Statuses.\nenum status: i64 {{\n    /// Fine.\n    ok = 0;\n    /// Not fine.\n    invalid_args = -1;\n}}\n\
              /// Calls.\ninterface kernel {{\n    /// Six.\n    method six = 3 (\n        /// A.\n        a: {ty},\n        /// B.\n        b: {ty},\n        /// C.\n        c: {ty},\n        /// D.\n        d: {ty},\n        /// E.\n        e: {ty},\n        /// F.\n        f: {ty},\n    ) errors(invalid_args) requires none;\n}}\n"
         )
@@ -306,12 +306,12 @@ fn a_second_syscall_for_one_number_is_refused() {
     let stubs = stubs();
     let mut image = Image::of(&stubs);
     image
-        .function("origin_kernel_handle_close")
+        .function("system_kernel_handle_close")
         .insert(2, "syscall".to_string());
     refused(
         &image,
         &stubs,
-        "`origin_kernel_handle_close` is not its stub",
+        "`system_kernel_handle_close` is not its stub",
     );
     refused(&image, &stubs, "23 `syscall` instructions for 22 methods");
 }
@@ -321,19 +321,19 @@ fn a_stub_whose_number_is_not_its_own_is_refused() {
     let stubs = stubs();
     let mut image = Image::of(&stubs);
     // `handle_close` loading `channel_write`'s number: the E8 attack, linked in.
-    image.function("origin_kernel_handle_close")[0] = "mov eax, 0x6".to_string();
+    image.function("system_kernel_handle_close")[0] = "mov eax, 0x6".to_string();
     refused(
         &image,
         &stubs,
-        "`origin_kernel_handle_close` is not its stub",
+        "`system_kernel_handle_close` is not its stub",
     );
     // The number moved into RAX from a register a caller sets.
     let mut image = Image::of(&stubs);
-    image.function("origin_kernel_handle_close")[0] = "mov eax, esi".to_string();
+    image.function("system_kernel_handle_close")[0] = "mov eax, esi".to_string();
     refused(
         &image,
         &stubs,
-        "`origin_kernel_handle_close` is not its stub",
+        "`system_kernel_handle_close` is not its stub",
     );
 }
 
@@ -343,56 +343,56 @@ fn anything_before_the_syscall_but_the_stubs_own_extensions_is_refused() {
     // An instruction that is no extension and no move of the fourth argument.
     let mut image = Image::of(&stubs);
     image
-        .function("origin_kernel_handle_close")
+        .function("system_kernel_handle_close")
         .insert(0, "add rdi, 0x8".to_string());
     refused(
         &image,
         &stubs,
-        "`origin_kernel_handle_close` is not its stub",
+        "`system_kernel_handle_close` is not its stub",
     );
     // An extension of a register the method does not take narrow.
     let mut image = Image::of(&stubs);
     image
-        .function("origin_kernel_handle_close")
+        .function("system_kernel_handle_close")
         .insert(0, "mov edi, edi".to_string());
     refused(
         &image,
         &stubs,
-        "`origin_kernel_handle_close` is not its stub",
+        "`system_kernel_handle_close` is not its stub",
     );
     // An extension that is missing (L13): `rights` passed on as the caller left its register.
     let mut image = Image::of(&stubs);
-    image.function("origin_kernel_handle_duplicate").remove(0);
+    image.function("system_kernel_handle_duplicate").remove(0);
     refused(
         &image,
         &stubs,
-        "`origin_kernel_handle_duplicate` is not its stub",
+        "`system_kernel_handle_duplicate` is not its stub",
     );
     // The wrong one: the sign where the value is unsigned.
     let mut image = Image::of(&stubs);
-    image.function("origin_kernel_handle_duplicate")[0] = "movsxd rsi, esi".to_string();
+    image.function("system_kernel_handle_duplicate")[0] = "movsxd rsi, esi".to_string();
     refused(
         &image,
         &stubs,
-        "`origin_kernel_handle_duplicate` is not its stub",
+        "`system_kernel_handle_duplicate` is not its stub",
     );
     // The fourth argument left in RCX, which `syscall` overwrites.
     let mut image = Image::of(&stubs);
-    image.function("origin_kernel_channel_read").remove(0);
+    image.function("system_kernel_channel_read").remove(0);
     refused(
         &image,
         &stubs,
-        "`origin_kernel_channel_read` is not its stub",
+        "`system_kernel_channel_read` is not its stub",
     );
     // Something after the return that is not padding.
     let mut image = Image::of(&stubs);
     image
-        .function("origin_kernel_handle_close")
+        .function("system_kernel_handle_close")
         .push("jmp rax".to_string());
     refused(
         &image,
         &stubs,
-        "`origin_kernel_handle_close` is not its stub",
+        "`system_kernel_handle_close` is not its stub",
     );
 }
 
@@ -435,7 +435,7 @@ fn a_syscall_at_an_offset_the_kernels_table_does_not_hold_is_refused() {
         "{found:#?}"
     );
     let mut table = good.clone();
-    table.exports.get_mut("origin_kernel_clock_read").unwrap().0 += 4;
+    table.exports.get_mut("system_kernel_clock_read").unwrap().0 += 4;
     let found = problems(&stubs, &functions, &table, &code);
     assert!(
         found
@@ -445,7 +445,7 @@ fn a_syscall_at_an_offset_the_kernels_table_does_not_hold_is_refused() {
     );
     // A version that is not the method's.
     let mut table = good.clone();
-    table.exports.get_mut("origin_kernel_memory_map").unwrap().1 = (0, 0);
+    table.exports.get_mut("system_kernel_memory_map").unwrap().1 = (0, 0);
     let found = problems(&stubs, &functions, &table, &code);
     assert!(
         found.iter().any(|p| p.contains("arrived in 0.0")),
@@ -456,7 +456,7 @@ fn a_syscall_at_an_offset_the_kernels_table_does_not_hold_is_refused() {
     table.pins.insert("helper".to_string(), 0);
     table
         .exports
-        .insert("origin_kernel_helper".to_string(), (0, (0, 0)));
+        .insert("system_kernel_helper".to_string(), (0, (0, 0)));
     let found = problems(&stubs, &functions, &table, &code);
     assert!(
         found.iter().any(|p| p.contains("pins `helper`")),
@@ -465,7 +465,7 @@ fn a_syscall_at_an_offset_the_kernels_table_does_not_hold_is_refused() {
     assert!(
         found
             .iter()
-            .any(|p| p.contains("exports `origin_kernel_helper`")),
+            .any(|p| p.contains("exports `system_kernel_helper`")),
         "{found:#?}"
     );
 }
@@ -475,16 +475,16 @@ fn a_function_that_is_no_stub_and_a_stub_that_is_missing_are_refused() {
     let stubs = stubs();
     let mut more = Image::of(&stubs);
     more.functions
-        .push(("origin_core_helper".to_string(), vec!["ret".to_string()]));
-    refused(&more, &stubs, "the image holds `origin_core_helper`");
+        .push(("intuence_core_helper".to_string(), vec!["ret".to_string()]));
+    refused(&more, &stubs, "the image holds `intuence_core_helper`");
     let mut fewer = Image::of(&stubs);
     fewer
         .functions
-        .retain(|(name, _)| name != "origin_kernel_port_wait");
+        .retain(|(name, _)| name != "system_kernel_port_wait");
     refused(
         &fewer,
         &stubs,
-        "does not hold exactly one `origin_kernel_port_wait`",
+        "does not hold exactly one `system_kernel_port_wait`",
     );
     let mut twice = Image::of(&stubs);
     let again = twice.functions[3].clone();
@@ -516,7 +516,7 @@ fn bytes_the_disassembler_could_not_decode_are_refused() {
     let stubs = stubs();
     let mut image = Image::of(&stubs);
     image
-        .function("origin_kernel_handle_close")
+        .function("system_kernel_handle_close")
         .push("(bad)".to_string());
     refused(&image, &stubs, "could not decode");
 }
@@ -555,10 +555,10 @@ fn a_listing_or_a_table_that_does_not_read_is_an_error() {
             .is_err()
     );
     let table = read_table(
-        "        CoreExport { name: \"origin_kernel_a\", offset: 0x10, since: (0, 5) },\n    pins: Pins {\n        a: 0x15,\n    },\n    release: [\n        0x00, 0x11,\n    ],\n",
+        "        CoreExport { name: \"system_kernel_a\", offset: 0x10, since: (0, 5) },\n    pins: Pins {\n        a: 0x15,\n    },\n    release: [\n        0x00, 0x11,\n    ],\n",
     )
     .unwrap();
-    assert_eq!(table.exports["origin_kernel_a"], (0x10, (0, 5)));
+    assert_eq!(table.exports["system_kernel_a"], (0x10, (0, 5)));
     assert_eq!(table.pins["a"], 0x15);
 }
 
@@ -660,7 +660,7 @@ fn bytes_of_a_program_that_did_not_decode_fail_the_gate() {
 
 #[test]
 fn the_code_a_description_names_is_its_read_execute_segments_files() {
-    let description = "pub(crate) static P: Carried = Carried {\n    segments: &[\n        Segment {\n            rva: 0x0,\n            size: 0x1000,\n            access: SegmentAccess::Read,\n            bytes: include_bytes!(concat!(env!(\"ORIGIN_CARRIED_PROGRAMS\"), \"/p.0.bin\")),\n        },\n        Segment {\n            rva: 0x1000,\n            size: 0x3000,\n            access: SegmentAccess::ReadExecute,\n            bytes: include_bytes!(concat!(env!(\"ORIGIN_CARRIED_PROGRAMS\"), \"/p.1.bin\")),\n        },\n        Segment {\n            rva: 0x4000,\n            size: 0x1000,\n            access: SegmentAccess::ReadWrite,\n            bytes: &[],\n        },\n    ],\n};\n";
+    let description = "pub(crate) static P: Carried = Carried {\n    segments: &[\n        Segment {\n            rva: 0x0,\n            size: 0x1000,\n            access: SegmentAccess::Read,\n            bytes: include_bytes!(concat!(env!(\"INTUENCE_CARRIED_PROGRAMS\"), \"/p.0.bin\")),\n        },\n        Segment {\n            rva: 0x1000,\n            size: 0x3000,\n            access: SegmentAccess::ReadExecute,\n            bytes: include_bytes!(concat!(env!(\"INTUENCE_CARRIED_PROGRAMS\"), \"/p.1.bin\")),\n        },\n        Segment {\n            rva: 0x4000,\n            size: 0x1000,\n            access: SegmentAccess::ReadWrite,\n            bytes: &[],\n        },\n    ],\n};\n";
     assert_eq!(code_files(description), [(0x1000, "p.1.bin".to_string())]);
     assert!(code_files("nothing").is_empty());
 }
@@ -766,7 +766,7 @@ fn every_excepted_proof_program_is_one_the_kernel_carries() {
 
 // ------------------------------------------------------------------ a really linked image
 
-/// Where one really linked `origin.core` and its description are.
+/// Where one really linked `system.core` and its description are.
 struct Linked {
     dir: PathBuf,
     image: PathBuf,
@@ -795,27 +795,27 @@ fn userspace_flags() -> Vec<String> {
 
 /// Generates the stubs of the real definition, lets `plant` change the file of stubs, compiles
 /// and links `runtime/core` over them with the pinned compiler, its linker and the userspace
-/// flags, and describes the image as the build does (`onbf-pack corelib`). So the files the
+/// flags, and describes the image as the build does (`vnbf-pack corelib`). So the files the
 /// gate then reads are a compiler's and a linker's, not a listing laid out by hand.
 ///
 /// `None` if the description refuses the image: then the build stops before the gate.
 fn really_linked(name: &str, plant: impl FnOnce(&str) -> String) -> Option<Linked> {
     let root = repo_root();
     let read = |path: &str| String::from_utf8(read_file(&root.join(path)).unwrap()).unwrap();
-    let inputs = [oidl::Input {
+    let inputs = [vidl::Input {
         file: DEFINITION.to_string(),
         text: read(DEFINITION).into_bytes(),
     }];
-    let compilation = oidl::compile(&inputs, Some(&read(VERSIONS))).expect("it compiles");
+    let compilation = vidl::compile(&inputs, Some(&read(VERSIONS))).expect("it compiles");
     let dir = crate::target_dir()
         .join("xtask")
         .join("corestubs-tests")
         .join(format!("{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
-    let stubs_file = "core/origin_kernel/kernel.rs";
+    let stubs_file = "core/system_kernel/kernel.rs";
     let mut exports = None;
     let mut plant = Some(plant);
-    for file in oidl::codegen::generate(&compilation) {
+    for file in vidl::codegen::generate(&compilation) {
         let Some(relative) = file.path.strip_prefix("core/") else {
             continue;
         };
@@ -831,16 +831,16 @@ fn really_linked(name: &str, plant: impl FnOnce(&str) -> String) -> Option<Linke
         fs::write(&to, text).unwrap();
     }
     assert!(plant.is_none(), "the generator wrote no {stubs_file}");
-    let image = dir.join("liborigin_core.so");
+    let image = dir.join("libintuence_core.so");
     let toolchain = crate::toolchain::toolchain().expect("the pinned toolchain");
     let mut rustc = Command::new(toolchain.sysroot.join("bin").join("rustc"));
     rustc
         .current_dir(&dir)
-        .env("ORIGIN_CORE_STUBS", dir.join("stubs"))
+        .env("INTUENCE_CORE_STUBS", dir.join("stubs"))
         .args(["--edition", "2024", "--crate-type", "cdylib"])
         .args([
             "--crate-name",
-            "origin_core",
+            "intuence_core",
             "--target",
             "x86_64-unknown-linux-gnu",
         ])
@@ -849,7 +849,7 @@ fn really_linked(name: &str, plant: impl FnOnce(&str) -> String) -> Option<Linke
         rustc.arg("-C").arg(flag);
     }
     let out = rustc
-        .args(["-C", "link-arg=--soname=origin.core", "-o"])
+        .args(["-C", "link-arg=--soname=system.core", "-o"])
         .arg(&image)
         .arg(root.join("runtime/core/src/lib.rs"))
         .output()
@@ -859,11 +859,11 @@ fn really_linked(name: &str, plant: impl FnOnce(&str) -> String) -> Option<Linke
         "rustc failed:\n{}",
         String::from_utf8_lossy(&out.stderr)
     );
-    let listing = onbf_pack::corelib::Listing::parse(&exports.expect("a list of exports"))
+    let listing = vnbf_pack::corelib::Listing::parse(&exports.expect("a list of exports"))
         .expect("the list reads");
-    let described = onbf_pack::corelib::describe(&fs::read(&image).unwrap(), &listing).ok()?;
+    let described = vnbf_pack::corelib::describe(&fs::read(&image).unwrap(), &listing).ok()?;
     let files = described
-        .rust("ORIGIN_CARRIED_PROGRAMS")
+        .rust("INTUENCE_CARRIED_PROGRAMS")
         .expect("a description");
     let carried = dir.join("carried");
     fs::create_dir_all(&carried).unwrap();
@@ -908,7 +908,7 @@ fn the_gate_refuses_a_really_linked_image_with_a_planted_fault() {
     .expect("one `syscall` a stub still: the description takes it");
     let refused = gate_on(&number).expect_err("another call's number");
     assert!(
-        refused.contains("`origin_kernel_handle_close` is not its stub"),
+        refused.contains("`system_kernel_handle_close` is not its stub"),
         "{refused}"
     );
 
@@ -917,7 +917,7 @@ fn the_gate_refuses_a_really_linked_image_with_a_planted_fault() {
         .expect("the description does not read instructions");
     let refused = gate_on(&extension).expect_err("a missing extension");
     assert!(
-        refused.contains("`origin_kernel_handle_duplicate` is not its stub"),
+        refused.contains("`system_kernel_handle_duplicate` is not its stub"),
         "{refused}"
     );
 
@@ -933,7 +933,7 @@ fn the_gate_refuses_a_really_linked_image_with_a_planted_fault() {
     let refused = gate_on(&byte).expect_err("a byte the disassembler cannot decode");
     // The pinned disassembler prints `<unknown>` for it: both rules speak.
     assert!(
-        refused.contains("origin_kernel_handle_close: the disassembler could not decode the bytes")
+        refused.contains("system_kernel_handle_close: the disassembler could not decode the bytes")
             && refused.contains("linked:   <unknown>; mov eax, 0x3; syscall; ret"),
         "{refused}"
     );
@@ -956,7 +956,7 @@ fn the_gate_refuses_a_really_linked_image_with_a_planted_fault() {
 /// The gate's own rule for an enumeration, on the real definition with two enumerations and
 /// two calls added to it: one over a signed narrow integer with a member below zero, one over
 /// an unsigned one. Each is extended as its underlying integer (ADR-0011 Amendment 3, L13, as
-/// decision item 277 words it): the sign for the first, zero for the second. `origin.kernel`
+/// decision item 277 words it): the sign for the first, zero for the second. `system.kernel`
 /// passes no enumeration by register, so without this the rule would be stated and not shown.
 #[test]
 fn the_gate_expects_an_enumeration_extended_as_its_underlying_integer() {

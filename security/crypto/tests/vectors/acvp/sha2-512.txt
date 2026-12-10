@@ -1,10 +1,10 @@
-# NIST ACVP vectors: SHA2-512, revision 1.0, for origin-crypto's known-answer tests.
+# NIST ACVP vectors: SHA2-512, revision 1.0, for intuence-crypto's known-answer tests.
 # Source: https://github.com/usnistgov/ACVP-Server commit 975de31eb83d87039ec88934fdc47d8c312b892d (v1.1.0.43),
 #   gen-val/json-files/SHA2-512-1.0/internalProjection.json
 #   SHA-256 2b514c517a2ef150d240efc52fdb2c4127925f0b4291b5a5b9153515e0ec7478, 2020454 bytes, vsId 0, isSample False.
-# Changed by Origin OS on 2026-11-08: converted from JSON to these lines by
+# Changed by Intuence Operating System on 2026-11-08: converted from JSON to these lines by
 #   security/crypto/tools/convert_kat_vectors.py, keeping only the vectors that apply to
-#   origin-crypto; hex is lower-case and the empty string is `-`. Acknowledgement to NIST
+#   intuence-crypto; hex is lower-case and the empty string is `-`. Acknowledgement to NIST
 #   as the source, and NIST's notice: NOTICE.md beside this file.
 # Host-only test data; never part of the shipping runtime (CLAUDE.md §5).
 #

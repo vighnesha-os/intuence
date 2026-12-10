@@ -98,7 +98,7 @@
 //! **`reclaim_except`** is proved for ranges whose frames were in use, as its documentation asks
 //! of its caller. Over a range with a free frame the invariant would not hold after it: the frame
 //! would be kept and free at once. The kernel's one call names ranges inside the loader's regions,
-//! which no one has taken over yet (`origin_boot_info::check_cit_roots`).
+//! which no one has taken over yet (`intuence_boot_info::check_cit_roots`).
 //!
 //! **The kept ranges and the walks** (TASKS item 245). CBMC cannot tell where a list of a drawn
 //! length ends, so it unrolls the walk over the kept ranges to the bound, for each frame a method
@@ -120,7 +120,7 @@
 use super::{BITS, FRAME, FrameAllocator, FrameError, MAX_KEPT, MAX_RESERVED};
 use crate::boot::summarize;
 use core::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering};
-use origin_boot_info::{MemoryRegion, RegionKind};
+use intuence_boot_info::{MemoryRegion, RegionKind};
 
 /// Bitmap words at most: 128 frames.
 const WORDS: usize = 2;

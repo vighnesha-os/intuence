@@ -7,7 +7,7 @@
 
 use std::fmt::Write as _;
 
-use origin_crypto::Sha256;
+use intuence_crypto::Sha256;
 
 use crate::zip::Entry;
 

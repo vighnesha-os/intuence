@@ -37,7 +37,7 @@ fn planted_in_main(planted: &str) -> Vec<Hit> {
 #[test]
 fn the_real_tree_passes() {
     let (sources, consts, programs) = real();
-    assert!(programs.programs.contains("onbf-pack") && programs.programs.contains("oidl"));
+    assert!(programs.programs.contains("vnbf-pack") && programs.programs.contains("vidl"));
     assert!(programs.programs.contains("xtask") && programs.programs.contains("framekernel"));
     assert_eq!(programs.runs.get("xtask"), Some(&Some("xtask".to_string())));
     for (file, text) in &sources {
@@ -57,14 +57,14 @@ fn the_gate_s_own_controls_are_caught() {
     let pack_line = command_lines(&root, &programs)
         .unwrap()
         .into_iter()
-        .find(|line| line.directory == "developer-tools/onbf-pack");
+        .find(|line| line.directory == "developer-tools/vnbf-pack");
     let sign_manifest =
-        String::from_utf8(read_file(&root.join("developer-tools/onbf-sign/Cargo.toml")).unwrap())
+        String::from_utf8(read_file(&root.join("developer-tools/vnbf-sign/Cargo.toml")).unwrap())
             .unwrap();
     let sign_lib = library_sources(&repo_root())
         .unwrap()
         .into_iter()
-        .find(|(file, _)| file == "developer-tools/onbf-sign/src/lib.rs")
+        .find(|(file, _)| file == "developer-tools/vnbf-sign/src/lib.rs")
         .unwrap()
         .1;
     assert_eq!(
@@ -113,16 +113,16 @@ fn cargo_run_is_caught_however_it_is_spelled() {
     for planted in [
         // What `xtask` ran before T1, in its three shapes.
         r#"fn a() { run_step(cargo().args(["run", "--quiet", "--release", "--package", PACK_PACKAGE, "--", "krn"])); }"#,
-        r#"fn b() { let mut c = cargo(); c.args(["run", "--quiet", "--package", OIDL_PACKAGE, "--"]); }"#,
-        r#"fn c() { let mut c = cargo(); c.arg("run").arg("--package").arg("oidl"); }"#,
+        r#"fn b() { let mut c = cargo(); c.args(["run", "--quiet", "--package", VIDL_PACKAGE, "--"]); }"#,
+        r#"fn c() { let mut c = cargo(); c.arg("run").arg("--package").arg("vidl"); }"#,
         // Cargo's alias, one string with its words, and a raw string.
-        r#"fn d() { cargo().args(["r", "-p", "onbf-pack"]); }"#,
-        r#"fn e() { cargo().args("run --package oidl --".split(' ')); }"#,
+        r#"fn d() { cargo().args(["r", "-p", "vnbf-pack"]); }"#,
+        r#"fn e() { cargo().args("run --package vidl --".split(' ')); }"#,
         r##"fn f() { cargo().arg(r#"run"#); }"##,
         // Through a constant.
-        "const RUN_IT: &str = \"run\";\nfn g() { cargo().arg(RUN_IT).args([\"--package\", \"oidl\"]); }",
+        "const RUN_IT: &str = \"run\";\nfn g() { cargo().arg(RUN_IT).args([\"--package\", \"vidl\"]); }",
         // Inside a vector or a reference.
-        r#"fn h() { cargo().args(&vec!["run", "-p", "oidl"]); }"#,
+        r#"fn h() { cargo().args(&vec!["run", "-p", "vidl"]); }"#,
     ] {
         let hits = planted_in_main(planted);
         assert_eq!(hits.len(), 1, "{planted}: {hits:?}");
@@ -202,10 +202,10 @@ fn what_is_not_cargo_run_passes() {
         r#"fn a(args: &[&str]) -> Result { match args { ["run"] => in_turn("run", run), _ => Ok(()) } }"#,
         r#"fn b() { let _ = ("run", &["ret"]); }"#,
         // Cargo's other subcommands on the host tools, and options that only begin with `r`.
-        r#"fn c() { cargo().args(["test", "--package", PACK_PACKAGE]); cargo().args(["clippy", "--package", "oidl", "--release"]); }"#,
+        r#"fn c() { cargo().args(["test", "--package", PACK_PACKAGE]); cargo().args(["clippy", "--package", "vidl", "--release"]); }"#,
         r#"fn d() { cargo().args(["rustc", "--release"]).arg("-r"); }"#,
         // Text that says `cargo run` for a person to type.
-        r#"fn e() -> String { format!("cargo run --package {OIDL_PACKAGE} -- fingerprint") }"#,
+        r#"fn e() -> String { format!("cargo run --package {VIDL_PACKAGE} -- fingerprint") }"#,
         // A person's own command, given to `exclusive`.
         r#"fn f(program: &str, args: &[String]) { Command::new(program).args(args); }"#,
     ] {
@@ -216,19 +216,19 @@ fn what_is_not_cargo_run_passes() {
 #[test]
 fn a_first_party_program_by_name_or_path_is_caught() {
     for (planted, program) in [
-        (r#"fn a() { Command::new("oidl"); }"#, "oidl"),
+        (r#"fn a() { Command::new("vidl"); }"#, "vidl"),
         (
-            r#"fn b() { Command::new(target_dir().join("release").join("onbf-pack")); }"#,
-            "onbf-pack",
+            r#"fn b() { Command::new(target_dir().join("release").join("vnbf-pack")); }"#,
+            "vnbf-pack",
         ),
         (
             r#"fn c() { Command::new("target/release/xtask"); }"#,
             "xtask",
         ),
-        (r#"fn d() { Command::new(PACK_PACKAGE); }"#, "onbf-pack"),
+        (r#"fn d() { Command::new(PACK_PACKAGE); }"#, "vnbf-pack"),
         (
-            r#"fn e() { std::process::Command::new("../target/debug/oidl"); }"#,
-            "oidl",
+            r#"fn e() { std::process::Command::new("../target/debug/vidl"); }"#,
+            "vidl",
         ),
         (r#"fn f() { Command::new("framekernel"); }"#, "framekernel"),
     ] {
@@ -340,12 +340,12 @@ fn string_constants_are_read_with_their_values() {
     assert!(!consts.contains_key("C") && !consts.contains_key("D"));
 }
 
-/// G2's hits on `onbf-sign`'s real `lib.rs` with `planted` added at its end.
+/// G2's hits on `vnbf-sign`'s real `lib.rs` with `planted` added at its end.
 fn planted_in_library(planted: &str) -> Vec<Hit> {
     let sign_lib = library_sources(&repo_root())
         .unwrap()
         .into_iter()
-        .find(|(file, _)| file == "developer-tools/onbf-sign/src/lib.rs")
+        .find(|(file, _)| file == "developer-tools/vnbf-sign/src/lib.rs")
         .unwrap()
         .1;
     library_hits(&format!("{sign_lib}\n{planted}\n"))
@@ -477,7 +477,7 @@ fn which_files_are_library_source() {
         ("src/tests/sign.rs", false),
         ("src/tests/mod.rs", false),
         ("tests/rustc_kernel.rs", false),
-        ("src/codegen/oidl_rt.rs.in", false),
+        ("src/codegen/vidl_rt.rs.in", false),
     ] {
         assert_eq!(is_library_source(Path::new(path)), library, "{path}");
     }
@@ -527,7 +527,7 @@ fn a_test_only_field_variant_or_arm_hides_nothing_after_it() {
 /// string split on white space or an array of strings, followed alias to alias.
 #[test]
 fn cargo_aliases_are_read_and_followed() {
-    let text = "[alias]\nxtask = \"run --quiet --package xtask --\"\n# pack = \"run\"\nb = \"build\"\nbig = [\n  \"run\",\n  \"--release\", \"-p\", \"onbf-pack\",\n]\nagain = \"xtask boot-test\"\nloop1 = \"loop2\"\nloop2 = \"loop1\"\n\n[target.x]\nrustflags = [\"-C\", \"x\"]\n";
+    let text = "[alias]\nxtask = \"run --quiet --package xtask --\"\n# pack = \"run\"\nb = \"build\"\nbig = [\n  \"run\",\n  \"--release\", \"-p\", \"vnbf-pack\",\n]\nagain = \"xtask boot-test\"\nloop1 = \"loop2\"\nloop2 = \"loop1\"\n\n[target.x]\nrustflags = [\"-C\", \"x\"]\n";
     let aliases = aliases_in(text);
     assert_eq!(
         aliases.get("xtask"),
@@ -543,7 +543,7 @@ fn cargo_aliases_are_read_and_followed() {
     assert!(!aliases.contains_key("pack") && !aliases.contains_key("rustflags"));
     let runs = run_aliases(&aliases);
     assert_eq!(runs.get("xtask"), Some(&Some("xtask".to_string())));
-    assert_eq!(runs.get("big"), Some(&Some("onbf-pack".to_string())));
+    assert_eq!(runs.get("big"), Some(&Some("vnbf-pack".to_string())));
     assert_eq!(
         runs.get("again"),
         Some(&Some("xtask".to_string())),
@@ -553,10 +553,10 @@ fn cargo_aliases_are_read_and_followed() {
         !runs.contains_key("b") && !runs.contains_key("loop1"),
         "{runs:?}"
     );
-    let dotted = aliases_in("alias.pack = \"run --package=onbf-pack --\"\n");
+    let dotted = aliases_in("alias.pack = \"run --package=vnbf-pack --\"\n");
     assert_eq!(
         run_aliases(&dotted).get("pack"),
-        Some(&Some("onbf-pack".to_string()))
+        Some(&Some("vnbf-pack".to_string()))
     );
 }
 
@@ -577,7 +577,7 @@ fn cargo_s_aliases_are_cargo_run() {
         ),
         (r#"fn d() { cargo().args(["xtask boot-test"]); }"#, true),
         (
-            r#"fn e() { cargo().env("CARGO_ALIAS_PACK", "run --package onbf-pack --").arg("pack"); }"#,
+            r#"fn e() { cargo().env("CARGO_ALIAS_PACK", "run --package vnbf-pack --").arg("pack"); }"#,
             true,
         ),
         // `xtask` as a package's name, the value of an option.
@@ -623,7 +623,7 @@ fn cargo_s_aliases_are_cargo_run() {
         ),
         // An alias defined in the argument list itself (finding N2).
         (
-            r#"fn n() { cargo().args(["--config", "alias.pack=\"run -p onbf-pack\"", "pack", "krn"]); }"#,
+            r#"fn n() { cargo().args(["--config", "alias.pack=\"run -p vnbf-pack\"", "pack", "krn"]); }"#,
             true,
         ),
         (
@@ -644,7 +644,7 @@ fn cargo_s_aliases_are_cargo_run() {
     // An alias that runs another package is refused even in a listed function.
     known
         .runs
-        .insert("pack".into(), Some("onbf-pack".to_string()));
+        .insert("pack".into(), Some("vnbf-pack".to_string()));
     let hits = program_hits(
         "src/turns.rs",
         &format!(r#"fn {LOCK_TEST}() {{ cargo().args(["pack", "krn"]); }}"#),
@@ -653,7 +653,7 @@ fn cargo_s_aliases_are_cargo_run() {
     );
     assert_eq!(hits.len(), 1, "{hits:?}");
     assert!(
-        hits[0].what.contains("`cargo run` of `onbf-pack`"),
+        hits[0].what.contains("`cargo run` of `vnbf-pack`"),
         "{hits:?}"
     );
 }
@@ -662,20 +662,20 @@ fn cargo_s_aliases_are_cargo_run() {
 /// development dependencies are not among them.
 #[test]
 fn a_library_s_dependencies_are_read_from_every_table_that_reaches_it() {
-    let manifest = "[package]\nname = \"x\"\n\n[dependencies]\norigin-crypto.workspace = true\nonbf-format = { path = \"../f\" }\n\"quoted\" = \"1\"\n\n[build-dependencies]\nbuilder = \"1\"\n\n[target.'cfg(unix)'.dependencies]\nunix-only = \"1\"\n\n[target.x86_64-apple-darwin.build-dependencies]\nmac-build = \"1\"\n\n[dependencies.tabled]\npath = \"../t\"\n\n[dev-dependencies]\ntest-only = \"1\"\n\n[target.'cfg(unix)'.dev-dependencies]\nunix-test = \"1\"\n\n[lints]\nworkspace = true\n";
+    let manifest = "[package]\nname = \"x\"\n\n[dependencies]\nintuence-crypto.workspace = true\nvnbf-format = { path = \"../f\" }\n\"quoted\" = \"1\"\n\n[build-dependencies]\nbuilder = \"1\"\n\n[target.'cfg(unix)'.dependencies]\nunix-only = \"1\"\n\n[target.x86_64-apple-darwin.build-dependencies]\nmac-build = \"1\"\n\n[dependencies.tabled]\npath = \"../t\"\n\n[dev-dependencies]\ntest-only = \"1\"\n\n[target.'cfg(unix)'.dev-dependencies]\nunix-test = \"1\"\n\n[lints]\nworkspace = true\n";
     let found: Vec<String> = library_dependencies(manifest).into_iter().collect();
-    assert_eq!(
-        found,
-        [
-            "builder",
-            "mac-build",
-            "onbf-format",
-            "origin-crypto",
-            "quoted",
-            "tabled",
-            "unix-only"
-        ]
-    );
+    let mut want = [
+        "builder",
+        "mac-build",
+        "vnbf-format",
+        "intuence-crypto",
+        "quoted",
+        "tabled",
+        "unix-only",
+    ];
+    // Sorted here, so the order rests on no crate's name (the rename's rehearsal, TASKS item 263).
+    want.sort_unstable();
+    assert_eq!(found, want);
     assert_eq!(
         library_dependencies("dependencies.top = { path = \"../t\" }\n[package]\nname = \"x\"\n"),
         BTreeSet::from(["top".to_string()])
@@ -696,7 +696,7 @@ fn a_library_depends_only_on_the_crates_the_gate_lists() {
             "{library}"
         );
         for planted in [
-            "[dependencies]\nonbf-pack = { path = \"../onbf-pack\" }\n",
+            "[dependencies]\nvnbf-pack = { path = \"../vnbf-pack\" }\n",
             "[build-dependencies]\nhelper = { path = \"../helper\" }\n",
             "[target.'cfg(unix)'.dependencies]\nhelper = \"1\"\n",
         ] {
@@ -715,7 +715,7 @@ fn a_command_line_names_no_crate_but_its_library_and_std() {
     let directories: Vec<&str> = lines.iter().map(|line| line.directory).collect();
     assert_eq!(
         directories,
-        ["developer-tools/onbf-pack", "developer-tools/oidl"]
+        ["developer-tools/vnbf-pack", "developer-tools/vidl"]
     );
     for line in &lines {
         assert_eq!(
@@ -725,14 +725,14 @@ fn a_command_line_names_no_crate_but_its_library_and_std() {
             line.directory
         );
         for (planted, crate_named) in [
-            ("fn a() { let _ = onbf_verify::key_id; }", "onbf_verify"),
-            ("use origin_crypto::Sha256;", "origin_crypto"),
-            ("extern crate onbf_format;", "onbf_format"),
+            ("fn a() { let _ = vnbf_verify::key_id; }", "vnbf_verify"),
+            ("use intuence_crypto::Sha256;", "intuence_crypto"),
+            ("extern crate vnbf_format;", "vnbf_format"),
             (
                 "extern crate somewhere_else as elsewhere;",
                 "somewhere_else",
             ),
-            ("fn b() { let _ = ::onbf_sign::wipe; }", "onbf_sign"),
+            ("fn b() { let _ = ::vnbf_sign::wipe; }", "vnbf_sign"),
             ("fn c() { let _ = xtask::run; }", "xtask"),
         ] {
             let hits = command_line_hits(

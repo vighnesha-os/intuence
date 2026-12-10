@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Date | 2026-11-21 |
-| For | TASKS item 97 (plan P6): `origin_frame::topology` (shared caches), `origin_frame::domains`, `origin_frame::capacity`, `origin_frame::acpi::pptt_caches`, `framekernel::numa::node_order`, `prove_domains`, the SMT and two-package machines in `cargo xtask` |
+| For | TASKS item 97 (plan P6): `intuence_frame::topology` (shared caches), `intuence_frame::domains`, `intuence_frame::capacity`, `intuence_frame::acpi::pptt_caches`, `framekernel::numa::node_order`, `prove_domains`, the SMT and two-package machines in `cargo xtask` |
 | Requires | CLAUDE.md §3, §16, §17, §24, §27, §74; ADR-0020 S8, S9, S23 |
 | Method | The M3 research ledger (`2026-11-20-m3-scheduling.md`, §1, §2.2 to §2.8) already reads these documents. Each section the code rests on was read again on 2026-11-21 at the same revision: Intel's and AMD's manuals by `curl` into `pypdf` in memory, with nothing saved and each SHA-256 compared with the ledger's; ACPI 6.6 from the owner's local PDF with macOS PDFKit (SHA-256 checked). Facts are paraphrased with section and page. No operating system's source and no QEMU source was read (§3): QEMU's behaviour was measured through its own QMP interface with guests paused (`-S`), never from its code. No network was used between 00:00 and 00:30 UTC (a rented-server run) |
 

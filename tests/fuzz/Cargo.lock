@@ -36,18 +36,18 @@ checksum = "1c66915cc5391097de7a2b0b972e8505aa33c0df401fd3a6811dbdb32881ba48"
 name = "framekernel"
 version = "0.0.0"
 dependencies = [
- "onbf-merkle",
- "origin-abi",
- "origin-acpi-tables",
- "origin-aml",
- "origin-boot-info",
- "origin-directory",
- "origin-frame",
- "origin-paging",
- "origin-rendering",
- "origin-spcr",
- "origin-syscalls",
- "origin-version",
+ "intuence-abi",
+ "intuence-acpi-tables",
+ "intuence-aml",
+ "intuence-boot-info",
+ "intuence-directory",
+ "intuence-frame",
+ "intuence-paging",
+ "intuence-rendering",
+ "intuence-spcr",
+ "intuence-syscalls",
+ "intuence-version",
+ "vnbf-merkle",
 ]
 
 [[package]]
@@ -60,6 +60,127 @@ dependencies = [
  "libc",
  "r-efi",
 ]
+
+[[package]]
+name = "intuence-abi"
+version = "0.0.0"
+dependencies = [
+ "intuence-version",
+]
+
+[[package]]
+name = "intuence-acpi-tables"
+version = "0.0.0"
+
+[[package]]
+name = "intuence-aml"
+version = "0.0.0"
+dependencies = [
+ "intuence-acpi-tables",
+]
+
+[[package]]
+name = "intuence-boot-info"
+version = "0.0.0"
+dependencies = [
+ "intuence-spcr",
+ "intuence-version",
+]
+
+[[package]]
+name = "intuence-boot-uefi"
+version = "0.0.0"
+dependencies = [
+ "intuence-acpi-tables",
+ "intuence-boot-info",
+ "intuence-crypto",
+ "intuence-paging",
+ "intuence-random",
+ "intuence-spcr",
+ "intuence-version",
+ "vnbf-format",
+ "vnbf-merkle",
+ "vnbf-verify",
+]
+
+[[package]]
+name = "intuence-crypto"
+version = "0.0.0"
+
+[[package]]
+name = "intuence-directory"
+version = "0.0.0"
+
+[[package]]
+name = "intuence-frame"
+version = "0.0.0"
+dependencies = [
+ "intuence-abi",
+ "intuence-acpi-tables",
+ "intuence-boot-info",
+ "intuence-paging",
+ "intuence-random",
+ "intuence-sync",
+]
+
+[[package]]
+name = "intuence-fuzz"
+version = "0.0.0"
+dependencies = [
+ "intuence-fuzz-harness",
+ "libfuzzer-sys",
+]
+
+[[package]]
+name = "intuence-fuzz-harness"
+version = "0.0.0"
+dependencies = [
+ "arbitrary",
+ "framekernel",
+ "intuence-acpi-tables",
+ "intuence-aml",
+ "intuence-boot-info",
+ "intuence-boot-uefi",
+ "intuence-crypto",
+ "intuence-spcr",
+ "vnbf-format",
+ "vnbf-merkle",
+ "vnbf-verify",
+]
+
+[[package]]
+name = "intuence-paging"
+version = "0.0.0"
+dependencies = [
+ "intuence-boot-info",
+]
+
+[[package]]
+name = "intuence-random"
+version = "0.0.0"
+dependencies = [
+ "intuence-crypto",
+]
+
+[[package]]
+name = "intuence-rendering"
+version = "0.0.0"
+
+[[package]]
+name = "intuence-spcr"
+version = "0.0.0"
+
+[[package]]
+name = "intuence-sync"
+version = "0.0.0"
+
+[[package]]
+name = "intuence-syscalls"
+version = "0.0.0"
+
+[[package]]
+name = "intuence-version"
+version = "0.0.0"
 
 [[package]]
 name = "jobserver"
@@ -88,149 +209,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "onbf-format"
-version = "0.0.0"
-dependencies = [
- "origin-version",
-]
-
-[[package]]
-name = "onbf-merkle"
-version = "0.0.0"
-dependencies = [
- "origin-crypto",
-]
-
-[[package]]
-name = "onbf-verify"
-version = "0.0.0"
-dependencies = [
- "onbf-format",
- "origin-crypto",
-]
-
-[[package]]
-name = "origin-abi"
-version = "0.0.0"
-dependencies = [
- "origin-version",
-]
-
-[[package]]
-name = "origin-acpi-tables"
-version = "0.0.0"
-
-[[package]]
-name = "origin-aml"
-version = "0.0.0"
-dependencies = [
- "origin-acpi-tables",
-]
-
-[[package]]
-name = "origin-boot-info"
-version = "0.0.0"
-dependencies = [
- "origin-spcr",
- "origin-version",
-]
-
-[[package]]
-name = "origin-boot-uefi"
-version = "0.0.0"
-dependencies = [
- "onbf-format",
- "onbf-merkle",
- "onbf-verify",
- "origin-acpi-tables",
- "origin-boot-info",
- "origin-crypto",
- "origin-paging",
- "origin-random",
- "origin-spcr",
- "origin-version",
-]
-
-[[package]]
-name = "origin-crypto"
-version = "0.0.0"
-
-[[package]]
-name = "origin-directory"
-version = "0.0.0"
-
-[[package]]
-name = "origin-frame"
-version = "0.0.0"
-dependencies = [
- "origin-abi",
- "origin-acpi-tables",
- "origin-boot-info",
- "origin-paging",
- "origin-random",
- "origin-sync",
-]
-
-[[package]]
-name = "origin-fuzz"
-version = "0.0.0"
-dependencies = [
- "libfuzzer-sys",
- "origin-fuzz-harness",
-]
-
-[[package]]
-name = "origin-fuzz-harness"
-version = "0.0.0"
-dependencies = [
- "arbitrary",
- "framekernel",
- "onbf-format",
- "onbf-merkle",
- "onbf-verify",
- "origin-acpi-tables",
- "origin-aml",
- "origin-boot-info",
- "origin-boot-uefi",
- "origin-crypto",
- "origin-spcr",
-]
-
-[[package]]
-name = "origin-paging"
-version = "0.0.0"
-dependencies = [
- "origin-boot-info",
-]
-
-[[package]]
-name = "origin-random"
-version = "0.0.0"
-dependencies = [
- "origin-crypto",
-]
-
-[[package]]
-name = "origin-rendering"
-version = "0.0.0"
-
-[[package]]
-name = "origin-spcr"
-version = "0.0.0"
-
-[[package]]
-name = "origin-sync"
-version = "0.0.0"
-
-[[package]]
-name = "origin-syscalls"
-version = "0.0.0"
-
-[[package]]
-name = "origin-version"
-version = "0.0.0"
-
-[[package]]
 name = "r-efi"
 version = "6.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -241,3 +219,25 @@ name = "shlex"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
+
+[[package]]
+name = "vnbf-format"
+version = "0.0.0"
+dependencies = [
+ "intuence-version",
+]
+
+[[package]]
+name = "vnbf-merkle"
+version = "0.0.0"
+dependencies = [
+ "intuence-crypto",
+]
+
+[[package]]
+name = "vnbf-verify"
+version = "0.0.0"
+dependencies = [
+ "intuence-crypto",
+ "vnbf-format",
+]

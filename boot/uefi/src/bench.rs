@@ -27,25 +27,25 @@
 //!   B5), and if the machine still runs, the FADT's reset register ([`find_reset`]). A reset
 //!   shows on the rented console as a new firmware start, which needs no UART.
 //!
-//! This module exists only under `cfg(origin_bench)`, and in the host tests; no image a normal
+//! This module exists only under `cfg(intuence_bench)`, and in the host tests; no image a normal
 //! build makes holds it (`cargo xtask check`, F1 and F2).
 
 use core::fmt;
 
-use origin_acpi_tables::ErrorKind;
-use origin_acpi_tables::fadt::Fadt;
-use origin_acpi_tables::gas::AddressSpace;
-use origin_acpi_tables::header::HEADER_LEN;
-use origin_boot_info::{MemoryRegion, RegionKind};
+use intuence_acpi_tables::ErrorKind;
+use intuence_acpi_tables::fadt::Fadt;
+use intuence_acpi_tables::gas::AddressSpace;
+use intuence_acpi_tables::header::HEADER_LEN;
+use intuence_boot_info::{MemoryRegion, RegionKind};
 
 use crate::spcr::{self, Missing};
 use crate::uart::{ExitCalls, POLLS, Port};
 
 /// How every line the bench loader adds begins: the text F2 looks for in images.
-pub const PREFIX: &str = "origin-boot: bench build: ";
+pub const PREFIX: &str = "intuence-boot: bench build: ";
 
 /// The file on the loader's volume that asks for stale map keys, in QEMU scenarios only.
-pub const STALE_KEY_PATH: &str = "\\EFI\\ORIGIN\\BENCH-STALE-KEY";
+pub const STALE_KEY_PATH: &str = "\\EFI\\INTUENCE\\BENCH-STALE-KEY";
 
 /// Which model-specific registers the state line may read. Intel's SDM Volume 4 (Table 2-2) and
 /// AMD's APM Volume 2 (§7.8.3, §18.12) tie them to the same bits, so the decision does not depend
@@ -181,7 +181,7 @@ pub const fn key_for(call: u8, stale: u8, key: usize) -> usize {
 /// The file on the loader's volume that says what the bench loader does once `ExitBootServices`
 /// has returned, in QEMU scenarios only (TASKS item 116). A rented machine's volume never holds
 /// it: the rental tool refuses an ESP that does, so a rental takes [`After::Reset`].
-pub const AFTER_PATH: &str = "\\EFI\\ORIGIN\\BENCH-AFTER";
+pub const AFTER_PATH: &str = "\\EFI\\INTUENCE\\BENCH-AFTER";
 
 /// What the bench loader does once `ExitBootServices` has returned, either way (TASKS item 116).
 /// Every mode writes the lines before the call and [`AfterCall`] after it.
@@ -415,7 +415,7 @@ impl fmt::Display for UnderFirmware {
 /// The line written straight to the UART before `ExitBootServices`, while the firmware still
 /// owns it.
 pub const BEFORE_CALL: &str =
-    "origin-boot: bench build: this line went straight to the UART, before ExitBootServices";
+    "intuence-boot: bench build: this line went straight to the UART, before ExitBootServices";
 /// Written straight to the UART just before the first call and before the retry, each on a line
 /// of its own: the memory map was read and the call is being made. Port writes leave memory, and
 /// so the map key, as they were.
@@ -489,7 +489,7 @@ pub enum NoReset {
     TooLong(u32),
     /// The FADT's bytes, from this address, are not in memory the firmware's map describes.
     Unreadable(u64),
-    /// The shared parser refuses the FADT (`origin_acpi_tables::fadt`, the kernel's).
+    /// The shared parser refuses the FADT (`intuence_acpi_tables::fadt`, the kernel's).
     Table(ErrorKind),
     /// The FADT's flags say there is no reset register (`RESET_REG_SUP` clear), or the table
     /// ends before it.
@@ -539,15 +539,15 @@ pub const fn bisect_register(
 
 /// The bisection mode's first line, after the banner (ADR-0002 Amendment 6; ruling Q8 of TASKS
 /// item 131). The rental tool tells a bisection-mode image by its text, `bench build: bisect`.
-pub const BISECT_LINE: &str = "origin-boot: bench build: bisect: the bisection mode (ADR-0002 Amendment 6): the full bench loader's work before the call, with the kernel stack and the boot info allocated as EfiLoaderData, not Origin's OS-defined types; the call through the loader's copy of the boot services table; a triple-fault control; after a successful call, a triple fault and nothing before it; no 0xCF9 write";
+pub const BISECT_LINE: &str = "intuence-boot: bench build: bisect: the bisection mode (ADR-0002 Amendment 6): the full bench loader's work before the call, with the kernel stack and the boot info allocated as EfiLoaderData, not the system's OS-defined types; the call through the loader's copy of the boot services table; a triple-fault control; after a successful call, a triple fault and nothing before it; no 0xCF9 write";
 
 /// The bisection mode's line about `BENCH-AFTER`, which it reads as the full loader does and
 /// whose value it ignores (ruling Q3 of TASKS item 131).
-pub const BISECT_AFTER_IGNORED: &str = "origin-boot: bench build: bisect: BENCH-AFTER's value is ignored: this mode never enters the kernel, and after a successful call it triple-faults";
+pub const BISECT_AFTER_IGNORED: &str = "intuence-boot: bench build: bisect: BENCH-AFTER's value is ignored: this mode never enters the kernel, and after a successful call it triple-faults";
 
 /// The bisection mode's last line through the firmware's console, in place of the full loader's
 /// "exiting boot services; entering the Framekernel".
-pub const BISECT_LAST_LINE: &str = "origin-boot: bench build: bisect: ExitBootServices next, through the loader's copy of the boot services table";
+pub const BISECT_LAST_LINE: &str = "intuence-boot: bench build: bisect: ExitBootServices next, through the loader's copy of the boot services table";
 
 /// What the bisection mode counted in the last memory map it translated before its last line
 /// (ADR-0002 Amendment 6, step 2; rulings Q6 and Q7 of TASKS item 131): the descriptors of an
@@ -557,7 +557,7 @@ pub struct OsTypesLine(pub Option<crate::memmap::OsTypes>);
 
 impl fmt::Display for OsTypesLine {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("origin-boot: bench build: bisect: ")?;
+        f.write_str("intuence-boot: bench build: bisect: ")?;
         match self.0 {
             None => f.write_str(
                 "the memory map the page tables were built from was not read, so its types were not counted; this run does not show that the map holds no OS-defined type",
@@ -573,7 +573,7 @@ impl fmt::Display for OsTypesLine {
             ),
             Some(t) => write!(
                 f,
-                "the memory map the page tables were built from holds {} region(s) of an OS-defined type (0x80000000 and above), the first {:#010x}, in {} descriptors: this run does not answer whether the call returns without Origin's OS-defined types",
+                "the memory map the page tables were built from holds {} region(s) of an OS-defined type (0x80000000 and above), the first {:#010x}, in {} descriptors: this run does not answer whether the call returns without the system's OS-defined types",
                 t.count, t.first, t.descriptors
             ),
         }
@@ -583,22 +583,22 @@ impl fmt::Display for OsTypesLine {
 /// The line the kernel-entry bench loader writes first, after the banner (TASKS item 133; ADR-0002
 /// Amendment 7). The rental tool and the records tell a kernel-entry image by its text,
 /// `bench build: kernel`.
-pub const KERNEL_LINE: &str = "origin-boot: bench build: kernel: the kernel-entry mode (TASKS item 133, ADR-0002 Amendment 7): the full bench loader's work before the call, with the boot info and the kernel stack as EfiLoaderData; no FCH decision, no control and no reset; after a successful call, the bench kernel with its breadcrumbs";
+pub const KERNEL_LINE: &str = "intuence-boot: bench build: kernel: the kernel-entry mode (TASKS item 133, ADR-0002 Amendment 7): the full bench loader's work before the call, with the boot info and the kernel stack as EfiLoaderData; no FCH decision, no control and no reset; after a successful call, the bench kernel with its breadcrumbs";
 
 /// The kernel-entry mode's line when `BENCH-AFTER` is there: it reads and ignores it. It writes
 /// this, or [`KERNEL_NO_AFTER`], in place of the full mode's line, which would say the kernel is
 /// not entered (TASKS item 133's review, R133-4).
-pub const KERNEL_AFTER_IGNORED: &str = "origin-boot: bench build: kernel: BENCH-AFTER's value is ignored: this mode enters the kernel after a successful call, and halts after two failed calls";
+pub const KERNEL_AFTER_IGNORED: &str = "intuence-boot: bench build: kernel: BENCH-AFTER's value is ignored: this mode enters the kernel after a successful call, and halts after two failed calls";
 
 /// The kernel-entry mode's line when no `BENCH-AFTER` is there, as on a rented board.
-pub const KERNEL_NO_AFTER: &str = "origin-boot: bench build: kernel: no BENCH-AFTER; this mode enters the kernel after a successful call, and halts after two failed calls";
+pub const KERNEL_NO_AFTER: &str = "intuence-boot: bench build: kernel: no BENCH-AFTER; this mode enters the kernel after a successful call, and halts after two failed calls";
 
 /// The kernel-entry mode's line after the FCH's: no control, and no reset after the call.
-pub const KERNEL_FCH_LINE: &str = "origin-boot: bench build: kernel: the FCH's record decides nothing in this mode: no control, and no reset after the call";
+pub const KERNEL_FCH_LINE: &str = "intuence-boot: bench build: kernel: the FCH's record decides nothing in this mode: no control, and no reset after the call";
 
 /// The line the minimal-mode loader writes first, after the banner (ADR-0002 Amendment 5). The
 /// rental tool and the records tell a minimal-mode image by its text, `bench build: minimal`.
-pub const MINIMAL_LINE: &str = "origin-boot: bench build: minimal: the minimal-program mode (ADR-0002 Amendment 5): no kernel read, no verification, no generator, no allocation, no page tables, no framebuffer search, no copy of the boot services table; after a successful call, a triple fault, whatever the shutdown bits say (decision item 349)";
+pub const MINIMAL_LINE: &str = "intuence-boot: bench build: minimal: the minimal-program mode (ADR-0002 Amendment 5): no kernel read, no verification, no generator, no allocation, no page tables, no framebuffer search, no copy of the boot services table; after a successful call, a triple fault, whatever the shutdown bits say (decision item 349)";
 
 /// The time-stamp counter's ticks a millisecond the minimal mode takes for its waits, since it
 /// calls no `Stall` to count them (ADR-0002 Amendment 5, "no `Stall`"): [`ASSUMED_TICKS_PER_MS`],
@@ -1042,7 +1042,7 @@ impl fmt::Display for Fallback {
 
 /// The last line, when the FADT's register did not reset the machine either.
 pub const NOT_RESET: &str =
-    "origin-boot: bench build: the FADT's reset register did not reset the machine: halting";
+    "intuence-boot: bench build: the FADT's reset register did not reset the machine: halting";
 
 #[cfg(test)]
 mod tests {
@@ -1198,14 +1198,14 @@ mod tests {
         calls.record(Status::SUCCESS);
         assert_eq!(
             Exited { calls, stale: 0 }.to_string(),
-            "origin-boot: bench build: boot services exited on the first call"
+            "intuence-boot: bench build: boot services exited on the first call"
         );
         let mut calls = ExitCalls::default();
         calls.record(Status::INVALID_PARAMETER);
         calls.record(Status::SUCCESS);
         assert_eq!(
             Exited { calls, stale: 1 }.to_string(),
-            "origin-boot: bench build: boot services exited on the retry; the first call returned EFI_INVALID_PARAMETER [the first call was given a stale key: BENCH-STALE-KEY]"
+            "intuence-boot: bench build: boot services exited on the retry; the first call returned EFI_INVALID_PARAMETER [the first call was given a stale key: BENCH-STALE-KEY]"
         );
     }
 
@@ -1401,7 +1401,7 @@ mod tests {
                 state: Some(state)
             }
             .to_string(),
-            "origin-boot: bench build: the UART at I/O port 0x2f8 under the firmware: IER 0x00, LCR 0x03, MCR 0x0b, LSR 0x60, MSR 0xb0, scratch 0x00, divisor 0x0001"
+            "intuence-boot: bench build: the UART at I/O port 0x2f8 under the firmware: IER 0x00, LCR 0x03, MCR 0x0b, LSR 0x60, MSR 0xb0, scratch 0x00, divisor 0x0001"
         );
         assert_eq!(
             UnderFirmware {
@@ -1409,7 +1409,7 @@ mod tests {
                 state: None
             }
             .to_string(),
-            "origin-boot: bench build: the SPCR names no UART in I/O space: no register is read, and no line goes straight to a UART"
+            "intuence-boot: bench build: the SPCR names no UART in I/O space: no register is read, and no line goes straight to a UART"
         );
         let mut calls = ExitCalls::default();
         calls.record(Status::SUCCESS);
@@ -1420,7 +1420,7 @@ mod tests {
                 wrote_back: true
             }
             .to_string(),
-            "origin-boot: bench build: after ExitBootServices (first call EFI_SUCCESS) the UART read IER 0x00, LCR 0x03, MCR 0x0b, LSR 0x60, MSR 0xb0, scratch 0x00, divisor 0x0001; the firmware's values are written back"
+            "intuence-boot: bench build: after ExitBootServices (first call EFI_SUCCESS) the UART read IER 0x00, LCR 0x03, MCR 0x0b, LSR 0x60, MSR 0xb0, scratch 0x00, divisor 0x0001; the firmware's values are written back"
         );
         // Both calls failed: the line says so, since the halting line before it may be unreadable.
         let mut calls = ExitCalls::default();
@@ -1478,7 +1478,7 @@ mod tests {
         };
         assert_eq!(
             plan.to_string(),
-            "origin-boot: bench build: ResetSystem is at 0x7f001000; the time-stamp counter counted, over the firmware's Stall, 3800000 ticks a millisecond"
+            "intuence-boot: bench build: ResetSystem is at 0x7f001000; the time-stamp counter counted, over the firmware's Stall, 3800000 ticks a millisecond"
         );
     }
 
@@ -1496,7 +1496,7 @@ mod tests {
     fn rsdp(xsdt: u64) -> Vec<u8> {
         let mut r = vec![0u8; 36];
         r[..8].copy_from_slice(b"RSD PTR ");
-        r[9..15].copy_from_slice(b"ORIGIN");
+        r[9..15].copy_from_slice(b"TSTOEM");
         r[15] = 2;
         r[20..24].copy_from_slice(&36u32.to_le_bytes());
         r[24..32].copy_from_slice(&xsdt.to_le_bytes());
@@ -1511,7 +1511,7 @@ mod tests {
         let mut t = vec![0u8; 36];
         t[..4].copy_from_slice(b"XSDT");
         t[8] = 1;
-        t[10..16].copy_from_slice(b"ORIGIN");
+        t[10..16].copy_from_slice(b"TSTOEM");
         t.extend(entries.iter().flat_map(|e| e.to_le_bytes()));
         let len = t.len() as u32;
         t[4..8].copy_from_slice(&len.to_le_bytes());
@@ -1532,7 +1532,7 @@ mod tests {
         t[..4].copy_from_slice(b"FACP");
         t[4..8].copy_from_slice(&276u32.to_le_bytes());
         t[8] = 6;
-        t[10..16].copy_from_slice(b"ORIGIN");
+        t[10..16].copy_from_slice(b"TSTOEM");
         t[40..44].copy_from_slice(&0x7FF0_0000u32.to_le_bytes());
         t[112..116].copy_from_slice(&flags.to_le_bytes());
         t[116..128].copy_from_slice(&reset);
@@ -1589,7 +1589,7 @@ mod tests {
         );
         assert_eq!(
             ResetLine(board).to_string(),
-            "origin-boot: bench build: the FADT's reset register: write 0xbe to I/O port 0xb2"
+            "intuence-boot: bench build: the FADT's reset register: write 0xbe to I/O port 0xb2"
         );
         // Memory-mapped I/O the map describes.
         assert_eq!(
@@ -1666,7 +1666,7 @@ mod tests {
         assert_eq!(none, Err(NoReset::Missing(Missing::NotListed)));
         assert_eq!(
             ResetLine(none).to_string(),
-            "origin-boot: bench build: the FADT gives no usable reset register: the XSDT lists no FADT"
+            "intuence-boot: bench build: the FADT gives no usable reset register: the XSDT lists no FADT"
         );
         assert_eq!(
             find_reset(0, &mut read, |_| false),
@@ -1701,11 +1701,11 @@ mod tests {
         };
         assert_eq!(
             soon(true, true).to_string(),
-            "origin-boot: bench build: a cold reset through the firmware's ResetSystem in 5 s, and the FADT's reset register 2 s later if the machine still runs"
+            "intuence-boot: bench build: a cold reset through the firmware's ResetSystem in 5 s, and the FADT's reset register 2 s later if the machine still runs"
         );
         assert_eq!(
             soon(false, true).to_string(),
-            "origin-boot: bench build: a reset through the FADT's reset register in 7 s: ResetSystem is not called"
+            "intuence-boot: bench build: a reset through the FADT's reset register in 7 s: ResetSystem is not called"
         );
         assert!(soon(true, false).to_string().contains("a halt 2 s later"));
         assert!(
@@ -1723,7 +1723,7 @@ mod tests {
                 register
             }
             .to_string(),
-            "origin-boot: bench build: ResetSystem was not called (BENCH-AFTER fadt): writing 0x6 to I/O port 0xcf9, the FADT's reset register"
+            "intuence-boot: bench build: ResetSystem was not called (BENCH-AFTER fadt): writing 0x6 to I/O port 0xcf9, the FADT's reset register"
         );
         assert_eq!(
             Fallback {
@@ -1731,7 +1731,7 @@ mod tests {
                 register: Err(NoReset::NotSupported)
             }
             .to_string(),
-            "origin-boot: bench build: ResetSystem returned, and the FADT gives no usable reset register (the FADT's flags give no reset register (RESET_REG_SUP clear)): halting"
+            "intuence-boot: bench build: ResetSystem returned, and the FADT gives no usable reset register (the FADT's flags give no reset register (RESET_REG_SUP clear)): halting"
         );
     }
 
@@ -1756,7 +1756,7 @@ mod tests {
         .to_string();
         assert_eq!(
             line,
-            "origin-boot: bench build: ResetSystem was not called (BENCH-FCH's noreset), and the FADT gives no usable reset register (RESET_REG is I/O port 0xcf9, which the bisection mode never writes (ADR-0002 Amendment 6)): halting"
+            "intuence-boot: bench build: ResetSystem was not called (BENCH-FCH's noreset), and the FADT gives no usable reset register (RESET_REG is I/O port 0xcf9, which the bisection mode never writes (ADR-0002 Amendment 6)): halting"
         );
         assert!(After::SwitchNoReset.skips_reset_system() && !After::SwitchNoReset.enters_kernel());
         // R131-1: each mode that skips `ResetSystem` names itself in the fallback's line, and every
@@ -1783,7 +1783,7 @@ mod tests {
         };
         assert_eq!(
             OsTypesLine(Some(none)).to_string(),
-            "origin-boot: bench build: bisect: the memory map the page tables were built from holds no region of an OS-defined type (0x80000000 and above), in 61 descriptors"
+            "intuence-boot: bench build: bisect: the memory map the page tables were built from holds no region of an OS-defined type (0x80000000 and above), in 61 descriptors"
         );
         let some = crate::memmap::OsTypes {
             descriptors: 61,
@@ -1793,7 +1793,7 @@ mod tests {
         // Ruling Q7 of TASKS item 131: a count above zero is printed, and voids the second
         // question's answer for that run.
         assert!(OsTypesLine(Some(some)).to_string().ends_with(
-            "holds 2 region(s) of an OS-defined type (0x80000000 and above), the first 0x80000003, in 61 descriptors: this run does not answer whether the call returns without Origin's OS-defined types"
+            "holds 2 region(s) of an OS-defined type (0x80000000 and above), the first 0x80000003, in 61 descriptors: this run does not answer whether the call returns without the system's OS-defined types"
         ));
         assert!(OsTypesLine(None).to_string().contains("was not read"));
         let empty = crate::memmap::OsTypes::default();
@@ -1868,7 +1868,7 @@ mod tests {
         };
         assert_eq!(
             same.to_string(),
-            "origin-boot: bench build: the boot services table (ADR-0002 Amendment 4's addition): the system table names it at 0x9f000000; the same as the loader's copy, byte for byte over its 192 bytes; ExitBootServices live 0x9e001234, copy 0x9e001234; header CRC32 live 0xdeadbeef, copy 0xdeadbeef"
+            "intuence-boot: bench build: the boot services table (ADR-0002 Amendment 4's addition): the system table names it at 0x9f000000; the same as the loader's copy, byte for byte over its 192 bytes; ExitBootServices live 0x9e001234, copy 0x9e001234; header CRC32 live 0xdeadbeef, copy 0xdeadbeef"
         );
         let moved = TableLine {
             live_at: 0x9F10_0000,
@@ -1897,7 +1897,7 @@ mod tests {
         let mut t = vec![0u8; 36];
         t[..4].copy_from_slice(signature);
         t[8] = 1;
-        t[10..16].copy_from_slice(b"ORIGIN");
+        t[10..16].copy_from_slice(b"TSTOEM");
         t.extend_from_slice(body);
         let len = t.len() as u32;
         t[4..8].copy_from_slice(&len.to_le_bytes());
@@ -1914,7 +1914,7 @@ mod tests {
                 (RSDP_AT, rsdp(XSDT_AT)),
                 (XSDT_AT, xsdt(entries)),
                 (OTHER_AT, table(b"SSDT", b"x")),
-                (TABLE_AT, table(b"OXFC", body)),
+                (TABLE_AT, table(b"BFCH", body)),
             ];
             find_stand_in(RSDP_AT, &mut |at, out| read_from(&memory, at, out))
                 .map(|(bytes, n)| bytes[..n].to_vec())

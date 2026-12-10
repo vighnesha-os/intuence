@@ -1,4 +1,4 @@
-//! The AML interpreter (`origin-aml`; ACPI 6.6 chapter 20; ADR-0019 T1) on fuzzed definition
+//! The AML interpreter (`intuence-aml`; ACPI 6.6 chapter 20; ADR-0019 T1) on fuzzed definition
 //! blocks, through a host of the harness's own.
 //!
 //! [`FuzzHost`] answers every request from a list of bytes the input carries: region reads,
@@ -14,7 +14,7 @@
 //! the device initialization walk and `_REG`.
 
 use arbitrary::{Result, Unstructured};
-use origin_aml::{
+use intuence_aml::{
     BridgeBus, BufferAccess, Config, DefinitionBlock, Host, HostError, IntegerWidth, Interpreter,
     Limits, Node, RegionAccess, Report, Space, TableKey, Trace, Value,
 };
@@ -180,7 +180,7 @@ impl Host for FuzzHost {
         t.extend_from_slice(&key.oem_id);
         t.extend_from_slice(&key.oem_table_id);
         t.extend_from_slice(&[1, 0, 0, 0]);
-        t.extend_from_slice(b"ORGN");
+        t.extend_from_slice(b"TEST");
         t.extend_from_slice(&[1, 0, 0, 0]);
         for _ in 0..body {
             t.push(self.byte());
@@ -206,7 +206,7 @@ pub fn exercise(aml: &[u8], answers: &[u8], width: IntegerWidth) {
     };
     let block = DefinitionBlock {
         signature: *b"DSDT",
-        oem_id: *b"ORIGIN",
+        oem_id: *b"TSTOEM",
         oem_table_id: *b"FUZZ    ",
         aml,
     };
@@ -549,7 +549,7 @@ impl Writer<'_, '_> {
             20 => {
                 // LoadTable: six arguments, the host's tables behind it.
                 out.extend_from_slice(&[0x5B, 0x1F]);
-                for s in ["SSDT", "ORIGIN", "FUZZ    ", "", "", ""] {
+                for s in ["SSDT", "TSTOEM", "FUZZ    ", "", "", ""] {
                     self.string(out, s.as_bytes());
                 }
                 self.super_name(out)?;

@@ -1,11 +1,11 @@
 //! Writes each fuzz target's first seeds (TASKS item 144; the coordinating session's ruling
 //! Q9) into `<directory>/<target>/`. No `xtask` command runs it (TASKS item 277):
-//! `cargo run --locked --manifest-path tests/fuzz/Cargo.toml -p origin-fuzz-harness --example seeds
-//! -- tests/fuzz/seeds`, the second of the steps in `tests/onbf-nversion/first/src/tests.rs`.
+//! `cargo run --locked --manifest-path tests/fuzz/Cargo.toml -p intuence-fuzz-harness --example seeds
+//! -- tests/fuzz/seeds`, the second of the steps in `tests/vnbf-nversion/first/src/tests.rs`.
 //!
 //! It then writes what the `*_built` targets' writers make of those seeds into
-//! `tests/onbf-nversion/corpus/built`, for ONBF's N-version check (TASKS item 164). After it,
-//! `cargo test --package onbf-first -- --ignored write_corpus_index` rewrites the corpus's INDEX.
+//! `tests/vnbf-nversion/corpus/built`, for VNBF's N-version check (TASKS item 164). After it,
+//! `cargo test --package vnbf-first -- --ignored write_corpus_index` rewrites the corpus's INDEX.
 //!
 //! The seeds come from the harness's own writers, driven by a fixed generator, so the same
 //! files come out on every run. For a target that reads raw bytes, a seed is a writer's output
@@ -15,13 +15,13 @@
 //! than [`LARGEST`] bytes.
 
 use arbitrary::Unstructured;
-use onbf_format::signature::SignatureBlock;
-use onbf_format::{ExeManifest, Image, KrnManifest, ParseOptions};
-use origin_aml::{Config, DefinitionBlock, IntegerWidth, Interpreter, Limits};
-use origin_boot_uefi::{kernel, trust::STORE};
-use origin_fuzz_harness::aml::{FuzzHost, RAW_PREFIX};
-use origin_fuzz_harness::{aml, fixed_bytes, mldsa, ocbor, onbf, signature};
+use intuence_aml::{Config, DefinitionBlock, IntegerWidth, Interpreter, Limits};
+use intuence_boot_uefi::{kernel, trust::STORE};
+use intuence_fuzz_harness::aml::{FuzzHost, RAW_PREFIX};
+use intuence_fuzz_harness::{aml, fixed_bytes, mldsa, signature, vcbor, vnbf};
 use std::path::{Path, PathBuf};
+use vnbf_format::signature::SignatureBlock;
+use vnbf_format::{ExeManifest, Image, KrnManifest, ParseOptions};
 
 /// Seeds per target.
 const PER_TARGET: usize = 8;
@@ -76,13 +76,13 @@ fn exe_reads(bytes: &[u8]) -> bool {
     });
     let relocs = image
         .sections()
-        .any(|s| onbf_format::read_relocs(&image, &s, |_| {}).is_ok());
+        .any(|s| vnbf_format::read_relocs(&image, &s, |_| {}).is_ok());
     manifest && relocs
 }
 
 /// Whether `bytes` is in the EXE profile, by the header alone.
 fn is_exe(bytes: &[u8]) -> bool {
-    bytes.get(12..14) == Some(&onbf::EXE.to_le_bytes()[..])
+    bytes.get(12..14) == Some(&vnbf::EXE.to_le_bytes()[..])
 }
 
 fn aml_loads(aml: &[u8], answers: &[u8]) -> bool {
@@ -94,7 +94,7 @@ fn aml_loads(aml: &[u8], answers: &[u8]) -> bool {
     };
     i.load(DefinitionBlock {
         signature: *b"DSDT",
-        oem_id: *b"ORIGIN",
+        oem_id: *b"TSTOEM",
         oem_table_id: *b"FUZZ    ",
         aml,
     })
@@ -107,11 +107,11 @@ fn main() {
             .nth(1)
             .expect("usage: seeds <directory for the seeds>"),
     );
-    let mut image = Seeds::new(&root, "onbf_image");
-    let mut image_built = Seeds::new(&root, "onbf_image_built");
+    let mut image = Seeds::new(&root, "vnbf_image");
+    let mut image_built = Seeds::new(&root, "vnbf_image_built");
     let mut loader = Seeds::new(&root, "loader_place");
-    let mut doc = Seeds::new(&root, "ocbor");
-    let mut doc_built = Seeds::new(&root, "ocbor_built");
+    let mut doc = Seeds::new(&root, "vcbor");
+    let mut doc_built = Seeds::new(&root, "vcbor_built");
     let mut sig = Seeds::new(&root, "signature");
     let mut sig_built = Seeds::new(&root, "signature_built");
     let mut aml_raw = Seeds::new(&root, "aml");
@@ -121,7 +121,7 @@ fn main() {
     for seed in 0..TRIES {
         let data = fixed_bytes(seed, 8192);
         let mut u = Unstructured::new(&data);
-        if let Ok(bytes) = onbf::image(&mut u) {
+        if let Ok(bytes) = vnbf::image(&mut u) {
             if is_exe(&bytes) {
                 if exes < EXE_PER_TARGET && bytes.len() <= LARGEST && exe_reads(&bytes) {
                     for (dir, seed) in [(&image.dir, &bytes), (&image_built.dir, &data)] {
@@ -141,12 +141,12 @@ fn main() {
 
         let data = fixed_bytes(seed, 2048);
         let mut u = Unstructured::new(&data);
-        if let Ok(fields) = ocbor::KrnFields::arbitrary_from(&mut u)
-            && let Ok(m) = ocbor::krn_manifest(&mut u, &fields)
+        if let Ok(fields) = vcbor::KrnFields::arbitrary_from(&mut u)
+            && let Ok(m) = vcbor::krn_manifest(&mut u, &fields)
             && KrnManifest::decode(&m).is_ok()
         {
             doc.keep(&m);
-            // `ocbor_built` takes the manifest branch when its first choice says so: one byte
+            // `vcbor_built` takes the manifest branch when its first choice says so: one byte
             // that `ratio(1, 2)` reads as true, then the bytes the manifest writer read.
             let mut input = vec![0u8];
             input.extend_from_slice(&data);
@@ -216,16 +216,16 @@ fn main() {
     ] {
         println!("{}: {} seeds", s.dir.display(), s.written);
     }
-    // ONBF's N-version corpus (TASKS item 164): what the `*_built` writers make of these seeds,
+    // VNBF's N-version corpus (TASKS item 164): what the `*_built` writers make of these seeds,
     // written only when they are the committed seeds, so seeds written elsewhere never replace
     // the corpus's inputs.
-    let committed = origin_fuzz_harness::seeds_dir().canonicalize().ok();
+    let committed = intuence_fuzz_harness::seeds_dir().canonicalize().ok();
     if root.canonicalize().ok() != committed {
-        println!("not the committed seeds: tests/onbf-nversion/corpus/built is left as it is");
+        println!("not the committed seeds: tests/vnbf-nversion/corpus/built is left as it is");
         return;
     }
-    let built = origin_fuzz_harness::nversion_built(&root).expect("the seeds can be read");
-    let dir = origin_fuzz_harness::nversion_built_dir();
+    let built = intuence_fuzz_harness::nversion_built(&root).expect("the seeds can be read");
+    let dir = intuence_fuzz_harness::nversion_built_dir();
     if dir.exists() {
         std::fs::remove_dir_all(&dir).expect("the old written inputs can be removed");
     }

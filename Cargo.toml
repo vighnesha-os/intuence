@@ -1,4 +1,4 @@
-# Origin OS workspace (CLAUDE.md §81, task T4).
+# Intuence Operating System workspace (CLAUDE.md §81, task T4).
 #
 # Each artifact is built for its own target, so plain `cargo build` / `cargo test` at the
 # root only touch the host crates in `default-members`. Use the xtask for everything else.
@@ -19,9 +19,9 @@ members = [
     "boot/info",
     "boot/uefi",
     "developer-tools/alpha-package",
-    "developer-tools/onbf-pack",
-    "developer-tools/oidl",
-    "developer-tools/onbf-sign",
+    "developer-tools/vnbf-pack",
+    "developer-tools/vidl",
+    "developer-tools/vnbf-sign",
     "developer-tools/xtask",
     "firmware/acpi/aml",
     "firmware/acpi/spcr",
@@ -36,9 +36,9 @@ members = [
     "runtime/core",
     "runtime/keys",
     "runtime/kernel-client",
-    "runtime/onbf/format",
-    "runtime/onbf/merkle",
-    "runtime/onbf/verify",
+    "runtime/vnbf/format",
+    "runtime/vnbf/merkle",
+    "runtime/vnbf/verify",
     "runtime/rt",
     "runtime/rt-mem",
     "runtime/version",
@@ -54,11 +54,11 @@ members = [
     "tests/kernel/first-program",
     "tests/kernel/pin-program",
     "tests/kernel/typed-keys",
-    # ONBF's N-version check: the comparison, the first implementation's side and the second
-    # parser (ONBF §13 item 6; TASKS item 164).
-    "tests/onbf-nversion/compare",
-    "tests/onbf-nversion/first",
-    "tests/onbf-nversion/second",
+    # VNBF's N-version check: the comparison, the first implementation's side and the second
+    # parser (VNBF §13 item 6; TASKS item 164).
+    "tests/vnbf-nversion/compare",
+    "tests/vnbf-nversion/first",
+    "tests/vnbf-nversion/second",
 ]
 # The fuzz workspace (TASKS item 144) is a workspace of its own, with its own lock, so that no
 # build of this workspace resolves `libfuzzer-sys` or `arbitrary` (CLAUDE.md §5).
@@ -73,9 +73,9 @@ exclude = ["tests/fuzz"]
 default-members = [
     "boot/info",
     "developer-tools/alpha-package",
-    "developer-tools/oidl",
-    "developer-tools/onbf-pack",
-    "developer-tools/onbf-sign",
+    "developer-tools/vidl",
+    "developer-tools/vnbf-pack",
+    "developer-tools/vnbf-sign",
     "developer-tools/xtask",
     "firmware/acpi/aml",
     "firmware/acpi/spcr",
@@ -87,15 +87,15 @@ default-members = [
     "framekernel/syscalls",
     "runtime/abi",
     "runtime/keys",
-    "runtime/onbf/format",
-    "runtime/onbf/merkle",
-    "runtime/onbf/verify",
+    "runtime/vnbf/format",
+    "runtime/vnbf/merkle",
+    "runtime/vnbf/verify",
     "runtime/rt-mem",
     "runtime/version",
     "security/crypto",
     "security/random",
-    "tests/onbf-nversion/compare",
-    "tests/onbf-nversion/second",
+    "tests/vnbf-nversion/compare",
+    "tests/vnbf-nversion/second",
 ]
 
 [workspace.package]
@@ -103,60 +103,60 @@ edition = "2024"
 rust-version = "1.100.0"
 publish = false
 # No `version` here or in any member, on purpose: the release identity lives only in
-# `origin-version.toml` and reaches code through the generated `origin-version` crate
+# `intuence-version.toml` and reaches code through the generated `intuence-version` crate
 # (CLAUDE.md §62). `cargo xtask check` rejects a hand-written crate version.
 license = "MIT OR Apache-2.0"
 
 [workspace.dependencies]
-origin-version = { path = "runtime/version" }
-origin-acpi-tables = { path = "firmware/acpi/tables" }
-origin-spcr = { path = "firmware/acpi/spcr" }
-origin-aml = { path = "firmware/acpi/aml" }
-origin-boot-info = { path = "boot/info" }
-origin-crypto = { path = "security/crypto" }
-origin-random = { path = "security/random" }
-onbf-format = { path = "runtime/onbf/format" }
-onbf-merkle = { path = "runtime/onbf/merkle" }
-onbf-verify = { path = "runtime/onbf/verify" }
-onbf-sign = { path = "developer-tools/onbf-sign" }
+intuence-version = { path = "runtime/version" }
+intuence-acpi-tables = { path = "firmware/acpi/tables" }
+intuence-spcr = { path = "firmware/acpi/spcr" }
+intuence-aml = { path = "firmware/acpi/aml" }
+intuence-boot-info = { path = "boot/info" }
+intuence-crypto = { path = "security/crypto" }
+intuence-random = { path = "security/random" }
+vnbf-format = { path = "runtime/vnbf/format" }
+vnbf-merkle = { path = "runtime/vnbf/merkle" }
+vnbf-verify = { path = "runtime/vnbf/verify" }
+vnbf-sign = { path = "developer-tools/vnbf-sign" }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
 missing_debug_implementations = "warn"
 unreachable_pub = "warn"
-# `cfg(loom)`: `cargo xtask loom` builds `origin-sync`'s tests against Loom (CLAUDE.md §73), in a
+# `cfg(loom)`: `cargo xtask loom` builds `intuence-sync`'s tests against Loom (CLAUDE.md §73), in a
 # scratch workspace of its own: nothing in this workspace depends on Loom.
 # `cfg(kani)`: Kani's proofs (CLAUDE.md §73; owner item 358, TASKS item 143), which only `cargo kani`
 # sets, in its own build under `target/kani`: the `#[cfg(kani)] mod proofs;` lines and the files they
 # name (`cargo xtask kani-gate`). Nothing a normal build makes holds any of it.
-# `cfg(origin_bench)`: the bench build of the loader and the kernel, with breadcrumbs on the
+# `cfg(intuence_bench)`: the bench build of the loader and the kernel, with breadcrumbs on the
 # SPCR's UART (TASKS item 112). Only `cargo xtask bench-build` and `boot-bench` set it, into
 # `target/bench`; no image a normal build makes holds any of it (`cargo xtask check`, F1 and F2).
-# `cfg(origin_stack_measure)`: the loader's stack measured by paint before `ExitBootServices`
+# `cfg(intuence_stack_measure)`: the loader's stack measured by paint before `ExitBootServices`
 # (TASKS item 127). Only `cargo xtask stack-depth` sets it, into `target/stack-measure`; no normal
 # or bench image holds any of it (the same F1 and F2).
-# `cfg(origin_bench_minimal)`: with `origin_bench`, the bench loader's minimal-program mode
+# `cfg(intuence_bench_minimal)`: with `intuence_bench`, the bench loader's minimal-program mode
 # (ADR-0002 Amendment 5; TASKS item 128). Only `cargo xtask bench-build --minimal` and
 # `boot-bench` set it, into `target/bench-minimal`; F1 holds its name as it holds the bench flag's.
-# `cfg(origin_bench_bisect)`: with `origin_bench`, the bench loader's bisection mode (ADR-0002
+# `cfg(intuence_bench_bisect)`: with `intuence_bench`, the bench loader's bisection mode (ADR-0002
 # Amendment 6; TASKS item 131). Only `cargo xtask bench-build --bisect` and `boot-bench` set it,
 # into `target/bench-bisect`; F1 holds its name the same way, and it is never set with
-# `origin_bench_minimal`.
-# `cfg(origin_bench_kernel)`: with `origin_bench`, the bench loader's kernel-entry mode (ADR-0002
+# `intuence_bench_minimal`.
+# `cfg(intuence_bench_kernel)`: with `intuence_bench`, the bench loader's kernel-entry mode (ADR-0002
 # Amendment 7; TASKS item 133). Only `cargo xtask bench-build --kernel` and `boot-bench` set it,
 # into `target/bench-kernel`; F1 holds its name the same way, and it is never set with another mode.
-# `cfg(origin_stack_overflow)`: the kernel's stack-overflow boot (TASKS item 163; owner item 379).
+# `cfg(intuence_stack_overflow)`: the kernel's stack-overflow boot (TASKS item 163; owner item 379).
 # Only `cargo xtask boot-stack-overflow` sets it, into `target/stack-overflow`; no normal image
 # holds any of it (F1 and F2, as for the bench flag).
-# `cfg(origin_panic_boot)`: the kernel's panic while other processors go on (TASKS items 239 and
+# `cfg(intuence_panic_boot)`: the kernel's panic while other processors go on (TASKS items 239 and
 # 242). Only `cargo xtask boot-panic` sets it, into `target/panic-boot`, as above.
-# `cfg(origin_alpha)`: the developer alpha's kernel, which shows a program's picture after the
+# `cfg(intuence_alpha)`: the developer alpha's kernel, which shows a program's picture after the
 # verdict (TASKS item 240). Only `cargo xtask boot-alpha` sets it, into `target/alpha`, as above.
-# `cfg(origin_late_ap)`: processors that go on after the boot processor gave up on them (TASKS item
+# `cfg(intuence_late_ap)`: processors that go on after the boot processor gave up on them (TASKS item
 # 250). Only `cargo xtask boot-late-ap` sets it, into `target/late-ap`, as above.
-# `cfg(origin_typed_keys)`: the keyboard proof's steps that wait for keys (TASKS item 289, K3). Only
+# `cfg(intuence_typed_keys)`: the keyboard proof's steps that wait for keys (TASKS item 289, K3). Only
 # `cargo xtask boot-typed-keys` and boot-test's typed scenario set it, into `target/typed-keys`, as above.
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)', 'cfg(loom)', 'cfg(origin_bench)', 'cfg(origin_bench_minimal)', 'cfg(origin_bench_bisect)', 'cfg(origin_bench_kernel)', 'cfg(origin_stack_measure)', 'cfg(origin_stack_overflow)', 'cfg(origin_panic_boot)', 'cfg(origin_alpha)', 'cfg(origin_late_ap)', 'cfg(origin_typed_keys)'] }
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)', 'cfg(loom)', 'cfg(intuence_bench)', 'cfg(intuence_bench_minimal)', 'cfg(intuence_bench_bisect)', 'cfg(intuence_bench_kernel)', 'cfg(intuence_stack_measure)', 'cfg(intuence_stack_overflow)', 'cfg(intuence_panic_boot)', 'cfg(intuence_alpha)', 'cfg(intuence_late_ap)', 'cfg(intuence_typed_keys)'] }
 
 [workspace.lints.clippy]
 # CLAUDE.md §13 and final rule 5: every unsafe boundary documents its invariants.
@@ -182,28 +182,28 @@ codegen-units = 1
 # Hashing is the hot path of tests and of developer-mode boot verification; optimize it even
 # in dev and test builds. The code uses explicit wrapping arithmetic, so release and debug
 # semantics are identical.
-[profile.dev.package.origin-crypto]
+[profile.dev.package.intuence-crypto]
 opt-level = 3
 
-[profile.dev.package.onbf-merkle]
+[profile.dev.package.vnbf-merkle]
 opt-level = 3
 
-[profile.dev.package.onbf-sign]
+[profile.dev.package.vnbf-sign]
 opt-level = 3
 
-# ONBF's second parser hashes every input it is given, and its comparison gives it tens of
+# VNBF's second parser hashes every input it is given, and its comparison gives it tens of
 # thousands (TASKS item 164).
-[profile.dev.package.onbf-second]
+[profile.dev.package.vnbf-second]
 opt-level = 3
 
-[profile.dev.package.onbf-nversion]
+[profile.dev.package.vnbf-nversion]
 opt-level = 3
 
 # The first side renders the same inputs: unoptimised, the fast form's comparison took 15.3 s on
 # 2026-11-28, over the 10 s it may add to `cargo xtask check` (TASKS item 164).
-[profile.dev.package.onbf-first]
+[profile.dev.package.vnbf-first]
 opt-level = 3
 
 # The mutation soaks walk tens of thousands of definitions.
-[profile.dev.package.oidl]
+[profile.dev.package.vidl]
 opt-level = 2

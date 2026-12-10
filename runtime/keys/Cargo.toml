@@ -1,6 +1,6 @@
 [package]
-name = "origin-keys"
-description = "ORIGINS' keyboard layouts above the kernel: the character a key's usage types (no_std, no alloc, safe; ADR-0022)"
+name = "intuence-keys"
+description = "The system's keyboard layouts above the kernel: the character a key's usage types (no_std, no alloc, safe; ADR-0022)"
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true

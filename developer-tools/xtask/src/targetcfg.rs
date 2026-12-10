@@ -1,7 +1,7 @@
-//! CLAUDE.md §11's lint (decision item 123): what Origin code may not ask the compiler about its
+//! CLAUDE.md §11's lint (decision item 123): what Intuence Operating System code may not ask the compiler about its
 //! target.
 //!
-//! Origin's userspace is compiled for the `x86_64-unknown-linux-gnu` triple, used only as a code
+//! The system's userspace is compiled for the `x86_64-unknown-linux-gnu` triple, used only as a code
 //! generator. On that triple `cfg(unix)`, `target_family = "unix"`, `target_env = "gnu"` and
 //! `target_os = "linux"` are all true, so code that asks any of them takes a path written for
 //! another operating system, silently. Refused, outside `developer-tools/` (host tools, which do

@@ -1,4 +1,4 @@
-//! A 2D software rasterizer (CLAUDE.md §50 Origin UI, §52 the compositor's software
+//! A 2D software rasterizer (CLAUDE.md §50 Intuence UI, §52 the compositor's software
 //! fallback): fills, blits and alpha blends over a 32-bit pixel surface. Pure, no `unsafe`,
 //! bounds-checked and clipped, tested on the host; the compositor will draw with it, to a
 //! framebuffer or an off-screen surface.

@@ -7,7 +7,7 @@
 //!   `BootInfo`, `KernelStack` and `AcpiReclaimable`. Physical page 0 and the guard page
 //!   below the boot stack (the first page of its `KernelStack` region) are left out.
 //! - **Kernel image** at `kernel_virtual_base + rva`: each segment with exactly the access
-//!   its verified ONBF segment table declares, never writable and executable. The
+//!   its verified VNBF segment table declares, never writable and executable. The
 //!   `KernelImage` region is not in the direct map, so no writable alias of kernel code
 //!   exists.
 //! - **The firmware framebuffer** (ADR-0010), when there is one: uncached, at the
@@ -18,7 +18,7 @@
 //! - **Nothing else**: firmware runtime memory, ACPI NVS, other MMIO, reserved and unknown
 //!   regions stay unmapped until a driver maps what it owns.
 
-use origin_boot_info::{
+use intuence_boot_info::{
     Framebuffer, KernelSegment, MAX_FRAMEBUFFER_BYTES, MemoryRegion, RegionKind, SEGMENT_EXECUTE,
     SEGMENT_WRITE,
 };
@@ -142,7 +142,7 @@ pub struct Bases {
 }
 
 /// Names no base (A6.2), and writes only through `Formatter::write_str`, which this crate's
-/// no-panic check allows (ONBF §12).
+/// no-panic check allows (VNBF §12).
 impl core::fmt::Debug for Bases {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.write_str("Bases { .. }")
@@ -176,8 +176,8 @@ impl Offset {
 
 /// An address as a crash report prints it (ADR-0004 Amendment 2, A6.2): its offset from the
 /// base of the sliding window it is in, or the address itself when it is in none, which then
-/// gives no base away. The framework prints it (`origin_frame::told`); this crate does no
-/// formatting, which its no-panic check forbids (ONBF §12).
+/// gives no base away. The framework prints it (`intuence_frame::told`); this crate does no
+/// formatting, which its no-panic check forbids (VNBF §12).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Told {
     /// In the kernel image's window: from the image's base.
@@ -539,7 +539,7 @@ mod tests {
     use super::*;
     use crate::{Table, TablePool};
     use core::sync::atomic::AtomicU64;
-    use origin_boot_info::SEGMENT_READ;
+    use intuence_boot_info::SEGMENT_READ;
 
     const POOL_BASE: u64 = 0x80_0000;
     const KERNEL: u64 = 0x1E0B_0000;
@@ -970,7 +970,7 @@ mod tests {
 
     /// ADR-0004 Amendment 2, A6.2: a crash report tells an address in a sliding window as its
     /// offset from that window's base, above or below it, and any other address as itself
-    /// (`origin_frame::told` prints it).
+    /// (`intuence_frame::told` prints it).
     #[test]
     fn a_crash_report_tells_addresses_as_offsets_from_the_bases() {
         let bases = Bases {

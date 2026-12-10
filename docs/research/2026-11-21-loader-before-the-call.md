@@ -1,13 +1,13 @@
-# What Origin's loader does before `ExitBootServices` that a minimal UEFI program does not
+# What the system's loader does before `ExitBootServices` that a minimal UEFI program does not
 
 | | |
 |---|---|
 | Date | 2026-11-21 |
 | Kind | Research ledger (CLAUDE.md §16). Rental E's findings, rank 2 (`docs/research/2026-11-21-rental-e-findings.md`); TASKS item 121 |
-| Read | Origin's own code only, at `c8ecfc9d`: `boot/uefi/src/` (`main.rs`, `uefi.rs`, `console.rs`, `random.rs`, `memmap.rs`, `spcr.rs`, `bench.rs`, `uart.rs`, `protocols.rs`), and `security/random/src/` where the generator's start-up tests are. UEFI 2.11 §7.2.1 (memory types), paraphrased. No other operating system's or project's source |
+| Read | The project's own code only, at `c8ecfc9d`: `boot/uefi/src/` (`main.rs`, `uefi.rs`, `console.rs`, `random.rs`, `memmap.rs`, `spcr.rs`, `bench.rs`, `uart.rs`, `protocols.rs`), and `security/random/src/` where the generator's start-up tests are. UEFI 2.11 §7.2.1 (memory types), paraphrased. No other operating system's or project's source |
 | By | An AI reader of the code, and the TASKS item 112, 116 and 121 session checking its line references; no person |
 
-**Why.** On rentals B to E the loader always stops at the call, with the normal loader (B, C) and the bench loaders (D, E). The provider's own system starts from the same firmware and its call returns. Under rental E's reading 1, the call does not return for Origin's loader, so something Origin's loader does, and that system does not, is the likely cause. This list is where to look. It decides nothing by itself.
+**Why.** On rentals B to E the loader always stops at the call, with the normal loader (B, C) and the bench loaders (D, E). The provider's own system starts from the same firmware and its call returns. Under rental E's reading 1, the call does not return for the system's loader, so something the system's loader does, and that system does not, is the likely cause. This list is where to look. It decides nothing by itself.
 
 **The minimal program** compared against: it is entered, calls `GetMemoryMap`, and calls `ExitBootServices` with that map's key, once more after a fresh map if the first call fails, and nothing else.
 

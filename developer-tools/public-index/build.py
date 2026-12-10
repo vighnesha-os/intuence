@@ -29,7 +29,7 @@ MAX_BYTES = 2 * 1024 * 1024
 # files.json says which committed file each one is.
 IMAGES = {"intuence-wordmark.png": b"\x89PNG\r\n\x1a\n", "intuence-icon.png": b"\x89PNG\r\n\x1a\n"}
 MAX_IMAGE_BYTES = 256 * 1024
-EXTENSIONS = {".rs", ".md", ".toml", ".txt", ".py", ".sh", ".yml", ".yaml", ".oidl", ".in", ".lock", ".json"}
+EXTENSIONS = {".rs", ".md", ".toml", ".txt", ".py", ".sh", ".yml", ".yaml", ".iface", ".in", ".lock", ".json"}
 NAMES = {"CODEOWNERS", "LICENSE-MIT", "LICENSE-APACHE", ".gitignore", "rustc-commit-hash"}
 BLOCKED_PARTS = {"private", "secrets", "credentials", ".git", ".ssh", ".aws", ".gnupg", "specifications", "node_modules", "target"}
 BLOCKED_PREFIXES = ("boot/uefi/trust/", "security/crypto/tests/vectors/", "security/random/src/testdata/", "docs/hardware/records/")
@@ -110,7 +110,7 @@ class PublicMetadata(HTMLParser):
 def check_public_page():
     """An independent anonymous endpoint, for rate-limited shared Actions runners."""
     url = "https://github.com/" + REPOSITORY
-    request = Request(url, headers={"User-Agent": "origin-public-file-index", "Cache-Control": "no-cache"})
+    request = Request(url, headers={"User-Agent": "intuence-public-file-index", "Cache-Control": "no-cache"})
     with urlopen(request, timeout=30) as response:
         if response.status != 200 or response.geturl() != url:
             raise ValueError("Publication refused: public repository page is unavailable")
@@ -129,7 +129,7 @@ def check_public_page():
 def check_public():
     """Never use authentication to establish public visibility."""
     request = Request("https://api.github.com/repos/" + REPOSITORY,
-                      headers={"Accept": "application/vnd.github+json", "User-Agent": "origin-public-file-index"})
+                      headers={"Accept": "application/vnd.github+json", "User-Agent": "intuence-public-file-index"})
     try:
         with urlopen(request, timeout=30) as response:
             metadata = json.load(response)
@@ -317,8 +317,8 @@ prove.</p></div></div></section>
 <li><a href="{doc}SECURITY.md">Report a security problem privately</a>, never in a public issue.</li>
 <li><a href="{SPONSORS}">Sponsor the work</a> on GitHub.</li>
 </ul>
-<p class="muted">The project was first called Origin OS, then ORIGINS, and its public pages used Arnava OS. Many of the
-repository's files still carry those names. They change in one later step.</p></div></section>
+<p class="muted">The project was first called Origin OS, then ORIGINS, and its public pages used Arnava OS. Records written
+before the rename keep those names, and the rest of the repository carries the new ones.</p></div></section>
 
 <section id="files"><div class="wrap"><h2>Browse the files</h2>
 <p>{count:,} public files of the project, as plain pages that need no JavaScript: source, design decisions, specifications and

@@ -1,6 +1,6 @@
 # Research: memory objects (2026-11-10)
 
-Backing notes for task S3-5b (CLAUDE.md §16): `memory_object_create`, `memory_map`, `memory_unmap` and `memory_protect`, sharing by passing the handle, random placement and quotas, under the owner's decisions C6, C7 and C8 (ADR-0005 Amendment 4, accepted 2026-11-09), ADR-0005 P2, P3, P4, P7 and P11, and ADR-0004 H2 and its Amendment 1. It also covers what S3-5a's threat model left to this task: T15, T16 and T18 of `docs/engineering/THREAT_MODEL_ADDRESS_SPACES.md` and its "What must be closed" item 1, and O2 of `docs/engineering/THREAT_MODEL_SYSCALLS.md`. What was read, what it means for Origin, the tests defined before the code, and what stays unknown. These are conceptual references only: **no source code of any of these systems was read** (CLAUDE.md §3). The scoping of the whole step is `docs/research/2026-11-09-n14-step3-scope.md`.
+Backing notes for task S3-5b (CLAUDE.md §16): `memory_object_create`, `memory_map`, `memory_unmap` and `memory_protect`, sharing by passing the handle, random placement and quotas, under the owner's decisions C6, C7 and C8 (ADR-0005 Amendment 4, accepted 2026-11-09), ADR-0005 P2, P3, P4, P7 and P11, and ADR-0004 H2 and its Amendment 1. It also covers what S3-5a's threat model left to this task: T15, T16 and T18 of `docs/engineering/THREAT_MODEL_ADDRESS_SPACES.md` and its "What must be closed" item 1, and O2 of `docs/engineering/THREAT_MODEL_SYSCALLS.md`. What was read, what it means for Intuence Operating System, the tests defined before the code, and what stays unknown. These are conceptual references only: **no source code of any of these systems was read** (CLAUDE.md §3). The scoping of the whole step is `docs/research/2026-11-09-n14-step3-scope.md`.
 
 ## Sources
 
@@ -27,9 +27,9 @@ Backing notes for task S3-5b (CLAUDE.md §16): `memory_object_create`, `memory_m
 
 **A shootdown costs because TLBs are not kept coherent by the hardware,** so software sends interprocessor interrupts; Amit, Tai and Wei argue that batching them to save that cost can break correctness. S3-5a's shootdowns already reach only the processors with the space loaded and report each change's cost (`Change`), which is what a limit needs.
 
-## What this means for Origin
+## What this means for Intuence Operating System
 
-1. **The interface** (`origin.kernel` 0.5, `user-abi` 0.5): four calls, numbers 11 to 14; `map_access` bits (`read`, `write`, `execute`); `map_flags` bits (`fixed`); a sized `map_request` (`access`, `flags`, `offset`, `length`, `address`), as C8 says; C6's rights for a memory object as a constant. Every shape C6–C8 do not fix went to the owner (CLAUDE.md §84), who accepted the five items below on 2026-11-10: ADR-0005 Amendment 5, D1–D5.
+1. **The interface** (`system.kernel` 0.5, `user-abi` 0.5): four calls, numbers 11 to 14; `map_access` bits (`read`, `write`, `execute`); `map_flags` bits (`fixed`); a sized `map_request` (`access`, `flags`, `offset`, `length`, `address`), as C8 says; C6's rights for a memory object as a constant. Every shape C6–C8 do not fix went to the owner (CLAUDE.md §84), who accepted the five items below on 2026-11-10: ADR-0005 Amendment 5, D1–D5.
 2. **Rights.** A new object's handle has C6's rights: read, write, map, duplicate and transfer. Every map, unmap and protect names a process and needs `write` on that handle, the caller's own included (C6). A map needs `map` on the object, `read` for any mapping and `write` for a writable one. `execute` is refused with `access_denied`, since an anonymous object never has it; write and execute together, or a mapping without read, with `invalid_args`.
 3. **Placement.** Without `fixed`, at a random page of the user half's upper part from RDSEED or RDRAND, as `launch::place` does, clear of every mapping; without entropy the map fails with `not_supported`. With `fixed`, at a page-aligned address in the user half, refused with `invalid_args` if any page of the range is mapped: it never replaces.
 4. **Whole mappings.** Unmap and protect take an address and a length and act only on exactly one whole mapping; anything else is `invalid_args`. A later minor can allow parts without a new method. Protect only reduces: an increase is `access_denied`.
@@ -43,7 +43,7 @@ Backing notes for task S3-5b (CLAUDE.md §16): `memory_object_create`, `memory_m
 
 C6–C8 leave these shapes open. They went to the owner as one list, each with its recommendation and the alternatives rejected, and the owner accepted all five as recommended ("Accept all", 2026-11-10): ADR-0005 Amendment 5, D1–D5, decision sheet items 101–105. No system-call code or lock change was committed before the answers.
 
-1. **Creation calls take their arguments in a sized request,** so a later minor can add an option by P4's own mechanism: `memory_object_create(request: object_request)`, `object_request { length }`. OIDL refuses an empty `bits` and an empty struct, so S3-6's `event_create` and `port_create`, which take nothing yet, keep no parameters until they have one; the rule binds from major 1. Rejected: an options `u32` that must be 0; a `bits` with a member v1 refuses; the length alone.
+1. **Creation calls take their arguments in a sized request,** so a later minor can add an option by P4's own mechanism: `memory_object_create(request: object_request)`, `object_request { length }`. VIDL refuses an empty `bits` and an empty struct, so S3-6's `event_create` and `port_create`, which take nothing yet, keep no parameters until they have one; the rule binds from major 1. Rejected: an options `u32` that must be 0; a `bits` with a member v1 refuses; the length alone.
 2. **`map_request`** is `{access, flags, offset, length, address}`, 40 bytes; bytes in whole pages, never rounded; `map_access` (`read`, `write`, `execute`; read required, never write with execute, execute refused) and `map_flags` (`fixed`). Rejected: access as `rights`; read implied; placement as an enum; page counts; rounding up.
 3. **`memory_unmap(process, address, length)` and `memory_protect(process, address, length, access)`,** exactly one whole mapping in v1, the length there so a later minor can allow part of one. Rejected: naming a mapping by its base alone; a region object (none in P3); `not_found` for no mapping.
 4. **Quotas and the budget** come from the creator's `Limits`: committed bytes (held by handles and mappings), whole mappings, and a rate for unmap and protect. `limit` past a quota, `no_memory` without frames, `should_wait` for a change the budget cannot pay now. Rejected: charging the mapping process; counting pages; `no_memory` for a quota; `limit` for the budget; blocking until it refills.
@@ -59,7 +59,7 @@ C6–C8 leave these shapes open. They went to the owner as one list, each with i
 
 ## Unknown
 
-- **Demand commit** (C7's later step, with P10's user page-fault path), **sealed objects** (the Package Service) and **executable mappings** (the Code Integrity Table, ONBF §8.2).
+- **Demand commit** (C7's later step, with P10's user page-fault path), **sealed objects** (the Package Service) and **executable mappings** (the Code Integrity Table, VNBF §8.2).
 - **Unmapping or protecting part of a mapping.**
 - **Raising `MAX_TABLES`** or placing mappings to share tables (T18): measure first.
 - **The budget's defaults:** the creator sets them; what the Loader Service gives a program is step 4's.

@@ -7,7 +7,7 @@
 //! bits anywhere names no slot and is `bad_handle`, so a path that still keeps 32 bits of a
 //! handle fails at once instead of naming the wrong object. Each entry holds an object and its
 //! rights; every lookup states what it needs ([`Need`]), and a duplicate can only remove
-//! rights. What a system call needs comes from its definition (`docs/spec/OIDL.md` §6), through
+//! rights. What a system call needs comes from its definition (`docs/spec/VIDL.md` §6), through
 //! the generated decoder: there is no second list of rights here.
 //!
 //! A slot whose generations are used up is retired rather than reused, so "a stale handle
@@ -21,8 +21,8 @@
 
 use alloc::vec::Vec;
 
-use origin_abi::{Error, Handle};
-use origin_frame::nospec;
+use intuence_abi::{Error, Handle};
+use intuence_frame::nospec;
 
 /// Bits of a handle that hold its slot's index plus one: the top of the value.
 pub const SLOT_BITS: u32 = 24;
@@ -231,7 +231,7 @@ impl<T> HandleTable<T> {
 impl<T: Typed> HandleTable<T> {
     /// The object behind `handle` and its rights, if the handle is valid and meets `need`. The
     /// object type is checked before the rights, in the order a decoder checks a received
-    /// handle (`docs/spec/OIDL.md` §7.5).
+    /// handle (`docs/spec/VIDL.md` §7.5).
     pub fn get(&self, handle: Handle, need: Need) -> Result<(&T, u32), Error> {
         let (index, generation) = split(handle).ok_or(Error::BadHandle)?;
         // The index is a program's. `nospec` keeps it in the table on a wrongly guessed path
@@ -320,7 +320,7 @@ impl<T: Typed + Clone> HandleTable<T> {
 mod tests {
     use super::*;
     use crate::testing::{Rng, cases};
-    use origin_abi::rights::{self, DUPLICATE, READ, TRANSFER, WRITE};
+    use intuence_abi::rights::{self, DUPLICATE, READ, TRANSFER, WRITE};
     use std::collections::HashMap;
 
     /// The object type every test object has.

@@ -1,30 +1,30 @@
-//! `origin-crypto`: established cryptographic algorithms, written from their specifications
-//! (CLAUDE.md §4, §59). Origin OS verifies signatures and never makes them; signing lives in
+//! `intuence-crypto`: established cryptographic algorithms, written from their specifications
+//! (CLAUDE.md §4, §59). Intuence Operating System verifies signatures and never makes them; signing lives in
 //! host tools and release infrastructure (ADR-0001 D3).
 //!
 //! This version provides:
 //!
-//! - SHA-256 and SHA-512 from FIPS 180-4, the hashes ONBF uses for content digests, section
-//!   digests and Merkle trees (ONBF §4.5, §4.6);
+//! - SHA-256 and SHA-512 from FIPS 180-4, the hashes VNBF uses for content digests, section
+//!   digests and Merkle trees (VNBF §4.5, §4.6);
 //! - SHA3-256, SHA3-512, SHAKE128 and SHAKE256 from FIPS 202. ML-DSA (FIPS 204), half of
-//!   every ONBF signature suite, is built on SHAKE128 and SHAKE256 (ONBF §7.2, ADR-0001);
-//! - strict Ed25519 verification from RFC 8032 §5.1 (ONBF §7.1), the other half.
+//!   every VNBF signature suite, is built on SHAKE128 and SHAKE256 (VNBF §7.2, ADR-0001);
+//! - strict Ed25519 verification from RFC 8032 §5.1 (VNBF §7.1), the other half.
 //! - strict ML-DSA-65 and ML-DSA-87 verification from FIPS 204 (pure ML-DSA, with a context
-//!   string; ONBF §7.1–§7.2), streaming Â so that it fits a 64 KiB kernel stack.
+//!   string; VNBF §7.1–§7.2), streaming Â so that it fits a 64 KiB kernel stack.
 //! - HMAC-SHA-512 from FIPS 198-1 and RFC 2104;
 //! - HMAC_DRBG over SHA-512 from NIST SP 800-90A Rev. 1 §10.1.2: the mechanism of the
 //!   kernel's random-number generator (CLAUDE.md §59; ADR-0016). It makes no entropy. Its
 //!   seeds, their sources and their health tests are its caller's.
 //!
-//! All are portable Rust. A SHA-NI path with runtime CPU detection is planned (ONBF §4.6;
+//! All are portable Rust. A SHA-NI path with runtime CPU detection is planned (VNBF §4.6;
 //! CLAUDE.md §24).
 //!
-//! Contract, the same as the ONBF parser's (ONBF §12): `no_std`, no allocation, no
+//! Contract, the same as the VNBF parser's (VNBF §12): `no_std`, no allocation, no
 //! `unsafe` and no panics. The hashes have no data-dependent branches or table lookups:
 //! SHA-2 round constants are indexed by round number only, and Keccak-f[1600] reads and
 //! writes lanes at fixed positions only. The Keccak constants are computed at compile time
 //! from their FIPS 202 definitions. Ed25519 verification is variable time by design, because
-//! it handles only public data (ONBF §7.2). Origin's verification paths hash public data.
+//! it handles only public data (VNBF §7.2). The system's verification paths hash public data.
 //!
 //! Secrets: HMAC and the generator are the only parts that hold any. Neither has a branch or
 //! a memory index that depends on one, and both overwrite what they held: [`HmacSha512`] when

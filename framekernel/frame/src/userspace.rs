@@ -47,17 +47,17 @@
 
 use alloc::vec::Vec;
 use core::ops::Range;
-#[cfg(origin_panic_boot)]
+#[cfg(intuence_panic_boot)]
 use core::sync::atomic::AtomicBool;
 use core::sync::atomic::{AtomicU64, Ordering};
 
-use origin_abi::Error;
-use origin_paging::{
+use intuence_abi::Error;
+use intuence_paging::{
     Access, AddressSpace, Attributes, Cache, ENTRIES, MapError, PAGE, Table, TableMemory,
     Translation,
 };
-use origin_sync::shootdown::{Confirmation, Cost, Request, Rounds, Stalled};
-use origin_sync::{SpinGuard, SpinLock};
+use intuence_sync::shootdown::{Confirmation, Cost, Request, Rounds, Stalled};
+use intuence_sync::{SpinGuard, SpinLock};
 
 use crate::addr::PhysAddr;
 use crate::aliases::{Aliases, Mode};
@@ -1126,7 +1126,7 @@ impl UserSpace {
     pub fn shares_kernel_half(&self) -> bool {
         let own = self.with_state(|s| s.space.upper_half(&s.tables));
         match (own, crate::vm::kernel_half()) {
-            (Some(own), Some(fixed)) => origin_paging::same_kernel_half(&own, fixed),
+            (Some(own), Some(fixed)) => intuence_paging::same_kernel_half(&own, fixed),
             _ => false,
         }
     }
@@ -1501,7 +1501,7 @@ impl UserSpace {
 
     /// Runs `f` with this space's turn to change, as another thread's change would have it. For the panic
     /// boot, and in no other build.
-    #[cfg(origin_panic_boot)]
+    #[cfg(intuence_panic_boot)]
     pub fn while_changing(&self, f: impl FnOnce()) {
         let _turn = self.edit();
         f();
@@ -1510,7 +1510,7 @@ impl UserSpace {
     /// Goes into this space on this processor, sets `inside`, and stays until `leave` is set, with
     /// interrupts off and no request answered; then puts back what was there. For the panic boot's
     /// processor that does not answer, and in no other build.
-    #[cfg(origin_panic_boot)]
+    #[cfg(intuence_panic_boot)]
     pub fn stay_inside(&self, inside: &AtomicBool, leave: &AtomicBool) {
         // The space stays alive for this borrow, and is complete (`new`).
         crate::tlb::visit(self.root, || {
@@ -1686,7 +1686,7 @@ impl UserSpace {
     }
 
     /// The PAT entry the leaf mapping the user address `virt` selects
-    /// (`origin_paging::AddressSpace::pat_entry`). For the boot proofs: entry 1 is write-combining.
+    /// (`intuence_paging::AddressSpace::pat_entry`). For the boot proofs: entry 1 is write-combining.
     pub fn pat_entry(&self, virt: u64) -> Option<u8> {
         self.with_state(|s| s.space.pat_entry(&s.tables, virt))
     }

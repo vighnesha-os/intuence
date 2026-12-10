@@ -747,16 +747,16 @@ fn the_trees_test_modules_are_test_code_and_shared_code_is_code() {
             .map(|(r, t)| (root.join(dir).join(r), *t))
             .collect()
     };
-    let mut roots = manifest("runtime/onbf/merkle", &[("src/lib.rs", false)]);
+    let mut roots = manifest("runtime/vnbf/merkle", &[("src/lib.rs", false)]);
     roots.extend(manifest("runtime/version", &[("src/lib.rs", false)]));
     roots.extend(manifest("developer-tools/xtask", &[("src/main.rs", false)]));
     let reached = reach(&roots, &|p: &Path| std::fs::read_to_string(p).ok());
     let how = |file: &str| reached.get(&normalize(&root.join(file))).copied();
     assert_eq!(
-        how("runtime/onbf/merkle/src/tests_soak.rs"),
+        how("runtime/vnbf/merkle/src/tests_soak.rs"),
         Some(Reach::Test)
     );
-    assert_eq!(how("runtime/onbf/format/src/testing.rs"), Some(Reach::Test));
+    assert_eq!(how("runtime/vnbf/format/src/testing.rs"), Some(Reach::Test));
     assert_eq!(how("runtime/version/manifest.rs"), Some(Reach::Code));
     assert_eq!(
         how("developer-tools/xtask/src/coverage/tests.rs"),

@@ -34,15 +34,15 @@ pub(crate) fn same(got: &[u8], want: &[u8]) -> Result<(), String> {
     }
 }
 
-/// The largest large-data vector to run, in bytes: `ORIGIN_KAT_SCALE` GiB, by default 1 GiB.
+/// The largest large-data vector to run, in bytes: `INTUENCE_KAT_SCALE` GiB, by default 1 GiB.
 ///
 /// A value that is not a number fails the test instead of quietly selecting a smaller run.
 pub(crate) fn large_data_limit() -> u64 {
     const DEFAULT_GIB: u64 = 1;
-    let gib = match std::env::var("ORIGIN_KAT_SCALE") {
-        Ok(value) => value
-            .parse::<u64>()
-            .unwrap_or_else(|_| panic!("ORIGIN_KAT_SCALE must be a number of GiB, not {value:?}")),
+    let gib = match std::env::var("INTUENCE_KAT_SCALE") {
+        Ok(value) => value.parse::<u64>().unwrap_or_else(|_| {
+            panic!("INTUENCE_KAT_SCALE must be a number of GiB, not {value:?}")
+        }),
         Err(_) => DEFAULT_GIB,
     };
     gib.saturating_mul(GIB)

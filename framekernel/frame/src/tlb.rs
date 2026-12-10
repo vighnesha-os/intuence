@@ -1,5 +1,5 @@
 //! TLB shootdown on the machine (CLAUDE.md §28; Intel SDM Vol. 3A §4.10.5) and global kernel
-//! pages (ADR-0004 H5). The protocol is `origin_sync::shootdown`; this is what it asks of a real
+//! pages (ADR-0004 H5). The protocol is `intuence_sync::shootdown`; this is what it asks of a real
 //! processor: `invlpg`, a full flush, an IPI, and the TSC for how long to wait.
 //!
 //! Every address space shares the kernel half, so when a kernel mapping loses access
@@ -18,7 +18,7 @@
 
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-use origin_sync::shootdown::{
+use intuence_sync::shootdown::{
     Asked, Completed, Record, Records, Request, Scope, Shootdown, Stalled, TlbHardware,
 };
 
@@ -40,17 +40,17 @@ const ICR_ASSERT: u32 = 1 << 14;
 /// Each processor's part in the shootdown protocol, each on a cache line of its own (ADR-0008
 /// Amendment 1, D1).
 pub(crate) static RECORDS: PerCpu<Record> =
-    PerCpu::new("origin_frame::tlb::RECORDS", Record::new(), Record::new);
+    PerCpu::new("intuence_frame::tlb::RECORDS", Record::new(), Record::new);
 /// The initiator's mark for each processor.
 pub(crate) static ASKED: PerCpu<Asked> =
-    PerCpu::new("origin_frame::tlb::ASKED", Asked::new(), Asked::new);
+    PerCpu::new("intuence_frame::tlb::ASKED", Asked::new(), Asked::new);
 
 /// The protocol's per-processor storage: [`RECORDS`] and [`ASKED`], sized together at discovery.
 struct Tables;
 
 impl Records for Tables {
     /// Every processor that has either: one with a record and no mark makes a request that must
-    /// reach it a stall, never a skip (`origin_sync::shootdown`).
+    /// reach it a stall, never a skip (`intuence_sync::shootdown`).
     fn count(&self) -> usize {
         RECORDS.indexes().max(ASKED.indexes())
     }
@@ -70,7 +70,7 @@ static SHOOTDOWN: Shootdown<Tables> = Shootdown::new(Tables);
 pub static LAST_CYCLES: AtomicU64 = AtomicU64::new(0);
 /// Each CPU index whose processor turned on global pages.
 pub static GLOBAL_PAGES: PerCpu<AtomicBool> = PerCpu::new(
-    "origin_frame::tlb::GLOBAL_PAGES",
+    "intuence_frame::tlb::GLOBAL_PAGES",
     AtomicBool::new(false),
     || AtomicBool::new(false),
 );
@@ -89,7 +89,7 @@ impl TlbHardware for Hardware {
         match request {
             Request::Pages { base, pages } => {
                 for page in 0..pages {
-                    cpu::invlpg(base + page * origin_sync::shootdown::PAGE);
+                    cpu::invlpg(base + page * intuence_sync::shootdown::PAGE);
                 }
             }
             Request::NonGlobal => cpu::flush_tlb_non_global(),
@@ -251,7 +251,7 @@ pub fn last_stall() -> Option<Stall> {
 
 /// How many shootdown interrupts each processor has taken.
 pub(crate) static INTERRUPTS: PerCpu<AtomicU64> =
-    PerCpu::new("origin_frame::tlb::INTERRUPTS", AtomicU64::new(0), || {
+    PerCpu::new("intuence_frame::tlb::INTERRUPTS", AtomicU64::new(0), || {
         AtomicU64::new(0)
     });
 
@@ -343,10 +343,10 @@ pub fn shootdown_all() -> u64 {
 /// Drops the translations of the `pages` pages from `base` on every online processor, after the
 /// caller took them out of the kernel's tables; more than `MAX_LISTED_PAGES` pages flush every
 /// translation. A stall is returned rather than stopping the kernel: the stack region's caller
-/// (`stack`, through `origin_sync::slots`) then keeps the pages and what they held until a fresh
+/// (`stack`, through `intuence_sync::slots`) then keeps the pages and what they held until a fresh
 /// request for them completes (TASKS item 73).
 pub(crate) fn shootdown_kernel_pages(base: u64, pages: u64) -> Result<Completed, Stalled> {
-    let request = if (1..=origin_sync::shootdown::MAX_LISTED_PAGES).contains(&pages) {
+    let request = if (1..=intuence_sync::shootdown::MAX_LISTED_PAGES).contains(&pages) {
         Request::Pages { base, pages }
     } else {
         Request::Everything

@@ -25,10 +25,10 @@ use crate::acpi::{self, IoApic, SourceOverride};
 use crate::ioapic::{self, IndexedEntry, RemappableEntry};
 use crate::iommu::{FaultKind, PinEntry, PinRoute};
 use crate::vtd::{Irte, SourceCheck};
-use origin_frame::addr::PhysAddr;
-use origin_frame::irq::{self as vectors, Action};
-use origin_frame::mmio::MmioRegion;
-use origin_frame::sync::SpinLock;
+use intuence_frame::addr::PhysAddr;
+use intuence_frame::irq::{self as vectors, Action};
+use intuence_frame::mmio::MmioRegion;
+use intuence_frame::sync::SpinLock;
 
 use crate::console::Console;
 use crate::cpu::{self, CpuIndex, rdtsc};
@@ -98,8 +98,8 @@ const MASKED: u32 = 1 << 16;
 /// Interrupts taken on the I/O APIC's vector.
 static IOAPIC_IRQS: AtomicU64 = AtomicU64::new(0);
 /// Interrupts taken on the I/O APIC's vector, by the CPU index of the processor that took them.
-pub(crate) static IOAPIC_IRQS_ON: origin_frame::percpu::PerCpu<AtomicU64> =
-    origin_frame::percpu::PerCpu::new(
+pub(crate) static IOAPIC_IRQS_ON: intuence_frame::percpu::PerCpu<AtomicU64> =
+    intuence_frame::percpu::PerCpu::new(
         "framekernel::irq::IOAPIC_IRQS_ON",
         AtomicU64::new(0),
         || AtomicU64::new(0),
@@ -119,7 +119,7 @@ pub(crate) fn ioapic_irqs_on(cpu: CpuIndex) -> u64 {
 
 /// An I/O APIC-routed interrupt: counted, and the interrupted context resumes. Its processor's
 /// count is read under the trap entry's witness (ADR-0020 S3; TASKS item 93).
-fn on_interrupt(here: origin_frame::trap::Here<'_>) -> Action {
+fn on_interrupt(here: intuence_frame::trap::Here<'_>) -> Action {
     IOAPIC_IRQS.fetch_add(1, Ordering::Relaxed);
     if let Some(n) = IOAPIC_IRQS_ON.this(cpu::this_cpu(here)) {
         n.fetch_add(1, Ordering::Relaxed);
@@ -252,7 +252,7 @@ static PIT_COUNTING: AtomicBool = AtomicBool::new(false);
 /// reported and passes).
 pub(crate) fn prove(com1: &mut Console, rsdp: u64, bsp: u32, tsc_hz: u64) -> bool {
     let Ok(madt) = crate::firmware::acpi_table(rsdp, b"APIC") else {
-        let _ = writeln!(com1, "origin-kernel: I/O APIC: no MADT");
+        let _ = writeln!(com1, "intuence-kernel: I/O APIC: no MADT");
         return true;
     };
     let mut ioapics = [IoApic::default(); 4];
@@ -263,19 +263,19 @@ pub(crate) fn prove(com1: &mut Console, rsdp: u64, bsp: u32, tsc_hz: u64) -> boo
     ) else {
         let _ = writeln!(
             com1,
-            "origin-kernel: I/O APIC: invalid MADT: I/O APIC failed"
+            "intuence-kernel: I/O APIC: invalid MADT: I/O APIC failed"
         );
         return false;
     };
     let Some(&io) = ioapics.get(..n_io).and_then(<[_]>::first) else {
-        let _ = writeln!(com1, "origin-kernel: I/O APIC: none in the MADT");
+        let _ = writeln!(com1, "intuence-kernel: I/O APIC: none in the MADT");
         return true;
     };
     // A compatibility-format redirection entry names an 8-bit destination.
     let Ok(destination) = u8::try_from(bsp) else {
         let _ = writeln!(
             com1,
-            "origin-kernel: I/O APIC: the boot processor's APIC ID {bsp} does not fit a compatibility-format redirection entry: I/O APIC failed"
+            "intuence-kernel: I/O APIC: the boot processor's APIC ID {bsp} does not fit a compatibility-format redirection entry: I/O APIC failed"
         );
         return false;
     };
@@ -284,7 +284,7 @@ pub(crate) fn prove(com1: &mut Console, rsdp: u64, bsp: u32, tsc_hz: u64) -> boo
         Err(e) => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: I/O APIC: cannot map {:#x}: {e:?}: I/O APIC failed",
+                "intuence-kernel: I/O APIC: cannot map {:#x}: {e:?}: I/O APIC failed",
                 io.address
             );
             return false;
@@ -301,7 +301,7 @@ pub(crate) fn prove(com1: &mut Console, rsdp: u64, bsp: u32, tsc_hz: u64) -> boo
     let Some(index) = gsi.checked_sub(mapped.gsi_base).filter(|&i| i < entries) else {
         let _ = writeln!(
             com1,
-            "origin-kernel: I/O APIC: GSI {gsi} is outside this I/O APIC: I/O APIC failed"
+            "intuence-kernel: I/O APIC: GSI {gsi} is outside this I/O APIC: I/O APIC failed"
         );
         return false;
     };
@@ -336,7 +336,7 @@ pub(crate) fn prove(com1: &mut Console, rsdp: u64, bsp: u32, tsc_hz: u64) -> boo
     }
     let _ = writeln!(
         com1,
-        "origin-kernel: I/O APIC: id {}, {entries} entries at {:#x} (GSI base {}); routing the PIT's IRQ0 via GSI {gsi} to vector {:#x} on CPU {bsp}",
+        "intuence-kernel: I/O APIC: id {}, {entries} entries at {:#x} (GSI base {}); routing the PIT's IRQ0 via GSI {gsi} to vector {:#x} on CPU {bsp}",
         io.id,
         io.address,
         io.gsi_base,
@@ -346,7 +346,7 @@ pub(crate) fn prove(com1: &mut Console, rsdp: u64, bsp: u32, tsc_hz: u64) -> boo
     if vectors::register(cpu::IOAPIC_VECTOR, on_interrupt).is_err() {
         let _ = writeln!(
             com1,
-            "origin-kernel: I/O APIC: its interrupt vector is already taken: I/O APIC failed"
+            "intuence-kernel: I/O APIC: its interrupt vector is already taken: I/O APIC failed"
         );
         return false;
     }
@@ -379,14 +379,14 @@ pub(crate) fn prove(com1: &mut Console, rsdp: u64, bsp: u32, tsc_hz: u64) -> boo
     if !counting {
         let _ = writeln!(
             com1,
-            "origin-kernel: I/O APIC: routing not proven: the 8254 is not counting on this machine (absent or gated), so there are no PIT interrupts to route"
+            "intuence-kernel: I/O APIC: routing not proven: the 8254 is not counting on this machine (absent or gated), so there are no PIT interrupts to route"
         );
         return true;
     }
     let ok = taken >= PROOF_TICKS;
     let _ = writeln!(
         com1,
-        "origin-kernel: I/O APIC: {taken} PIT interrupts routed through the I/O APIC in {} ms{}",
+        "intuence-kernel: I/O APIC: {taken} PIT interrupts routed through the I/O APIC in {} ms{}",
         micros / 1000,
         if ok { "" } else { ": I/O APIC failed" }
     );
@@ -536,7 +536,7 @@ fn probe(
 /// masked, the PIT stopped and the IRTE released. Returns whether everything held; without
 /// interrupt remapping, or without an I/O APIC, there is nothing to prove.
 pub(crate) fn prove_remapped(
-    flow: origin_frame::trap::Pinned<'_>,
+    flow: intuence_frame::trap::Pinned<'_>,
     com1: &mut Console,
     cpus: &[CpuIndex],
     tsc_hz: u64,
@@ -544,21 +544,21 @@ pub(crate) fn prove_remapped(
     let Some(pin) = cpu::without_interrupts(|| *PIT_PIN.lock()) else {
         let _ = writeln!(
             com1,
-            "origin-kernel: I/O APIC: remapped: no I/O APIC pin was found to route"
+            "intuence-kernel: I/O APIC: remapped: no I/O APIC pin was found to route"
         );
         return true;
     };
     if !PIT_COUNTING.load(Ordering::Relaxed) {
         let _ = writeln!(
             com1,
-            "origin-kernel: I/O APIC: remapped: not proven: the 8254 is not counting on this machine (absent or gated)"
+            "intuence-kernel: I/O APIC: remapped: not proven: the 8254 is not counting on this machine (absent or gated)"
         );
         return true;
     }
     if !crate::iommu::remapping() {
         let _ = writeln!(
             com1,
-            "origin-kernel: I/O APIC: remapped: interrupts are not remapped, so the I/O APIC keeps compatibility format"
+            "intuence-kernel: I/O APIC: remapped: interrupts are not remapped, so the I/O APIC keeps compatibility format"
         );
         return true;
     }
@@ -566,7 +566,7 @@ pub(crate) fn prove_remapped(
     if !crate::iommu::routes_ioapic_pins() {
         let _ = writeln!(
             com1,
-            "origin-kernel: I/O APIC: remapped: the IOMMU remaps interrupts, but routes no I/O APIC pin, so the PIT's pin stays masked: I/O APIC failed"
+            "intuence-kernel: I/O APIC: remapped: the IOMMU remaps interrupts, but routes no I/O APIC pin, so the PIT's pin stays masked: I/O APIC failed"
         );
         return false;
     }
@@ -582,7 +582,7 @@ pub(crate) fn prove_remapped(
     let Some(apic) = target.apic_id() else {
         let _ = writeln!(
             com1,
-            "origin-kernel: I/O APIC: remapped: CPU {target} has no APIC ID to route to: I/O APIC failed"
+            "intuence-kernel: I/O APIC: remapped: CPU {target} has no APIC ID to route to: I/O APIC failed"
         );
         return false;
     };
@@ -600,7 +600,7 @@ pub(crate) fn prove_remapped(
         Err(why) => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: I/O APIC: remapped: the PIT's IRQ0 (GSI {}) cannot be routed through an IRTE: {why}: I/O APIC failed",
+                "intuence-kernel: I/O APIC: remapped: the PIT's IRQ0 (GSI {}) cannot be routed through an IRTE: {why}: I/O APIC failed",
                 pin.gsi
             );
             return false;
@@ -635,7 +635,7 @@ pub(crate) fn prove_remapped(
     let delivered = arrived >= PROOF_TICKS && elsewhere == 0 && blocked.is_none();
     let _ = writeln!(
         com1,
-        "origin-kernel: I/O APIC: remapped: {arrived} PIT interrupts arrived on {named} through IRTE {} in {} ms, {elsewhere} on other CPUs; fault recorded: {}{}; consistent {delivered}{}",
+        "intuence-kernel: I/O APIC: remapped: {arrived} PIT interrupts arrived on {named} through IRTE {} in {} ms, {elsewhere} on other CPUs; fault recorded: {}{}; consistent {delivered}{}",
         route.index,
         elapsed.saturating_mul(1000) / tsc_hz.max(1),
         Recorded(blocked),
@@ -661,13 +661,13 @@ pub(crate) fn prove_remapped(
     let tidy = masked && released;
     let _ = writeln!(
         com1,
-        "origin-kernel: I/O APIC: remapped: the entry masked, the PIT stopped and IRTE {} released: {tidy}; {} fault(s) recorded after{}",
+        "intuence-kernel: I/O APIC: remapped: the entry masked, the PIT stopped and IRTE {} released: {tidy}; {} fault(s) recorded after{}",
         route.index,
         after.len(),
         if tidy { "" } else { ": I/O APIC failed" }
     );
     // The boot tests know KVM by the same signs, from the lines above (`is_pin_limit`).
-    #[cfg(origin_alpha)]
+    #[cfg(intuence_alpha)]
     crate::alpha::filter(
         routed && delivered && tidy,
         [a, b].map(|probe| crate::alpha_page::Stopped {
@@ -677,7 +677,7 @@ pub(crate) fn prove_remapped(
             back: probe.restored && probe.resumed,
         }),
     );
-    #[cfg(not(origin_alpha))]
+    #[cfg(not(intuence_alpha))]
     let _ = (a, b);
     routed && delivered && probed && tidy
 }
@@ -732,7 +732,7 @@ fn routed_vtd(
     let agree = matches!((entry_back, irte_back), (Some(e), Some(i)) if e.agrees_with_irte(i.vector, i.level));
     let _ = writeln!(
         com1,
-        "origin-kernel: I/O APIC: remapped: the PIT's IRQ0 (GSI {}, {trigger}-triggered, active-{polarity}) through IRTE {}: the redirection entry reads back in remappable format with that index, vector {:#x} and mask clear: {entry_ok}; the IRTE reads back vector {:#x} to {named}, {trigger}-triggered like the pin, checking source ID {:#06x} (I/O APIC {}'s, from the DMAR): {irte_ok}; the two agree: {agree}; {} earlier fault(s) cleared{}",
+        "intuence-kernel: I/O APIC: remapped: the PIT's IRQ0 (GSI {}, {trigger}-triggered, active-{polarity}) through IRTE {}: the redirection entry reads back in remappable format with that index, vector {:#x} and mask clear: {entry_ok}; the IRTE reads back vector {:#x} to {named}, {trigger}-triggered like the pin, checking source ID {:#06x} (I/O APIC {}'s, from the DMAR): {irte_ok}; the two agree: {agree}; {} earlier fault(s) cleared{}",
         pin.gsi,
         route.index,
         rte.vector,
@@ -798,7 +798,7 @@ fn routed_amd(
     let ok = entry_ok && irte_ok && table_ok && pass_ok;
     let _ = writeln!(
         com1,
-        "origin-kernel: I/O APIC: remapped: the PIT's IRQ0 (GSI {}, {trigger}-triggered, active-{polarity}) through IRTE {} of DeviceID {dev:#06x}'s interrupt table (I/O APIC {}'s, from the IVRS): the redirection entry reads back in compatibility format with vector field {:#x}, the IRTE's index and its vector, fixed delivery, destination 0 and mask clear: {entry_ok}; the IRTE reads back vector {:#x} to {named}: {irte_ok}; {read}; {stale} earlier fault(s) cleared{}",
+        "intuence-kernel: I/O APIC: remapped: the PIT's IRQ0 (GSI {}, {trigger}-triggered, active-{polarity}) through IRTE {} of DeviceID {dev:#06x}'s interrupt table (I/O APIC {}'s, from the IVRS): the redirection entry reads back in compatibility format with vector field {:#x}, the IRTE's index and its vector, fixed delivery, destination 0 and mask clear: {entry_ok}; the IRTE reads back vector {:#x} to {named}: {irte_ok}; {read}; {stale} earlier fault(s) cleared{}",
         pin.gsi,
         route.index,
         pin.id,
@@ -832,7 +832,7 @@ fn probes_vtd(
         && a.resumed;
     let _ = writeln!(
         com1,
-        "origin-kernel: I/O APIC: IRTE {} not present: {} interrupts arrived in {BLOCKED_MS} ms; fault recorded: {}{}{}; IRTE restored, {RESUME_TICKS} interrupts arrived on {named} again: {}; consistent {a_ok}{}",
+        "intuence-kernel: I/O APIC: IRTE {} not present: {} interrupts arrived in {BLOCKED_MS} ms; fault recorded: {}{}{}; IRTE restored, {RESUME_TICKS} interrupts arrived on {named} again: {}; consistent {a_ok}{}",
         route.index,
         a.arrived,
         Recorded(a.fault),
@@ -879,7 +879,7 @@ fn probes_vtd(
         };
     let _ = writeln!(
         com1,
-        "origin-kernel: I/O APIC: IRTE {} checking source ID {wrong:#06x} instead of {:#06x}: {} interrupts arrived in {BLOCKED_MS} ms; fault recorded: {}{}{}; IRTE restored, {RESUME_TICKS} interrupts arrived on {named} again: {}; consistent {b_ok}{}",
+        "intuence-kernel: I/O APIC: IRTE {} checking source ID {wrong:#06x} instead of {:#06x}: {} interrupts arrived in {BLOCKED_MS} ms; fault recorded: {}{}{}; IRTE restored, {RESUME_TICKS} interrupts arrived on {named} again: {}; consistent {b_ok}{}",
         route.index,
         route.source_id,
         b.arrived,
@@ -916,7 +916,7 @@ fn probes_amd(com1: &mut Console, route: &PinRoute, at: &Target<'_>) -> ([Probe;
     let a_ok = a.written && a.arrived == 0 && blocked_record(a.fault) && a.restored && a.resumed;
     let _ = writeln!(
         com1,
-        "origin-kernel: I/O APIC: IRTE {} of DeviceID {dev:#06x}'s table not present: {} interrupts arrived in {BLOCKED_MS} ms; fault recorded: {}{}; IRTE restored, {RESUME_TICKS} interrupts arrived on {named} again: {}; consistent {a_ok}{}",
+        "intuence-kernel: I/O APIC: IRTE {} of DeviceID {dev:#06x}'s table not present: {} interrupts arrived in {BLOCKED_MS} ms; fault recorded: {}{}; IRTE restored, {RESUME_TICKS} interrupts arrived on {named} again: {}; consistent {a_ok}{}",
         route.index,
         a.arrived,
         Recorded(a.fault),
@@ -936,7 +936,7 @@ fn probes_amd(com1: &mut Console, route: &PinRoute, at: &Target<'_>) -> ([Probe;
             // No DeviceID to lend to is a failure, never a step skipped (owner item 533, F3).
             let _ = writeln!(
                 com1,
-                "origin-kernel: I/O APIC: IRTE {} of DeviceID {dev:#06x}'s table not lent: {why}: I/O APIC failed",
+                "intuence-kernel: I/O APIC: IRTE {} of DeviceID {dev:#06x}'s table not lent: {why}: I/O APIC failed",
                 route.index
             );
             let none = Probe {
@@ -979,7 +979,7 @@ fn probes_amd(com1: &mut Console, route: &PinRoute, at: &Target<'_>) -> ([Probe;
     // "read back equal: true" is a literal: the lend returns `Err` for a copy that does not.
     let _ = writeln!(
         com1,
-        "origin-kernel: I/O APIC: IRTE {}'s table lent to DeviceID {to:#06x}, DeviceID {dev:#06x}'s entry on a copy without IRTE {} that holds the table's {copied} other present IRTE(s), read back equal: true, a rewrite of IRTE {} refused while lent: {held}: {} interrupts arrived in {BLOCKED_MS} ms; fault recorded: {}{}; table returned{}, DeviceID {to:#06x}'s entry restored: {lent_back}, DeviceID {dev:#06x}'s entry restored: {own_back}, the copy cleared: {cleared}; IRTE {} of DeviceID {dev:#06x}'s table again, {RESUME_TICKS} interrupts arrived on {named} again: {resumed}; consistent {b_ok}{}",
+        "intuence-kernel: I/O APIC: IRTE {}'s table lent to DeviceID {to:#06x}, DeviceID {dev:#06x}'s entry on a copy without IRTE {} that holds the table's {copied} other present IRTE(s), read back equal: true, a rewrite of IRTE {} refused while lent: {held}: {} interrupts arrived in {BLOCKED_MS} ms; fault recorded: {}{}; table returned{}, DeviceID {to:#06x}'s entry restored: {lent_back}, DeviceID {dev:#06x}'s entry restored: {own_back}, the copy cleared: {cleared}; IRTE {} of DeviceID {dev:#06x}'s table again, {RESUME_TICKS} interrupts arrived on {named} again: {resumed}; consistent {b_ok}{}",
         route.index,
         route.index,
         route.index,
@@ -998,7 +998,7 @@ fn probes_amd(com1: &mut Console, route: &PinRoute, at: &Target<'_>) -> ([Probe;
 
 /// Whether the two checks of the I/O APIC had something to test: a pin for the timer chip's interrupts, and a chip that
 /// counts. Without them both pass.
-#[cfg(origin_alpha)]
+#[cfg(intuence_alpha)]
 pub(crate) fn had_a_pin_to_route() -> bool {
     cpu::without_interrupts(|| PIT_PIN.lock().is_some()) && PIT_COUNTING.load(Ordering::Relaxed)
 }

@@ -56,7 +56,7 @@ use core::fmt::Write;
 use core::ptr;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering, fence};
 
-use origin_paging::PAGE;
+use intuence_paging::PAGE;
 
 use crate::acpi::{self, Processor};
 use crate::apstart::{Handshake, MAX_SLOTS, Outcome, Refusal, Slots, StartSlots, patch_site};
@@ -108,7 +108,7 @@ const TO_64: u64 = 0x50;
 /// before it turns paging on (ADR-0021 Amendment 1, the PAT rule).
 const PAT: u64 = 0x58;
 /// In the late processors' boot: the byte that holds a processor in the trampoline.
-#[cfg(origin_late_ap)]
+#[cfg(intuence_late_ap)]
 const HELD: u64 = 0xFF0;
 
 /// CR4.MCE, which the trampoline sets once the held tables give #MC a gate.
@@ -121,45 +121,45 @@ const PAGE_OPCODE: [u8; 2] = [0x66, 0xBB];
 const HELD_OPCODE: [u8; 2] = [0x48, 0xB8];
 
 // The trampoline, copied into each slot's code page. Nothing in it depends on where it runs but the
-// four bytes at `origin_ap_trampoline_page`, which the boot processor sets in each copy to the address
+// four bytes at `intuence_ap_trampoline_page`, which the boot processor sets in each copy to the address
 // of its page: EBX holds it throughout, and the slot's data page follows. So it has no relocations. The
-// eight bytes at `origin_ap_trampoline_held` are set in each copy too, to the address of the held
+// eight bytes at `intuence_ap_trampoline_held` are set in each copy too, to the address of the held
 // tables' operands (`HELD_TABLES`), which are the same for every slot.
 global_asm!(
-    ".pushsection .text.origin_ap_trampoline, \"ax\", @progbits",
+    ".pushsection .text.intuence_ap_trampoline, \"ax\", @progbits",
     ".balign 16",
-    ".globl origin_ap_trampoline_start",
-    ".hidden origin_ap_trampoline_start",
-    ".globl origin_ap_trampoline_page",
-    ".hidden origin_ap_trampoline_page",
-    ".globl origin_ap_trampoline_held",
-    ".hidden origin_ap_trampoline_held",
-    ".globl origin_ap_trampoline_32",
-    ".hidden origin_ap_trampoline_32",
-    ".globl origin_ap_trampoline_64",
-    ".hidden origin_ap_trampoline_64",
-    ".globl origin_ap_trampoline_end",
-    ".hidden origin_ap_trampoline_end",
+    ".globl intuence_ap_trampoline_start",
+    ".hidden intuence_ap_trampoline_start",
+    ".globl intuence_ap_trampoline_page",
+    ".hidden intuence_ap_trampoline_page",
+    ".globl intuence_ap_trampoline_held",
+    ".hidden intuence_ap_trampoline_held",
+    ".globl intuence_ap_trampoline_32",
+    ".hidden intuence_ap_trampoline_32",
+    ".globl intuence_ap_trampoline_64",
+    ".hidden intuence_ap_trampoline_64",
+    ".globl intuence_ap_trampoline_end",
+    ".hidden intuence_ap_trampoline_end",
     ".code16",
-    "origin_ap_trampoline_start:",
+    "intuence_ap_trampoline_start:",
     "cli",
     "cld",
     // movl $page, %ebx
     ".byte {page_opcode_0}, {page_opcode_1}",
-    "origin_ap_trampoline_page:",
+    "intuence_ap_trampoline_page:",
     ".long 0",
     // DS covers the data page.
     "leal 0x1000(%ebx), %eax",
     "shrl $4, %eax",
     "movw %ax, %ds",
     // A processor that is to be late waits here, before it has read any of its data.
-    #[cfg(origin_late_ap)]
+    #[cfg(intuence_late_ap)]
     "2:",
-    #[cfg(origin_late_ap)]
+    #[cfg(intuence_late_ap)]
     "pause",
-    #[cfg(origin_late_ap)]
+    #[cfg(intuence_late_ap)]
     "cmpb $0, 0xFF0",
-    #[cfg(origin_late_ap)]
+    #[cfg(intuence_late_ap)]
     "jne 2b",
     "lgdtl 0x20",
     "movl %cr0, %eax",
@@ -168,7 +168,7 @@ global_asm!(
     // The far jump that ends the switch to protected mode. DS is still as real mode left it.
     "ljmpl *0x48",
     ".code32",
-    "origin_ap_trampoline_32:",
+    "intuence_ap_trampoline_32:",
     "movw $0x10, %ax",
     "movw %ax, %ds",
     "movw %ax, %es",
@@ -208,7 +208,7 @@ global_asm!(
     "movl %eax, %cr0",
     "ljmpl *0x1050(%ebx)",
     ".code64",
-    "origin_ap_trampoline_64:",
+    "intuence_ap_trampoline_64:",
     "movw $0x10, %ax",
     "movw %ax, %ds",
     "movw %ax, %es",
@@ -221,11 +221,11 @@ global_asm!(
     // it would otherwise shut the processor down. They are in the kernel half, and only an LGDT or LIDT
     // run in 64-bit mode loads a base that high (Intel SDM Vol. 3A §3.5.2; AMD APM Vol. 2 Table 2-6), so
     // this is the first place they can be loaded. `prepare` writes the address of `HELD_TABLES.gdtr`
-    // into each copy at `origin_ap_trampoline_held`: movabsq $held, %rax. CS keeps 0x18, the slot GDT's
+    // into each copy at `intuence_ap_trampoline_held`: movabsq $held, %rax. CS keeps 0x18, the slot GDT's
     // selector, past the held GDT's limit, until `cpu::init_ap`: no harm, since a gate's delivery loads
     // CS from the gate and nothing on these tables reloads it (`d::held_gdt`).
     ".byte {held_opcode_0}, {held_opcode_1}",
-    "origin_ap_trampoline_held:",
+    "intuence_ap_trampoline_held:",
     ".quad 0",
     "lgdt (%rax)",
     "lidt {idtr}(%rax)",
@@ -244,12 +244,12 @@ global_asm!(
     // bytes; the kernel's GDT has the same entry there.
     "1:",
     "cli",
-    "verw origin_ap_trampoline_selector(%rip)",
+    "verw intuence_ap_trampoline_selector(%rip)",
     "hlt",
     "jmp 1b",
-    "origin_ap_trampoline_selector:",
+    "intuence_ap_trampoline_selector:",
     ".word {kernel_data}",
-    "origin_ap_trampoline_end:",
+    "intuence_ap_trampoline_end:",
     ".popsection",
     page_opcode_0 = const PAGE_OPCODE[0],
     page_opcode_1 = const PAGE_OPCODE[1],
@@ -262,14 +262,14 @@ global_asm!(
 );
 
 unsafe extern "C" {
-    static origin_ap_trampoline_start: u8;
-    static origin_ap_trampoline_page: u8;
-    static origin_ap_trampoline_held: u8;
-    static origin_ap_trampoline_32: u8;
-    static origin_ap_trampoline_64: u8;
-    static origin_ap_trampoline_end: u8;
-    static origin_held_nmi: u8;
-    static origin_held_machine_check: u8;
+    static intuence_ap_trampoline_start: u8;
+    static intuence_ap_trampoline_page: u8;
+    static intuence_ap_trampoline_held: u8;
+    static intuence_ap_trampoline_32: u8;
+    static intuence_ap_trampoline_64: u8;
+    static intuence_ap_trampoline_end: u8;
+    static intuence_held_nmi: u8;
+    static intuence_held_machine_check: u8;
 }
 
 /// The tables a processor runs on from its trampoline's 64-bit stage until `cpu::init_ap` gives it its
@@ -310,8 +310,8 @@ static mut HELD_TABLES: Held = Held {
 /// is given. Called by `prepare` alone, which runs once a boot (`STARTED`), on the boot processor, before
 /// any processor is started.
 fn write_held() -> u64 {
-    let nmi = (&raw const origin_held_nmi).addr() as u64;
-    let machine_check = (&raw const origin_held_machine_check).addr() as u64;
+    let nmi = (&raw const intuence_held_nmi).addr() as u64;
+    let machine_check = (&raw const intuence_held_machine_check).addr() as u64;
     let held = Held {
         idt: d::held_idt(nmi, machine_check),
         gdt: d::held_gdt(),
@@ -360,20 +360,20 @@ fn load_held() {
 // §7.7.2; AMD APM Vol. 2 §8.2.3). The processor aligned RSP to 16 bytes before it pushed the five words of
 // the frame (SDM §7.14.2; APM §8.9.3), so RSP is as a call would leave it.
 global_asm!(
-    ".pushsection .text.origin_held, \"ax\", @progbits",
+    ".pushsection .text.intuence_held, \"ax\", @progbits",
     ".balign 16",
-    ".globl origin_held_nmi",
-    ".hidden origin_held_nmi",
-    "origin_held_nmi:",
+    ".globl intuence_held_nmi",
+    ".hidden intuence_held_nmi",
+    "intuence_held_nmi:",
     // DF clear, as a function of the System V ABI expects it on entry.
     "cld",
     "movl ${nmi}, %edi",
     "jmp {took}",
     "int3",
     ".balign 16",
-    ".globl origin_held_machine_check",
-    ".hidden origin_held_machine_check",
-    "origin_held_machine_check:",
+    ".globl intuence_held_machine_check",
+    ".hidden intuence_held_machine_check",
+    "intuence_held_machine_check:",
     "cld",
     "movl ${machine_check}, %edi",
     "jmp {took}",
@@ -459,7 +459,7 @@ pub fn report_given_up(com1: &mut dyn Write) {
     for (index, apic_id, stopped, took) in given_up() {
         let _ = write!(
             com1,
-            "origin-kernel: CPU {index} (APIC ID {apic_id}), given up on at its start-up, {}",
+            "intuence-kernel: CPU {index} (APIC ID {apic_id}), given up on at its start-up, {}",
             if stopped {
                 "came late, and stopped by itself"
             } else {
@@ -635,7 +635,7 @@ pub fn start(
     else {
         let _ = writeln!(
             com1,
-            "origin-kernel: AP start-up needs the boot data and a calibrated TSC: AP start-up failed"
+            "intuence-kernel: AP start-up needs the boot data and a calibrated TSC: AP start-up failed"
         );
         return online;
     };
@@ -646,7 +646,7 @@ pub fn start(
     let Some(lapic) = X2Apic::here(me) else {
         let _ = writeln!(
             com1,
-            "origin-kernel: the local APIC is not in x2APIC mode: AP start-up failed"
+            "intuence-kernel: the local APIC is not in x2APIC mode: AP start-up failed"
         );
         return online;
     };
@@ -654,7 +654,7 @@ pub fn start(
     if me.index() != CpuIndex::BOOT || CpuIndex::BOOT.apic_id() != Some(bsp) {
         let _ = writeln!(
             com1,
-            "origin-kernel: the CPU-local area names {}, not APIC ID {bsp}: AP start-up failed",
+            "intuence-kernel: the CPU-local area names {}, not APIC ID {bsp}: AP start-up failed",
             me.index().named()
         );
         return online;
@@ -664,7 +664,7 @@ pub fn start(
     if STARTED.swap(true, Ordering::AcqRel) {
         let _ = writeln!(
             com1,
-            "origin-kernel: AP start-up has run already: nothing started"
+            "intuence-kernel: AP start-up has run already: nothing started"
         );
         return online;
     }
@@ -681,7 +681,10 @@ pub fn start(
     let (map, disagreeing) = match discover(info.acpi_rsdp, bsp) {
         Ok(found) => found,
         Err(e) => {
-            let _ = writeln!(com1, "origin-kernel: ACPI processor discovery failed: {e}");
+            let _ = writeln!(
+                com1,
+                "intuence-kernel: ACPI processor discovery failed: {e}"
+            );
             return online;
         }
     };
@@ -699,7 +702,7 @@ pub fn start(
     }
     let _ = write!(
         com1,
-        "origin-kernel: ACPI MADT: {} processors, {} enabled{capable} (largest APIC ID listed {}); CPU index 0 for the boot processor (APIC ID {bsp})",
+        "intuence-kernel: ACPI MADT: {} processors, {} enabled{capable} (largest APIC ID listed {}); CPU index 0 for the boot processor (APIC ID {bsp})",
         map.listed(),
         map.enabled(),
         map.highest().unwrap_or(bsp),
@@ -762,7 +765,7 @@ pub fn start(
     let mut start_up = match prepare(boot.start_slots()) {
         Ok(start_up) => start_up,
         Err(why) => {
-            let _ = writeln!(com1, "origin-kernel: AP start-up not possible: {why}");
+            let _ = writeln!(com1, "intuence-kernel: AP start-up not possible: {why}");
             return online;
         }
     };
@@ -810,7 +813,7 @@ pub fn start(
                 }
                 let _ = writeln!(
                     com1,
-                    "origin-kernel: CPU {index} (APIC ID {apic_id}) online after {micros} us: own GDT, TSS and IDT, x2APIC",
+                    "intuence-kernel: CPU {index} (APIC ID {apic_id}) online after {micros} us: own GDT, TSS and IDT, x2APIC",
                 );
             }
             Err(NotStarted::PatNotKernels(pat)) => {
@@ -823,13 +826,13 @@ pub fn start(
                 };
                 let _ = writeln!(
                     com1,
-                    "origin-kernel: CPU {index} (APIC ID {apic_id}): {refusal}; sent INIT: AP start-up failed",
+                    "intuence-kernel: CPU {index} (APIC ID {apic_id}): {refusal}; sent INIT: AP start-up failed",
                 );
             }
             Err(NotStarted::NoFpuRoom(needs)) => {
                 let _ = writeln!(
                     com1,
-                    "origin-kernel: CPU {index} (APIC ID {apic_id}): its enabled XSAVE state needs {needs} bytes, more than the kernel's {}-byte areas; sent INIT: AP start-up failed",
+                    "intuence-kernel: CPU {index} (APIC ID {apic_id}): its enabled XSAVE state needs {needs} bytes, more than the kernel's {}-byte areas; sent INIT: AP start-up failed",
                     cpu::fpu_area_size()
                 );
             }
@@ -837,20 +840,20 @@ pub fn start(
                 no_memory += 1;
                 let _ = writeln!(
                     com1,
-                    "origin-kernel: CPU {index} (APIC ID {apic_id}): {why}: never sent INIT, stays in firmware: AP start-up failed"
+                    "intuence-kernel: CPU {index} (APIC ID {apic_id}): {why}: never sent INIT, stays in firmware: AP start-up failed"
                 );
             }
             Err(NotStarted::NoSlot) => {
                 no_slot += 1;
                 let _ = writeln!(
                     com1,
-                    "origin-kernel: CPU {index} (APIC ID {apic_id}): no start-up slot is left, since each has a processor that was given up on: never sent INIT, stays in firmware: AP start-up failed"
+                    "intuence-kernel: CPU {index} (APIC ID {apic_id}): no start-up slot is left, since each has a processor that was given up on: never sent INIT, stays in firmware: AP start-up failed"
                 );
             }
             Err(NotStarted::Failed(why)) => {
                 let _ = writeln!(
                     com1,
-                    "origin-kernel: CPU {index} (APIC ID {apic_id}): {why}: AP start-up failed"
+                    "intuence-kernel: CPU {index} (APIC ID {apic_id}): {why}: AP start-up failed"
                 );
             }
         }
@@ -868,7 +871,7 @@ pub fn start(
         && clear;
     let _ = writeln!(
         com1,
-        "origin-kernel: SMP: {} of {} enabled processors online; the kernel's own tables map none of the start-up pages: {clear}{}",
+        "intuence-kernel: SMP: {} of {} enabled processors online; the kernel's own tables map none of the start-up pages: {clear}{}",
         online.count,
         map.enabled(),
         if clear { "" } else { ": AP start-up failed" }
@@ -876,7 +879,7 @@ pub fn start(
     let tried = to_start.saturating_sub(1 + usize::from(left_out.is_some()) + no_slot);
     let _ = writeln!(
         com1,
-        "origin-kernel: SMP: application processors started one at a time (ADR-0008 C7, Amendment 1 D8): {tried} in {} ms, {} us each on average; {no_memory} never sent INIT for want of memory; start-up slots: {} retired, each with a processor that was given up on",
+        "intuence-kernel: SMP: application processors started one at a time (ADR-0008 C7, Amendment 1 D8): {tried} in {} ms, {} us each on average; {no_memory} never sent INIT for want of memory; start-up slots: {} retired, each with a processor that was given up on",
         start_micros / 1000,
         start_micros.checked_div(tried as u64).unwrap_or(0),
         start_up.slots.retired(),
@@ -888,19 +891,19 @@ pub fn start(
     if bsp_guards.is_ok() && proven == expected {
         let _ = writeln!(
             com1,
-            "origin-kernel: page protection: interrupt-stack guard pages: {proven} of {expected} faulted (4 per processor)"
+            "intuence-kernel: page protection: interrupt-stack guard pages: {proven} of {expected} faulted (4 per processor)"
         );
     } else {
         let _ = writeln!(
             com1,
-            "origin-kernel: page protection violated: interrupt-stack guard pages: {proven} of {expected} faulted ({})",
+            "intuence-kernel: page protection violated: interrupt-stack guard pages: {proven} of {expected} faulted ({})",
             bsp_guards.err().unwrap_or("an application processor's")
         );
     }
     let holding = cpu::cpu_states_holding(online.cpus());
     let _ = writeln!(
         com1,
-        "origin-kernel: CPU state: machine checks raise #MC, x87 errors raise #MF, ring 3 has no RDPMC, FSGSBASE or SYSENTER, no debug breakpoint armed: {holding} of {} processors{}",
+        "intuence-kernel: CPU state: machine checks raise #MC, x87 errors raise #MF, ring 3 has no RDPMC, FSGSBASE or SYSENTER, no debug breakpoint armed: {holding} of {} processors{}",
         online.count,
         if holding == online.count {
             ""
@@ -924,7 +927,7 @@ fn report_fpu_formats(
     let _ = match cpu::boot_fpu_format() {
         Some(boot) => write!(
             com1,
-            "origin-kernel: FPU format: the boot processor's XCR0 {:#x} and {} bytes of enabled XSAVE state, in areas of {} bytes; {alike} of {} processors alike",
+            "intuence-kernel: FPU format: the boot processor's XCR0 {:#x} and {} bytes of enabled XSAVE state, in areas of {} bytes; {alike} of {} processors alike",
             boot.xcr0,
             boot.enabled_size,
             cpu::fpu_area_size(),
@@ -932,7 +935,7 @@ fn report_fpu_formats(
         ),
         None => write!(
             com1,
-            "origin-kernel: FPU format: the boot processor's was not recorded; {alike} of {} processors alike",
+            "intuence-kernel: FPU format: the boot processor's was not recorded; {alike} of {} processors alike",
             online.count,
         ),
     };
@@ -976,7 +979,7 @@ fn report_bounds(
     let by_memory = map.indexed().min(room).saturating_sub(sizing.reached);
     let _ = write!(
         com1,
-        "origin-kernel: CPU indexes: {} given at discovery ({} to start, {} reserved for online-capable processors); {} per-CPU tables hold {count} each, {} bytes per index, allocated once{}; kernel stacks' region: room for {room} processors, at most {REGION_ROOM} in its reserved address space; x2APIC IDs are 32-bit, {} with the broadcast ID refused; held back: ",
+        "intuence-kernel: CPU indexes: {} given at discovery ({} to start, {} reserved for online-capable processors); {} per-CPU tables hold {count} each, {} bytes per index, allocated once{}; kernel stacks' region: room for {room} processors, at most {REGION_ROOM} in its reserved address space; x2APIC IDs are 32-bit, {} with the broadcast ID refused; held back: ",
         map.indexed(),
         map.started(),
         map.reserved(),
@@ -1020,7 +1023,7 @@ static STARTED: AtomicBool = AtomicBool::new(false);
 /// §27; ADR-0008 C2). A hybrid part's leaves can differ between logical processors, so each
 /// processor writes its own slot on itself ([`record_topology`]), before it reports online.
 pub(crate) static TOPOLOGY: PerCpu<crate::sync::SpinLock<Option<CpuTopology>>> = PerCpu::new(
-    "origin_frame::smp::TOPOLOGY",
+    "intuence_frame::smp::TOPOLOGY",
     crate::sync::SpinLock::new(None),
     || crate::sync::SpinLock::new(None),
 );
@@ -1173,7 +1176,7 @@ impl StartUp {
     fn report(&self, com1: &mut dyn Write) -> bool {
         let _ = write!(
             com1,
-            "origin-kernel: SMP: {} start-up slots, each a page of code and one of data below 640 KiB, at",
+            "intuence-kernel: SMP: {} start-up slots, each a page of code and one of data below 640 KiB, at",
             self.pages.len()
         );
         for (i, page) in self.pages.iter().enumerate() {
@@ -1188,14 +1191,14 @@ impl StartUp {
         let _ = if self.space.sound {
             writeln!(
                 com1,
-                "origin-kernel: page protection: the tables other processors start on map {} code pages to be read and executed, {} data pages to be read and written, nothing else in their lower half, and the kernel half as it is, where the code pages are read-only",
+                "intuence-kernel: page protection: the tables other processors start on map {} code pages to be read and executed, {} data pages to be read and written, nothing else in their lower half, and the kernel half as it is, where the code pages are read-only",
                 self.pages.len(),
                 self.pages.len()
             )
         } else {
             writeln!(
                 com1,
-                "origin-kernel: page protection violated: the tables other processors start on are not what they must be: none is started: AP start-up failed"
+                "intuence-kernel: page protection violated: the tables other processors start on are not what they must be: none is started: AP start-up failed"
             )
         };
         self.space.sound
@@ -1237,9 +1240,9 @@ fn prepare(slots: &'static StartSlots) -> Result<StartUp, &'static str> {
     if pages.is_empty() {
         return Err("no two pages of usable RAM lie together below 640 KiB");
     }
-    let start = (&raw const origin_ap_trampoline_start).addr() as u64;
+    let start = (&raw const intuence_ap_trampoline_start).addr() as u64;
     let offset = |label: *const u8| (label.addr() as u64).wrapping_sub(start);
-    let len = offset(&raw const origin_ap_trampoline_end);
+    let len = offset(&raw const intuence_ap_trampoline_end);
     if len > PAGE {
         return Err("trampoline too large");
     }
@@ -1257,14 +1260,14 @@ fn prepare(slots: &'static StartSlots) -> Result<StartUp, &'static str> {
         let at = usize::try_from(offset(label)).ok()?;
         patch_site(trampoline, at, opcode, width)
     };
-    let Some(page_site) = site(&raw const origin_ap_trampoline_page, &PAGE_OPCODE, 4) else {
+    let Some(page_site) = site(&raw const intuence_ap_trampoline_page, &PAGE_OPCODE, 4) else {
         return Err("the trampoline's page address is not where its label says");
     };
-    let Some(held_site) = site(&raw const origin_ap_trampoline_held, &HELD_OPCODE, 8) else {
+    let Some(held_site) = site(&raw const intuence_ap_trampoline_held, &HELD_OPCODE, 8) else {
         return Err("the held tables' address in the trampoline is not where its label says");
     };
-    let to_32 = offset(&raw const origin_ap_trampoline_32);
-    let to_64 = offset(&raw const origin_ap_trampoline_64);
+    let to_32 = offset(&raw const intuence_ap_trampoline_32);
+    let to_64 = offset(&raw const intuence_ap_trampoline_64);
     // Written before any AP starts (`early`); an AP would otherwise write a PAT of zeros, every entry
     // uncached.
     let pat = cpu::kernel_pat();
@@ -1415,11 +1418,11 @@ unsafe fn wake(
 /// processor then stops at its next line. What a late processor does in that instant is all it costs.
 unsafe fn park(lapic: &X2Apic, index: CpuIndex, apic_id: u32, tsc_hz: u64) {
     crate::stop::give_way();
-    #[cfg(origin_late_ap)]
+    #[cfg(intuence_late_ap)]
     if late::loses_init(index) {
         return;
     }
-    #[cfg(not(origin_late_ap))]
+    #[cfg(not(intuence_late_ap))]
     let _ = index;
     // SAFETY: INIT only resets the processor at `apic_id` into wait-for-SIPI, and that
     // processor is not online (the caller's contract).
@@ -1483,7 +1486,7 @@ fn start_one(
         (ap_entry as *const ()).addr() as u64,
         ptr::from_ref(start).addr() as u64,
     );
-    #[cfg(origin_late_ap)]
+    #[cfg(intuence_late_ap)]
     late::hold(index, code);
     // The drill's processor may have come late to its end and said so, and is started for real here.
     if let Some(given_up) = GIVEN_UP.get(slot) {
@@ -1509,7 +1512,7 @@ fn start_one(
     };
     start_up.settled(slot, outcome, index, apic_id);
     if outcome == Outcome::Answered(apic_id) {
-        #[cfg(origin_late_ap)]
+        #[cfg(intuence_late_ap)]
         late::answered();
         // Counted only now: `expected` is four per processor that came online.
         INTERRUPT_STACK_GUARDS.fetch_add(guards, Ordering::Relaxed);
@@ -1660,7 +1663,7 @@ fn drill_and_report(
             let parked = d.after == 0;
             let _ = writeln!(
                 com1,
-                "origin-kernel: SMP: park drill: {} ran a counting loop from the trampoline (count {} at INIT); 10 ms after INIT, its count moved {} in {STILL_MICROS} us: parked {parked}{}",
+                "intuence-kernel: SMP: park drill: {} ran a counting loop from the trampoline (count {} at INIT); 10 ms after INIT, its count moved {} in {STILL_MICROS} us: parked {parked}{}",
                 index.named(),
                 d.at_init,
                 d.after,
@@ -1679,7 +1682,7 @@ fn drill_and_report(
             };
             let _ = writeln!(
                 com1,
-                "origin-kernel: SMP: park drill: {}: {why}: AP start-up failed",
+                "intuence-kernel: SMP: park drill: {}: {why}: AP start-up failed",
                 index.named()
             );
             start
@@ -1687,12 +1690,12 @@ fn drill_and_report(
     }
 }
 
-/// The late processors' boot (`--cfg origin_late_ap`; TASKS item 250): CPUs 1 to 3 and CPU 7 give no
+/// The late processors' boot (`--cfg intuence_late_ap`; TASKS item 250): CPUs 1 to 3 and CPU 7 give no
 /// answer in time, the INIT sent to each is lost, and each goes on later. CPU 1 is late in the park drill's
 /// loop. CPU 2 is held in real mode, before it has read its data, until two more processors have come
 /// online, and CPU 3 there until [`release_last`]. CPU 7 has set itself up and is late with its answer
 /// alone. No image that is not this boot's has any of it.
-#[cfg(origin_late_ap)]
+#[cfg(intuence_late_ap)]
 pub mod late {
     use super::*;
 
@@ -1864,7 +1867,7 @@ extern "sysv64" fn ap_entry(start: *const ApStart) -> ! {
     if !cpu::x2apic_supported() {
         refuse(start, Refusal::NoX2Apic, Tables::Own);
     }
-    #[cfg(origin_panic_boot)]
+    #[cfg(intuence_panic_boot)]
     crate::stop::deaf::fails_as_it_starts(me.index().get(), false);
     // SAFETY: CPL 0, this AP only, interrupts disabled, x2APIC supported, and the spurious
     // vector has a gate in the shared IDT.
@@ -1885,14 +1888,14 @@ extern "sysv64" fn ap_entry(start: *const ApStart) -> ! {
     // processor refused for any reason records nothing, and never takes part in moves. The
     // answer below orders the record before the boot processor sees it online.
     cpu::record_cpu_state(me, fit == FpuFit::Alike);
-    #[cfg(origin_late_ap)]
+    #[cfg(intuence_late_ap)]
     late::before_the_answer(start);
     // Join only if this answer settles the start-up. If the boot processor stopped waiting
     // first, CPU `index` stays offline: this processor says that it stopped, and does nothing more.
     if !start.handshake.answer(id) {
         stop_late(start.slot, start.index.get(), Tables::Own);
     }
-    #[cfg(origin_panic_boot)]
+    #[cfg(intuence_panic_boot)]
     crate::stop::deaf::fails_as_it_starts(me.index().get(), true);
     // This processor's random-number generator (ADR-0016 R5): its instructions' start-up tests
     // and a first seed from the root, before anything can run here that asks for a value.

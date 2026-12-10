@@ -1,9 +1,9 @@
-//! The panic handler: a panicking program's thread ends, with [`PANIC_EXIT`] (ONBF §6.1.1:
-//! userspace Rust is built with `panic=abort` until the Origin `std` port exists).
+//! The panic handler: a panicking program's thread ends, with [`PANIC_EXIT`] (VNBF §6.1.1:
+//! userspace Rust is built with `panic=abort` until Intuence Operating System `std` port exists).
 
 use core::panic::PanicInfo;
 
-use origin_kernel_client::origin_kernel::kernel::client;
+use intuence_kernel_client::system_kernel::kernel::client;
 
 /// The exit code of a thread that panicked. The message is not written anywhere: a program has
 /// no console, and the location would carry its source paths.

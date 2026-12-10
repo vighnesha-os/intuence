@@ -25,8 +25,8 @@
 
 use core::fmt::Write;
 
-use origin_frame::once::SetOnce;
-use origin_frame::port::PortRange;
+use intuence_frame::once::SetOnce;
+use intuence_frame::port::PortRange;
 
 use crate::console::Console;
 
@@ -128,7 +128,7 @@ pub(crate) fn init(com1: &mut Console, rsdp: u64) -> bool {
     if fadt.is_some_and(|f| f.i8042 == Some(false)) {
         let _ = writeln!(
             com1,
-            "origin-kernel: i8042: the FADT says this platform has none"
+            "intuence-kernel: i8042: the FADT says this platform has none"
         );
         return true;
     }
@@ -138,7 +138,7 @@ pub(crate) fn init(com1: &mut Console, rsdp: u64) -> bool {
     else {
         let _ = writeln!(
             com1,
-            "origin-kernel: i8042: its ports are not available: i8042 failed"
+            "intuence-kernel: i8042: its ports are not available: i8042 failed"
         );
         return false;
     };
@@ -174,7 +174,7 @@ pub(crate) fn init(com1: &mut Console, rsdp: u64) -> bool {
     let ok = self_test == Some(0x55) && port_test == Some(0x00) && as_set;
     let _ = writeln!(
         com1,
-        "origin-kernel: i8042: config {config:#04x}, read back {} (want translation on, interrupt off); self-test {} (want 0x55), keyboard port test {} (want 0x00){}",
+        "intuence-kernel: i8042: config {config:#04x}, read back {} (want translation on, interrupt off); self-test {} (want 0x55), keyboard port test {} (want 0x00){}",
         byte(back),
         byte(self_test),
         byte(port_test),
@@ -222,15 +222,15 @@ pub(crate) fn enable_interrupt() -> Result<u8, Option<u8>> {
 /// IRQ 1's handler (ADR-0022 I5): at most one byte, and only while one is waiting, goes into the
 /// keyboard's core with the monotonic clock's time in microseconds. The second port is disabled, so
 /// every byte is the keyboard's. The trap entry sends the EOI.
-pub(crate) fn on_interrupt(_: origin_frame::trap::Here<'_>) -> origin_frame::irq::Action {
+pub(crate) fn on_interrupt(_: intuence_frame::trap::Here<'_>) -> intuence_frame::irq::Action {
     let Some(byte) = take_byte() else {
-        return origin_frame::irq::Action::Resume;
+        return intuence_frame::irq::Action::Resume;
     };
     let time = crate::time::monotonic_nanos() / 1_000;
     if crate::kbd::from_controller(byte, time) {
-        origin_frame::irq::Action::Reschedule
+        intuence_frame::irq::Action::Reschedule
     } else {
-        origin_frame::irq::Action::Resume
+        intuence_frame::irq::Action::Resume
     }
 }
 

@@ -20,7 +20,7 @@
 //!   harnesses are all in its file's package, which the gate checks.
 //! - **`cargo xtask kani --job <name>`** runs one CI job's: the harnesses of the proof files
 //!   whose [`ProofFile::job`] it is, and each control on them. CI runs one job for each (the
-//!   ruling Q6 on TASKS item 154): each package's, but `origin-frame`'s, split by proof file.
+//!   ruling Q6 on TASKS item 154): each package's, but `intuence-frame`'s, split by proof file.
 //!   Together they too run everything once; each job lies within one package, and the host test
 //!   `the_jobs_run_everything_once`, part of `check`, requires each control in one job.
 //! - **`cargo xtask kani --harness <name>`** runs one harness and the controls that name it: what
@@ -69,7 +69,7 @@ struct ProofFile {
     module: &'static str,
     /// The file that declares it, with `#[cfg(kani)] mod proofs;`.
     parent: &'static str,
-    /// The CI job that runs it: one for each package, but `origin-frame`'s, which runs one for
+    /// The CI job that runs it: one for each package, but `intuence-frame`'s, which runs one for
     /// each of its proof files (the coordinating session's ruling Q6 on TASKS item 154, after
     /// that item put the package's job near 120 minutes on an EPYC 7763).
     job: &'static str,
@@ -81,37 +81,37 @@ struct ProofFile {
 /// Every file of harnesses.
 const PROOF_FILES: &[ProofFile] = &[
     ProofFile {
-        package: "origin-frame",
+        package: "intuence-frame",
         file: "framekernel/frame/src/frames/proofs.rs",
         module: "frames::proofs",
         parent: "framekernel/frame/src/frames.rs",
-        job: "origin-frame-frames",
+        job: "intuence-frame-frames",
         kani_args: &[],
     },
     ProofFile {
-        package: "origin-frame",
+        package: "intuence-frame",
         file: "framekernel/frame/src/heap/proofs.rs",
         module: "heap::proofs",
         parent: "framekernel/frame/src/heap.rs",
-        job: "origin-frame-heap",
+        job: "intuence-frame-heap",
         kani_args: &[],
     },
     // TASKS item 143, step 3: one entry per parent module (the coordinating session's ruling of
     // 2026-11-26), since `check_padding` is private to `image.rs`.
     ProofFile {
-        package: "onbf-format",
-        file: "runtime/onbf/format/src/proofs.rs",
+        package: "vnbf-format",
+        file: "runtime/vnbf/format/src/proofs.rs",
         module: "proofs",
-        parent: "runtime/onbf/format/src/lib.rs",
-        job: "onbf-format",
+        parent: "runtime/vnbf/format/src/lib.rs",
+        job: "vnbf-format",
         kani_args: &[],
     },
     ProofFile {
-        package: "onbf-format",
-        file: "runtime/onbf/format/src/image/proofs.rs",
+        package: "vnbf-format",
+        file: "runtime/vnbf/format/src/image/proofs.rs",
         module: "image::proofs",
-        parent: "runtime/onbf/format/src/image.rs",
-        job: "onbf-format",
+        parent: "runtime/vnbf/format/src/image.rs",
+        job: "vnbf-format",
         kani_args: &[],
     },
     // TASKS item 143, step 4: capability validation, the kernel's two host-built checks.
@@ -135,11 +135,11 @@ const PROOF_FILES: &[ProofFile] = &[
     // are off (ruling Q8): with them, `translate`'s harness alone passes 5 minutes. Each harness's
     // cover properties and controls show instead that no assumption made it vacuous.
     ProofFile {
-        package: "origin-paging",
+        package: "intuence-paging",
         file: "framekernel/paging/src/proofs.rs",
         module: "proofs",
         parent: "framekernel/paging/src/lib.rs",
-        job: "origin-paging",
+        job: "intuence-paging",
         kani_args: &["--no-assertion-reach-checks"],
     },
 ];
@@ -163,13 +163,13 @@ struct Control {
 
 const FRAMES: &str = "framekernel/frame/src/frames.rs";
 const HEAP: &str = "framekernel/frame/src/heap.rs";
-const HEADER: &str = "runtime/onbf/format/src/header.rs";
-const SECTION: &str = "runtime/onbf/format/src/section.rs";
-const READ: &str = "runtime/onbf/format/src/read.rs";
-const OCBOR: &str = "runtime/onbf/format/src/ocbor.rs";
-const SIGNATURE: &str = "runtime/onbf/format/src/signature.rs";
-const IMAGE: &str = "runtime/onbf/format/src/image.rs";
-const ONBF_PROOFS: &str = "runtime/onbf/format/src/proofs.rs";
+const HEADER: &str = "runtime/vnbf/format/src/header.rs";
+const SECTION: &str = "runtime/vnbf/format/src/section.rs";
+const READ: &str = "runtime/vnbf/format/src/read.rs";
+const VCBOR: &str = "runtime/vnbf/format/src/vcbor.rs";
+const SIGNATURE: &str = "runtime/vnbf/format/src/signature.rs";
+const IMAGE: &str = "runtime/vnbf/format/src/image.rs";
+const VNBF_PROOFS: &str = "runtime/vnbf/format/src/proofs.rs";
 const HANDLES: &str = "framekernel/src/handles.rs";
 const MAPPING: &str = "framekernel/src/mapping.rs";
 const PAGING: &str = "framekernel/paging/src/lib.rs";
@@ -530,7 +530,7 @@ const CONTROLS: &[Control] = &[
         harnesses: &["heap::proofs::free_takes_back_only_a_live_block"],
         expect: &["a large free names a frame that is no slab"],
     },
-    // TASKS item 143, step 3: `onbf-format`.
+    // TASKS item 143, step 3: `vnbf-format`.
     Control {
         name: "section-count-zero",
         file: HEADER,
@@ -581,25 +581,25 @@ const CONTROLS: &[Control] = &[
         expect: &["Some only for a range inside the input"],
     },
     Control {
-        name: "ocbor-argument-indexed",
-        file: OCBOR,
+        name: "vcbor-argument-indexed",
+        file: VCBOR,
         from: "            let raw = bytes.get(next..end).ok_or(err(K::Truncated))?;\n",
         to: "            let raw = &bytes[next..end];\n",
-        harnesses: &["proofs::ocbor_any_document"],
+        harnesses: &["proofs::vcbor_any_document"],
         expect: &[SLICE_PANIC],
     },
     Control {
-        name: "ocbor-trailing-data-accepted",
-        file: OCBOR,
-        from: "    if pos != bytes.len() {\n        return Err(OcborError::at(pos, K::TrailingData));\n    }\n",
+        name: "vcbor-trailing-data-accepted",
+        file: VCBOR,
+        from: "    if pos != bytes.len() {\n        return Err(VcborError::at(pos, K::TrailingData));\n    }\n",
         to: "",
-        harnesses: &["proofs::ocbor_validate_then_cursor_read"],
+        harnesses: &["proofs::vcbor_validate_then_cursor_read"],
         expect: &["P3: the cursor ends at the document's end"],
     },
     // The specification the stand-in rests on, made wrong: a 4-byte character past U+10FFFF.
     Control {
         name: "utf8-walk-past-u10ffff",
-        file: ONBF_PROOFS,
+        file: VNBF_PROOFS,
         from: "            0xF4 => (4, 0x80, 0x8F),\n",
         to: "            0xF4 => (4, 0x80, 0xBF),\n",
         harnesses: &["proofs::utf8_walk_equals_core"],
@@ -608,7 +608,7 @@ const CONTROLS: &[Control] = &[
     // The walk made to refuse what core accepts: 0xBF as the second byte after 0xF1 to 0xF3.
     Control {
         name: "utf8-walk-refuses-what-core-accepts",
-        file: ONBF_PROOFS,
+        file: VNBF_PROOFS,
         from: "            0xF1..=0xF3 => (4, 0x80, 0xBF),\n",
         to: "            0xF1..=0xF3 => (4, 0x80, 0xBE),\n",
         harnesses: &["proofs::utf8_walk_equals_core"],
@@ -798,8 +798,8 @@ const CONTROLS: &[Control] = &[
     Control {
         name: "display-mapped-with-read-and-write",
         file: MAPPING,
-        from: "            Self::Display => origin_abi::rights::MAP,\n",
-        to: "            Self::Display => origin_abi::rights::MAP | allow.needs(),\n",
+        from: "            Self::Display => intuence_abi::rights::MAP,\n",
+        to: "            Self::Display => intuence_abi::rights::MAP | allow.needs(),\n",
         harnesses: &["mapping::proofs::check_every_request_on_the_display"],
         expect: &[
             "check on the display is exactly what Amendment 12 allows, in the module's order",
@@ -1015,7 +1015,7 @@ const CONTROLS: &[Control] = &[
         harnesses: &["mapping::proofs::check_every_request"],
         expect: &["check is exactly what C6 to C8 and D2 allow, in the module's order"],
     },
-    // TASKS item 156: `origin-paging`. Each of `unmap` and `protect` has a control for each part
+    // TASKS item 156: `intuence-paging`. Each of `unmap` and `protect` has a control for each part
     // of its frame check (an entry off the walk, a link on it), one for what it gives, and one
     // that drops its alignment check.
     Control {
@@ -1857,7 +1857,7 @@ fn cargo_kani(
         _ => Command::new("cargo"),
     };
     // `-Z stubbing`: the heap's harnesses stub core's slice rotation (`heap/proofs.rs`), and
-    // `onbf-format`'s stub core's UTF-8 check (`proofs.rs`). Kani 0.68.0 calls the feature
+    // `vnbf-format`'s stub core's UTF-8 check (`proofs.rs`). Kani 0.68.0 calls the feature
     // unstable; the version is pinned.
     // `--lib`: every proof is in a library, and `framekernel`'s package also holds the kernel
     // image's binary, which builds only for `x86_64-unknown-none`.
@@ -2304,7 +2304,7 @@ fn controls(root: &Path, chosen: &Controls) -> Result {
 /// The package a control's file belongs to.
 fn package_of(file: &str) -> Result<&'static str> {
     // A control may plant its bug in any file of a proof file's crate: under the directory that
-    // holds the proof module's parent (`onbf-format`'s parsers sit beside `lib.rs`).
+    // holds the proof module's parent (`vnbf-format`'s parsers sit beside `lib.rs`).
     PROOF_FILES
         .iter()
         .find(|p| {
@@ -2421,7 +2421,7 @@ pub(crate) fn gate() -> Result {
 }
 
 /// The packages of [`PROOF_FILES`], each once, in the order the list first names them: CI's jobs
-/// until TASKS item 154 split `origin-frame`'s; the host tests still run them as a partition.
+/// until TASKS item 154 split `intuence-frame`'s; the host tests still run them as a partition.
 #[cfg(test)]
 fn proof_packages() -> Vec<&'static str> {
     let mut packages = Vec::new();
@@ -3064,7 +3064,7 @@ warning: trailing semicolon in macro used in expression position
             );
         }
         assert_eq!(kani_args_of("no-such-package", &["proofs::x"]), Ok(&[][..]));
-        assert_eq!(kani_args_of("origin-frame", &[]), Ok(&[][..]));
+        assert_eq!(kani_args_of("intuence-frame", &[]), Ok(&[][..]));
     }
 
     /// CI's jobs, one for each [`ProofFile::job`] (the coordinating session's ruling Q6 on
@@ -3093,17 +3093,17 @@ warning: trailing semicolon in macro used in expression position
         }
         assert_eq!(
             job_of(
-                "origin-frame",
+                "intuence-frame",
                 "frames::proofs::reclaim_takes_over_exactly_its_kind"
             ),
-            Some("origin-frame-frames")
+            Some("intuence-frame-frames")
         );
         assert_eq!(
-            job_of("onbf-format", "image::proofs::check_padding_is_exact"),
-            Some("onbf-format")
+            job_of("vnbf-format", "image::proofs::check_padding_is_exact"),
+            Some("vnbf-format")
         );
-        assert_eq!(job_of("origin-frame", "proofs::x"), None);
-        assert_eq!(job_of("origin-frame", "frames::proofsx::y"), None);
+        assert_eq!(job_of("intuence-frame", "proofs::x"), None);
+        assert_eq!(job_of("intuence-frame", "frames::proofsx::y"), None);
     }
 
     /// `parts`, run one after another, run every harness of `all` and every control exactly
@@ -3160,10 +3160,10 @@ warning: trailing semicolon in macro used in expression position
             .count();
         assert_eq!(c.len(), naming);
         assert!(check_choice(&all, Choice::Harness("handles::proofs::nothing")).is_err());
-        assert!(check_choice(&all, Choice::Package("origin-abi")).is_err());
+        assert!(check_choice(&all, Choice::Package("intuence-abi")).is_err());
         assert!(check_choice(&all, Choice::Package("framekernel")).is_ok());
-        assert!(check_choice(&all, Choice::Job("origin-frame")).is_err());
-        assert!(check_choice(&all, Choice::Job("origin-frame-heap")).is_ok());
+        assert!(check_choice(&all, Choice::Job("intuence-frame")).is_err());
+        assert!(check_choice(&all, Choice::Job("intuence-frame-heap")).is_ok());
     }
 
     /// The tree's workflow and controls pass; a matrix that leaves a job out or names the old
@@ -3176,22 +3176,22 @@ warning: trailing semicolon in macro used in expression position
         assert_eq!(
             proof_jobs(),
             [
-                "origin-frame-frames",
-                "origin-frame-heap",
-                "onbf-format",
+                "intuence-frame-frames",
+                "intuence-frame-heap",
+                "vnbf-format",
                 "framekernel",
-                "origin-paging"
+                "intuence-paging"
             ]
         );
-        let line = "        job: [origin-frame-frames, origin-frame-heap, onbf-format, framekernel, origin-paging]\n";
+        let line = "        job: [intuence-frame-frames, intuence-frame-heap, vnbf-format, framekernel, intuence-paging]\n";
         let short = workflow.replace(
             line,
-            "        job: [origin-frame-frames, onbf-format, framekernel, origin-paging]\n",
+            "        job: [intuence-frame-frames, vnbf-format, framekernel, intuence-paging]\n",
         );
         assert_eq!(workflow_problems(&short).len(), 1);
         let old = workflow.replace(
             line,
-            "        job: [origin-frame, onbf-format, framekernel, origin-paging]\n",
+            "        job: [intuence-frame, vnbf-format, framekernel, intuence-paging]\n",
         );
         assert_eq!(workflow_problems(&old).len(), 1);
         let whole = workflow.replace(
@@ -3207,7 +3207,7 @@ warning: trailing semicolon in macro used in expression position
             .iter()
             .map(|(p, n)| {
                 let p = if n == "handles::proofs::new_is_whole" {
-                    "onbf-format"
+                    "vnbf-format"
                 } else {
                     p
                 };

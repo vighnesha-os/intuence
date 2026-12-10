@@ -6,7 +6,7 @@
 //! interrupt, and the one that asked waits until each has answered.
 //!
 //! This is the protocol, generic over what it asks of a processor ([`TlbHardware`]), so that the
-//! Loom models (`models.rs`) run this code. `origin_frame::tlb` instantiates it for the real
+//! Loom models (`models.rs`) run this code. `intuence_frame::tlb` instantiates it for the real
 //! machine.
 //!
 //! # How a request travels
@@ -141,7 +141,7 @@ impl Request {
 pub trait TlbHardware {
     /// A witness that its holder cannot leave its processor while it lives (ADR-0020 S3; TASKS
     /// item 93, the coordinating session's ruling Q5). The kernel's is an interrupts-off section's
-    /// (`origin_frame::trap::Here`). [`TlbHardware::without_interrupts`] hands one to its closure
+    /// (`intuence_frame::trap::Here`). [`TlbHardware::without_interrupts`] hands one to its closure
     /// for any lifetime it is given, so the processor index the closure reads under it is read
     /// where the protocol uses it, and nothing bound to the witness leaves the section.
     type Here<'a>: Copy;

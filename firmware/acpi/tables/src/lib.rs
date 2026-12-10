@@ -1,8 +1,8 @@
-//! `origin-acpi-tables`: the system description tables of ACPI 6.6 §5.2 that a platform in
-//! Origin's declared scope (x86-64) can present, parsed and checked as untrusted input
+//! `intuence-acpi-tables`: the system description tables of ACPI 6.6 §5.2 that a platform in
+//! The system's declared scope (x86-64) can present, parsed and checked as untrusted input
 //! (ADR-0019 A1 and A6, area A; TASKS item 62).
 //!
-//! Parser contract, as `onbf-format`'s: `no_std`, no allocation, no `unsafe`, no panics on any
+//! Parser contract, as `vnbf-format`'s: `no_std`, no allocation, no `unsafe`, no panics on any
 //! input, typed errors that name the table and the byte offset at fault. The lints below make
 //! indexing, unchecked arithmetic and truncating casts compile errors outside tests, and
 //! `cargo xtask check` builds this crate's release object for the kernel's target and refuses any

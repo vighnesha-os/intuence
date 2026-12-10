@@ -59,7 +59,7 @@
 
 use super::{GENERATION_BITS, HandleTable, LAST_GENERATION, MAX_HANDLES, Need, Slot, Typed};
 use alloc::vec::Vec;
-use origin_abi::{Error, Handle};
+use intuence_abi::{Error, Handle};
 
 /// The most slots a table holds before the operation a harness proves.
 const S: usize = 2;
@@ -232,7 +232,7 @@ fn step_keeps(before: &Picture, t: &HandleTable<Obj>, named: [Option<usize>; 2])
     }
 }
 
-/// What `get` must return, written from P1, E1 and OIDL §7.5's order, from the slots alone.
+/// What `get` must return, written from P1, E1 and VIDL §7.5's order, from the slots alone.
 fn expected(t: &HandleTable<Obj>, handle: Handle, need: Need) -> Result<(Obj, u32), Error> {
     let top = handle >> GENERATION_BITS;
     if top == 0 {

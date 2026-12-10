@@ -3,13 +3,13 @@
 //! repository's root:
 //!
 //! ```text
-//! cargo run --manifest-path tests/fuzz/Cargo.toml -p origin-fuzz-harness --example seeds_devices -- tests/fuzz/seeds
+//! cargo run --manifest-path tests/fuzz/Cargo.toml -p intuence-fuzz-harness --example seeds_devices -- tests/fuzz/seeds
 //! ```
 //!
 //! The harness's tests `the_committed_seeds_are_current` (in `nvme.rs`, `virtio.rs`,
 //! `virtqueue.rs` and `pci.rs`) check that what is committed is what this writes.
 
-use origin_fuzz_harness::{nvme, pci, virtio, virtqueue};
+use intuence_fuzz_harness::{nvme, pci, virtio, virtqueue};
 use std::path::PathBuf;
 
 fn main() -> std::io::Result<()> {

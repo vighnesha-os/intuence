@@ -38,15 +38,15 @@
 //! nothing. [`SWITCH_PATH`], which only QEMU's ESP may hold, gives values in place of the reads
 //! ([`Pretend`]).
 //!
-//! This module exists only under `cfg(origin_bench)`, and in the host tests; no image a normal
+//! This module exists only under `cfg(intuence_bench)`, and in the host tests; no image a normal
 //! build makes holds it (`cargo xtask check`, F1 and F2).
 
 use core::fmt;
 
-use origin_acpi_tables::fadt::{Block, Fadt};
-use origin_acpi_tables::gas::AddressSpace;
-use origin_acpi_tables::header::HEADER_LEN;
-use origin_boot_info::{MemoryRegion, RegionKind};
+use intuence_acpi_tables::fadt::{Block, Fadt};
+use intuence_acpi_tables::gas::AddressSpace;
+use intuence_acpi_tables::header::HEADER_LEN;
+use intuence_boot_info::{MemoryRegion, RegionKind};
 
 use crate::bench::{self, NoReset, PREFIX};
 
@@ -139,7 +139,7 @@ pub const SLOW_WAIT_MS: u64 = 5_000;
 
 /// The QEMU scenarios' switch: values in place of the reads. A rented machine's ESP never holds it
 /// (the rental tool refuses it).
-pub const SWITCH_PATH: &str = "\\EFI\\ORIGIN\\BENCH-FCH";
+pub const SWITCH_PATH: &str = "\\EFI\\INTUENCE\\BENCH-FCH";
 
 /// The longest DSDT the loader scans: the rented board's is 471,613 bytes.
 pub const MAX_DSDT_LENGTH: u32 = 4 << 20;
@@ -1151,7 +1151,8 @@ impl fmt::Display for SmiLine {
 
 /// The stand-in table's signature: an ACPI table only `xtask` plants under QEMU, which no ACPI 6.6
 /// signature (§5.2.6) takes (ADR-0002 Amendment 5; the coordinating session's ruling Q4).
-pub const STAND_IN_SIGNATURE: [u8; 4] = *b"OXFC";
+/// Its letters stand for "bench FCH": the bench's stand-in for the FCH's values.
+pub const STAND_IN_SIGNATURE: [u8; 4] = *b"BFCH";
 /// The longest stand-in table body read.
 pub const STAND_IN_MAX: usize = 64;
 
@@ -1162,7 +1163,7 @@ pub const STAND_IN_MAX: usize = 64;
 /// Compiled only into a minimal-mode build and the host tests, so no other build holds it (TASKS
 /// item 128's review, R128-3; `bench-build` refuses a full bench loader holding the table's
 /// signature).
-#[cfg(any(test, origin_bench_minimal))]
+#[cfg(any(test, intuence_bench_minimal))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StandIn {
     /// The values.
@@ -1173,7 +1174,7 @@ pub struct StandIn {
     pub no_reset_system: bool,
 }
 
-#[cfg(any(test, origin_bench_minimal))]
+#[cfg(any(test, intuence_bench_minimal))]
 impl StandIn {
     /// The stand-in table's body; `None` for words not understood, and for `nocf9` and `slow`,
     /// which mean nothing in a mode with no `0xCF9` write and no wait of `Pretend`'s (R128-15).
@@ -1213,7 +1214,7 @@ impl StandIn {
 /// [`STAND_IN_MAX`] bytes, read through `read` as the FADT's walk reads (`bench::with_fadt`'s
 /// RSDP and XSDT checks). `None` if there is none, or it cannot be read whole. Only a
 /// minimal-mode build looks (ADR-0002 Amendment 5, step 3; the coordinating session's ruling Q4).
-#[cfg(any(test, origin_bench_minimal))]
+#[cfg(any(test, intuence_bench_minimal))]
 pub fn find_stand_in(
     rsdp: u64,
     read: &mut impl FnMut(u64, &mut [u8]) -> bool,
@@ -1256,17 +1257,17 @@ pub fn find_stand_in(
 
 /// The minimal mode's line about the stand-in table: `found` is `None` with no table, `Some(None)`
 /// for words not understood.
-#[cfg(any(test, origin_bench_minimal))]
+#[cfg(any(test, intuence_bench_minimal))]
 pub const fn stand_in_said(found: Option<Option<StandIn>>) -> &'static str {
     match found {
         None => {
-            "origin-boot: bench build: minimal: no stand-in table: the FCH's registers are read where the firmware's tables allow it"
+            "intuence-boot: bench build: minimal: no stand-in table: the FCH's registers are read where the firmware's tables allow it"
         }
         Some(None) => {
-            "origin-boot: bench build: minimal: the stand-in table (OXFC) is not understood: the FCH's registers are read where the firmware's tables allow it"
+            "intuence-boot: bench build: minimal: the stand-in table (BFCH) is not understood: the FCH's registers are read where the firmware's tables allow it"
         }
         Some(Some(_)) => {
-            "origin-boot: bench build: minimal: the stand-in table (OXFC): the FCH's registers are not read; its values stand in for them (QEMU only)"
+            "intuence-boot: bench build: minimal: the stand-in table (BFCH): the FCH's registers are not read; its values stand in for them (QEMU only)"
         }
     }
 }
@@ -1432,7 +1433,7 @@ fn write_decision(
 /// decision withholds the control and the line says a shutdown may not reset. `nocf9` and `slow`
 /// mean nothing in a mode with no `0xCF9` write and no wait of `Pretend`'s, so they are not
 /// understood. Compiled only into a bisection-mode build and the host tests.
-#[cfg(any(test, origin_bench_bisect))]
+#[cfg(any(test, intuence_bench_bisect))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BisectSwitch {
     /// The values.
@@ -1441,7 +1442,7 @@ pub struct BisectSwitch {
     pub no_reset_system: bool,
 }
 
-#[cfg(any(test, origin_bench_bisect))]
+#[cfg(any(test, intuence_bench_bisect))]
 impl BisectSwitch {
     /// The switch's contents; `None` for words not understood.
     pub fn from_contents(contents: &[u8]) -> Option<Self> {
@@ -2098,7 +2099,7 @@ mod tests {
         );
         assert_eq!(
             line,
-            "origin-boot: bench build: the FCH's power-management block at 0xfed80300 (AMD's documents; TASKS item 121): not read, the DSDT describes no system-memory region with constant bounds that holds it"
+            "intuence-boot: bench build: the FCH's power-management block at 0xfed80300 (AMD's documents; TASKS item 121): not read, the DSDT describes no system-memory region with constant bounds that holds it"
         );
         let line = format!(
             "{}",
@@ -2120,7 +2121,7 @@ mod tests {
         );
         assert_eq!(
             line,
-            "origin-boot: bench build: the FCH's registers (read): PMx00 0xe3020b12, PMx08 0x00000000, PMx60 0x0800, PMx74 0x10000140, PMxC0 0x00010000, PMxD2 0x00; 0xCF9 decoded (PMx00 bit 1): yes; the FCH's own reset at 0xCF9 off, for the firmware to trap (PMxD2 bit 6): no; the shutdown message (PMx74 bit 17): no; a shutdown as a PCI reset (PMx08 bit 20): no; the last reset: the reset pin (bit 16)"
+            "intuence-boot: bench build: the FCH's registers (read): PMx00 0xe3020b12, PMx08 0x00000000, PMx60 0x0800, PMx74 0x10000140, PMxC0 0x00010000, PMxD2 0x00; 0xCF9 decoded (PMx00 bit 1): yes; the FCH's own reset at 0xCF9 off, for the firmware to trap (PMxD2 bit 6): no; the shutdown message (PMx74 bit 17): no; a shutdown as a PCI reset (PMx08 bit 20): no; the last reset: the reset pin (bit 16)"
         );
         let line = format!(
             "{}",
@@ -2131,7 +2132,7 @@ mod tests {
         );
         assert_eq!(
             line,
-            "origin-boot: bench build: the last reset was not a 0x06 to 0xcf9 (the reset pin (bit 16)): the boot's first run, the control: 0x06 to 0xcf9 now, and ExitBootServices is not called"
+            "intuence-boot: bench build: the last reset was not a 0x06 to 0xcf9 (the reset pin (bit 16)): the boot's first run, the control: 0x06 to 0xcf9 now, and ExitBootServices is not called"
         );
         let p = Pretend::from_contents(b"mine nocf9 noshutdown slow").unwrap();
         let line = format!(
@@ -2144,7 +2145,7 @@ mod tests {
                 pretend: Some(p)
             }
         );
-        assert!(line.starts_with("origin-boot: bench build: the last reset was a 0x06 to 0xcf9 (PMxC0 bit 19), as the control writes: ExitBootServices is called; when a call returns EFI_SUCCESS, 0x06 to 0xcf9 is the first thing after it, then a triple fault"));
+        assert!(line.starts_with("intuence-boot: bench build: the last reset was a 0x06 to 0xcf9 (PMxC0 bit 19), as the control writes: ExitBootServices is called; when a call returns EFI_SUCCESS, 0x06 to 0xcf9 is the first thing after it, then a triple fault"));
         let none = format!(
             "{}",
             DecisionLine {
@@ -2157,7 +2158,7 @@ mod tests {
         );
         assert_eq!(
             none,
-            "origin-boot: bench build: PMxC0 0x00000800 names no reset cause: no record of the last reset, and no control in this boot: ExitBootServices is called; when a call returns EFI_SUCCESS, 0x06 to 0xcf9 is the first thing after it, then a triple fault"
+            "intuence-boot: bench build: PMxC0 0x00000800 names no reset cause: no record of the last reset, and no control in this boot: ExitBootServices is called; when a call returns EFI_SUCCESS, 0x06 to 0xcf9 is the first thing after it, then a triple fault"
         );
         let off = format!(
             "{}",
@@ -2180,11 +2181,11 @@ mod tests {
         );
         assert_eq!(
             line,
-            "origin-boot: bench build: the FCH's registers contradict AMD's documents (PMx00 reads all ones): no control; ExitBootServices is called, and Amendment 3's path follows it"
+            "intuence-boot: bench build: the FCH's registers contradict AMD's documents (PMx00 reads all ones): no control; ExitBootServices is called, and Amendment 3's path follows it"
         );
         assert_eq!(
             format!("{}", ControlFailed(100)),
-            "origin-boot: bench build: 0xcf9 did not reset the machine within 100 ms: ExitBootServices is called, and Amendment 3's path follows it"
+            "intuence-boot: bench build: 0xcf9 did not reset the machine within 100 ms: ExitBootServices is called, and Amendment 3's path follows it"
         );
     }
 
@@ -2292,7 +2293,7 @@ mod tests {
                 .ends_with("not read, the processor is not AMD's")
         );
         assert!(line(0).starts_with(
-            "origin-boot: bench build: the FCH's SMI control for a write to 0xCF9 (SMIxC0 at 0xfed802c0, bits 27:26"
+            "intuence-boot: bench build: the FCH's SMI control for a write to 0xCF9 (SMIxC0 at 0xfed802c0, bits 27:26"
         ));
     }
 
@@ -2340,7 +2341,7 @@ mod tests {
     #[test]
     fn the_stand_in_table_takes_whole_bodies_only() {
         // That no other build takes the table is a property of the build, not of this function:
-        // the stand-in code is compiled only under `origin_bench_minimal` (and here), and
+        // the stand-in code is compiled only under `intuence_bench_minimal` (and here), and
         // `bench-build` refuses a full bench loader holding its signature (R128-3).
         for body in [&b"mine nocf9"[..], b"first slow"] {
             assert_eq!(StandIn::from_table(body), None, "{body:?}");
@@ -2523,14 +2524,14 @@ mod tests {
         let line = |d| BisectDecisionLine(d).to_string();
         assert_eq!(
             line(MinimalDecision::Control(1 << 16)),
-            "origin-boot: bench build: bisect: the last reset was not a shutdown (the reset pin (bit 16)): the boot's first run, the control: a triple fault now, and ExitBootServices is not called"
+            "intuence-boot: bench build: bisect: the last reset was not a shutdown (the reset pin (bit 16)): the boot's first run, the control: a triple fault now, and ExitBootServices is not called"
         );
         assert_eq!(
             line(MinimalDecision::Call {
                 why: CallWhy::Mine(LAST_RESET_SHUTDOWN),
                 shutdown: true
             }),
-            "origin-boot: bench build: bisect: the last reset was a shutdown (PMxC0 bit 23), as the control's triple fault writes: ExitBootServices is called through the loader's copy of the boot services table; after EFI_SUCCESS, a triple fault and nothing before it"
+            "intuence-boot: bench build: bisect: the last reset was a shutdown (PMxC0 bit 23), as the control's triple fault writes: ExitBootServices is called through the loader's copy of the boot services table; after EFI_SUCCESS, a triple fault and nothing before it"
         );
         assert!(line(MinimalDecision::Call {
             why: CallWhy::NotRead,
@@ -2541,7 +2542,7 @@ mod tests {
         // withheld wait for, whole, from the decision their inputs give.
         assert_eq!(
             line(MinimalDecision::of(None, None)),
-            "origin-boot: bench build: bisect: the FCH's registers were not read: no control in this boot: ExitBootServices is called through the loader's copy of the boot services table; after EFI_SUCCESS, a triple fault and nothing before it, though PMx74 bit 17 and PMx08 bit 20 are not both set, so a shutdown may not reset this system (decision item 349)"
+            "intuence-boot: bench build: bisect: the FCH's registers were not read: no control in this boot: ExitBootServices is called through the loader's copy of the boot services table; after EFI_SUCCESS, a triple fault and nothing before it, though PMx74 bit 17 and PMx08 bit 20 are not both set, so a shutdown may not reset this system (decision item 349)"
         );
         let withheld = switch(b"first noshutdown").unwrap().pretend;
         assert_eq!(
@@ -2549,7 +2550,7 @@ mod tests {
                 Some(&withheld.values_minimal(None)),
                 None
             )),
-            "origin-boot: bench build: bisect: the last reset was the reset pin (bit 16), but a shutdown cannot reset this system (PMx74 bit 17 and PMx08 bit 20 are not both set): no control in this boot: ExitBootServices is called through the loader's copy of the boot services table; after EFI_SUCCESS, a triple fault and nothing before it, though PMx74 bit 17 and PMx08 bit 20 are not both set, so a shutdown may not reset this system (decision item 349)"
+            "intuence-boot: bench build: bisect: the last reset was the reset pin (bit 16), but a shutdown cannot reset this system (PMx74 bit 17 and PMx08 bit 20 are not both set): no control in this boot: ExitBootServices is called through the loader's copy of the boot services table; after EFI_SUCCESS, a triple fault and nothing before it, though PMx74 bit 17 and PMx08 bit 20 are not both set, so a shutdown may not reset this system (decision item 349)"
         );
     }
 
@@ -2558,14 +2559,14 @@ mod tests {
         let line = |d| MinimalDecisionLine(d).to_string();
         assert_eq!(
             line(MinimalDecision::Control(1 << 21)),
-            "origin-boot: bench build: minimal: the last reset was not a shutdown (a sleep state (bit 21)): the boot's first run, the control: a triple fault now, and ExitBootServices is not called"
+            "intuence-boot: bench build: minimal: the last reset was not a shutdown (a sleep state (bit 21)): the boot's first run, the control: a triple fault now, and ExitBootServices is not called"
         );
         assert_eq!(
             line(MinimalDecision::Call {
                 why: CallWhy::Mine(LAST_RESET_SHUTDOWN),
                 shutdown: true
             }),
-            "origin-boot: bench build: minimal: the last reset was a shutdown (PMxC0 bit 23), as the control's triple fault writes: ExitBootServices is called through the live boot services table; after EFI_SUCCESS, a triple fault and nothing before it"
+            "intuence-boot: bench build: minimal: the last reset was a shutdown (PMxC0 bit 23), as the control's triple fault writes: ExitBootServices is called through the live boot services table; after EFI_SUCCESS, a triple fault and nothing before it"
         );
         assert!(line(MinimalDecision::Call {
             why: CallWhy::NotRead,

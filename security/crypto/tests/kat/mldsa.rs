@@ -1,5 +1,5 @@
 //! NIST ACVP signature-verification vectors for ML-DSA-65 and ML-DSA-87 (external interface,
-//! pure: FIPS 204 Algorithm 3), the form Origin OS uses (CLAUDE.md §59).
+//! pure: FIPS 204 Algorithm 3), the form Intuence Operating System uses (CLAUDE.md §59).
 //!
 //! NIST's verdict is the vector's `reason` class: a valid signature, or one of the four
 //! modifications. Beyond the verdict, the checks here demand the exact error the crate documents
@@ -7,7 +7,7 @@
 //! `tools/mldsa_reference.py`, which also agrees with NIST's verdict on all 30 vectors.
 
 use crate::support::{data_lines, unhex};
-use origin_crypto::{MlDsaError, mldsa65_verify, mldsa87_verify};
+use intuence_crypto::{MlDsaError, mldsa65_verify, mldsa87_verify};
 
 const FILE: &str = include_str!("../vectors/acvp/mldsa-sigver.txt");
 

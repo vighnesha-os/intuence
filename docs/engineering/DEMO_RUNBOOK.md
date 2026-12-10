@@ -24,9 +24,9 @@ It shows the "kernel boot" scenario of `cargo xtask boot-test`. The tool prints 
 ### 1. The loader checks the kernel's signature
 
 ```text
-origin-boot: TEST trust store: this loader trusts a development key and must never ship
-origin-boot: kernel signature verified: origin-kernel, Ed25519 and ML-DSA-87 both good, key ID c9388f3299714395...
-origin-boot: kernel verified: 10 sections, boot info 0.8, entry RVA 0x39000
+intuence-boot: TEST trust store: this loader trusts a development key and must never ship
+intuence-boot: kernel signature verified: system-kernel, Ed25519 and ML-DSA-87 both good, key ID c9388f3299714395...
+intuence-boot: kernel verified: 10 sections, boot info 0.8, entry RVA 0x39000
 ```
 
 - **What it shows:** before it starts the kernel, the loader verifies the kernel image's signature with two algorithms, and both must be good.
@@ -37,18 +37,18 @@ origin-boot: kernel verified: 10 sections, boot info 0.8, entry RVA 0x39000
 ### 2. More than one processor, with preemption
 
 ```text
-origin-kernel: SMP: 2 of 2 enabled processors online; trampoline identity pages removed true
-origin-kernel: preemptive multitasking: 4 non-yielding threads on 2 CPUs all ran, in 507 ms
+intuence-kernel: SMP: 2 of 2 enabled processors online; trampoline identity pages removed true
+intuence-kernel: preemptive multitasking: 4 non-yielding threads on 2 CPUs all ran, in 507 ms
 ```
 
 - **What it shows:** the kernel started every processor the firmware enables. (Since TASKS item 250, 2026-12-05, the first line ends `; the kernel's own tables map none of the start-up pages: true`.) On each one, two threads that never give up the processor both made progress, so the kernel took the processor away from each in turn.
 - **Where it is in the code:** `framekernel/frame/src/smp.rs` prints the count of processors online beside the count the firmware enables. `framekernel/src/sched.rs` prints the second line only if, on every processor, both threads counted and enough switches between them happened.
-- **The machine:** two processors unless `ORIGIN_QEMU_SMP` names another count (`developer-tools/xtask/src/settings.rs`).
+- **The machine:** two processors unless `INTUENCE_QEMU_SMP` names another count (`developer-tools/xtask/src/settings.rs`).
 
 ### 3. Two user processes exchange messages
 
 ```text
-origin-kernel: ipc: ping-pong: two ring-3 processes on CPU 0 (APIC ID 0) and CPU 1 (APIC ID 1) exchanged 1000 messages each way, every one checked in ring 3; the processes blocked in wait_one 1053 and 1023 times, and 2062 wake-ups crossed processors
+intuence-kernel: ipc: ping-pong: two ring-3 processes on CPU 0 (APIC ID 0) and CPU 1 (APIC ID 1) exchanged 1000 messages each way, every one checked in ring 3; the processes blocked in wait_one 1053 and 1023 times, and 2062 wake-ups crossed processors
 ```
 
 - **What it shows:** two processes in user mode, each on its own processor, sent each other 1,000 messages through the kernel. Each waited for the other and was woken from the other processor.
@@ -58,9 +58,9 @@ origin-kernel: ipc: ping-pong: two ring-3 processes on CPU 0 (APIC ID 0) and CPU
 ### 4. The NVMe disk reaches memory through the IOMMU
 
 ```text
-origin-kernel: IOMMU: unit 0: queued invalidation on (256 descriptors); empty root table at 0x5000, context and IOTLB caches invalidated; interrupt remapping on (256 entries, 32-bit x2APIC destinations, compatibility format blocked); translation on (GSTS 0xc7000000): every device's DMA faults until its driver attaches it; 0 stale fault(s) cleared
-origin-kernel: IOMMU: translated DMA: the NVMe controller (00:02.0, source ID 0x0010) read LBA 2048 into IOVA 0x4000f000, which its domain maps to physical 0x3428000 (not the same address): 8 of 8 blocks landed in that physical page; consistent true
-origin-kernel: IOMMU: blocked DMA: IOVA 0x4000f000 unmapped (IOTLB invalidated page-selectively, reads and writes drained), the same read completed with status type 0 code 0x0, and the page kept its canary true; fault recorded: source ID 0x0010, write at 0x4000f000, reason 0x5 (write to a page not mapped writable); consistent true
+intuence-kernel: IOMMU: unit 0: queued invalidation on (256 descriptors); empty root table at 0x5000, context and IOTLB caches invalidated; interrupt remapping on (256 entries, 32-bit x2APIC destinations, compatibility format blocked); translation on (GSTS 0xc7000000): every device's DMA faults until its driver attaches it; 0 stale fault(s) cleared
+intuence-kernel: IOMMU: translated DMA: the NVMe controller (00:02.0, source ID 0x0010) read LBA 2048 into IOVA 0x4000f000, which its domain maps to physical 0x3428000 (not the same address): 8 of 8 blocks landed in that physical page; consistent true
+intuence-kernel: IOMMU: blocked DMA: IOVA 0x4000f000 unmapped (IOTLB invalidated page-selectively, reads and writes drained), the same read completed with status type 0 code 0x0, and the page kept its canary true; fault recorded: source ID 0x0010, write at 0x4000f000, reason 0x5 (write to a page not mapped writable); consistent true
 ```
 
 - **What it shows:** the disk controller reaches memory through the IOMMU's mapping, on the one page this check uses. A read into a mapped page arrived. The same read, after the kernel took the mapping away, did not change the page, and the IOMMU recorded the controller's attempt as a fault.
@@ -70,7 +70,7 @@ origin-kernel: IOMMU: blocked DMA: IOVA 0x4000f000 unmapped (IOTLB invalidated p
 ### 5. The last line reads "degraded"
 
 ```text
-origin-kernel: boot verdict: degraded: 77 of 78 proofs passed; failed: speculation controls
+intuence-kernel: boot verdict: degraded: 77 of 78 proofs passed; failed: speculation controls
 ```
 
 - **What it shows:** the kernel judges its own boot against 78 checks (`framekernel/src/bootproof.rs`) and says which failed.

@@ -11,18 +11,18 @@
 //! panics, and needs no `unsafe`.
 //!
 //! The MADT's, SRAT's and SLIT's readers, and the length and checksum half of
-//! [`check_table`], are `origin-acpi-tables`'s (TASKS item 62, step 5; ADR-0019 A6): one parser
+//! [`check_table`], are `intuence-acpi-tables`'s (TASKS item 62, step 5; ADR-0019 A6): one parser
 //! of those tables in the tree. A structure that breaks a rule of ACPI 6.6 but whose length
 //! still locates the next is not used, and the processors, I/O APICs and affinities around it
 //! are (the coordinating session's ruling of 2026-11-14: reported, never refused; the census
 //! reports it). Only a length that cannot locate the next structure refuses the table.
 #![forbid(unsafe_code)]
 
-use origin_acpi_tables::ErrorKind;
-use origin_acpi_tables::fadt::{Block, Register};
-use origin_acpi_tables::gas::AddressSpace;
-use origin_acpi_tables::madt::{Entry, Madt, Polarity, Trigger, override_redirect};
-use origin_acpi_tables::srat::{Affinity, Srat};
+use intuence_acpi_tables::ErrorKind;
+use intuence_acpi_tables::fadt::{Block, Register};
+use intuence_acpi_tables::gas::AddressSpace;
+use intuence_acpi_tables::madt::{Entry, Madt, Polarity, Trigger, override_redirect};
+use intuence_acpi_tables::srat::{Affinity, Srat};
 
 /// Bytes of an ACPI 2.0+ RSDP that are checksummed and parsed.
 pub const RSDP_LENGTH: usize = 36;
@@ -49,7 +49,7 @@ pub enum AcpiError {
     RsdpSignature,
     /// The RSDP's 20-byte or extended checksum is wrong.
     RsdpChecksum,
-    /// The RSDP is revision 0 (ACPI 1.0, no XSDT), which Origin does not support.
+    /// The RSDP is revision 0 (ACPI 1.0, no XSDT), which Intuence Operating System does not support.
     RsdpRevision(u8),
     /// The RSDP's length is below 36 bytes.
     RsdpLength(u32),
@@ -118,7 +118,7 @@ pub fn parse_rsdp(b: &[u8]) -> Result<Rsdp, AcpiError> {
     if (length as usize) < RSDP_LENGTH {
         return Err(AcpiError::RsdpLength(length));
     }
-    // The extended checksum covers `length` bytes; the 36 defined ones are what Origin
+    // The extended checksum covers `length` bytes; the 36 defined ones are what Intuence Operating System
     // reads, so a longer future RSDP is checked over those.
     if !sums_to_zero(b) {
         return Err(AcpiError::RsdpChecksum);
@@ -152,7 +152,7 @@ pub fn signature(header: &[u8]) -> Option<[u8; 4]> {
 }
 
 /// Checks a whole table: `expected` signature, a length within [`MAX_TABLE_LENGTH`] and equal to
-/// `table.len()`, and its checksum. The length and checksum rules are `origin-acpi-tables`'s
+/// `table.len()`, and its checksum. The length and checksum rules are `intuence-acpi-tables`'s
 /// (`header::check`), so the tree holds one implementation of them.
 pub fn check_table(table: &[u8], expected: &[u8; 4]) -> Result<(), AcpiError> {
     let sig = signature(table).ok_or(AcpiError::Length(0))?;
@@ -160,7 +160,7 @@ pub fn check_table(table: &[u8], expected: &[u8; 4]) -> Result<(), AcpiError> {
         return Err(AcpiError::Signature(sig));
     }
     let length = table_length(table)?;
-    origin_acpi_tables::header::check(table)
+    intuence_acpi_tables::header::check(table)
         .map(|_| ())
         .map_err(|e| match e.kind {
             ErrorKind::Checksum => AcpiError::Checksum(sig),
@@ -168,10 +168,14 @@ pub fn check_table(table: &[u8], expected: &[u8; 4]) -> Result<(), AcpiError> {
         })
 }
 
-/// What a refusal by `origin-acpi-tables` is, in this module's words: a header's signature, length
+/// What a refusal by `intuence-acpi-tables` is, in this module's words: a header's signature, length
 /// or checksum as [`check_table`] gives them; anything else at its offset, through `entry` (a
 /// walk error, which leaves the next structure unlocated).
-fn refused(table: &[u8], e: origin_acpi_tables::Error, entry: fn(usize) -> AcpiError) -> AcpiError {
+fn refused(
+    table: &[u8],
+    e: intuence_acpi_tables::Error,
+    entry: fn(usize) -> AcpiError,
+) -> AcpiError {
     let length = || u32::try_from(table.len()).unwrap_or(u32::MAX);
     match e.kind {
         ErrorKind::Signature { found } => AcpiError::Signature(found.0),
@@ -456,7 +460,7 @@ fn lendable_extent(
     copy: &mut impl FnMut(u64, &mut [u8]) -> Result<(), &'static str>,
 ) -> Option<(u64, u64)> {
     table_extent(addr, copy)
-        .filter(|&(_, _, sig)| !origin_acpi_tables::CHANGES_AFTER_BOOT.contains(&&sig))
+        .filter(|&(_, _, sig)| !intuence_acpi_tables::CHANGES_AFTER_BOOT.contains(&&sig))
         .map(|(b, e, _)| (b, e))
 }
 
@@ -625,9 +629,9 @@ fn fadt_pointers(
         // Not valid, so not the one the kernel's lookups take.
         return None;
     }
-    let [x_dsdt, dsdt] = origin_acpi_tables::fadt::dsdt_pointers(fadt);
+    let [x_dsdt, dsdt] = intuence_acpi_tables::fadt::dsdt_pointers(fadt);
     Some((
-        origin_acpi_tables::fadt::facs_pointers(fadt),
+        intuence_acpi_tables::fadt::facs_pointers(fadt),
         if x_dsdt != 0 { x_dsdt } else { dsdt },
     ))
 }
@@ -665,7 +669,7 @@ fn fpdt_targets(
     copy: &mut impl FnMut(u64, &mut [u8]) -> Result<(), &'static str>,
     found: &mut ChangingRanges,
 ) -> FpdtRead {
-    use origin_acpi_tables::boot::{Fpdt, FpdtRecord};
+    use intuence_acpi_tables::boot::{Fpdt, FpdtRecord};
     if table_length(header).is_err() {
         if !first {
             found.note("an FPDT could not be read to locate its tables");
@@ -962,14 +966,14 @@ const FADT_PM_TMR_LEN: usize = 91;
 #[cfg(test)]
 const FADT_FLAGS: usize = 112;
 
-/// Reads the fields of a checked FADT that the kernel uses, through `origin-acpi-tables`
+/// Reads the fields of a checked FADT that the kernel uses, through `intuence-acpi-tables`
 /// (TASKS item 71: the tree's one FADT parser). Refused, as its `Fadt::parse` refuses: a header
 /// that is not a FACP's, a table shorter than ACPI 1.0's 116 bytes ([`AcpiError::Length`]), and
 /// a FADT that names no DSDT ([`AcpiError::Field`]), on which no operating system can run and
 /// which the census fails (ruling 1a). A field the FADT's other rules make unusable (a PM timer
 /// whose length is not 4, say) is simply not given.
 pub fn parse_fadt(table: &[u8]) -> Result<Fadt, AcpiError> {
-    let f = origin_acpi_tables::fadt::Fadt::parse(table)
+    let f = intuence_acpi_tables::fadt::Fadt::parse(table)
         .map_err(|e| refused(table, e, AcpiError::Field))?;
     let reduced = f.flags.hw_reduced_acpi();
     // §5.2.9: the X_ form when it is non-zero and this kernel can use it, which for the PM
@@ -1106,7 +1110,7 @@ pub struct SourceOverride {
 }
 
 /// Lists the I/O APICs in a checked MADT into `out`; returns how many. An I/O APIC at an address
-/// or interrupt base an earlier one has, or past the 256th, is not listed (`origin-acpi-tables`'
+/// or interrupt base an earlier one has, or past the 256th, is not listed (`intuence-acpi-tables`'
 /// rules between the MADT's structures; the census reports it).
 pub fn madt_ioapics(madt: &[u8], out: &mut [IoApic]) -> Result<usize, AcpiError> {
     madt_list(madt, out, |entry| match entry {
@@ -1185,7 +1189,7 @@ pub fn madt_overrides(madt: &[u8], out: &mut [SourceOverride]) -> Result<usize, 
 
 /// The MPS INTI flags' bits for a decoded mode (§5.2.12.5): polarity in bits 0 and 1, trigger
 /// mode in bits 2 and 3.
-fn inti_bits(flags: origin_acpi_tables::madt::Inti) -> u16 {
+fn inti_bits(flags: intuence_acpi_tables::madt::Inti) -> u16 {
     let polarity = match flags.polarity {
         Polarity::BusDefault => 0b00,
         Polarity::ActiveHigh => 0b01,
@@ -1329,10 +1333,10 @@ pub fn srat_memory_affinities(srat: &[u8], out: &mut [MemoryAffinity]) -> Result
 }
 
 /// A checked SLIT (ACPI 6.6 §5.2.17): the locality count and the row-major N×N matrix of
-/// relative distances, `origin-acpi-tables`' own.
-pub use origin_acpi_tables::platform::Slit;
+/// relative distances, `intuence-acpi-tables`' own.
+pub use intuence_acpi_tables::platform::Slit;
 
-/// Parses a checked SLIT (`check_table(b"SLIT")` already passed) with `origin-acpi-tables`:
+/// Parses a checked SLIT (`check_table(b"SLIT")` already passed) with `intuence-acpi-tables`:
 /// refused besides a matrix that does not fit, since step 5 of TASKS item 62, no localities, a
 /// diagonal other than 10 and a distance of 0 to 9, which the NUMA distances proof failed on
 /// before (the coordinating session's ruling: no change in effect).
@@ -1359,11 +1363,11 @@ pub struct PpttCaches {
 
 /// A rule of ACPI 6.6 §5.2.31 the PPTT breaks that its reading of shared caches rests on. Its
 /// claims are then not used: CPUID alone decides (the coordinating session's ruling Q12 of
-/// 2026-11-21). `origin-acpi-tables` checks the structure (references, depth, cycles); these are
+/// 2026-11-21). `intuence-acpi-tables` checks the structure (references, depth, cycles); these are
 /// what that check leaves to the reader.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PpttRule {
-    /// `origin-acpi-tables` refused the table, at this offset.
+    /// `intuence-acpi-tables` refused the table, at this offset.
     Refused(usize),
     /// A leaf whose ACPI processor ID the MADT does not list (§5.2.31.1).
     UnknownProcessor(u32),
@@ -1472,7 +1476,7 @@ pub fn pptt_caches(
     asked: &[u32],
 ) -> Result<Option<PpttCaches>, PpttRule> {
     use alloc::vec::Vec;
-    use origin_acpi_tables::pptt::{MAX_CACHE_LEVELS, MAX_DEPTH, Pptt, PpttEntry};
+    use intuence_acpi_tables::pptt::{MAX_CACHE_LEVELS, MAX_DEPTH, Pptt, PpttEntry};
 
     let pptt = Pptt::parse(table).map_err(|e| PpttRule::Refused(e.at))?;
     let revision = table.get(HEADER_REVISION).copied().unwrap_or(0);
@@ -1683,7 +1687,7 @@ mod tests {
     fn rsdp(xsdt: u64) -> Vec<u8> {
         let mut b = vec![0u8; 36];
         b[..8].copy_from_slice(b"RSD PTR ");
-        b[9..15].copy_from_slice(b"ORIGIN");
+        b[9..15].copy_from_slice(b"TSTOEM");
         b[15] = 2;
         b[20..24].copy_from_slice(&36u32.to_le_bytes());
         b[24..32].copy_from_slice(&xsdt.to_le_bytes());
@@ -1920,7 +1924,7 @@ mod tests {
         assert!(parse_fadt(&short(116)).is_ok());
     }
 
-    /// TASKS item 71: the FADT read through `origin-acpi-tables`, and what that changes.
+    /// TASKS item 71: the FADT read through `intuence-acpi-tables`, and what that changes.
     #[test]
     fn the_fadt_is_read_as_the_crate_judges_it() {
         let gas = |space: u8, address: u64| {
@@ -2138,7 +2142,7 @@ mod tests {
         );
     }
 
-    /// Since step 5 of TASKS item 62 the MADT is read by `origin-acpi-tables`: a length that cannot
+    /// Since step 5 of TASKS item 62 the MADT is read by `intuence-acpi-tables`: a length that cannot
     /// locate the next structure refuses the table; a processor structure too short for its type
     /// is not listed, and the processors around it are.
     #[test]
@@ -2298,7 +2302,7 @@ mod tests {
                     .ok_or("not mapped")?;
                 let bytes = bytes.get(..len).ok_or("short")?;
                 // As `firmware::bytes`: never the structures the firmware changes after boot.
-                if origin_acpi_tables::CHANGES_AFTER_BOOT
+                if intuence_acpi_tables::CHANGES_AFTER_BOOT
                     .iter()
                     .any(|c| bytes.get(..4) == Some(&c[..]))
                 {
@@ -2663,7 +2667,7 @@ mod tests {
 
     /// The table-level checks and every MADT list agree with an independent walk of the same
     /// mutated bytes, and an undersized output buffer is an error, never a panic. Since step 5 of
-    /// TASKS item 62 the walk applies `origin-acpi-tables`' rules on its own: a structure too short
+    /// TASKS item 62 the walk applies `intuence-acpi-tables`' rules on its own: a structure too short
     /// for its type is not listed; an I/O APIC at an address or base an earlier one has is not; an
     /// override is listed only for bus 0, with flags 0 when its mode is the reserved encoding
     /// (A2-L3).
@@ -3681,7 +3685,7 @@ mod tests {
 }
 
 /// The PPTT's reading of shared caches (TASKS item 97): tables built here from ACPI 6.6 §5.2.31's
-/// layouts, independently of `origin-acpi-tables`' own samples.
+/// layouts, independently of `intuence-acpi-tables`' own samples.
 #[cfg(test)]
 mod pptt_tests {
     use super::*;

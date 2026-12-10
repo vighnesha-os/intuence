@@ -413,8 +413,8 @@ mod tests {
     #[test]
     fn a_valid_disk_lists_its_partitions_and_both_headers_agree() {
         let array = entries(&[
-            (1, 2048, 2999, "Origin system A"),
-            (2, 3000, DISK - 34, "Origin data"),
+            (1, 2048, 2999, "System A"),
+            (2, 3000, DISK - 34, "User data"),
         ]);
         let primary = parse_header(&header(1, DISK - 1, 2, &array), 1, DISK).unwrap();
         let backup = parse_header(&header(DISK - 1, 1, DISK - 33, &array), DISK - 1, DISK).unwrap();
@@ -434,8 +434,8 @@ mod tests {
             (out[0].first, out[0].last, out[0].blocks()),
             (2048, 2999, 952)
         );
-        assert_eq!(format!("{}", out[0].name()), "Origin system A");
-        assert_eq!(format!("{}", out[1].name()), "Origin data");
+        assert_eq!(format!("{}", out[0].name()), "System A");
+        assert_eq!(format!("{}", out[1].name()), "User data");
         assert_eq!(out[1].kind, Guid(guid(2)));
         assert_eq!(primary.array_blocks(512), 32);
     }
@@ -513,8 +513,8 @@ mod tests {
             name: [0; 36],
         };
         let array = entries(&[
-            (1, 2048, 2999, "Origin system A"),
-            (2, 3000, DISK - 34, "Origin data"),
+            (1, 2048, 2999, "System A"),
+            (2, 3000, DISK - 34, "User data"),
         ]);
         let good = header(1, DISK - 1, 2, &array);
         let mut rng = Rng::new(0x6770_7431);
@@ -585,8 +585,8 @@ mod tests {
             name: [0; 36],
         };
         let array = entries(&[
-            (1, 2048, 2999, "Origin system A"),
-            (2, 3000, DISK - 34, "Origin \u{263A} data"),
+            (1, 2048, 2999, "System A"),
+            (2, 3000, DISK - 34, "User \u{263A} data"),
         ]);
         let good_primary = header(1, DISK - 1, 2, &array);
         let good_backup = header(DISK - 1, 1, DISK - 33, &array);

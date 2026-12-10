@@ -6,7 +6,7 @@ use alloc::string::String;
 
 use super::*;
 
-// The AML encoder `origin-aml`'s tests use (ADR-0019 A5), compiled here as it is there.
+// The AML encoder `intuence-aml`'s tests use (ADR-0019 A5), compiled here as it is there.
 #[allow(dead_code)]
 #[path = "../../../firmware/acpi/aml/src/tests/encode.rs"]
 mod encode;
@@ -345,7 +345,7 @@ impl Machine {
         put(XSDT, &raw_table(b"XSDT", 1, &xsdt));
         let mut rsdp = vec![0u8; 36];
         rsdp[..8].copy_from_slice(b"RSD PTR ");
-        rsdp[9..15].copy_from_slice(b"ORIGIN");
+        rsdp[9..15].copy_from_slice(b"TSTOEM");
         rsdp[15] = 2;
         rsdp[20..24].copy_from_slice(&36u32.to_le_bytes());
         rsdp[24..32].copy_from_slice(&XSDT.to_le_bytes());
@@ -491,7 +491,7 @@ impl Host for Changed {
     fn debug(&mut self, text: &[u8]) {
         self.boot.debug(text);
     }
-    fn report(&mut self, report: &origin_aml::Report<'_>) {
+    fn report(&mut self, report: &intuence_aml::Report<'_>) {
         self.boot.report(report);
     }
     fn table(
@@ -519,21 +519,21 @@ fn a_qemu_shaped_machine_passes() {
     let (found, out) = m.run();
     assert!(found.passed(), "{out}");
     assert!(
-        out.contains("origin-kernel: aml: DSDT rev 1, ")
+        out.contains("intuence-kernel: aml: DSDT rev 1, ")
             && out.contains("OEM \"BOCHS \", \"BXPC    \": loaded as table 0"),
         "{out}"
     );
-    assert!(out.contains("origin-kernel: aml: SSDT rev 1, "), "{out}");
+    assert!(out.contains("intuence-kernel: aml: SSDT rev 1, "), "{out}");
     assert!(out.contains(": loaded as table 1"), "{out}");
     assert!(
         out.contains(
-            "origin-kernel: aml: named results: \\_S5_ true; \\PICF 0 true; \\_PIC (1) true; \\PICF 1 true; \\_SB.PCI0._HID PNP0A08 true; \\_OSI (\"Windows 2022\") Ones true; \\_OSI (\"Linux\") Zero true; \\_REV 2 true; \\_SB.PCI0._CRS a template true; all true"
+            "intuence-kernel: aml: named results: \\_S5_ true; \\PICF 0 true; \\_PIC (1) true; \\PICF 1 true; \\_SB.PCI0._HID PNP0A08 true; \\_OSI (\"Windows 2022\") Ones true; \\_OSI (\"Linux\") Zero true; \\_REV 2 true; \\_SB.PCI0._CRS a template true; all true"
         ),
         "{out}"
     );
     assert!(
         out.contains(
-            "origin-kernel: aml: walk: 11 devices: 3 initialized, 0 children only, 0 absent, 8 _STA refused, 0 _INI refused, 0 failed otherwise; HPET's _STA refused in SystemMemory true; 3 processors, each _STA refused in SystemIO true; 4 links (LNKx), each _STA refused in PCI_Config true"
+            "intuence-kernel: aml: walk: 11 devices: 3 initialized, 0 children only, 0 absent, 8 _STA refused, 0 _INI refused, 0 failed otherwise; HPET's _STA refused in SystemMemory true; 3 processors, each _STA refused in SystemIO true; 4 links (LNKx), each _STA refused in PCI_Config true"
         ),
         "{out}"
     );
@@ -566,7 +566,7 @@ fn the_boot_host_refuses_everything_that_reaches_hardware_and_grants_the_lock() 
     assert_eq!(h.read(&access), Err(HostError::Refused));
     assert_eq!(h.write(&access, 0), Err(HostError::Refused));
     let bridge = BridgeBus {
-        bridge: origin_aml::PciAddress {
+        bridge: intuence_aml::PciAddress {
             segment: 0,
             bus: 0,
             device: 1,
@@ -622,9 +622,9 @@ fn a_missing_dsdt_fails() {
     m.dsdt_at = 0;
     let (found, out) = m.run();
     assert_eq!(found.failed, Some("no DSDT"), "{out}");
-    // `origin-acpi-tables` refuses a FADT that names no DSDT.
+    // `intuence-acpi-tables` refuses a FADT that names no DSDT.
     assert!(
-        out.contains("origin-kernel: aml: no DSDT: the FADT is refused"),
+        out.contains("intuence-kernel: aml: no DSDT: the FADT is refused"),
         "{out}"
     );
     assert!(last_line(&out).ends_with("; aml failed: no DSDT"), "{out}");
@@ -643,7 +643,7 @@ fn a_dsdt_with_a_bad_checksum_is_not_loaded() {
     let (found, out) = Machine::new(dsdt).run();
     assert_eq!(found.failed, Some("no DSDT"), "{out}");
     assert!(
-        out.contains("origin-kernel: aml: the DSDT: DSDT rev 1, "),
+        out.contains("intuence-kernel: aml: the DSDT: DSDT rev 1, "),
         "{out}"
     );
     assert!(out.contains("checksum"), "{out}");
@@ -663,7 +663,7 @@ fn a_refused_ssdt_is_not_loaded_and_fails_the_proof() {
         "{out}"
     );
     assert!(
-        out.contains("origin-kernel: aml: an XSDT entry: SSDT rev 1, "),
+        out.contains("intuence-kernel: aml: an XSDT entry: SSDT rev 1, "),
         "{out}"
     );
     // The DSDT was still loaded, and the rest of the proof ran.
@@ -682,7 +682,7 @@ fn an_xsdt_entry_that_cannot_be_read_fails_the_proof() {
         "{out}"
     );
     assert!(
-        out.contains("origin-kernel: aml: an XSDT entry: not readable"),
+        out.contains("intuence-kernel: aml: an XSDT entry: not readable"),
         "{out}"
     );
 }
@@ -833,7 +833,7 @@ fn package_names_that_cannot_be_bound_fail_the_proof() {
     });
     let out = hit.expect("a clock reading that only the binding pass meets late");
     assert!(
-        out.contains("origin-kernel: aml: binding package names failed"),
+        out.contains("intuence-kernel: aml: binding package names failed"),
         "{out}"
     );
 }
@@ -911,7 +911,9 @@ fn a_device_that_fails_other_than_by_a_refusal_fails_the_proof() {
         "{out}"
     );
     assert!(
-        out.contains("origin-kernel: aml: walk: \\_SB_.BAD0 failed other than by a refusal: Type"),
+        out.contains(
+            "intuence-kernel: aml: walk: \\_SB_.BAD0 failed other than by a refusal: Type"
+        ),
         "{out}"
     );
     assert_eq!(found.walked.failed, 1);
@@ -980,7 +982,7 @@ fn a_walk_cut_off_by_its_bound_fails_the_proof() {
         "{out}"
     );
     assert!(
-        out.contains("origin-kernel: aml: walk: cut off by its bound: ")
+        out.contains("intuence-kernel: aml: walk: cut off by its bound: ")
             && out.contains("Limit(Steps)"),
         "{out}"
     );
@@ -1075,7 +1077,7 @@ fn tables_that_are_not_qemus_run_nothing_and_pass() {
     assert_eq!(found.seen, Seen::default(), "the host was never asked");
     assert_eq!(
         out,
-        "origin-kernel: aml: the DSDT's OEM ID \"ORIGIN\" and OEM table ID \"AMLTEST \" are not QEMU's: the proof runs only on QEMU's own tables (ADR-0019 A3) and ran no AML; passed\n"
+        "intuence-kernel: aml: the DSDT's OEM ID \"TSTOEM\" and OEM table ID \"AMLTEST \" are not QEMU's: the proof runs only on QEMU's own tables (ADR-0019 A3) and ran no AML; passed\n"
     );
     // The IDs come from firmware: anything but plain printable ASCII is escaped, so that they
     // cannot forge a line, a quote or a marker.
@@ -1113,7 +1115,7 @@ fn a_dsdt_whose_header_cannot_be_copied_fails_the_proof() {
     let (found, out) = m.run();
     assert_eq!(found.failed, Some("no DSDT"), "{out}");
     assert!(
-        out.contains("origin-kernel: aml: the DSDT: not readable: its header cannot be copied"),
+        out.contains("intuence-kernel: aml: the DSDT: not readable: its header cannot be copied"),
         "{out}"
     );
 }
@@ -1145,7 +1147,7 @@ fn a_dsdt_that_changes_between_two_reads_fails_the_proof() {
 }
 
 /// QEMU's IDs on a DSDT whose checksum is wrong: the IDs say the tables are QEMU's, so the whole
-/// table must pass `origin-acpi-tables`' check before any of it runs, and here it does not: the
+/// table must pass `intuence-acpi-tables`' check before any of it runs, and here it does not: the
 /// proof fails as for any refused DSDT (B3-13 keeps this; the review of B4, B4-7).
 #[test]
 fn qemus_ids_with_a_bad_checksum_fail_no_dsdt() {
@@ -1196,7 +1198,7 @@ fn an_ssdt_listed_twice_is_loaded_once() {
     assert_eq!(found.tables, 2, "{out}");
     assert!(
         out.contains(
-            "origin-kernel: aml: XSDT entry 2 names the table at 0x7f010000 again: loaded once"
+            "intuence-kernel: aml: XSDT entry 2 names the table at 0x7f010000 again: loaded once"
         ),
         "{out}"
     );
@@ -1232,7 +1234,7 @@ fn a_proof_past_its_whole_bound_fails_with_that_reason() {
         "{out}"
     );
     assert!(
-        out.contains("origin-kernel: aml: cut off by the proof's bound (3000000 us, 60000 steps) before an XSDT entry"),
+        out.contains("intuence-kernel: aml: cut off by the proof's bound (3000000 us, 60000 steps) before an XSDT entry"),
         "{out}"
     );
     assert!(found.tables < 9, "{out}");
@@ -1372,7 +1374,7 @@ fn the_bound_passed_in_the_last_named_result_is_seen_before_the_walk() {
         "{out}"
     );
     assert!(
-        out.contains("origin-kernel: aml: cut off by the proof's bound (3000000 us, 300000 steps) before the walk"),
+        out.contains("intuence-kernel: aml: cut off by the proof's bound (3000000 us, 300000 steps) before the walk"),
         "{out}"
     );
 }
@@ -1393,7 +1395,7 @@ fn the_bound_passed_in_the_walk_is_seen_before_a_classification() {
             .run_with(BootHost::new(still), bound_limits(), &mut || Some(0));
     assert_eq!(found.failed, Some(CUT_OFF), "{out}");
     assert!(
-        out.contains("origin-kernel: aml: cut off by the proof's bound (3000000 us, 300000 steps) before a classification"),
+        out.contains("intuence-kernel: aml: cut off by the proof's bound (3000000 us, 300000 steps) before a classification"),
         "{out}"
     );
     assert!(!out.contains("before the walk"), "{out}");
@@ -1408,7 +1410,7 @@ fn the_bound_passed_in_the_fadt_search_fails_with_its_own_reason() {
     let (found, out) = m.run();
     assert_eq!(found.failed, Some(CUT_OFF), "{out}");
     assert!(
-        out.contains("origin-kernel: aml: cut off by the proof's bound (3000000 us, 30000000 steps) before the XSDT's search for a FADT ended"),
+        out.contains("intuence-kernel: aml: cut off by the proof's bound (3000000 us, 30000000 steps) before the XSDT's search for a FADT ended"),
         "{out}"
     );
     assert!(!out.contains("no DSDT"), "{out}");
@@ -1501,7 +1503,7 @@ fn an_interpreter_that_cannot_be_made_fails_the_proof() {
         "{out}"
     );
     assert!(
-        out.contains("origin-kernel: aml: no interpreter: Limit(Memory)"),
+        out.contains("intuence-kernel: aml: no interpreter: Limit(Memory)"),
         "{out}"
     );
 }
@@ -1526,7 +1528,7 @@ fn a_dsdt_pointer_to_another_table_fails_the_proof() {
     let (found, out) = Machine::new(qemu_ids(table(b"SSDT", 1, &[]))).run();
     assert_eq!(found.failed, Some("no DSDT"), "{out}");
     assert!(
-        out.contains("origin-kernel: aml: the DSDT: not one"),
+        out.contains("intuence-kernel: aml: the DSDT: not one"),
         "{out}"
     );
 }
@@ -1626,13 +1628,13 @@ fn the_proof_runs_on_a_32_kib_stack() {
     );
 }
 
-/// QEMU's own DSDTs, when a directory of them is given (`ORIGIN_AML_TABLES`, as for
-/// `origin-aml`'s test of them: QEMU's output stays out of the repository), each run through the
+/// QEMU's own DSDTs, when a directory of them is given (`INTUENCE_AML_TABLES`, as for
+/// `intuence-aml`'s test of them: QEMU's output stays out of the repository), each run through the
 /// whole proof with the boot's host. Run by hand; without the variable it does nothing.
 #[test]
 fn qemu_dsdts_pass_the_proof() {
-    let Some(dir) = std::env::var_os("ORIGIN_AML_TABLES") else {
-        eprintln!("qemu_dsdts_pass_the_proof: ORIGIN_AML_TABLES is not set; nothing checked");
+    let Some(dir) = std::env::var_os("INTUENCE_AML_TABLES") else {
+        eprintln!("qemu_dsdts_pass_the_proof: INTUENCE_AML_TABLES is not set; nothing checked");
         return;
     };
     let mut entries: Vec<_> = std::fs::read_dir(&dir)
@@ -1700,7 +1702,7 @@ fn cpc_is_counted_and_never_read_from_a_register() {
     );
     assert!(
         out.contains(
-            "origin-kernel: aml: walk: _CPC on 5 of 7 processors: 2 with an Integer Highest, 1 with a register (not read: ADR-0019 A2), 1 refused, 1 not read otherwise"
+            "intuence-kernel: aml: walk: _CPC on 5 of 7 processors: 2 with an Integer Highest, 1 with a register (not read: ADR-0019 A2), 1 refused, 1 not read otherwise"
         ),
         "{out}"
     );

@@ -3,8 +3,8 @@
 
 use core::arch::naked_asm;
 
-use origin_abi::start::{self, StartRecord};
-use origin_kernel_client::origin_kernel::kernel::client;
+use intuence_abi::start::{self, StartRecord};
+use intuence_kernel_client::system_kernel::kernel::client;
 
 /// The exit code of a program whose start record did not decode. The kernel writes every record
 /// itself, so a correct kernel never gives one.
@@ -24,7 +24,7 @@ pub struct Start {
 
 unsafe extern "Rust" {
     /// The program's `main`, named by [`crate::main!`].
-    safe fn origin_rt_program_main(start: &Start) -> u64;
+    safe fn intuence_rt_program_main(start: &Start) -> u64;
 }
 
 /// Where the kernel starts the first thread: RDI holds the start record's address, RSP the top
@@ -55,7 +55,7 @@ pub fn entry_address() -> u64 {
 }
 
 /// Named by the unwind tables of the prebuilt `core` for the userspace triple, which is compiled
-/// to unwind; nothing calls it here. A program is built with `panic=abort` (ONBF §6.1.1), no
+/// to unwind; nothing calls it here. A program is built with `panic=abort` (VNBF §6.1.1), no
 /// unwinder is linked, and the panic handler ends the thread, so no unwinding ever starts. Were
 /// it ever called, the thread ends with [`BAD_RECORD_EXIT`]'s neighbour, [`UNWIND_EXIT`].
 #[unsafe(no_mangle)]
@@ -66,7 +66,7 @@ extern "C" fn rust_eh_personality() -> ! {
 /// Decodes the record at `address`, runs the program and ends the thread with its exit code.
 extern "C" fn run(address: u64) -> ! {
     let code = match record_at(address) {
-        Some(record) => origin_rt_program_main(&Start { address, record }),
+        Some(record) => intuence_rt_program_main(&Start { address, record }),
         None => BAD_RECORD_EXIT,
     };
     client::thread_exit(code)
@@ -102,8 +102,8 @@ fn record_at(address: u64) -> Option<StartRecord<'static>> {
 /// Use it once, in the program's crate root:
 ///
 /// ```ignore
-/// origin_rt::main!(main);
-/// fn main(start: &origin_rt::Start) -> u64 { 0 }
+/// intuence_rt::main!(main);
+/// fn main(start: &intuence_rt::Start) -> u64 { 0 }
 /// ```
 ///
 /// It gives `main` the one name the runtime's entry calls. That needs `#[unsafe(no_mangle)]`,
@@ -111,10 +111,10 @@ fn record_at(address: u64) -> Option<StartRecord<'static>> {
 #[macro_export]
 macro_rules! main {
     ($main:path) => {
-        /// The program's `main`, under the name `origin_rt`'s entry calls.
+        /// The program's `main`, under the name `intuence_rt`'s entry calls.
         #[allow(unsafe_code)]
         #[unsafe(no_mangle)]
-        fn origin_rt_program_main(start: &$crate::Start) -> u64 {
+        fn intuence_rt_program_main(start: &$crate::Start) -> u64 {
             $main(start)
         }
     };

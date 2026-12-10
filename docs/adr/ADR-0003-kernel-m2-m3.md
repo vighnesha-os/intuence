@@ -5,7 +5,7 @@
 | Status | **Accepted** on 2026-11-07, under the owner's instruction of 2026-11-07 to finalise the design with the recommended options. Implemented and boot-tested in QEMU. |
 | Scope | `framekernel/` from M2 to the first M3 steps |
 | Requires | CLAUDE.md §18 (ADRs for memory allocator, scheduler, locking, kernel architecture) |
-| Related | ADR-0002 (boot; boot info 0.2), ONBF §6.1 (KRN segments) |
+| Related | ADR-0002 (boot; boot info 0.2), VNBF §6.1 (KRN segments) |
 
 ## Context
 
@@ -21,7 +21,7 @@ M2 needs the kernel to own its CPU tables, memory and interrupts; M3 needs real 
 
 *Superseded on 2026-11-07 by ADR-0004 (accepted and implemented): the kernel now runs in the higher half with a direct map; the permission rules below carry over unchanged.*
 
-The kernel keeps virtual = physical, but in its own tables: each kernel segment with the access the signed ONBF segment table declares (boot info 0.2), a read/write never-executable direct map of the RAM the kernel may touch, page 0 and everything else unmapped, no alias of kernel code. EFER.NXE, CR0.WP, and on every CPU CR4.SMEP and CR4.SMAP. Guard pages below every thread and AP stack.
+The kernel keeps virtual = physical, but in its own tables: each kernel segment with the access the signed VNBF segment table declares (boot info 0.2), a read/write never-executable direct map of the RAM the kernel may touch, page 0 and everything else unmapped, no alias of kernel code. EFER.NXE, CR0.WP, and on every CPU CR4.SMEP and CR4.SMAP. Guard pages below every thread and AP stack.
 *Alternatives:* higher-half kernel with KASLR now (needs loader-built tables and a virtual layout decision: deferred to its own ADR, ADR-0002 B3); 1 GiB direct-map pages (fewer tables, but coarser holes).
 *Consequence:* user address spaces (M4) must take the lower half away from the identity map; that migration is the higher-half ADR.
 
@@ -52,7 +52,7 @@ Ring-3 code reaches the kernel only through `int 0x80` (DPL 3); every other gate
 
 ## Evidence
 
-All in QEMU 11.1.3 (TCG, `-cpu max`, OVMF), `cargo xtask boot-test`, with `ORIGIN_QEMU_SMP` = 2, 4 and 8. Every proof has a negative control that makes the boot test fail. See `docs/engineering/SOURCE_PROVENANCE.md` (framekernel M2 and M3) for the numbers.
+All in QEMU 11.1.3 (TCG, `-cpu max`, OVMF), `cargo xtask boot-test`, with `INTUENCE_QEMU_SMP` = 2, 4 and 8. Every proof has a negative control that makes the boot test fail. See `docs/engineering/SOURCE_PROVENANCE.md` (framekernel M2 and M3) for the numbers.
 
 ## Consequences and open points
 

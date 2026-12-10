@@ -1,12 +1,12 @@
 //! The boot proof of TLB shootdown and global kernel pages (CLAUDE.md §28, ADR-0004 H5). The
-//! mechanism is the framework's (`origin_frame::tlb`).
+//! mechanism is the framework's (`intuence_frame::tlb`).
 #![forbid(unsafe_code)]
 
 use core::fmt::Write;
 use core::sync::atomic::{AtomicU64, Ordering};
 
-use origin_frame::stack::GuardablePage;
-pub(crate) use origin_frame::tlb::{GLOBAL_PAGES, LAST_CYCLES, mark_online};
+use intuence_frame::stack::GuardablePage;
+pub(crate) use intuence_frame::tlb::{GLOBAL_PAGES, LAST_CYCLES, mark_online};
 
 use crate::console::Console;
 use crate::cpu::{self, CpuIndex};
@@ -77,7 +77,7 @@ pub(crate) fn prove(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz
     ok &= census_ok && global == cpus.len();
     let _ = writeln!(
         com1,
-        "origin-kernel: TLB: global pages on {global} of {} processors; kernel's tables: {:?}{}",
+        "intuence-kernel: TLB: global pages on {global} of {} processors; kernel's tables: {:?}{}",
         cpus.len(),
         census,
         if ok { "" } else { ": TLB failed" }
@@ -97,7 +97,7 @@ pub(crate) fn prove(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz
         if crate::sched::spawn(id, toucher, 0).is_err() {
             let _ = writeln!(
                 com1,
-                "origin-kernel: TLB: cannot spawn on CPU {id}: TLB failed"
+                "intuence-kernel: TLB: cannot spawn on CPU {id}: TLB failed"
             );
             return false;
         }
@@ -133,7 +133,7 @@ pub(crate) fn prove(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz
     ok &= probes_ok;
     let _ = writeln!(
         com1,
-        "origin-kernel: TLB: {aps} other processors cached 3 pages; after one single-page shootdown ({single_cycles} TSC cycles) and one full flush of two pages ({batch_cycles} cycles), {faulted} of their {} reads faulted and {stale} saw a stale translation{}",
+        "intuence-kernel: TLB: {aps} other processors cached 3 pages; after one single-page shootdown ({single_cycles} TSC cycles) and one full flush of two pages ({batch_cycles} cycles), {faulted} of their {} reads faulted and {stale} saw a stale translation{}",
         3 * aps,
         if probes_ok { "" } else { ": TLB failed" }
     );

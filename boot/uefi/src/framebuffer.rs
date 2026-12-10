@@ -11,7 +11,7 @@
 //! References: UEFI 2.11 §12.9 `EFI_GRAPHICS_OUTPUT_PROTOCOL` (the pixel format definitions
 //! and `PixelsPerScanLine`), confirmed against EDK II's `GraphicsOutput.h`.
 
-use origin_boot_info::{Framebuffer, FramebufferError};
+use intuence_boot_info::{Framebuffer, FramebufferError};
 
 use crate::protocols::{GraphicsModeInformation, pixel_format};
 
@@ -28,7 +28,7 @@ pub enum Unusable {
     PixelSize,
     /// `PixelsPerScanLine` times four does not fit in the stride.
     Stride,
-    /// What the check in `origin_boot_info` found wrong with the result.
+    /// What the check in `intuence_boot_info` found wrong with the result.
     Invalid(FramebufferError),
 }
 

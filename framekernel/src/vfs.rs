@@ -467,11 +467,11 @@ mod tests {
         let mut fs = Vfs::new(1 << 20, 100);
         fs.mkdir("/etc").unwrap();
         fs.create("/etc/hostname").unwrap();
-        let n = fs.write("/etc/hostname", 0, b"origin-os\n").unwrap();
+        let n = fs.write("/etc/hostname", 0, b"sample-os\n").unwrap();
         assert_eq!(n, 10);
         let mut buf = [0u8; 32];
         let got = fs.read("/etc/hostname", 0, &mut buf).unwrap();
-        assert_eq!(&buf[..got], b"origin-os\n");
+        assert_eq!(&buf[..got], b"sample-os\n");
         // `.` and `..` resolve.
         assert_eq!(fs.read("/etc/../etc/./hostname", 0, &mut buf).unwrap(), 10);
         // Partial reads and offsets.
@@ -483,11 +483,11 @@ mod tests {
             "past the end"
         );
         // Overwrite in place and extend with a gap.
-        fs.write("/etc/hostname", 0, b"ORIGIN").unwrap();
+        fs.write("/etc/hostname", 0, b"SAMPLE").unwrap();
         let len = fs.write("/etc/hostname", 20, b"!").unwrap();
         assert_eq!(len, 21);
         let got = fs.read("/etc/hostname", 0, &mut buf).unwrap();
-        assert_eq!(&buf[..got], b"ORIGIN-os\n\0\0\0\0\0\0\0\0\0\0!");
+        assert_eq!(&buf[..got], b"SAMPLE-os\n\0\0\0\0\0\0\0\0\0\0!");
     }
 
     /// `.` and `..` need a directory to be relative to: after a file they name nothing, so

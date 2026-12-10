@@ -1,5 +1,7 @@
 # Review of H2-stacks and the framework's fixes for S3-5b, 2026-11-10
 
+> 2026-12-09: the product's name became Intuence Operating System (owner items 519 to 522), and its formats took new names (owner items 523 and 526 to 529). Entries written before the rename keep the earlier names; [EARLIER_NAMES.md](EARLIER_NAMES.md) gives each one's new form.
+
 | | |
 |---|---|
 | Scope | Branch `claude/s3-5b-frame-fixes` at `e53e2fe`, merged into the step-3 batch (`land/s3-part2`) as `759d319`. It carries (1) task H2-stacks, ADR-0004 Amendment 1 A2: 18 commits from `3223aa6`, code ending at `c093df9`; (2) its merge with S3-5b (`3ca0811`); (3) the framework's fixes for findings A, B and C of `REVIEW_S3-5B_2026-11-10.md`: `12f32c5`, `2cca177`, `058203d`; (4) records (`e53e2fe`) |

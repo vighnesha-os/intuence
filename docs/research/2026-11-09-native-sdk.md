@@ -1,6 +1,6 @@
 # Research: the native SDK as the only way to the operating system (2026-11-09)
 
-Backing notes for ADR-0011 (CLAUDE.md §16). What was read, what it means for Origin, and what stays unknown. These are conceptual references only: no source code of any of these systems was read (CLAUDE.md §3).
+Backing notes for ADR-0011 (CLAUDE.md §16). What was read, what it means for Intuence Operating System, and what stays unknown. These are conceptual references only: no source code of any of these systems was read (CLAUDE.md §3).
 
 ## Sources
 
@@ -18,17 +18,17 @@ Backing notes for ADR-0011 (CLAUDE.md §16). What was read, what it means for Or
 
 ## What they show
 
-**The library as the only door.** Zircon's vDSO "is the sole means of access to system calls", and the interface between the kernel and the vDSO is "a private implementation detail". Apple gives no guarantee at the system-call boundary and supports only the system libraries. CLAUDE.md §42 and ONBF §6.1 already choose this for Origin.
+**The library as the only door.** Zircon's vDSO "is the sole means of access to system calls", and the interface between the kernel and the vDSO is "a private implementation detail". Apple gives no guarantee at the system-call boundary and supports only the system libraries. CLAUDE.md §42 and VNBF §6.1 already choose this for Intuence Operating System.
 
 **The door can be enforced by the kernel, per call.** Zircon constrains how the vDSO can be mapped and, for each system call, accepts only a fixed set of program-counter locations. OpenBSD's `pinsyscalls` gives each call number one permitted instruction offset, and any other use is a fatal signal. ADR-0005 P4 and A6 today check only a code range, so code that jumps to a `syscall` instruction inside the range can make any call. Per-number pinning closes that. It is hardening, not authorization.
 
-**One definition, many outputs.** RFC-0190 makes one interface library the single source of truth for Fuchsia's system calls and generates headers, per-language bindings and documentation from it. Its motivation is the duplication and drift that hand-maintained definitions caused. Origin has the same problem at a smaller scale: each call is written by hand in `origin-abi`, in the kernel's decoder, and in any future stub.
+**One definition, many outputs.** RFC-0190 makes one interface library the single source of truth for Fuchsia's system calls and generates headers, per-language bindings and documentation from it. Its motivation is the duplication and drift that hand-maintained definitions caused. Intuence Operating System has the same problem at a smaller scale: each call is written by hand in `intuence-abi`, in the kernel's decoder, and in any future stub.
 
-**The kernel need not know the interface language.** FIDL's bindings use ordinary channels, and Fuchsia's kernel has "no innate knowledge" of it. ADR-0005 P8 says the same for Origin: typed protocols are an SDK layer above channels.
+**The kernel need not know the interface language.** FIDL's bindings use ordinary channels, and Fuchsia's kernel has "no innate knowledge" of it. ADR-0005 P8 says the same for Intuence Operating System: typed protocols are an SDK layer above channels.
 
-**A fixed-layout message format is enough, and needs strict validation.** FIDL is little-endian and aligned, encoded and decoded in place, not self-describing, and carries handles out of band. Validation is required on receipt: exact sizes, handle counts, recursion depth, enum values, presence flags and zero padding. Origin's OCBOR-1 is the opposite trade: canonical and self-describing, right for signed metadata and wrong for a hot IPC path.
+**A fixed-layout message format is enough, and needs strict validation.** FIDL is little-endian and aligned, encoded and decoded in place, not self-describing, and carries handles out of band. Validation is required on receipt: exact sizes, handle counts, recursion depth, enum values, presence flags and zero padding. The system's VCBOR-1 is the opposite trade: canonical and self-describing, right for signed metadata and wrong for a hot IPC path.
 
-**A framekernel's safety rests on a real boundary.** In Asterinas only the privileged framework may use `unsafe`, and every service, drivers included, is safe Rust on its API. The paper reports a TCB of 14.0 % of the code, against 43.8 % for Tock, 62.4 % for Theseus and 66.1 % for RedLeaf. These are that project's figures for its own design, not a target for Origin (CLAUDE.md §7).
+**A framekernel's safety rests on a real boundary.** In Asterinas only the privileged framework may use `unsafe`, and every service, drivers included, is safe Rust on its API. The paper reports a TCB of 14.0 % of the code, against 43.8 % for Tock, 62.4 % for Theseus and 66.1 % for RedLeaf. These are that project's figures for its own design, not a target for Intuence Operating System (CLAUDE.md §7).
 
 **A capability says what may be done, not who is asking.** Binder gives a service the caller's UID, supplied by the kernel. Chromium's guidance warns that tokens passed between apps establish access but not identity. CLAUDE.md §30 and §48 require authenticated IPC, and capability handles alone do not supply that.
 
@@ -36,9 +36,9 @@ Backing notes for ADR-0011 (CLAUDE.md §16). What was read, what it means for Or
 
 ## What this repository shows (the pre-merge review, 2026-11-09)
 
-- There is no interface definition, no generator, no C header, no `origin.core`, no `sdk/` directory and no userspace crate or target.
-- `origin-abi` holds 13 status codes, 9 rights, 5 signals, 7 object types and 11 call numbers. M4's `syscall.rs` has 9 live calls with raw `u64` arguments, and no Rust layout crosses the boundary, so a C wrapper is not blocked.
-- `origin_abi::syscall` is public in the same crate as the stable items. Handle values expose slot and generation bits (`handles.rs`).
+- There is no interface definition, no generator, no C header, no `system.core`, no `sdk/` directory and no userspace crate or target.
+- `intuence-abi` holds 13 status codes, 9 rights, 5 signals, 7 object types and 11 call numbers. M4's `syscall.rs` has 9 live calls with raw `u64` arguments, and no Rust layout crosses the boundary, so a C wrapper is not blocked.
+- `intuence_abi::syscall` is public in the same crate as the stable items. Handle values expose slot and generation bits (`handles.rs`).
 - Channels carry no sender identity.
 - The Framekernel has no framework boundary: 310 `unsafe` sites in 21 files, about half the kernel's non-test code in the crate that permits `unsafe`, and memory-unsafe operations exposed as safe functions.
 - Interrupts are dispatched by hard-wired calls upward from `cpu::dispatch`, and the driver objects of ADR-0005 P3 do not exist.
