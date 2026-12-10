@@ -140,7 +140,7 @@ Two cells move the figure by themselves. A row marked `info` leaves the count, a
 
 ## Decision items
 
-Every answered item of `docs/engineering/OWNER_DECISIONS.md` is named in the "Decided by" cell of at least one row, or is listed here (item 191). `none` means the item asks for nothing that a row could carry. `owed` means its rows are owed: the text that holds its decision is not in this tree yet (the owner accepted this kind of entry as decision item 222). Nothing is owed today.
+Every answered item of `docs/engineering/OWNER_DECISIONS.md` is named in the "Decided by" cell of at least one row, or is listed here (item 191). `none` means the item asks for nothing that a row could carry. `owed` means its rows are owed: the text that holds its decision is not in this tree yet (the owner accepted this kind of entry as decision item 222). Items 523, 526 and 527 are owed: ADR-0001 Amendment 2, which the rename writes (TASKS item 263), holds them.
 
 | Item | Rows | Why |
 |---|---|---|
@@ -216,6 +216,9 @@ Every answered item of `docs/engineering/OWNER_DECISIONS.md` is named in the "De
 | 520 | none | An application for Intuence has been submitted to the registry: the owner's report. A record of a legal step, which no row carries. |
 | 521 | none | The name is public, and the rename runs as TASKS item 263 under item 432's contract: the owner's words. A decision of naming and of order, which no row carries. |
 | 522 | none | The product's full name is Intuence Operating System, never "Intuence OS": the owner's words. A rule of naming, which no row carries. |
+| 523 | owed | The native formats get names that carry no product name, replacing item 461's set: the owner's words. ADR-0001 Amendment 2, which the rename writes (TASKS item 263), holds it, and rows A01-N1 to A01-N4 then name it. |
+| 524 | none | The repository's address becomes `vighnesha-os/intuence`, renamed by the owner after batch 25: the owner's words. A decision of naming, which no row carries. |
+| 526, 527 | owed | The formats' brand-free set (VNBF; `.program`, `.shlib`, `.sealedapp`, `.installer`, `.drvpkg`, `.vnbf`, `.syms`, `.iface`): the owner's words; and the Founder session's rules that go with it. ADR-0001 Amendment 2, which the rename writes, holds them, and rows A01-N1 to A01-N4 then name them. |
 
 ## Scope changes
 
