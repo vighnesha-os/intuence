@@ -8,9 +8,9 @@
 //!   destination and checks the I/O APIC's source ID. With compatibility-format interrupts
 //!   blocked, as they are once remapping is on, this is the only format whose interrupts
 //!   arrive on hardware (QEMU passes the other through, so the proof shows the difference
-//!   itself: with the IRTE not present, nothing may arrive). Under AMD-Vi the pins are not
-//!   routed yet: the I/O APIC's device table entry blocks its fixed interrupts until it has
-//!   an interrupt table, and [`prove_remapped`] says so.
+//!   itself: with the IRTE not present, nothing may arrive). Under AMD-Vi (TASKS item 296) the
+//!   I/O APIC's DeviceID has an interrupt table of its own, and the entry, in compatibility
+//!   format, carries the IRTE's index in its vector field.
 //!
 //! The register encodings are `framekernel::ioapic`; this module does the indirect MMIO
 //! (IOREGSEL/IOWIN) and the PIT programming. Only the boot processor runs this, with the
@@ -22,7 +22,8 @@ use core::fmt::Write;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use crate::acpi::{self, IoApic, SourceOverride};
-use crate::ioapic::{self, RemappableEntry};
+use crate::ioapic::{self, IndexedEntry, RemappableEntry};
+use crate::iommu::{FaultKind, PinEntry, PinRoute};
 use crate::vtd::{Irte, SourceCheck};
 use intuence_frame::addr::PhysAddr;
 use intuence_frame::irq::{self as vectors, Action};
@@ -150,8 +151,14 @@ static KEYBOARD_PIN: SpinLock<Option<PitPin>> = SpinLock::new(None);
 /// How [`route_keyboard`] routed IRQ 1.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum KeyboardRoute {
-    /// Through the IRTE at `index`, in remappable format: interrupts are remapped (ADR-0007 I8).
-    Remapped { gsi: u32, index: u16 },
+    /// Through the IRTE at `index`: interrupts are remapped (ADR-0007 I8). Under VT-d the entry
+    /// is in remappable format; under AMD-Vi (`device`, TASKS item 296) the IRTE is in the
+    /// interrupt table of the I/O APIC's DeviceID.
+    Remapped {
+        gsi: u32,
+        index: u16,
+        device: Option<u16>,
+    },
     /// In compatibility format: interrupts are not remapped.
     Direct { gsi: u32 },
 }
@@ -159,11 +166,43 @@ pub(crate) enum KeyboardRoute {
 impl core::fmt::Display for KeyboardRoute {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::Remapped { gsi, index } => {
-                write!(f, "(GSI {gsi}) remapped through IRTE {index}")
-            }
+            Self::Remapped {
+                gsi,
+                index,
+                device: None,
+            } => write!(f, "(GSI {gsi}) remapped through IRTE {index}"),
+            Self::Remapped {
+                gsi,
+                index,
+                device: Some(device),
+            } => write!(
+                f,
+                "(GSI {gsi}) remapped through IRTE {index} of DeviceID {device:#06x}'s interrupt table"
+            ),
             Self::Direct { gsi } => write!(f, "(GSI {gsi}) routed in compatibility format"),
         }
+    }
+}
+
+/// The redirection entry that sends `pin` through `route`, unmasked: in remappable format naming
+/// the IRTE under VT-d, in compatibility format with the IRTE's index in its vector field under
+/// AMD-Vi ([`IndexedEntry`]). `None` if the index does not fit.
+fn pin_entry(route: &PinRoute, vector: u8, pin: &PitPin, masked: bool) -> Option<(u32, u32)> {
+    match route.entry {
+        PinEntry::Vtd(_) => RemappableEntry {
+            index: route.index,
+            vector,
+            active_low: pin.active_low,
+            level: pin.level,
+            masked,
+        }
+        .encode(),
+        PinEntry::Amd(_) => IndexedEntry {
+            index: u8::try_from(route.index).ok()?,
+            active_low: pin.active_low,
+            masked,
+        }
+        .encode(),
     }
 }
 
@@ -174,19 +213,13 @@ impl core::fmt::Display for KeyboardRoute {
 pub(crate) fn route_keyboard(apic: u32) -> Result<KeyboardRoute, &'static str> {
     let pin = cpu::without_interrupts(|| *KEYBOARD_PIN.lock())
         .ok_or("no I/O APIC pin was found for IRQ 1")?;
-    if crate::iommu::remapping() {
-        if !crate::iommu::routes_ioapic_pins() {
-            return Err("I/O APIC pins are not routed through AMD-Vi interrupt tables yet");
-        }
+    // Never a compatibility-format entry where the IOMMU remaps: no key would arrive through it.
+    if crate::iommu::remapping() && !crate::iommu::routes_ioapic_pins() {
+        return Err("the IOMMU remaps interrupts, but routes no I/O APIC pin");
+    }
+    if crate::iommu::routes_ioapic_pins() {
         let route = crate::iommu::route_ioapic_pin(pin.id, apic, cpu::KEYBOARD_VECTOR, pin.level)?;
-        let rte = RemappableEntry {
-            index: route.index,
-            vector: cpu::KEYBOARD_VECTOR,
-            active_low: pin.active_low,
-            level: pin.level,
-            masked: false,
-        };
-        let Some((low, high)) = rte.encode() else {
+        let Some((low, high)) = pin_entry(&route, cpu::KEYBOARD_VECTOR, &pin, false) else {
             let _ = crate::iommu::release_pin(&route);
             return Err("the IRTE's index does not fit a redirection entry");
         };
@@ -194,6 +227,7 @@ pub(crate) fn route_keyboard(apic: u32) -> Result<KeyboardRoute, &'static str> {
         return Ok(KeyboardRoute::Remapped {
             gsi: pin.gsi,
             index: route.index,
+            device: matches!(route.entry, PinEntry::Amd(_)).then_some(route.source_id),
         });
     }
     let destination = u8::try_from(apic)
@@ -399,8 +433,7 @@ fn wait_for(cpu: CpuIndex, n: u64, tsc_hz: u64) -> bool {
     more()
 }
 
-/// The VT-d fault reason of `f`: the pin proofs run only under VT-d
-/// ([`crate::iommu::routes_ioapic_pins`]).
+/// The VT-d fault reason of `f`; `None` under AMD-Vi.
 fn reason(f: &Fault) -> Option<u8> {
     match f.detail {
         Detail::Vtd(r) => Some(r.reason),
@@ -423,13 +456,23 @@ struct Probe {
     resumed: bool,
 }
 
+/// Whether `f` is a fault for `route`'s interrupts: under VT-d one recorded for its IRTE's
+/// index; under AMD-Vi, whose events name no index, an interrupt fault from the I/O APIC's
+/// DeviceID.
+fn for_pin(route: &PinRoute, f: &Fault) -> bool {
+    match route.entry {
+        PinEntry::Vtd(_) => f.interrupt_index == Some(route.index),
+        PinEntry::Amd(_) => f.interrupt && f.source_id == route.source_id,
+    }
+}
+
 /// Rewrites `route`'s IRTE as `entry` (`None`: not present) while the PIT runs: lets an
 /// interrupt already on its way be taken ([`SETTLE_MS`]), counts what arrives over
 /// [`BLOCKED_MS`] and what the unit records, then restores the route and waits for
 /// interrupts to arrive on `target` again.
 fn probe(
-    route: &crate::iommu::PinRoute,
-    entry: Option<Irte>,
+    route: &PinRoute,
+    entry: Option<PinEntry>,
     cpus: &[CpuIndex],
     target: CpuIndex,
     tsc_hz: u64,
@@ -443,10 +486,7 @@ fn probe(
     let (on, elsewhere) = since(cpus, &before, target);
     let restored = crate::iommu::rewrite_pin(route, Some(route.entry)).is_ok();
     let (faults, lost) = crate::iommu::take_faults();
-    let fault = faults
-        .iter()
-        .find(|f| f.interrupt_index == Some(route.index))
-        .copied();
+    let fault = faults.iter().find(|f| for_pin(route, f)).copied();
     let resumed = restored && wait_for(target, RESUME_TICKS, tsc_hz);
     Probe {
         written,
@@ -458,7 +498,9 @@ fn probe(
     }
 }
 
-/// Routes the PIT's IRQ0 again once interrupts are remapped (ADR-0007 I8), and proves it:
+/// Routes the PIT's IRQ0 again once interrupts are remapped (ADR-0007 I8), and proves it.
+///
+/// Under VT-d:
 /// 1. **routed**: an IRTE on the unit whose DMAR scope lists the I/O APIC sends the vector
 ///    to a target processor (not this one, when there is another), with the pin's trigger
 ///    mode, checking the I/O APIC's source ID from that scope; the pin's redirection entry
@@ -475,7 +517,22 @@ fn probe(
 ///    (QEMU), the unit has nothing to check: the interrupts must still arrive with nothing
 ///    recorded, and the line says the check cannot be shown on this platform.
 ///
-/// After each probe the IRTE is restored and interrupts must arrive again. Then the entry is
+/// Under AMD-Vi (TASKS item 296; owner item 533):
+/// 1. **routed**: IRTE `vector` in the interrupt table of the I/O APIC's DeviceID, from its
+///    IVRS special device entry, sends the vector to the target; the pin's redirection entry is
+///    in compatibility format with that index as its vector field. The entry, the IRTE and the
+///    DeviceID's device table entry read back whole: DMA blocked, interrupts remapped through
+///    that table, and the pass bits the IVRS asks for.
+/// 2. **delivered**, as under VT-d.
+/// 3. **the IRTE not present** (RemapEn clear): for [`BLOCKED_MS`] no interrupt arrives. A
+///    fault is required only where the IOMMU records one (QEMU 11.1 records none; hardware
+///    logs an I/O page fault: ADR-0007 A10).
+/// 4. **another DeviceID**: the table, its present IRTE included, is lent to another DeviceID's
+///    device table entry, while the I/O APIC's own entry no longer reaches it; no interrupt
+///    may arrive, since only the table of the DeviceID a message carries serves it (48882
+///    §2.2.5.2). The lent DeviceID's entry must read back as it was once the table returns.
+///
+/// After each probe the route is restored and interrupts must arrive again. Then the entry is
 /// masked, the PIT stopped and the IRTE released. Returns whether everything held; without
 /// interrupt remapping, or without an I/O APIC, there is nothing to prove.
 pub(crate) fn prove_remapped(
@@ -505,12 +562,13 @@ pub(crate) fn prove_remapped(
         );
         return true;
     }
+    // Never a passing line where the IOMMU remaps and no pin can be routed through it.
     if !crate::iommu::routes_ioapic_pins() {
         let _ = writeln!(
             com1,
-            "intuence-kernel: I/O APIC: remapped: not under AMD-Vi yet: the I/O APIC's device table entry blocks its fixed interrupts until it has an interrupt table, so its pins stay masked"
+            "origin-kernel: I/O APIC: remapped: the IOMMU remaps interrupts, but routes no I/O APIC pin, so the PIT's pin stays masked: I/O APIC failed"
         );
-        return true;
+        return false;
     }
     // The boot flow's processor, a value read under its witness (TASKS item 93).
     let bsp = cpu::this_cpu(flow.here()).index();
@@ -528,9 +586,12 @@ pub(crate) fn prove_remapped(
         );
         return false;
     };
-    let named = target.named();
-    let trigger = if pin.level { "level" } else { "edge" };
-    let polarity = if pin.active_low { "low" } else { "high" };
+    let at = Target {
+        cpu: target,
+        apic,
+        ids: &ids,
+        tsc_hz,
+    };
     // Earlier faults are cleared, so this proof's own can be recorded (QEMU has one
     // recording register, and drops a fault while it is full).
     let (stale, _) = crate::iommu::take_faults();
@@ -546,7 +607,100 @@ pub(crate) fn prove_remapped(
         }
     };
 
-    // 1. Routed: the redirection entry names the IRTE in remappable format; both read back.
+    // 1. Routed: the redirection entry names the IRTE; both read back.
+    if let Some((low, high)) = pin_entry(&route, cpu::IOAPIC_VECTOR, &pin, false) {
+        pin.io.set_redirection(pin.entry, low, high);
+    }
+    let routed = match route.entry {
+        PinEntry::Vtd(_) => routed_vtd(com1, &pin, &route, &at, stale.len()),
+        PinEntry::Amd(_) => routed_amd(com1, &pin, &route, &at, stale.len()),
+    };
+
+    // 2. Delivered: the PIT's interrupts arrive on the target, through the IRTE.
+    let named = target.named();
+    let before = taken(&ids);
+    let start = rdtsc();
+    timer::pit_channel0_start(HZ);
+    let from = ioapic_irqs_on(target);
+    crate::sched::yield_until(
+        || ioapic_irqs_on(target).wrapping_sub(from) >= PROOF_TICKS,
+        tsc_hz,
+        2,
+    );
+    let elapsed = rdtsc().wrapping_sub(start);
+    let (arrived, elsewhere) = since(&ids, &before, target);
+    // Nothing through this IRTE may have been blocked meanwhile.
+    let (faults, lost) = crate::iommu::take_faults();
+    let blocked = faults.iter().find(|f| for_pin(&route, f)).copied();
+    let delivered = arrived >= PROOF_TICKS && elsewhere == 0 && blocked.is_none();
+    let _ = writeln!(
+        com1,
+        "origin-kernel: I/O APIC: remapped: {arrived} PIT interrupts arrived on {named} through IRTE {} in {} ms, {elsewhere} on other CPUs; fault recorded: {}{}; consistent {delivered}{}",
+        route.index,
+        elapsed.saturating_mul(1000) / tsc_hz.max(1),
+        Recorded(blocked),
+        if lost { " (a fault was lost)" } else { "" },
+        if delivered { "" } else { ": I/O APIC failed" }
+    );
+
+    // 3 and 4: the IRTE not present, then a wrong source ID (VT-d) or another DeviceID (AMD-Vi).
+    let ([a, b], probed) = match route.entry {
+        PinEntry::Vtd(entry) => probes_vtd(com1, &route, entry, &at),
+        PinEntry::Amd(_) => probes_amd(com1, &route, &at),
+    };
+
+    // Masked, stopped, released: nothing uses the PIT after the boot proofs.
+    let encoded = pin_entry(&route, cpu::IOAPIC_VECTOR, &pin, true);
+    if let Some((low, high)) = encoded {
+        pin.io.set_redirection(pin.entry, low, high);
+    }
+    timer::pit_channel0_stop();
+    let masked = encoded.is_some() && ioapic::is_masked(pin.io.redirection(pin.entry).0);
+    let released = crate::iommu::release_pin(&route).is_ok();
+    let (after, _) = crate::iommu::take_faults();
+    let tidy = masked && released;
+    let _ = writeln!(
+        com1,
+        "origin-kernel: I/O APIC: remapped: the entry masked, the PIT stopped and IRTE {} released: {tidy}; {} fault(s) recorded after{}",
+        route.index,
+        after.len(),
+        if tidy { "" } else { ": I/O APIC failed" }
+    );
+    // The boot tests know KVM by the same signs, from the lines above (`is_pin_limit`).
+    #[cfg(origin_alpha)]
+    crate::alpha::filter(
+        routed && delivered && tidy,
+        [a, b].map(|probe| crate::alpha_page::Stopped {
+            told: probe.written,
+            arrived: probe.arrived,
+            recorded: probe.fault.is_some() || probe.lost,
+            back: probe.restored && probe.resumed,
+        }),
+    );
+    #[cfg(not(origin_alpha))]
+    let _ = (a, b);
+    routed && delivered && probed && tidy
+}
+
+/// Where the pin proof sends the PIT's interrupts, and the processors it watches.
+struct Target<'a> {
+    cpu: CpuIndex,
+    apic: u32,
+    ids: &'a [CpuIndex],
+    tsc_hz: u64,
+}
+
+/// Step 1 under VT-d: the redirection entry in remappable format and the IRTE, read back.
+fn routed_vtd(
+    com1: &mut Console,
+    pin: &PitPin,
+    route: &PinRoute,
+    at: &Target<'_>,
+    stale: usize,
+) -> bool {
+    let named = at.cpu.named();
+    let trigger = if pin.level { "level" } else { "edge" };
+    let polarity = if pin.active_low { "low" } else { "high" };
     let rte = RemappableEntry {
         index: route.index,
         vector: cpu::IOAPIC_VECTOR,
@@ -555,14 +709,11 @@ pub(crate) fn prove_remapped(
         masked: false,
     };
     let encoded = rte.encode();
-    if let Some((low, high)) = encoded {
-        pin.io.set_redirection(pin.entry, low, high);
-    }
     let (low, high) = pin.io.redirection(pin.entry);
     let entry_back = RemappableEntry::decode(low, high);
     let expected = Irte {
         vector: cpu::IOAPIC_VECTOR,
-        destination: apic,
+        destination: at.apic,
         source: SourceCheck::RequesterId {
             source_id: route.source_id,
             qualifier: 0,
@@ -570,7 +721,10 @@ pub(crate) fn prove_remapped(
         level: pin.level,
         fault_processing_disable: false,
     };
-    let irte_back = crate::iommu::pin_irte(&route);
+    let irte_back = match crate::iommu::pin_irte(route) {
+        Some(PinEntry::Vtd(e)) => Some(e),
+        _ => None,
+    };
     let entry_ok = encoded.is_some() && entry_back == Some(rte);
     let irte_ok = irte_back == Some(expected);
     // What the I/O APIC and the unit hold must agree with each other: the same trigger mode,
@@ -585,45 +739,87 @@ pub(crate) fn prove_remapped(
         expected.vector,
         route.source_id,
         pin.id,
-        stale.len(),
+        stale,
         if entry_ok && irte_ok && agree {
             ""
         } else {
             ": I/O APIC failed"
         }
     );
+    entry_ok && irte_ok && agree
+}
 
-    // 2. Delivered: the PIT's interrupts arrive on the target, through the IRTE.
-    let before = taken(&ids);
-    let start = rdtsc();
-    timer::pit_channel0_start(HZ);
-    let from = ioapic_irqs_on(target);
-    crate::sched::yield_until(
-        || ioapic_irqs_on(target).wrapping_sub(from) >= PROOF_TICKS,
-        tsc_hz,
-        2,
-    );
-    let elapsed = rdtsc().wrapping_sub(start);
-    let (arrived, elsewhere) = since(&ids, &before, target);
-    // Nothing through this IRTE may have been blocked meanwhile.
-    let (faults, lost) = crate::iommu::take_faults();
-    let blocked = faults
-        .iter()
-        .find(|f| f.interrupt_index == Some(route.index))
-        .copied();
-    let delivered = arrived >= PROOF_TICKS && elsewhere == 0 && blocked.is_none();
+/// Step 1 under AMD-Vi (TASKS item 296; owner item 533, F5): the redirection entry in
+/// compatibility format with the IRTE's index, which is the vector, in its vector field; the
+/// IRTE; and the I/O APIC's device table entry, its pass bits included, read back.
+fn routed_amd(
+    com1: &mut Console,
+    pin: &PitPin,
+    route: &PinRoute,
+    at: &Target<'_>,
+    stale: usize,
+) -> bool {
+    let named = at.cpu.named();
+    let trigger = if pin.level { "level" } else { "edge" };
+    let polarity = if pin.active_low { "low" } else { "high" };
+    let rte = u8::try_from(route.index).ok().map(|index| IndexedEntry {
+        index,
+        active_low: pin.active_low,
+        masked: false,
+    });
+    let (low, high) = pin.io.redirection(pin.entry);
+    let entry_ok = route.index == u16::from(cpu::IOAPIC_VECTOR)
+        && rte.and_then(|e| e.encode()).is_some()
+        && IndexedEntry::decode(low, high) == rte;
+    let expected = crate::amdvi::Irte {
+        vector: cpu::IOAPIC_VECTOR,
+        destination: at.apic,
+    };
+    let irte_ok = crate::iommu::pin_irte(route) == Some(PinEntry::Amd(expected));
+    let device = crate::iommu::pin_device(route);
+    let table_ok = device.is_ok_and(|d| d.dma_blocked && d.remaps_through_table);
+    let pass_ok = device.is_ok_and(|d| d.setting == d.firmware);
+    let dev = route.source_id;
+    let read = match device {
+        Ok(d) => alloc::format!(
+            "DeviceID {dev:#06x}'s device table entry blocks DMA and remaps fixed interrupts through that table: {table_ok}; its pass bits read back INITPass {}, EIntPass {}, NMIPass {}, Lint0Pass {}, Lint1Pass {} and SysMgt {}, as the IVRS's DTE setting {:#04x} asks: {pass_ok}",
+            d.setting & 1,
+            d.setting >> 1 & 1,
+            d.setting >> 2 & 1,
+            d.setting >> 6 & 1,
+            d.setting >> 7,
+            d.setting >> 4 & 3,
+            d.firmware
+        ),
+        Err(why) => {
+            alloc::format!("DeviceID {dev:#06x}'s device table entry was not read back: {why}")
+        }
+    };
+    let ok = entry_ok && irte_ok && table_ok && pass_ok;
     let _ = writeln!(
         com1,
-        "intuence-kernel: I/O APIC: remapped: {arrived} PIT interrupts arrived on {named} through IRTE {} in {} ms, {elsewhere} on other CPUs; fault recorded: {}{}; consistent {delivered}{}",
+        "origin-kernel: I/O APIC: remapped: the PIT's IRQ0 (GSI {}, {trigger}-triggered, active-{polarity}) through IRTE {} of DeviceID {dev:#06x}'s interrupt table (I/O APIC {}'s, from the IVRS): the redirection entry reads back in compatibility format with vector field {:#x}, the IRTE's index and its vector, fixed delivery, destination 0 and mask clear: {entry_ok}; the IRTE reads back vector {:#x} to {named}: {irte_ok}; {read}; {stale} earlier fault(s) cleared{}",
+        pin.gsi,
         route.index,
-        elapsed.saturating_mul(1000) / tsc_hz.max(1),
-        Recorded(blocked),
-        if lost { " (a fault was lost)" } else { "" },
-        if delivered { "" } else { ": I/O APIC failed" }
+        pin.id,
+        route.index,
+        expected.vector,
+        if ok { "" } else { ": I/O APIC failed" }
     );
+    ok
+}
 
+/// Steps 3 and 4 under VT-d: the IRTE not present, then checking a wrong source ID. Returns
+/// both probes and whether both held.
+fn probes_vtd(
+    com1: &mut Console,
+    route: &PinRoute,
+    entry: Irte,
+    at: &Target<'_>,
+) -> ([Probe; 2], bool) {
+    let (target, named, tsc_hz) = (at.cpu, at.cpu.named(), at.tsc_hz);
     // 3. The IRTE not present: nothing may arrive, and the unit records why.
-    let a = probe(&route, None, &ids, target, tsc_hz);
+    let a = probe(route, None, at.ids, target, tsc_hz);
     let seen = a.fault.map(|f| f.source_id);
     let carries_id = seen == Some(route.source_id);
     let carries_none = seen == Some(NO_REQUESTER_ID) && route.source_id != NO_REQUESTER_ID;
@@ -656,15 +852,15 @@ pub(crate) fn prove_remapped(
     // 4. A wrong source ID: one function off the I/O APIC's.
     let wrong = route.source_id ^ 1;
     let b = probe(
-        &route,
-        Some(Irte {
+        route,
+        Some(PinEntry::Vtd(Irte {
             source: SourceCheck::RequesterId {
                 source_id: wrong,
                 qualifier: 0,
             },
-            ..route.entry
-        }),
-        &ids,
+            ..entry
+        })),
+        at.ids,
         target,
         tsc_hz,
     );
@@ -697,35 +893,107 @@ pub(crate) fn prove_remapped(
         b.resumed,
         if b_ok { "" } else { ": I/O APIC failed" }
     );
+    ([a, b], a_ok && b_ok)
+}
 
-    // Masked, stopped, released: nothing uses the PIT after the boot proofs.
-    if let Some((low, high)) = encoded {
-        pin.io.set_redirection(pin.entry, low | MASKED, high);
+/// Whether what an AMD IOMMU recorded for a pin's blocked interrupts is right: a fault, if any,
+/// says an interrupt was blocked; none is right only where the IOMMU is not required to record
+/// one (QEMU 11.1; ADR-0007 A10).
+fn blocked_record(fault: Option<Fault>) -> bool {
+    match fault {
+        Some(f) => f.kind == FaultKind::InterruptBlocked,
+        None => !crate::iommu::interrupt_record_required(),
     }
-    timer::pit_channel0_stop();
-    let masked = ioapic::is_masked(pin.io.redirection(pin.entry).0);
-    let released = crate::iommu::release_pin(&route).is_ok();
-    let (after, _) = crate::iommu::take_faults();
-    let tidy = masked && released;
+}
+
+/// Steps 3 and 4 under AMD-Vi (TASKS item 296): the IRTE not present, then the table lent to
+/// another DeviceID. Returns both probes and whether both held.
+fn probes_amd(com1: &mut Console, route: &PinRoute, at: &Target<'_>) -> ([Probe; 2], bool) {
+    let (target, named, tsc_hz) = (at.cpu, at.cpu.named(), at.tsc_hz);
+    let dev = route.source_id;
+    // 3. The IRTE not present (RemapEn clear): nothing may arrive.
+    let a = probe(route, None, at.ids, target, tsc_hz);
+    let a_ok = a.written && a.arrived == 0 && blocked_record(a.fault) && a.restored && a.resumed;
     let _ = writeln!(
         com1,
-        "intuence-kernel: I/O APIC: remapped: the entry masked, the PIT stopped and IRTE {} released: {tidy}; {} fault(s) recorded after{}",
+        "origin-kernel: I/O APIC: IRTE {} of DeviceID {dev:#06x}'s table not present: {} interrupts arrived in {BLOCKED_MS} ms; fault recorded: {}{}; IRTE restored, {RESUME_TICKS} interrupts arrived on {named} again: {}; consistent {a_ok}{}",
         route.index,
-        after.len(),
-        if tidy { "" } else { ": I/O APIC failed" }
+        a.arrived,
+        Recorded(a.fault),
+        if a.lost { " (a fault was lost)" } else { "" },
+        a.resumed,
+        if a_ok { "" } else { ": I/O APIC failed" }
     );
-    // The boot tests know KVM by the same signs, from the lines above (`is_pin_limit`).
-    #[cfg(intuence_alpha)]
-    crate::alpha::filter(
-        entry_ok && irte_ok && agree && delivered && tidy,
-        [a, b].map(|probe| crate::alpha_page::Stopped {
-            told: probe.written,
-            arrived: probe.arrived,
-            recorded: probe.fault.is_some() || probe.lost,
-            back: probe.restored && probe.resumed,
-        }),
+
+    // 4. Another DeviceID: the table, its present IRTE included, lent to another DeviceID's
+    // entry, while the I/O APIC's own entry remaps through a copy of it without the pin's IRTE
+    // (the keyboard's stays live there); the pin's messages carry the I/O APIC's DeviceID, so
+    // nothing may arrive (owner item 533, F2, and its reading, form (a)).
+    let _ = crate::iommu::take_faults();
+    let (to, copied) = match crate::iommu::lend_pin_table(route) {
+        Ok(lent) => lent,
+        Err(why) => {
+            // No DeviceID to lend to is a failure, never a step skipped (owner item 533, F3).
+            let _ = writeln!(
+                com1,
+                "origin-kernel: I/O APIC: IRTE {} of DeviceID {dev:#06x}'s table not lent: {why}: I/O APIC failed",
+                route.index
+            );
+            let none = Probe {
+                written: false,
+                arrived: 0,
+                fault: None,
+                lost: false,
+                restored: false,
+                resumed: false,
+            };
+            return ([a, none], false);
+        }
+    };
+    // No route changes while the table is lent (owner item 533, F2's reading, condition 1): the
+    // pin's IRTE, rewritten as it stands, is refused until the table returns. Were it not, the
+    // rewrite would leave the IRTE as it was.
+    let held = crate::iommu::pin_irte(route)
+        .is_some_and(|now| crate::iommu::rewrite_pin(route, Some(now)).is_err());
+    wait_ms(SETTLE_MS, tsc_hz);
+    let before = taken(at.ids);
+    wait_ms(BLOCKED_MS, tsc_hz);
+    let (on, elsewhere) = since(at.ids, &before, target);
+    let back = crate::iommu::return_pin_table(route);
+    let (faults, lost) = crate::iommu::take_faults();
+    let fault = faults.iter().find(|f| for_pin(route, f)).copied();
+    let read = back.ok();
+    let (lent_back, own_back, cleared) = read.map_or((false, false, false), |r| {
+        (r.lent_restored, r.own_restored, r.copy_cleared)
+    });
+    let resumed = read.is_some() && wait_for(target, RESUME_TICKS, tsc_hz);
+    let b = Probe {
+        written: true,
+        arrived: on + elsewhere,
+        fault,
+        lost,
+        restored: lent_back && own_back && cleared,
+        resumed,
+    };
+    let b_ok = held && b.arrived == 0 && blocked_record(b.fault) && b.restored && b.resumed;
+    // "read back equal: true" is a literal: the lend returns `Err` for a copy that does not.
+    let _ = writeln!(
+        com1,
+        "origin-kernel: I/O APIC: IRTE {}'s table lent to DeviceID {to:#06x}, DeviceID {dev:#06x}'s entry on a copy without IRTE {} that holds the table's {copied} other present IRTE(s), read back equal: true, a rewrite of IRTE {} refused while lent: {held}: {} interrupts arrived in {BLOCKED_MS} ms; fault recorded: {}{}; table returned{}, DeviceID {to:#06x}'s entry restored: {lent_back}, DeviceID {dev:#06x}'s entry restored: {own_back}, the copy cleared: {cleared}; IRTE {} of DeviceID {dev:#06x}'s table again, {RESUME_TICKS} interrupts arrived on {named} again: {resumed}; consistent {b_ok}{}",
+        route.index,
+        route.index,
+        route.index,
+        b.arrived,
+        Recorded(b.fault),
+        if b.lost { " (a fault was lost)" } else { "" },
+        match back {
+            Ok(_) => alloc::string::String::new(),
+            Err(why) => alloc::format!(" (not read back: {why})"),
+        },
+        route.index,
+        if b_ok { "" } else { ": I/O APIC failed" }
     );
-    entry_ok && irte_ok && agree && delivered && a_ok && b_ok && tidy
+    ([a, b], a_ok && b_ok)
 }
 
 /// Whether the two checks of the I/O APIC had something to test: a pin for the timer chip's interrupts, and a chip that

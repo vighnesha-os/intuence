@@ -30,7 +30,9 @@
 //! device's source ID live in the IRTE. An I/O APIC pin is routed the same way
 //! ([`route_ioapic_pin`]): its redirection entry, in remappable format, carries the handle,
 //! and the IRTE checks the source ID the DMAR names for that I/O APIC and has the pin's
-//! trigger mode.
+//! trigger mode. Under AMD-Vi the I/O APIC's DeviceID, from the IVRS, gets an interrupt table
+//! of its own, and the redirection entry, in compatibility format, carries the IRTE's index in
+//! its vector field (TASKS item 296).
 //!
 //! Faults are read from the fault-recording registers ([`take_faults`]); fault events stay
 //! masked (ADR-0007 D9). Every remapping structure is a zeroed kernel page kept for ever, and
@@ -1473,7 +1475,7 @@ impl Iommu {
             unit: ui,
             index,
             source_id,
-            entry,
+            entry: PinEntry::Vtd(entry),
         })
     }
 
@@ -1639,25 +1641,48 @@ pub fn release_interrupt(at: Address, index: u16) -> Result<(), &'static str> {
 /// An I/O APIC pin routed through an IRTE ([`route_ioapic_pin`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PinRoute {
-    /// The unit whose table holds the entry.
+    /// VT-d: the unit whose table holds the entry. AMD-Vi: the interrupt table.
     unit: usize,
-    /// The IRTE index: the handle the pin's remappable-format redirection entry carries.
+    /// The IRTE index. VT-d: the handle the pin's remappable-format redirection entry carries.
+    /// AMD-Vi: the index into the I/O APIC's own interrupt table, which the pin's
+    /// compatibility-format entry carries in its vector field, and which equals the vector.
     pub index: u16,
-    /// The I/O APIC's source ID, from its DMAR device scope: what the IRTE checks.
+    /// The I/O APIC's source ID. VT-d: from its DMAR device scope, what the IRTE checks.
+    /// AMD-Vi: the DeviceID of its IVRS special device entry, whose device table entry names
+    /// the table.
     pub source_id: u16,
     /// The entry as written.
-    pub entry: Irte,
+    pub entry: PinEntry,
+}
+
+/// The IRTE a pin's route wrote, in its IOMMU's form. It also says how the pin's redirection
+/// entry is written: in remappable format naming the index (VT-d), or in compatibility format
+/// with the index in its vector field (AMD-Vi, `ioapic::IndexedEntry` in the kernel).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PinEntry {
+    Vtd(Irte),
+    Amd(amdvi::Irte),
 }
 
 /// Routes a pin of the I/O APIC whose ID (MADT and DMAR enumeration ID) is `ioapic` through
 /// a new IRTE: `vector` to the processor with x2APIC ID `apic` — any 32-bit ID with extended
-/// interrupt mode — with the pin's trigger mode (`level`; the redirection entry must repeat
-/// it), checking the I/O APIC's source ID from the DMAR's device scope, so a message with
-/// any other source ID is blocked (ADR-0007 I8; QEMU cannot show this: its I/O APIC sends
-/// no source ID, so its unit has none to check). The caller then programs the pin's
-/// redirection entry in remappable format with the returned index. Refused under AMD-Vi
-/// (not yet: [`routes_ioapic_pins`]), when interrupts are not remapped, or when the DMAR
-/// lists no unit for this I/O APIC.
+/// interrupt mode or x2APIC destinations — with the pin's trigger mode (`level`).
+///
+/// Under VT-d (ADR-0007 I8) the IRTE checks the I/O APIC's source ID from the DMAR's device
+/// scope, so a message with any other source ID is blocked (QEMU cannot show this: its I/O APIC
+/// sends no source ID, so its unit has none to check); the caller then programs the pin's
+/// redirection entry in remappable format with the returned index, repeating the trigger mode.
+///
+/// Under AMD-Vi (TASKS item 296; owner item 533) the I/O APIC's messages carry the DeviceID of
+/// its IVRS special device entry, and the IOMMU remaps them through that DeviceID's device table
+/// entry alone (48882 §2.2.5.2's processing steps): its entry gets an interrupt table of its own,
+/// as a PCI function's does, and the IRTE goes at the index equal to `vector`. The caller then
+/// programs the redirection entry in compatibility format with that index as its vector. Only
+/// an edge-triggered pin is routed there: a level-triggered one needs RqEoi and the vector
+/// mapped back to the pin (Table 20), which nothing builds yet.
+///
+/// Refused when interrupts are not remapped, when the DMAR or the IVRS names no one source for
+/// this I/O APIC, or (AMD-Vi) when the index is taken by another pin.
 pub fn route_ioapic_pin(
     ioapic: u8,
     apic: u32,
@@ -1665,7 +1690,14 @@ pub fn route_ioapic_pin(
     level: bool,
 ) -> Result<PinRoute, &'static str> {
     if amd::active() {
-        return Err("I/O APIC pins are not routed through AMD-Vi interrupt tables yet");
+        return amd::route_ioapic_pin(ioapic, apic, vector, level).map(|(table, source_id, e)| {
+            PinRoute {
+                unit: table,
+                index: u16::from(vector),
+                source_id,
+                entry: PinEntry::Amd(e),
+            }
+        });
     }
     crate::cpu::without_interrupts(|| {
         let mut g = IOMMU.lock();
@@ -1677,20 +1709,34 @@ pub fn route_ioapic_pin(
     })
 }
 
-/// The IRTE of `pin` as its unit's table holds it now; `None` if it is not present.
-pub fn pin_irte(pin: &PinRoute) -> Option<Irte> {
+/// The IRTE of `pin` as its table holds it now; `None` if it is not present.
+pub fn pin_irte(pin: &PinRoute) -> Option<PinEntry> {
+    if let PinEntry::Amd(_) = pin.entry {
+        return amd::pin_irte(pin.unit, pin.index).map(PinEntry::Amd);
+    }
     crate::cpu::without_interrupts(|| {
         let g = IOMMU.lock();
         let irt = g.as_ref()?.units.get(pin.unit)?.irt.as_ref()?;
         let at = 16 * u64::from(pin.index);
         Irte::decode([irt.table.read64(at), irt.table.read64(at + 8)], irt.x2apic)
+            .map(PinEntry::Vtd)
     })
 }
 
 /// For the proofs: rewrites `pin`'s IRTE as `entry` (`None`: not present) and invalidates
-/// its cache entry, so the next message through it sees the change. `Some(pin.entry)`
-/// restores the route.
-pub fn rewrite_pin(pin: &PinRoute, entry: Option<Irte>) -> Result<(), &'static str> {
+/// its cached copy, so the next message through it sees the change. `Some(pin.entry)`
+/// restores the route. An entry of the other IOMMU's form is refused.
+pub fn rewrite_pin(pin: &PinRoute, entry: Option<PinEntry>) -> Result<(), &'static str> {
+    match (pin.entry, entry) {
+        (PinEntry::Amd(_), Some(PinEntry::Amd(e))) => {
+            return amd::rewrite_pin(pin.unit, pin.index, Some(e));
+        }
+        (PinEntry::Amd(_), None) => return amd::rewrite_pin(pin.unit, pin.index, None),
+        (PinEntry::Amd(_), Some(PinEntry::Vtd(_))) | (PinEntry::Vtd(_), Some(PinEntry::Amd(_))) => {
+            return Err("the entry is not of the pin's IOMMU");
+        }
+        (PinEntry::Vtd(_), _) => {}
+    }
     crate::cpu::without_interrupts(|| {
         let mut g = IOMMU.lock();
         let s = g.as_mut().ok_or("no IOMMU")?;
@@ -1701,16 +1747,19 @@ pub fn rewrite_pin(pin: &PinRoute, entry: Option<Irte>) -> Result<(), &'static s
             .ok_or("its unit does not remap interrupts")?
             .x2apic;
         let encoded = match entry {
-            Some(e) => Some(e.encode(x2apic).ok_or("the entry does not encode")?),
-            None => None,
+            Some(PinEntry::Vtd(e)) => Some(e.encode(x2apic).ok_or("the entry does not encode")?),
+            _ => None,
         };
         s.write_irte(pin.unit, pin.index, encoded)
     })
 }
 
-/// Clears `pin`'s IRTE, invalidates its cache entry and frees it. Mask the pin's
-/// redirection entry first: a message through a cleared IRTE is blocked and recorded.
+/// Clears `pin`'s IRTE, invalidates its cached copy and frees it. Mask the pin's redirection
+/// entry first: a message through a cleared IRTE is blocked (and recorded, on hardware).
 pub fn release_pin(pin: &PinRoute) -> Result<(), &'static str> {
+    if let PinEntry::Amd(_) = pin.entry {
+        return amd::release_pin(pin.unit, pin.index);
+    }
     crate::cpu::without_interrupts(|| {
         let mut g = IOMMU.lock();
         let s = g.as_mut().ok_or("no IOMMU")?;
@@ -1722,12 +1771,68 @@ pub fn release_pin(pin: &PinRoute) -> Result<(), &'static str> {
     })
 }
 
-/// Whether I/O APIC pins are routed through IRTEs ([`route_ioapic_pin`]): under VT-d with
-/// interrupt remapping on. Not yet under AMD-Vi, where the I/O APIC's device table entry
-/// (DeviceID 00A0h in QEMU's IVRS) blocks its fixed interrupts until it is given an
-/// interrupt table of its own (ADR-0007).
+/// An AMD-Vi pin's device table entry, read back whole (TASKS item 296; owner item 533, F5):
+/// what the I/O APIC's DeviceID holds once its pin is routed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PinDevice {
+    /// The entry is one this kernel writes, and blocks DMA (V set, TV clear) in domain 0.
+    pub dma_blocked: bool,
+    /// Its fixed and arbitrated interrupts are remapped (IV set, IntCtl 10b) through the pin's
+    /// own table, of 256 entries.
+    pub remaps_through_table: bool,
+    /// Its pass bits and SysMgt as read back, in the IVRS DTE setting byte's layout: INITPass
+    /// (bit 0), EIntPass (1), NMIPass (2), SysMgt (5:4), Lint0Pass (6), Lint1Pass (7).
+    pub setting: u8,
+    /// What the IVRS's special device entry asks for, in the same layout, with ATCPermit (bit
+    /// 3) dropped: ATS stays off.
+    pub firmware: u8,
+}
+
+/// For the proofs: `pin`'s device table entry under AMD-Vi, read back. `Err` under VT-d, whose
+/// I/O APIC has no device table entry.
+pub fn pin_device(pin: &PinRoute) -> Result<PinDevice, &'static str> {
+    match pin.entry {
+        PinEntry::Amd(_) => amd::pin_device(pin.unit, pin.source_id),
+        PinEntry::Vtd(_) => Err("a VT-d pin has no device table entry"),
+    }
+}
+
+/// What [`return_pin_table`] read back (TASKS item 296).
+pub use amd::Returned as PinReturn;
+
+/// For the pin proof's step 4 under AMD-Vi (TASKS item 296; owner item 533, F2 and F3, and the
+/// Founder session's reading of F2, form (a)): `pin`'s interrupt table, its present IRTEs
+/// included, is lent to another DeviceID's device table entry, one that no domain, interrupt
+/// table, special device or IOMMU of this kernel names, while the I/O APIC's own entry remaps
+/// through a copy of the table without `pin`'s IRTE, so its other pins (the keyboard's) are served
+/// as before. The copy is written and compared under the AMD-Vi lock before any entry names it;
+/// each entry then changes in one 64-bit write, and both DeviceIDs' entries and interrupt tables
+/// are invalidated, with a COMPLETION_WAIT awaited, before this returns. Returns the DeviceID lent
+/// to and how many present IRTEs the copy holds; `Err` with the reason if none qualifies (never a
+/// step skipped), and under VT-d, whose I/O APIC has no table of its own. [`PinRoute`],
+/// [`rewrite_pin`] and [`release_pin`] always name the original table, never the copy.
+pub fn lend_pin_table(pin: &PinRoute) -> Result<(u16, usize), &'static str> {
+    match pin.entry {
+        PinEntry::Amd(_) => amd::lend_pin_table(pin.unit, pin.source_id, pin.index),
+        PinEntry::Vtd(_) => Err("a VT-d pin has no table of its own"),
+    }
+}
+
+/// The table [`lend_pin_table`] lent goes back: both DeviceIDs' entries are written back as they
+/// were and invalidated with a COMPLETION_WAIT; then the copy's IRTEs are cleared and both are
+/// invalidated again. Returns what was read back: each entry whole, all 256 bits, against its
+/// words before the lend, and the copy.
+pub fn return_pin_table(pin: &PinRoute) -> Result<PinReturn, &'static str> {
+    match pin.entry {
+        PinEntry::Amd(_) => amd::return_pin_table(pin.unit),
+        PinEntry::Vtd(_) => Err("a VT-d pin has no table of its own"),
+    }
+}
+
+/// Whether I/O APIC pins are routed through IRTEs ([`route_ioapic_pin`]): whenever interrupts
+/// are remapped, under VT-d or AMD-Vi (TASKS item 296).
 pub fn routes_ioapic_pins() -> bool {
-    !amd::active() && remapping()
+    remapping()
 }
 
 /// Reads and clears every unit's recorded faults; returns them and whether any were lost (a

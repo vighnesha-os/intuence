@@ -817,6 +817,78 @@ impl<'a> Ivrs<'a> {
         self.units()
             .find_map(|u| u.special(variety, handle).map(|(id, dte)| (u, id, dte)))
     }
+
+    /// The IOMMU, DeviceID and DTE setting of the I/O APIC whose MADT ID is `handle`: the one
+    /// special device entry of variety I/O APIC with that handle (48882 Tables 107–109), which
+    /// the specification requires for every I/O APIC, since the system needs it to boot (the
+    /// text before §5.1). Its messages carry that DeviceID, so its interrupts are remapped
+    /// through that DeviceID's device table entry on that IOMMU (ADR-0007 I8 under AMD-Vi;
+    /// TASKS item 296). Refused when no entry names it, and when more than one does, in one
+    /// IOMMU or in two: the DeviceID is never guessed.
+    pub fn io_apic(&self, handle: u8) -> Result<(Unit<'a>, u16, DteSetting), SpecialError> {
+        let mut found = None;
+        for u in self.units() {
+            for e in u.entries() {
+                if let DeviceEntry::Special {
+                    variety: Special::IoApic,
+                    handle: h,
+                    id,
+                    dte,
+                } = e
+                    && h == handle
+                {
+                    if found.is_some() {
+                        return Err(SpecialError::ListedTwice);
+                    }
+                    found = Some((u, id, dte));
+                }
+            }
+        }
+        found.ok_or(SpecialError::NotListed)
+    }
+
+    /// Whether DeviceID `id` of `segment` is a special device's (an I/O APIC, an HPET or a
+    /// variety this parser does not know), in any IOMMU's entries.
+    pub fn is_special(&self, segment: u16, id: u16) -> bool {
+        self.units().filter(|u| u.segment == segment).any(|u| {
+            u.entries()
+                .any(|e| matches!(e, DeviceEntry::Special { id: x, .. } if x == id))
+        })
+    }
+
+    /// The IOMMU that translates the PCI function whose DeviceID is `id` in `segment`, and how
+    /// it sees the function ([`Ivrs::unit_for`]), unless the function's own DeviceID or the one
+    /// its requests carry is a special device's ([`Ivrs::is_special`]). Such a function would
+    /// reach that device's interrupt remapping table, the I/O APIC's among them, through the one
+    /// device table entry they share: it is refused attach and interrupts, so its bus mastering
+    /// stays off (ADR-0007 I12; TASKS item 296, Q3; owner item 533).
+    pub fn function(&self, segment: u16, id: u16) -> Result<(Unit<'a>, Coverage), FunctionError> {
+        let (u, c) = self
+            .unit_for(segment, id)
+            .ok_or(FunctionError::NotTranslated)?;
+        if self.is_special(segment, id) || self.is_special(segment, c.requester) {
+            return Err(FunctionError::SharesSpecial);
+        }
+        Ok((u, c))
+    }
+}
+
+/// Why [`Ivrs::function`] refused a PCI function.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FunctionError {
+    /// No IOMMU translates it.
+    NotTranslated,
+    /// Its DeviceID, or the one its requests carry, is a special device's.
+    SharesSpecial,
+}
+
+/// Why [`Ivrs::io_apic`] found no one DeviceID for an I/O APIC.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpecialError {
+    /// No special device entry names it.
+    NotListed,
+    /// More than one does.
+    ListedTwice,
 }
 
 /// Checks an IVRS (the whole table, `acpi::check_table(b"IVRS")` already passed) and returns
@@ -1578,6 +1650,149 @@ mod tests {
             alloc::vec![0x7C00_0000]
         );
         assert_eq!(bdf(device_id(0x12, 0x1F, 7)), (0x12, 0x1F, 7));
+    }
+
+    /// TASKS item 296: the I/O APIC's DeviceID comes from its one special device entry. QEMU's
+    /// table describes its one IOMMU twice, and each IVHD names I/O APIC 0; each IOMMU counts
+    /// once, from its richest block, so that is one entry, not two.
+    #[test]
+    fn an_io_apic_s_device_id_is_its_one_special_entry() {
+        let r = parse(&QEMU_IVRS).unwrap();
+        let (u, id, dte) = r.io_apic(0).unwrap();
+        assert_eq!(
+            (u.base, u.kind, id, dte),
+            (0xFED8_0000, kind::IVHD, 0x00A0, DteSetting(0))
+        );
+        assert_eq!(
+            r.io_apic(1).map(|(_, id, _)| id),
+            Err(SpecialError::NotListed)
+        );
+        let t = platform();
+        let p = parse(&t).unwrap();
+        let (u, id, dte) = p.io_apic(0x21).unwrap();
+        assert_eq!((u.base, id, dte), (0xFEB8_0000, 0x00A0, DteSetting(0xD7)));
+        // Its handle 0 is an HPET's, not an I/O APIC's.
+        assert_eq!(
+            p.io_apic(0).map(|(_, id, _)| id),
+            Err(SpecialError::NotListed)
+        );
+    }
+
+    /// TASKS item 296: an I/O APIC named twice, in one IOMMU's entries or in two IOMMUs, has no
+    /// one DeviceID, and is refused rather than taken from the first entry (control C296-4).
+    #[test]
+    fn an_io_apic_listed_twice_is_refused() {
+        let unit = |base: u64, devices: &[Vec<u8>]| {
+            ivhd(kind::IVHD, 0, 0x0028, 0x40, base, 0, 0, 0, 0, 0, devices)
+        };
+        let special = |handle: u8, id: u16| e8(entry::SPECIAL, 0, 0, handle, id, 1);
+        let one = table(
+            1,
+            0x2801,
+            &[unit(0xFED8_0000, &[special(4, 0x00A0), special(4, 0x00A1)])],
+        );
+        let two = table(
+            1,
+            0x2801,
+            &[
+                unit(0xFED8_0000, &[special(4, 0x00A0)]),
+                unit(0xFED9_0000, &[special(4, 0x00A0)]),
+            ],
+        );
+        for t in [one, two] {
+            let r = parse(&t).unwrap();
+            assert_eq!(
+                r.io_apic(4).map(|(_, id, _)| id),
+                Err(SpecialError::ListedTwice)
+            );
+            // The first-match lookup the report uses still finds one.
+            assert!(r.special(Special::IoApic, 4).is_some());
+        }
+        // Another I/O APIC beside it is still found.
+        let both = table(
+            1,
+            0x2801,
+            &[unit(0xFED8_0000, &[special(4, 0x00A0), special(5, 0x00A1)])],
+        );
+        let r = parse(&both).unwrap();
+        assert_eq!(r.io_apic(5).map(|(_, id, _)| id), Ok(0x00A1));
+    }
+
+    /// TASKS item 296, Q3: a DeviceID a special device entry names, of any variety, is known as
+    /// one, in its own segment only.
+    #[test]
+    fn special_device_ids_are_known() {
+        let t = platform();
+        let r = parse(&t).unwrap();
+        assert!(r.is_special(0, device_id(0, 0x14, 0)), "the I/O APIC's");
+        assert!(r.is_special(0, device_id(0, 0x14, 1)), "the HPET's");
+        assert!(!r.is_special(0, device_id(0, 0x14, 2)));
+        assert!(!r.is_special(1, device_id(0, 0x14, 0)), "another segment");
+        let q = parse(&QEMU_IVRS).unwrap();
+        assert!(q.is_special(0, 0x00A0));
+        assert!(!q.is_special(0, 0x00A1) && !q.is_special(0, 0x0010));
+    }
+
+    /// TASKS item 296, Q3 (control C296-6): a PCI function whose own DeviceID, or the alias its
+    /// requests carry, is a special device's is refused, so it never shares the I/O APIC's
+    /// interrupt table; every other function resolves as before.
+    #[test]
+    fn a_function_with_the_io_apic_s_device_id_is_refused() {
+        let t = platform();
+        let r = parse(&t).unwrap();
+        // 00:14.0 lies in IOMMU A's range, and is the I/O APIC's DeviceID; 00:14.1 the HPET's.
+        assert!(r.unit_for(0, device_id(0, 0x14, 0)).is_some());
+        for f in [device_id(0, 0x14, 0), device_id(0, 0x14, 1)] {
+            assert_eq!(
+                r.function(0, f).map(|(u, _)| u.base),
+                Err(FunctionError::SharesSpecial)
+            );
+        }
+        // Its neighbour in the same range, and a device behind an alias, resolve.
+        let ok = |id| r.function(0, id).map(|(u, c)| (u.base, c.requester));
+        assert_eq!(
+            ok(device_id(0, 0x14, 2)),
+            Ok((0xFEB8_0000, device_id(0, 0x14, 2)))
+        );
+        assert_eq!(ok(device_id(2, 3, 1)), Ok((0xFEB8_0000, 0x0100)));
+        assert_eq!(ok(device_id(6, 0, 0)), Err(FunctionError::NotTranslated));
+        // A function whose requests carry the I/O APIC's DeviceID through an alias.
+        let behind = table(
+            1,
+            0x2801,
+            &[ivhd(
+                kind::IVHD,
+                0,
+                0x0028,
+                0x40,
+                0xFED8_0000,
+                0,
+                0,
+                0,
+                0,
+                0,
+                &[
+                    e8(entry::ALIAS_SELECT, device_id(3, 0, 0), 0, 0, 0x00A0, 0),
+                    e8(entry::SPECIAL, 0, 0, 0, 0x00A0, 1),
+                    e4(entry::SELECT, 0x0010, 0),
+                ],
+            )],
+        );
+        let b = parse(&behind).unwrap();
+        assert_eq!(
+            b.unit_for(0, device_id(3, 0, 0)).map(|(_, c)| c.requester),
+            Some(0x00A0)
+        );
+        assert_eq!(
+            b.function(0, device_id(3, 0, 0)).map(|(_, c)| c.requester),
+            Err(FunctionError::SharesSpecial)
+        );
+        assert_eq!(b.function(0, 0x0010).map(|(_, c)| c.requester), Ok(0x0010));
+        // QEMU's functions all resolve.
+        let q = parse(&QEMU_IVRS).unwrap();
+        for f in [0x00, 0x08, 0x10, 0x18, 0x28, 0xF8, 0xFA, 0xFB] {
+            assert!(q.function(0, f).is_ok(), "{f:#x}");
+        }
     }
 
     #[test]

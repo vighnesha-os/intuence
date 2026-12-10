@@ -197,6 +197,41 @@ struct AmdVi {
     interrupts: Vec<InterruptTable>,
     /// Every IVMD, in table order, as bring-up judged it.
     reserved: Vec<ReservedRange>,
+    /// An I/O APIC's table lent to another DeviceID by the pin proof, until it returns.
+    lent: Option<Lent>,
+    /// The pin proof's copy of an I/O APIC's table (TASKS item 296; item 533's reading of F2):
+    /// one 4 KiB page, made at the first lend and kept for ever once a device table entry has
+    /// named it, its IRTEs cleared after each return.
+    copy: Option<Page>,
+}
+
+/// The pin proof's lend (TASKS item 296; item 533's reading of F2): interrupt table `table` hangs
+/// off DeviceID `to`'s device table entry, whose four words were `before`, while the table's own
+/// DeviceID, `device`, whose four words were `own_before`, remaps through the copy. Kept, and with
+/// it the lend's guard, until both entries are known written back and invalidated: a lend or a
+/// return that fails part-way keeps it for the rest of the boot (the Founder session's R1).
+#[derive(Clone, Copy)]
+struct Lent {
+    table: usize,
+    device: u16,
+    to: u16,
+    before: [u64; 4],
+    own_before: [u64; 4],
+}
+
+/// Why a write to an entry a lend holds is refused ([`AmdVi::held_by_lend`]).
+const HELD: &str =
+    "its device table entry is held by a lent interrupt table until the table returns";
+
+/// What the return of a lent table read back (TASKS item 296).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Returned {
+    /// The lent DeviceID's whole entry, all 256 bits, as it was before the lend.
+    pub lent_restored: bool,
+    /// The table's own DeviceID's whole entry, as it was before the lend.
+    pub own_restored: bool,
+    /// Every IRTE of the copy reads back not present (all zero).
+    pub copy_cleared: bool,
 }
 
 static AMD: SpinLock<Option<AmdVi>> = SpinLock::new(None);
@@ -831,25 +866,108 @@ pub(super) fn init(
             domains: Vec::new(),
             interrupts: Vec::new(),
             reserved,
+            lent: None,
+            copy: None,
         });
     });
     ACTIVE.store(true, Ordering::Release);
     true
 }
 
+/// Writes `copy` as interrupt table `from` without IRTE `skip`, which it leaves not present (the
+/// pin proof's copy; TASKS item 296). Each 128-bit entry's high word is written first, so RemapEn,
+/// in the low word, is the last. Returns how many present IRTEs it copied.
+fn copy_table(from: Page, copy: Page, wide: bool, skip: u16) -> usize {
+    let mut present = 0;
+    for i in 0..IRT_ENTRIES as u64 {
+        let keep = i != u64::from(skip);
+        if wide {
+            let (lo, hi) = (from.read64(16 * i), from.read64(16 * i + 8));
+            let (lo, hi) = if keep { (lo, hi) } else { (0, 0) };
+            copy.write64(16 * i, 0);
+            fence(Ordering::SeqCst);
+            copy.write64(16 * i + 8, hi);
+            fence(Ordering::SeqCst);
+            copy.write64(16 * i, lo);
+            present += usize::from(Irte::decode_wide([lo, hi], true).is_some());
+        } else {
+            let v = if keep { from.read32(4 * i) } else { 0 };
+            copy.write32(4 * i, v);
+            present += usize::from(Irte::decode_basic(v).is_some());
+        }
+    }
+    present
+}
+
+/// Whether `copy` reads back as interrupt table `from` without IRTE `skip`, entry by entry.
+fn copy_matches(from: Page, copy: Page, wide: bool, skip: u16) -> bool {
+    (0..IRT_ENTRIES as u64).all(|i| {
+        let keep = i != u64::from(skip);
+        if wide {
+            let want = if keep {
+                [from.read64(16 * i), from.read64(16 * i + 8)]
+            } else {
+                [0, 0]
+            };
+            [copy.read64(16 * i), copy.read64(16 * i + 8)] == want
+        } else {
+            copy.read32(4 * i) == if keep { from.read32(4 * i) } else { 0 }
+        }
+    })
+}
+
+/// Clears every IRTE of `table`: RemapEn first, in the low word.
+fn clear_table(table: Page, wide: bool) {
+    for i in 0..IRT_ENTRIES as u64 {
+        if wide {
+            table.write64(16 * i, 0);
+            fence(Ordering::SeqCst);
+            table.write64(16 * i + 8, 0);
+        } else {
+            table.write32(4 * i, 0);
+        }
+    }
+}
+
+/// Whether every IRTE of `table` reads back zero.
+fn table_is_clear(table: Page, wide: bool) -> bool {
+    (0..IRT_ENTRIES as u64).all(|i| {
+        if wide {
+            table.read64(16 * i) == 0 && table.read64(16 * i + 8) == 0
+        } else {
+            table.read32(4 * i) == 0
+        }
+    })
+}
+
 impl AmdVi {
-    /// The running IOMMU that translates `at`, and how it sees the device.
+    /// The running IOMMU that translates `at`, and how it sees the device. A function whose
+    /// requests carry a special device's DeviceID is refused (TASKS item 296, Q3): it would
+    /// share that device's interrupt table, the I/O APIC's among them.
     fn resolve(&self, at: Address) -> Result<(usize, ivrs::Coverage), &'static str> {
-        let (u, c) = self
-            .ivrs
-            .unit_for(0, device_id(at))
-            .ok_or("no IOMMU translates this device")?;
+        let (u, c) = self.ivrs.function(0, device_id(at)).map_err(|e| match e {
+            ivrs::FunctionError::NotTranslated => "no IOMMU translates this device",
+            ivrs::FunctionError::SharesSpecial => {
+                "its requests carry the DeviceID the IVRS gives a special device (an I/O APIC or an HPET), whose interrupt table it would share"
+            }
+        })?;
         let ui = self
             .units
             .iter()
             .position(|x| x.base == u.base)
             .ok_or("its IOMMU is not running")?;
         Ok((ui, c))
+    }
+
+    /// Whether `requester`'s entry on unit `ui` is one of the two a lend holds: the lending
+    /// device's, on the copy, or the DeviceID lent to. Neither entry is written again, and no
+    /// IRTE of the lent table changes ([`AmdVi::write_irte`]), until the table returns: no route
+    /// changes while it is lent (owner item 533, F2's reading, condition 1).
+    fn held_by_lend(&self, ui: usize, requester: u16) -> bool {
+        self.lent.as_ref().is_some_and(|l| {
+            self.interrupts.get(l.table).is_some_and(|t| t.unit == ui)
+                && (requester == l.device || requester == l.to)
+        })
     }
 
     /// The interrupt remapping table of `requester` on unit `ui`, made on first use: the
@@ -861,6 +979,9 @@ impl AmdVi {
             .position(|t| t.unit == ui && t.requester == requester)
         {
             return Ok(i);
+        }
+        if self.held_by_lend(ui, requester) {
+            return Err(HELD);
         }
         let unit = self.units.get_mut(ui).ok_or("no unit")?;
         let table = Page::new(true).ok_or("no memory for an interrupt remapping table")?;
@@ -915,6 +1036,9 @@ impl AmdVi {
     fn attach(&mut self, at: Address) -> Result<Domain, &'static str> {
         let (ui, c) = self.resolve(at)?;
         let requester = c.requester;
+        if self.held_by_lend(ui, requester) {
+            return Err(HELD);
+        }
         let (ranges, sources) = self.ranges_for(ui, at, requester)?;
         let identity = reserved::merge(&ranges).map_err(
             |_| "its memory definitions ask for a page to be both mapped and never mapped",
@@ -1071,6 +1195,9 @@ impl AmdVi {
         index: u16,
         entry: Option<Irte>,
     ) -> Result<(), &'static str> {
+        if self.lent.as_ref().is_some_and(|l| l.table == ti) {
+            return Err("its table is lent: no IRTE of it changes until the table returns");
+        }
         let t = self.interrupts.get(ti).ok_or("no interrupt table")?;
         let unit = self.units.get_mut(t.unit).ok_or("no unit")?;
         if usize::from(index) >= IRT_ENTRIES {
@@ -1136,21 +1263,303 @@ impl AmdVi {
         Ok(message)
     }
 
+    /// IRTE `index` of interrupt table `ti` as the table holds it now; `None` if it is not
+    /// present or not one this kernel writes.
+    fn read_irte(&self, ti: usize, index: u16) -> Option<Irte> {
+        let t = self.interrupts.get(ti)?;
+        if usize::from(index) >= IRT_ENTRIES {
+            return None;
+        }
+        if self.units.get(t.unit)?.wide {
+            let at = 16 * u64::from(index);
+            Irte::decode_wide([t.table.read64(at), t.table.read64(at + 8)], true)
+        } else {
+            Irte::decode_basic(t.table.read32(4 * u64::from(index)))
+        }
+    }
+
+    /// Routes an edge-triggered pin of the I/O APIC whose MADT ID is `ioapic` (TASKS item 296;
+    /// owner item 533): the DeviceID of its one IVRS special device entry, on the IOMMU that
+    /// entry belongs to, gets an interrupt table of its own ([`AmdVi::interrupt_table`]: its
+    /// device table entry keeps DMA blocked and turns to IntCtl 10b), and IRTE `vector` there
+    /// sends `vector` to the processor with x2APIC ID `apic`. Returns the table, the DeviceID
+    /// and the entry.
+    fn route_ioapic_pin(
+        &mut self,
+        ioapic: u8,
+        apic: u32,
+        vector: u8,
+        level: bool,
+    ) -> Result<(usize, u16, Irte), &'static str> {
+        let index = crate::amdvi::ioapic_pin_index(vector, level)?;
+        let (u, id, _) = self.ivrs.io_apic(ioapic).map_err(|e| match e {
+            ivrs::SpecialError::NotListed => {
+                "no special device entry of the IVRS names this I/O APIC"
+            }
+            ivrs::SpecialError::ListedTwice => "the IVRS names this I/O APIC more than once",
+        })?;
+        if u.segment != 0 {
+            return Err("its IOMMU is not in PCI segment 0");
+        }
+        let ui = self
+            .units
+            .iter()
+            .position(|x| x.base == u.base)
+            .ok_or("its IOMMU is not running")?;
+        let ti = self.interrupt_table(ui, id)?;
+        let entry = Irte {
+            vector,
+            destination: apic,
+        };
+        let t = self.interrupts.get_mut(ti).ok_or("no interrupt table")?;
+        if !t.used.set(usize::from(index)) {
+            return Err(
+                "the I/O APIC's IRTE for this vector is taken: two of its pins ask for one vector",
+            );
+        }
+        if let Err(why) = self.write_irte(ti, index, Some(entry)) {
+            // The entry may be present in memory: free its slot only once it is cleared.
+            if self.write_irte(ti, index, None).is_ok()
+                && let Some(t) = self.interrupts.get_mut(ti)
+            {
+                t.used.clear(usize::from(index));
+            }
+            return Err(why);
+        }
+        Ok((ti, id, entry))
+    }
+
+    /// The device table entry of `device`, which interrupt table `ti` belongs to, read back
+    /// whole for the pin proof (owner item 533, F5).
+    fn pin_device(&self, ti: usize, device: u16) -> Result<super::PinDevice, &'static str> {
+        let t = self.interrupts.get(ti).ok_or("no interrupt table")?;
+        if t.requester != device {
+            return Err("the table is not that DeviceID's");
+        }
+        let unit = self.units.get(t.unit).ok_or("no unit")?;
+        if u32::from(device) >= unit.entries {
+            return Err("the DeviceID lies beyond the device table");
+        }
+        let firmware = self
+            .ivrs
+            .units()
+            .find(|u| u.base == unit.base)
+            .and_then(|u| {
+                u.entries().find_map(|e| match e {
+                    ivrs::DeviceEntry::Special { id, dte, .. } if id == device => Some(dte.0),
+                    _ => None,
+                })
+            })
+            .ok_or("no special device entry names the DeviceID")?;
+        let dte = Dte::decode(unit.dte(device));
+        Ok(super::PinDevice {
+            dma_blocked: dte.is_some_and(|d| d.dma == Dma::Blocked && d.domain == 0),
+            remaps_through_table: dte.is_some_and(|d| {
+                d.interrupts
+                    == Interrupts::Remapped {
+                        table: t.table.phys,
+                        order: IRT_ORDER,
+                    }
+            }),
+            setting: dte.map_or(0, |d| d.setting),
+            firmware: firmware & !0x08,
+        })
+    }
+
+    /// A DeviceID on unit `ui`, other than `device`, to lend `device`'s interrupt table to for the
+    /// pin proof (owner item 533, F3): the first above `device`, else below it, that lies in the
+    /// device table, that no domain and no interrupt table of this kernel names, that is no special
+    /// device's and no IOMMU's own, and whose entry is still bring-up's (DMA and fixed interrupts
+    /// blocked, domain 0). Bus mastering is off for every function the kernel did not attach
+    /// (ADR-0007 I12), so nothing behind such a DeviceID sends, unless it forges requester IDs
+    /// (F4).
+    fn spare_device(&self, ui: usize, device: u16) -> Option<u16> {
+        let unit = self.units.get(ui)?;
+        let segment = self.ivrs.units().find(|u| u.base == unit.base)?.segment;
+        let last = u16::try_from(unit.entries.checked_sub(1)?).ok()?;
+        let free = |id: u16| {
+            !self
+                .domains
+                .iter()
+                .any(|d| d.unit == ui && d.requester == id)
+                && !self
+                    .interrupts
+                    .iter()
+                    .any(|t| t.unit == ui && t.requester == id)
+                && !self.ivrs.is_special(segment, id)
+                && !self
+                    .ivrs
+                    .units()
+                    .any(|u| u.segment == segment && u.device_id == id)
+                && Dte::decode(unit.dte(id)).is_some_and(|d| {
+                    d.dma == Dma::Blocked && d.domain == 0 && d.interrupts == Interrupts::Blocked
+                })
+        };
+        let above = device.checked_add(1).filter(|&first| first <= last);
+        above
+            .into_iter()
+            .flat_map(|first| first..=last)
+            .chain(0..device)
+            .find(|&id| free(id))
+    }
+
+    /// For the pin proof's step 4 (TASKS item 296; owner item 533, F2, and the Founder session's
+    /// reading of it, form (a)): interrupt table `ti`, which belongs to DeviceID `device` (the I/O
+    /// APIC's), is lent, its present IRTEs included, to another DeviceID, while `device` remaps
+    /// through a copy of it that holds every IRTE but `index`, the pin's. So the pin's messages,
+    /// which carry `device`, find `index` not present, though a table where it is present hangs
+    /// off another DeviceID; and every other pin of the I/O APIC (the keyboard's) is served by the
+    /// copy as before.
+    ///
+    /// Under the AMD-Vi lock, so no route changes meanwhile: the copy is written and compared
+    /// entry by entry before any device table entry names it. Then each of the two entries
+    /// changes in one 64-bit write, its interrupt word (§2.2.2.2), and INVALIDATE_DEVTAB_ENTRY
+    /// and INVALIDATE_INTERRUPT_TABLE for both DeviceIDs end with a COMPLETION_WAIT, before this
+    /// returns. Returns the DeviceID lent to and how many present IRTEs the copy holds.
+    ///
+    /// A lend that fails part-way writes both entries back. If that write-back completes, the
+    /// copy is cleared; if it does not, the lend is recorded, so its guard holds for the boot.
+    fn lend_table(
+        &mut self,
+        ti: usize,
+        device: u16,
+        index: u16,
+    ) -> Result<(u16, usize), &'static str> {
+        if self.lent.is_some() {
+            return Err("a table is lent already");
+        }
+        if usize::from(index) >= IRT_ENTRIES {
+            return Err("no such interrupt table entry");
+        }
+        let t = self.interrupts.get(ti).ok_or("no interrupt table")?;
+        if t.requester != device {
+            return Err("the table is not that DeviceID's");
+        }
+        let (ui, original) = (t.unit, t.table);
+        let to = self
+            .spare_device(ui, device)
+            .ok_or("no DeviceID in the device table is free to lend it to")?;
+        let copy = match self.copy {
+            Some(c) => c,
+            None => {
+                let c = Page::new(true).ok_or("no memory for the table's copy")?;
+                self.copy = Some(c);
+                c
+            }
+        };
+        let unit = self.units.get_mut(ui).ok_or("no unit")?;
+        let (before, own_before) = (unit.dte(to), unit.dte(device));
+        let mut own =
+            Dte::decode(own_before).ok_or("its device table entry is not this kernel's")?;
+        let mut lent =
+            Dte::decode(before).ok_or("the lent DeviceID's entry is not this kernel's")?;
+        let remapped = Interrupts::Remapped {
+            table: original.phys,
+            order: IRT_ORDER,
+        };
+        if own.interrupts != remapped {
+            return Err("its device table entry does not remap through the table");
+        }
+        let copied = copy_table(original, copy, unit.wide, index);
+        if !copy_matches(original, copy, unit.wide, index) {
+            clear_table(copy, unit.wide);
+            return Err("the table's copy did not read back as the table without the pin's IRTE");
+        }
+        let (own_was, lent_was) = (own, lent);
+        own.interrupts = Interrupts::Remapped {
+            table: copy.phys,
+            order: IRT_ORDER,
+        };
+        lent.interrupts = remapped;
+        let flush = [
+            Command::InvalidateDevice { device },
+            Command::InvalidateInterrupts { device },
+            Command::InvalidateDevice { device: to },
+            Command::InvalidateInterrupts { device: to },
+        ];
+        let held = Lent {
+            table: ti,
+            device,
+            to,
+            before,
+            own_before,
+        };
+        if let Err(why) = unit
+            .set_dte(device, own)
+            .and_then(|()| unit.set_dte(to, lent))
+            .and_then(|()| unit.submit(&flush))
+        {
+            // Both back as they were, as far as the IOMMU still takes commands. Only once both
+            // are known written back and invalidated is the copy cleared, so an unused copy
+            // holds no present IRTE; clearing it while an entry may still name it would drop the
+            // keyboard. Otherwise the lend stands, and with it the guard, for the boot.
+            let rolled_back = unit
+                .set_dte(to, lent_was)
+                .and_then(|()| unit.set_dte(device, own_was))
+                .and_then(|()| unit.submit(&flush));
+            if rolled_back.is_ok() {
+                clear_table(copy, unit.wide);
+                let _ = unit.submit(&flush);
+            } else {
+                self.lent = Some(held);
+            }
+            return Err(why);
+        }
+        self.lent = Some(held);
+        Ok((to, copied))
+    }
+
+    /// The table [`AmdVi::lend_table`] lent goes back: the lent DeviceID's entry and the table's
+    /// own DeviceID's are written back as they were, each in one 64-bit write; both are
+    /// invalidated with their interrupt tables, ending with a COMPLETION_WAIT. Only then are the
+    /// copy's IRTEs cleared, and both DeviceIDs invalidated again, with a COMPLETION_WAIT. Returns
+    /// what was read back: each entry whole, all 256 bits, against its words before the lend, and
+    /// the copy.
+    ///
+    /// The lend, and with it the guard, is kept until both entries are written back and the first
+    /// invalidation has completed. An error before that returns with the lend still held, so no
+    /// route changes on an entry whose state is unknown (the Founder session's R1).
+    fn return_table(&mut self, ti: usize) -> Result<Returned, &'static str> {
+        let lent = *self.lent.as_ref().ok_or("no table is lent")?;
+        if lent.table != ti {
+            return Err("another table is lent");
+        }
+        let ui = self.interrupts.get(ti).ok_or("no interrupt table")?.unit;
+        let copy = self.copy.ok_or("no copy")?;
+        let unit = self.units.get_mut(ui).ok_or("no unit")?;
+        let was =
+            Dte::decode(lent.before).ok_or("the lent DeviceID's entry was not this kernel's")?;
+        let own =
+            Dte::decode(lent.own_before).ok_or("its device table entry was not this kernel's")?;
+        let (device, to) = (lent.device, lent.to);
+        let flush = [
+            Command::InvalidateDevice { device: to },
+            Command::InvalidateInterrupts { device: to },
+            Command::InvalidateDevice { device },
+            Command::InvalidateInterrupts { device },
+        ];
+        unit.set_dte(to, was)?;
+        unit.set_dte(device, own)?;
+        unit.submit(&flush)?;
+        self.lent = None;
+        clear_table(copy, unit.wide);
+        unit.submit(&flush)?;
+        Ok(Returned {
+            lent_restored: unit.dte(to) == lent.before,
+            own_restored: unit.dte(device) == lent.own_before,
+            copy_cleared: table_is_clear(copy, unit.wide),
+        })
+    }
+
     /// The IRTE behind `m` from `at`, read back.
     fn lookup(&self, at: Address, m: MsiMessage) -> Option<Route> {
         let index = amdvi::msi_index(m)?;
         let (ui, c) = self.resolve(at).ok()?;
-        let t = self
+        let ti = self
             .interrupts
             .iter()
-            .find(|t| t.unit == ui && t.requester == c.requester)?;
-        let wide = self.units.get(ui)?.wide;
-        let e = if wide {
-            let at = 16 * u64::from(index);
-            Irte::decode_wide([t.table.read64(at), t.table.read64(at + 8)], true)?
-        } else {
-            Irte::decode_basic(t.table.read32(4 * u64::from(index)))?
-        };
+            .position(|t| t.unit == ui && t.requester == c.requester)?;
+        let e = self.read_irte(ti, index)?;
         Some(Route {
             index,
             vector: e.vector,
@@ -1292,6 +1701,54 @@ pub(super) fn reserve_blocked_interrupt(at: Address) -> Result<(MsiMessage, u16)
             index,
         ))
     })
+}
+
+pub(super) fn route_ioapic_pin(
+    ioapic: u8,
+    apic: u32,
+    vector: u8,
+    level: bool,
+) -> Result<(usize, u16, Irte), &'static str> {
+    with(|s| s.route_ioapic_pin(ioapic, apic, vector, level))
+}
+
+pub(super) fn pin_irte(ti: usize, index: u16) -> Option<Irte> {
+    crate::cpu::without_interrupts(|| AMD.lock().as_ref()?.read_irte(ti, index))
+}
+
+pub(super) fn rewrite_pin(ti: usize, index: u16, entry: Option<Irte>) -> Result<(), &'static str> {
+    with(|s| s.write_irte(ti, index, entry))
+}
+
+pub(super) fn release_pin(ti: usize, index: u16) -> Result<(), &'static str> {
+    with(|s| {
+        s.write_irte(ti, index, None)?;
+        if let Some(t) = s.interrupts.get_mut(ti) {
+            t.used.clear(usize::from(index));
+        }
+        Ok(())
+    })
+}
+
+pub(super) fn pin_device(ti: usize, device: u16) -> Result<super::PinDevice, &'static str> {
+    crate::cpu::without_interrupts(|| {
+        AMD.lock()
+            .as_ref()
+            .ok_or("no IOMMU")?
+            .pin_device(ti, device)
+    })
+}
+
+pub(super) fn lend_pin_table(
+    ti: usize,
+    device: u16,
+    index: u16,
+) -> Result<(u16, usize), &'static str> {
+    with(|s| s.lend_table(ti, device, index))
+}
+
+pub(super) fn return_pin_table(ti: usize) -> Result<Returned, &'static str> {
+    with(|s| s.return_table(ti))
 }
 
 pub(super) fn release_interrupt(at: Address, index: u16) -> Result<(), &'static str> {

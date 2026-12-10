@@ -311,6 +311,12 @@ Given elsewhere by rule 3: hot-plug and external-device authorization (S31-12, S
 |---|---|
 | A07-R1 to A07-R6 | Identity maps for firmware-reserved memory (ADR-0007 Amendments 1 and 2) |
 
+**Seven more rows placed here, beside the IOMMU rows they refine (item 533, 2026-12-10).** Built by TASKS item 296, in no exit test, and they change none.
+
+| Rows | Subject |
+|---|---|
+| A07-P1 to A07-P7 | I/O APIC pins under AMD-Vi (ADR-0007 Amendment 3) |
+
 **Three more rows placed here (items 302, 303 and 305, 2026-11-14).** Placed by the coordinating session under item 264's rule; they are in no exit test and change none. The ACPI service needs the Driver SDK, whose ADR M5 holds, and its devices' resources and interrupt routing are M5's (ADR-0019 A6, area D). The interpreter library and its encoder start before M5 and are placed with the service they serve. ADR-0019's other rows are rules.
 
 | Rows | Subject |
