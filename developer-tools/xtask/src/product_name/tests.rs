@@ -152,7 +152,8 @@ fn each_form_becomes_the_new_name() {
             "`intuence-kernel: boot verdict`",
         ),
         ("use origin_frame::random;", "use intuence_frame::random;"),
-        ("origin.core.v1", "intuence.core.v1"),
+        ("origin.core.v1", "system.core.v1"),
+        ("origin.input.v1", "intuence.input.v1"),
         (
             "ORIGIN_LOOM_DEEP and ORIGINS_X",
             "INTUENCE_LOOM_DEEP and INTUENCE_X",
@@ -250,7 +251,7 @@ fn an_extension_is_renamed_only_where_a_files_name_ends() {
         ("boots FIRST.OSE.", "boots FIRST.QEXE."),
         (
             "sdk/interfaces/origin.kernel.oidl",
-            "sdk/interfaces/intuence.kernel.qidl",
+            "sdk/interfaces/system.kernel.qidl",
         ),
         (
             "the label origin.oidl.interface.v1",
@@ -690,7 +691,7 @@ fn paths_are_renamed_by_the_same_rules() {
         ),
         (
             "sdk/interfaces/origin.kernel.oidl",
-            Some("sdk/interfaces/intuence.kernel.qidl"),
+            Some("sdk/interfaces/system.kernel.qidl"),
         ),
         ("origin-version.toml", Some("intuence-version.toml")),
         (
@@ -812,7 +813,8 @@ fn each_planted_form_fails_the_gate_with_its_kind() {
         ("\\EFI\\ORIGIN\\", Kind::BootPath),
         ("origin-boot:", Kind::LogPrefix),
         ("ORIGIN_X", Kind::Variable),
-        ("origin.core", Kind::Interface),
+        ("origin.input", Kind::Interface),
+        ("origin.core", Kind::SystemInterface),
         ("origin_frame", Kind::Identifier),
         ("arnava-x", Kind::Identifier),
         ("16origin_boot_uefi", Kind::Mangled),
@@ -1225,4 +1227,58 @@ fn the_formats_other_names_follow_the_set() {
             .unwrap_err()
             .contains("magic.filesystem")
     );
+}
+
+#[test]
+fn the_systems_own_interfaces_become_system() {
+    for (old, new) in [
+        ("by way of `origin.core`.", "by way of `system.core`."),
+        ("by way of `origins.core`.", "by way of `system.core`."),
+        (
+            "oidl generate --library origin.directory",
+            "qidl generate --library system.directory",
+        ),
+        (
+            "sdk/interfaces/origin.kernel.oidl",
+            "sdk/interfaces/system.kernel.qidl",
+        ),
+        (
+            "CORE_SONAME: &str = \"origin.core\";",
+            "CORE_SONAME: &str = \"system.core\";",
+        ),
+        // Another interface, or a longer word, keeps ruling 3.
+        (
+            "origin.display and origin.corelib",
+            "intuence.display and intuence.corelib",
+        ),
+        // With the language named, the label drops the product's name (item 528 (9)).
+        (
+            "b\"origin.oidl.interface.v1\\0\"",
+            "b\"qidl.interface.v1\\0\"",
+        ),
+        (
+            "vidl_rt and oidl-fingerprint 2",
+            "vidl_rt and qidl-fingerprint 2",
+        ),
+    ] {
+        assert_eq!(renamed_with_idl("x/a.rs", old), new, "{old}");
+    }
+    // Without the language's name in the set, the label keeps ruling 3.
+    assert_eq!(
+        renamed("x/a.rs", "b\"origin.oidl.interface.v1\\0\""),
+        "b\"intuence.oidl.interface.v1\\0\""
+    );
+    assert_eq!(renamed("x/a.rs", "`origin.kernel`"), "`system.kernel`");
+}
+
+fn renamed_with_idl(path: &str, s: &str) -> String {
+    let with_idl = format!(
+        "{PLACEHOLDER}abbr.idl = \"QIDL\"\nname.idl = \"Placeholder Interface Language\"\n"
+    );
+    let set = formats::parse(&with_idl).unwrap();
+    let mut used = Used::default();
+    let change = change_text(path, s.as_bytes(), &mut used, Some(&set)).unwrap();
+    change
+        .new
+        .map_or_else(|| s.to_string(), |b| String::from_utf8(b).unwrap())
 }

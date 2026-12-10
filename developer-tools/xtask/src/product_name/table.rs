@@ -14,6 +14,11 @@ pub(super) const ARNAVA: &[u8; 6] = b"arnava";
 
 /// The product's full name, wherever the product is meant (owner item 522, ruling 1).
 pub(super) const NEW_FULL: &str = "Intuence Operating System";
+/// The interfaces the system itself serves, after `origin.` (item 528 (10)).
+pub(super) const SYSTEM_INTERFACES: &[&str] = &["kernel", "directory", "core"];
+/// What `origin` becomes in front of them: a word that names no product.
+pub(super) const SYSTEM_WORD: &str = "system";
+
 /// The short form item 522 forbids, which the gate refuses outside [`SHORT_FORM_ALLOWED`].
 pub(super) const SHORT_FORM: &str = "Intuence OS";
 /// What the gate refuses outside [`SHORT_FORM_ALLOWED`]: the short form, and the name with "OS"
@@ -959,10 +964,20 @@ pub(super) const BYTES: &[Bytes] = &[
         vectors: "seed_reference.py's vectors, the start tests and plant_faults.py's planted labels; one independent AI review of the labels",
     },
     Bytes {
-        what: "the interface compiler's fingerprint label",
+        what: "the interface compiler's fingerprint label, which drops the product's name when the set names the language (item 528 (9))",
         files: &[],
         forms: &["origin.oidl.interface.v1"],
-        vectors: "every interface fingerprint and the oidl locks (`--update`)",
+        vectors: "every interface fingerprint and the locks (`--update`); one independent AI review (item 528 (11))",
+    },
+    Bytes {
+        what: "the system's own interfaces and the core library's name, now system.kernel, system.directory and system.core, which the interface IDs hash (item 528 (10))",
+        files: &[],
+        forms: &[
+            "\"origin.core\"",
+            "\"origin.kernel\"",
+            "\"origin.directory\"",
+        ],
+        vectors: "every interface ID and fingerprint, the locks (`--update`), the core library's export listing, and the images that import from it: the N-version corpus, fixtures and fuzz seeds; one independent AI review (item 528 (11))",
     },
     Bytes {
         what: "the ML-DSA signing contexts, which become `<acronym>/1/<role>`, and the signing roles named for the product, which take the set's word (item 527 (1))",

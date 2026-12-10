@@ -105,6 +105,7 @@ pub(crate) enum Kind {
     Label,
     Variable,
     Interface,
+    SystemInterface,
     Identifier,
     Mangled,
     FormatAcronym,
@@ -134,6 +135,9 @@ impl Kind {
             Self::Label => "labels that bytes are derived from (ruling 5)",
             Self::Variable => "variables, constants and macros (ruling 3)",
             Self::Interface => "interface names and SDK modules (ruling 3)",
+            Self::SystemInterface => {
+                "the system's own interfaces and the core library, now system.* (item 528 (10))"
+            }
             Self::Identifier => "crates, paths, generated and C names, flags, tools (ruling 3)",
             Self::Mangled => "mangled names, their lengths with them (ruling 3)",
             Self::FormatAcronym => "the container's acronym, from the set (item 523)",
@@ -455,6 +459,9 @@ fn rename(t: &Text, i: usize) -> Result<Verdict> {
     if let Some(verdict) = by_function(t, i) {
         return Ok(verdict);
     }
+    if let Some(verdict) = system_interface(t, i) {
+        return Ok(verdict);
+    }
     let before = i.checked_sub(1).map(|j| bytes[j]);
     let next = bytes.get(end).copied();
     let rest = &bytes[end..];
@@ -577,6 +584,35 @@ fn by_function(t: &Text, i: usize) -> Option<Verdict> {
         form_at(t.bytes, i, f.old.as_bytes(), table::End::Any)
             .then(|| renamed(Kind::FixedBytes, start..start + f.old.len(), f.new))
     })
+}
+
+/// Item 528 (10): the three interfaces the system itself serves, `origin.kernel`,
+/// `origin.directory` and `origin.core` (the core library's name as well, and the directive's
+/// `origins.core`), become `system.*`, a name that no later rename changes. Item 528 (9): when the
+/// set names the interface language, its fingerprint label `origin.oidl.interface.v1` loses the
+/// product's name, and the language's letters follow by the set's token.
+fn system_interface(t: &Text, i: usize) -> Option<Verdict> {
+    let rest = &t.bytes[i..];
+    let word = [&b"origins."[..], &b"origin."[..]]
+        .into_iter()
+        .find(|w| rest.starts_with(w))?;
+    let after = &rest[word.len()..];
+    let named = table::SYSTEM_INTERFACES.iter().find(|n| {
+        after.starts_with(n.as_bytes())
+            && !after
+                .get(n.len())
+                .is_some_and(|&b| b.is_ascii_alphanumeric() || b == b'_')
+    });
+    if named.is_some() {
+        return Some(renamed(
+            Kind::SystemInterface,
+            i..i + word.len() - 1,
+            table::SYSTEM_WORD,
+        ));
+    }
+    let idl = t.set.is_some_and(|s| s.idl_name.is_some());
+    (idl && word == b"origin." && after.starts_with(b"oidl.interface"))
+        .then(|| renamed(Kind::Label, i..i + word.len(), ""))
 }
 
 /// The signing context or role at `i`, by item 527 (1): `origin/onbf/1/` becomes the set's
