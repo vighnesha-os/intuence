@@ -57,8 +57,6 @@ pub(super) const NEW_LOWER: &str = "intuence";
 pub(super) const NEW_UPPER: &str = "INTUENCE";
 /// In title case.
 pub(super) const NEW_TITLE: &str = "Intuence";
-/// The repository's address until item 524's step, which `--address` takes alone.
-pub(super) const ADDRESS: &str = "vighnesha-os/origins";
 
 /// The signing contexts' common start before the rename (ONBF §7.1). Item 527 (1) makes them
 /// `<acronym>/1/<role>`: the product's part goes, and the set's acronym stays.
@@ -573,21 +571,15 @@ pub(super) const KEPT: &[Keep] = &[
             end: End::Any,
         },
     },
-    // The repository's addresses (item 524): today's moves in a pull request of its own
-    // (`--address`), and the old ones forward and are never made again.
+    // The repository's old addresses (item 524): they forward and are never made again. The
+    // address moved in a pull request of its own (327); the QA reports' links to CI runs keep the
+    // address they were written with, as records (the coordinator's ruling). The decision sheet
+    // is kept whole.
     Keep {
-        name: "the repository's address, until item 524's step",
+        name: "the QA reports' links to CI runs, at the address they were written with (item 524)",
         scope: Scope::Form {
             text: "vighnesha-os/origins",
-            files: &[],
-            end: End::NotWord,
-        },
-    },
-    Keep {
-        name: "the repository's address, until item 524's step",
-        scope: Scope::Form {
-            text: "vighnesha-os.github.io/origins",
-            files: &[],
+            files: &["docs/engineering/QA_REPORT_ALPHA_*.md"],
             end: End::NotWord,
         },
     },

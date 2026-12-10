@@ -25,8 +25,8 @@
 //!
 //! The formats' names are a parameter ([`formats`], owner item 523): the command refuses to run
 //! without a set, and renames the container's acronym, its extensions, its magics and its names
-//! for people by the set it is given. The repository's address is another (`--address`, item 524),
-//! for a pull request of its own: it changes the address and nothing else.
+//! for people by the set it is given. The repository's address is not the command's: it moved in
+//! a pull request of its own (item 524), and its old forms are kept as records that forward.
 //!
 //! The command changes text files and paths, rebuilds the initramfs in place, applies the
 //! table's hand fixes, adds part 14's dated note to the kept documents, and lists the bytes that
@@ -1892,9 +1892,7 @@ the rename changed; none is run here, since xtask starts no first-party program)
   cargo xtask product-name-gate";
 
 /// `cargo xtask rename-product --formats FILE [--root DIR] [--changed-since BASE] [--by-file]
-/// [--dry-run]`, `cargo xtask rename-product --formats FILE --print PATH`, or `cargo xtask
-/// rename-product --address OWNER/NAME [--root DIR] [--dry-run]`, the repository's address alone
-/// (item 524), in a pull request of its own.
+/// [--dry-run]` or `cargo xtask rename-product --formats FILE --print PATH`.
 pub(crate) fn run(args: &[&str]) -> Result {
     let mut root = repo_root();
     let mut since = None;
@@ -1902,7 +1900,6 @@ pub(crate) fn run(args: &[&str]) -> Result {
     let mut dry = false;
     let mut print = None;
     let mut set_file = None;
-    let mut address = None;
     let mut rest = args.iter();
     let need = |what: &str| format!("rename-product: {what}");
     while let Some(arg) = rest.next() {
@@ -1923,26 +1920,11 @@ pub(crate) fn run(args: &[&str]) -> Result {
             "--formats" => {
                 set_file = Some(*rest.next().ok_or_else(|| need("--formats needs a file"))?)
             }
-            "--address" => {
-                address = Some(
-                    *rest
-                        .next()
-                        .ok_or_else(|| need("--address needs OWNER/NAME"))?,
-                )
-            }
             "--by-file" => by_file = true,
             "--dry-run" => dry = true,
             "--print" => print = Some(*rest.next().ok_or_else(|| need("--print needs a file"))?),
             other => return Err(need(&format!("unknown argument `{other}`"))),
         }
-    }
-    if let Some(new) = address {
-        if set_file.is_some() || since.is_some() || print.is_some() {
-            return Err(need(
-                "--address runs alone: the address moves in a pull request of its own (item 524)",
-            ));
-        }
-        return move_address(&root, new, dry);
     }
     let set_file = set_file.ok_or_else(|| {
         need("no format set: the formats' names are a parameter, and no set is compiled in (owner item 523); give one with --formats FILE")
@@ -2118,88 +2100,6 @@ fn refuse_old_names(
         "the product is the Intuence Operating System (TASKS items 215 and 263), and so are the variables xtask reads: {}",
         refused.into_iter().collect::<Vec<_>>().join("; ")
     ))
-}
-
-/// Item 524's step: the repository's address and its site's become `new`'s, in every text file
-/// the table does not keep whole (the signed texts, the archived directives and the logs keep
-/// the address they were written with, which forwards). Nothing else changes.
-fn move_address(root: &Path, new: &str, dry: bool) -> Result {
-    let well_formed = |s: &str| {
-        !s.is_empty()
-            && s.bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-    };
-    let (owner, name) = new.split_once('/').unwrap_or(("", ""));
-    let (old_owner, old_name) = table::ADDRESS.split_once('/').unwrap_or(("", ""));
-    if !well_formed(owner) || !well_formed(name) {
-        return Err(format!(
-            "rename-product: --address `{new}` is not OWNER/NAME"
-        ));
-    }
-    if owner != old_owner {
-        return Err(format!(
-            "rename-product: --address `{new}`: the owner stays {old_owner}; only the name moves"
-        ));
-    }
-    let pairs = [
-        (table::ADDRESS.to_string(), new.to_string()),
-        (
-            format!("{old_owner}.github.io/{old_name}"),
-            format!("{owner}.github.io/{name}"),
-        ),
-    ];
-    let mut writes = Vec::new();
-    let mut moved = 0;
-    for path in all_paths(root)? {
-        let full = root.join(&path);
-        if kept_whole(&path).is_some() || !full.is_file() {
-            continue;
-        }
-        let bytes = read_file(&full)?;
-        if binary(&bytes) {
-            continue;
-        }
-        let mut out = bytes.clone();
-        for (old, new) in &pairs {
-            let mut next = Vec::with_capacity(out.len());
-            let mut i = 0;
-            while i < out.len() {
-                let whole = out[i..].starts_with(old.as_bytes())
-                    && !out
-                        .get(i + old.len())
-                        .is_some_and(|&b| word_byte(b) || b == b'-');
-                if whole {
-                    next.extend_from_slice(new.as_bytes());
-                    i += old.len();
-                    moved += 1;
-                } else {
-                    next.push(out[i]);
-                    i += 1;
-                }
-            }
-            out = next;
-        }
-        if out != bytes {
-            writes.push((path, out));
-        }
-    }
-    println!(
-        "xtask: rename-product --address{}: {} occurrences of {} and its site moved to {new} in {} files",
-        if dry {
-            " (dry run, nothing written)"
-        } else {
-            ""
-        },
-        count(moved),
-        table::ADDRESS,
-        count(writes.len())
-    );
-    if !dry {
-        for (path, bytes) in &writes {
-            fs::write(root.join(path), bytes).map_err(|e| format!("{path}: {e}"))?;
-        }
-    }
-    Ok(())
 }
 
 /// `cargo xtask product-name-gate`: every occurrence of either name's six letters in every

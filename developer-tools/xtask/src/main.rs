@@ -413,9 +413,6 @@ commands:
               make again; --by-file adds files and lines (TASKS item 263)
   rename-product --formats FILE --print FILE
               print FILE's renamed text, writing nothing (how CLAUDE.md's revision is made)
-  rename-product --address OWNER/NAME [--root DIR] [--dry-run]
-              the repository's address and its site's alone, in a pull request of its own
-              (owner item 524)
   cost-gate   only the gate on the cost ledger in docs/engineering/PERFORMANCE_BUDGETS.md:
               each row's decision and figure, the list of ADR-0001 to ADR-0017, and a
               Performance cost statement in every ADR or amendment accepted after

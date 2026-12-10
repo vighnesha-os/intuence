@@ -407,8 +407,8 @@ fn the_kept_forms_stay() {
         ("x/a.md", "the Developer Certificate of Origin"),
         ("x/a.md", "vivo's OriginOS"),
         (
-            "x/a.md",
-            "github.com/vighnesha-os/origins and vighnesha-os.github.io/origins/",
+            "docs/engineering/QA_REPORT_ALPHA_9.md",
+            "[Run 1](https://github.com/vighnesha-os/origins/actions/runs/1)",
         ),
         (
             "x/a.md",
@@ -977,8 +977,9 @@ fn a_set_is_refused_unless_whole_and_brand_free() {
 fn the_command_refuses_to_run_without_a_set() {
     let err = run(&["--dry-run"]).unwrap_err();
     assert!(err.contains("no format set"), "{err}");
-    let err = run(&["--formats", "x", "--address", "vighnesha-os/intuence"]).unwrap_err();
-    assert!(err.contains("runs alone"), "{err}");
+    // The address moved in a pull request of its own (item 524): the command no longer moves it.
+    let err = run(&["--address", "vighnesha-os/intuence"]).unwrap_err();
+    assert!(err.contains("unknown argument `--address`"), "{err}");
 }
 
 /// A scratch directory under the target, emptied first.
@@ -987,38 +988,6 @@ fn scratch(name: &str) -> PathBuf {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
-}
-
-#[test]
-fn the_address_moves_alone() {
-    let dir = scratch("product-name-address");
-    let readme = "github.com/vighnesha-os/origins, vighnesha-os.github.io/origins/ and \
-                  vighnesha-os/origins-x; Origin OS stays for the main run";
-    std::fs::write(dir.join("README.md"), readme).unwrap();
-    std::fs::create_dir_all(dir.join("docs/engineering")).unwrap();
-    let sheet = "docs/engineering/OWNER_DECISIONS.md";
-    std::fs::write(dir.join(sheet), "vighnesha-os/origins").unwrap();
-    let root = dir.to_string_lossy().into_owned();
-    assert!(move_address(&dir, "someone-else/intuence", false).is_err());
-    assert!(move_address(&dir, "vighnesha-os/a b", false).is_err());
-    move_address(Path::new(&root), "vighnesha-os/intuence", true).unwrap();
-    assert_eq!(
-        std::fs::read_to_string(dir.join("README.md")).unwrap(),
-        readme
-    );
-    move_address(Path::new(&root), "vighnesha-os/intuence", false).unwrap();
-    let after = std::fs::read_to_string(dir.join("README.md")).unwrap();
-    let sheet_after = std::fs::read_to_string(dir.join(sheet)).unwrap();
-    std::fs::remove_dir_all(&dir).unwrap();
-    assert_eq!(
-        after,
-        "github.com/vighnesha-os/intuence, vighnesha-os.github.io/intuence/ and \
-         vighnesha-os/origins-x; Origin OS stays for the main run"
-    );
-    assert_eq!(
-        sheet_after, "vighnesha-os/origins",
-        "the sheet is kept whole"
-    );
 }
 
 #[test]
@@ -1385,4 +1354,13 @@ fn the_boot_partitions_folder_is_the_loaders_wherever_it_is_laid_out() {
     );
     // Elsewhere a quoted ORIGIN in capitals is not the boot partition's folder.
     assert!(!renamed("x/a.rs", "let s = join(\"ORIGIN\");\n").contains("\"INTUENCE\""));
+}
+
+#[test]
+fn the_old_address_is_kept_only_in_the_qa_reports() {
+    // Outside the records, the old address is no longer kept: the pull request that moved it
+    // (item 524) has landed, so a new one is the gate's to find.
+    let s = "github.com/vighnesha-os/origins";
+    assert_ne!(renamed("x/a.md", s), s);
+    assert_ne!(renamed("docs/engineering/QA_REPORT.md", s), s);
 }
