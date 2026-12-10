@@ -136,7 +136,7 @@ impl Kind {
             Self::Variable => "variables, constants and macros (ruling 3)",
             Self::Interface => "interface names and SDK modules (ruling 3)",
             Self::SystemInterface => {
-                "the system's own interfaces and the core library, now system.* (item 528 (10))"
+                "the system's own interfaces, the core library and the generator's names from them, now system (item 528 (10))"
             }
             Self::Identifier => "crates, paths, generated and C names, flags, tools (ruling 3)",
             Self::Mangled => "mangled names, their lengths with them (ruling 3)",
@@ -588,31 +588,90 @@ fn by_function(t: &Text, i: usize) -> Option<Verdict> {
 
 /// Item 528 (10): the three interfaces the system itself serves, `origin.kernel`,
 /// `origin.directory` and `origin.core` (the core library's name as well, and the directive's
-/// `origins.core`), become `system.*`, a name that no later rename changes. Item 528 (9): when the
-/// set names the interface language, its fingerprint label `origin.oidl.interface.v1` loses the
-/// product's name, and the language's letters follow by the set's token.
+/// `origins.core`), become `system.*`, a name that no later rename changes. What the generator
+/// derives from a library's name follows it, since it is ABI too: the module and the exported
+/// symbols (`origin_kernel`, `origin_kernel_clock_read`), the C header's path
+/// (`origin/kernel.h`) and the C macros (`ORIGIN_KERNEL_MAX_MESSAGE_HANDLES`). The crates named
+/// after them keep ruling 3: `origin_core`, `origin_kernel_client` and its variable,
+/// `origin_directory_service`, and `origin_directory` where a path starts with the crate.
+/// Item 528 (9): when the set names the interface language, its fingerprint label
+/// `origin.oidl.interface.v1` loses the product's name, and the language's letters follow by
+/// the set's token.
 fn system_interface(t: &Text, i: usize) -> Option<Verdict> {
-    let rest = &t.bytes[i..];
-    let word = [&b"origins."[..], &b"origin."[..]]
-        .into_iter()
-        .find(|w| rest.starts_with(w))?;
-    let after = &rest[word.len()..];
-    let named = table::SYSTEM_INTERFACES.iter().find(|n| {
-        after.starts_with(n.as_bytes())
-            && !after
-                .get(n.len())
-                .is_some_and(|&b| b.is_ascii_alphanumeric() || b == b'_')
-    });
-    if named.is_some() {
-        return Some(renamed(
-            Kind::SystemInterface,
-            i..i + word.len() - 1,
-            table::SYSTEM_WORD,
-        ));
+    let bytes = t.bytes;
+    let rest = &bytes[i..];
+    let to_system = |len: usize, upper: bool| {
+        let word = if upper {
+            table::SYSTEM_WORD.to_ascii_uppercase()
+        } else {
+            table::SYSTEM_WORD.to_string()
+        };
+        Some(Verdict::Renamed {
+            kind: Kind::SystemInterface,
+            range: i..i + len,
+            new: word,
+        })
+    };
+    let alnum = |k: usize| bytes.get(k).is_some_and(u8::is_ascii_alphanumeric);
+    // `origin.kernel` and the others; `origin/kernel.h` and `origin_kernel`, the generator's.
+    for (word, separators, names) in [
+        ("origins", &b"."[..], table::SYSTEM_INTERFACES),
+        ("origin", &b"."[..], table::SYSTEM_INTERFACES),
+        ("origin", &b"/_"[..], table::SYSTEM_DERIVED),
+        ("ORIGIN", &b"_"[..], table::SYSTEM_DERIVED),
+    ] {
+        let Some(after) = rest.strip_prefix(word.as_bytes()) else {
+            continue;
+        };
+        let Some(&separator) = after.first().filter(|b| separators.contains(b)) else {
+            continue;
+        };
+        let upper = word == "ORIGIN";
+        let Some(name) = names.iter().find(|n| {
+            let n = if upper {
+                n.to_ascii_uppercase()
+            } else {
+                n.to_string()
+            };
+            after[1..].starts_with(n.as_bytes())
+        }) else {
+            continue;
+        };
+        let end = i + word.len() + 1 + name.len();
+        let next = bytes.get(end).copied();
+        let fits = match separator {
+            // A symbol or macro goes on with `_`; any other letter makes another word.
+            b'_' => !alnum(end),
+            b'/' => matches!(next, Some(b'.' | b'/')),
+            _ => !alnum(end) && next != Some(b'_'),
+        };
+        if !fits {
+            continue;
+        }
+        let whole_word: Vec<u8> = bytes[i..]
+            .iter()
+            .take_while(|b| b.is_ascii_alphanumeric() || **b == b'_')
+            .copied()
+            .collect();
+        if table::SYSTEM_CRATES
+            .iter()
+            .any(|c| c.as_bytes().eq_ignore_ascii_case(&whole_word))
+        {
+            return None;
+        }
+        // `use origin_directory::…`: the crate, where a path starts with it.
+        if separator == b'_'
+            && !upper
+            && bytes[end..].starts_with(b"::")
+            && !bytes[..i].ends_with(b"::")
+            && whole_word.len() == end - i
+        {
+            return None;
+        }
+        return to_system(word.len(), upper);
     }
     let idl = t.set.is_some_and(|s| s.idl_name.is_some());
-    (idl && word == b"origin." && after.starts_with(b"oidl.interface"))
-        .then(|| renamed(Kind::Label, i..i + word.len(), ""))
+    (idl && rest.starts_with(b"origin.oidl.interface")).then(|| renamed(Kind::Label, i..i + 7, ""))
 }
 
 /// The signing context or role at `i`, by item 527 (1): `origin/onbf/1/` becomes the set's
@@ -661,6 +720,8 @@ fn git_remote(bytes: &[u8], i: usize, end: usize) -> bool {
     match i.checked_sub(1).map(|j| bytes[j]) {
         None => true,
         Some(b'/') => bytes[..i].ends_with(b"remotes/"),
+        // A C include, `#include <origin/fixture/echo.h>`: a generated header's path.
+        Some(b'<') => false,
         Some(b) => !(word_byte(b) || b == b'-' || b == b'.'),
     }
 }

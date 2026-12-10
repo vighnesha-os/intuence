@@ -16,6 +16,16 @@ pub(super) const ARNAVA: &[u8; 6] = b"arnava";
 pub(super) const NEW_FULL: &str = "Intuence Operating System";
 /// The interfaces the system itself serves, after `origin.` (item 528 (10)).
 pub(super) const SYSTEM_INTERFACES: &[&str] = &["kernel", "directory", "core"];
+/// The two whose names the generator turns into a module, symbols, a C header and C macros
+/// (`origin_kernel`, `origin/kernel.h`, `ORIGIN_KERNEL_`): `origin.core` is a library with no
+/// generated module of its own.
+pub(super) const SYSTEM_DERIVED: &[&str] = &["kernel", "directory"];
+/// Crates named after the interfaces, which keep ruling 3 like every other crate.
+pub(super) const SYSTEM_CRATES: &[&str] = &[
+    "origin_kernel_client",
+    "origin_directory_service",
+    "ORIGIN_KERNEL_CLIENT",
+];
 /// What `origin` becomes in front of them: a word that names no product.
 pub(super) const SYSTEM_WORD: &str = "system";
 

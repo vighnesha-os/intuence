@@ -687,7 +687,7 @@ fn paths_are_renamed_by_the_same_rules() {
     for (old, new) in [
         (
             "framekernel/syscalls/src/origin_kernel/mod.rs",
-            Some("framekernel/syscalls/src/intuence_kernel/mod.rs"),
+            Some("framekernel/syscalls/src/system_kernel/mod.rs"),
         ),
         (
             "sdk/interfaces/origin.kernel.oidl",
@@ -1250,6 +1250,45 @@ fn the_systems_own_interfaces_become_system() {
         (
             "origin.display and origin.corelib",
             "intuence.display and intuence.corelib",
+        ),
+        // What the generator derives from a library's name follows it.
+        (
+            "use origin_directory::origin_directory::directory::client::Directory;",
+            "use intuence_directory::system_directory::directory::client::Directory;",
+        ),
+        (
+            "use origin_kernel_client::origin_kernel::kernel;",
+            "use intuence_kernel_client::system_kernel::kernel;",
+        ),
+        ("pub mod origin_directory;", "pub mod system_directory;"),
+        (
+            "framekernel/syscalls/src/origin_kernel/mod.rs",
+            "framekernel/syscalls/src/system_kernel/mod.rs",
+        ),
+        (
+            ".get_mut(\"origin_kernel_clock_read\")",
+            ".get_mut(\"system_kernel_clock_read\")",
+        ),
+        (
+            "#include <origin/kernel.h> and c/origin/kernel.h",
+            "#include <system/kernel.h> and c/system/kernel.h",
+        ),
+        (
+            "(int)ORIGIN_KERNEL_MAX_MESSAGE_HANDLES",
+            "(int)SYSTEM_KERNEL_MAX_MESSAGE_HANDLES",
+        ),
+        // The crates keep ruling 3: the core crate, the client and its variable, the service.
+        (
+            "liborigin_core.so, origin_core and ORIGIN_CORE_STUBS",
+            "libintuence_core.so, intuence_core and INTUENCE_CORE_STUBS",
+        ),
+        (
+            "\"ORIGIN_KERNEL_CLIENT\" and origin_directory_service",
+            "\"INTUENCE_KERNEL_CLIENT\" and intuence_directory_service",
+        ),
+        (
+            "#include <origin/fixture/echo.h>",
+            "#include <intuence/fixture/echo.h>",
         ),
         // With the language named, the label drops the product's name (item 528 (9)).
         (
