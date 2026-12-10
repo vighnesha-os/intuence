@@ -3,8 +3,8 @@
   "base_url": "https://vighnesha-os.github.io/intuence/",
   "google_site_verification": "LI2zyaIgnqjC1hZTWv2XV95zyuA7vX8fZyUaPDtycVM",
   "images": {
-    "arnava-icon.png": "assets/branding/arnava-icon.png",
-    "arnava-wordmark.webp": "assets/branding/arnava-wordmark.webp"
+    "intuence-icon.png": "assets/branding/intuence-icon.png",
+    "intuence-wordmark.png": "assets/branding/intuence-wordmark.png"
   },
   "files": [
     ".cargo/config.toml",

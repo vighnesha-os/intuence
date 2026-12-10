@@ -1,6 +1,6 @@
-# The public site: Arnava OS's home page, and an index of the public files
+# The public site: the home page of Intuence Operating System, and an index of the public files
 
-The home page says what Arnava OS is, what it does today and does not do yet, how it is made and how
+The home page says what Intuence Operating System is, what it does today and does not do yet, how it is made and how
 to take part. Below that, and on the other pages, is the index of files.
 
 - **Its words** are in `home_page` in `build.py`. Each claim is one that the repository's README,
@@ -8,8 +8,9 @@ to take part. Below that, and on the other pages, is the index of files.
   with it: nothing checks that they agree.
 - **Its figures** are read from the first table of `PROGRESS.md` at each build. If the table is not as
   `cargo xtask progress` writes it, the page gives no figures and links to `PROGRESS.md`.
-- **Its name** is Arnava OS (owner item 449). The repository's address and the files keep the earlier
-  names until the rename (item 432), and the page says so.
+- **Its name** is Intuence Operating System (owner items 519 to 522), with the Intuence wordmark and icon. Public pages used
+  Arnava OS from 2026-12-02 (item 449). The repository's files keep the earlier names until the rename
+  (item 432), and the page says so.
 
 Task `PUBLIC-INDEX-2026-11-24`: make the public repository's appropriate files
 available as linked static HTML with an XML sitemap, at
