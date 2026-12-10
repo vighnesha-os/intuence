@@ -3348,6 +3348,8 @@ The Founder session put two points of the rename's contract (TASKS item 263) to 
   The coordinating session wrote this entry from the Founder session's report of your answers, which are quoted word for word. No person other than you has reviewed it.
 - **Where it is written:** this sheet; the list of items without rows in `docs/requirements/README.md` (523 as owed, with item 526). TASKS item 263 carries the rename, and the set is item 526.
 
+**Carried out (item 524), 2026-12-10:** you renamed the repository in two steps, to "Intuence" first, then to lower-case "intuence" by your choice when asked, as this item spells it. GitHub redirects both old names. The address pull request changed the live links, and this sheet and the QA reports keep the old address as records. The Founder session set the shared clone's `origin` once.
+
 ### ADR-0022 Amendment 1: where the keyboard loan's record may be dropped (item 525): decided by the Founder session, 2026-12-10
 
 An independent AI reading of TASKS item 289's K3 fixes found that the code no longer matched one sentence of ADR-0022 I2. The Founder session decided the amendment on your behalf (item 440), as it decided items 501 to 509.
