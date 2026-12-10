@@ -889,6 +889,48 @@ pub(super) const PAGE_FIXES: &[(&[&str], Fix)] = &[
 ];
 
 pub(super) const FIXES: &[Fix] = &[
+    // The interface language's two pinned values (item 528 (11)). The directory's interface ID
+    // was computed again outside the crate, the two ways its comment gives, which agree:
+    // SHA-256 of "vidl.interface.v1\0system.directory.directory", its first 8 bytes read
+    // little-endian. The pinned fingerprint moved because the description's first line names
+    // the format, now vidl-fingerprint 2; the new value is the code's, as the test's comment
+    // says a format change is.
+    Fix {
+        path: "developer-tools/oidl/src/tests/fingerprints.rs",
+        old: "moved it from 74a42979…505d, format 1's.\n",
+        new: "moved it from 74a42979…505d, format 1's. The format's new name,\n    // vidl-fingerprint (item 528 (9)), moved it from b7bb3cbe…ebc2.\n",
+        why: "the pinned fingerprint's history",
+    },
+    Fix {
+        path: "developer-tools/oidl/src/tests/fingerprints.rs",
+        old: "\"b7bb3cbe175f3059d7e018f5d97ef1cdd80cf47b08f57072a97db745a8e0ebc2\"",
+        new: "\"ae3270e3433816d3a8526df0a4b1c6f949a53a9bbb0834b18f124b24231bd283\"",
+        why: "the pinned fingerprint, with the format's new name",
+    },
+    Fix {
+        path: "developer-tools/oidl/src/tests/fingerprints.rs",
+        old: "Computed on 2026-12-01 with",
+        new: "Computed again on 2026-12-10 with",
+        why: "the directory's interface ID: when it was computed",
+    },
+    Fix {
+        path: "developer-tools/oidl/src/tests/fingerprints.rs",
+        old: "/// 0x64b90f06950b5a55\n",
+        new: "/// 0x2cb4a8d449ba87e2\n",
+        why: "the directory's interface ID, computed outside the crate with Python",
+    },
+    Fix {
+        path: "developer-tools/oidl/src/tests/fingerprints.rs",
+        old: "/// 555a0b95060fb964\n",
+        new: "/// e287ba49d4a8b42c\n",
+        why: "the directory's interface ID, computed outside the crate with shasum",
+    },
+    Fix {
+        path: "developer-tools/oidl/src/tests/fingerprints.rs",
+        old: "0x64b9_0f06_950b_5a55",
+        new: "0x2cb4_a8d4_49ba_87e2",
+        why: "the directory's interface ID, its known answer",
+    },
     // The packer's test program: its read-only data keeps its 21 bytes (exe.rs counts them),
     // with a word that names nothing.
     Fix {
