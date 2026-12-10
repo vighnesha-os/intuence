@@ -393,16 +393,22 @@ commands:
               imports the ruled sets and holds no audit, and reviewers' names stand only where
               supply-chain/IDENTIFIER_EXCEPTIONS allows (owner item 514) (part of check; quick)
   product-name-gate only the gate on the product's name: every occurrence of the old
-              name's six letters, in every tracked file and path, is the new name, English,
-              or kept by the table in product_name/table.rs, and every entry still applies
-              (TASKS item 215; part of check; quick)
-  rename-origins [--root DIR] [--changed-since BASE] [--by-file] [--dry-run]
-              rewrite the old name as the table says: text, paths, the initramfs, the hand
-              fixes and part 14's notes, never CLAUDE.md; with --changed-since, only the
+              names, in every tracked file and path, is English or kept by the table in
+              product_name/table.rs, the short form item 522 forbids stands only in its
+              quote and rule, and every entry still applies (TASKS items 215 and 263; part of
+              check; quick)
+  rename-product --formats FILE [--root DIR] [--changed-since BASE] [--by-file] [--dry-run]
+              rewrite the old names as the table says, and the formats' names by the set in
+              FILE, which has no default (owner item 523): text, paths, the initramfs, the
+              hand fixes and part 14's notes, never CLAUDE.md; with --changed-since, only the
               files changed since BASE (an open branch's run); the report gives counts by
-              kind, and --by-file adds files and lines (TASKS item 215)
-  rename-origins --print FILE
+              kind, the reword list, and the bytes that carry the name with the vectors to
+              make again; --by-file adds files and lines (TASKS item 263)
+  rename-product --formats FILE --print FILE
               print FILE's renamed text, writing nothing (how CLAUDE.md's revision is made)
+  rename-product --address OWNER/NAME [--root DIR] [--dry-run]
+              the repository's address and its site's alone, in a pull request of its own
+              (owner item 524)
   cost-gate   only the gate on the cost ledger in docs/engineering/PERFORMANCE_BUDGETS.md:
               each row's decision and figure, the list of ADR-0001 to ADR-0017, and a
               Performance cost statement in every ADR or amendment accepted after
@@ -5720,7 +5726,7 @@ fn main() -> ExitCode {
         ["vet", "--propose"] => supply_chain::vet::run(true),
         ["vet-gate"] => supply_chain::vet::gate(),
         ["product-name-gate", rest @ ..] => product_name::gate(rest),
-        ["rename-origins", rest @ ..] => product_name::run(rest),
+        ["rename-product", rest @ ..] => product_name::run(rest),
         ["aml-alloc-gate"] => amlalloc::gate(),
         ["percpu-gate"] => per_cpu::gate(),
         ["settle-gate"] => settle::gate(),

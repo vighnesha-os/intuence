@@ -1,13 +1,45 @@
-//! The product-name module's tests (TASKS item 215). Kept whole by the table's own entry: its
-//! fixtures hold the old forms, which the rename must never touch.
+//! The product-name module's tests (TASKS items 215 and 263). Kept whole by the table's own
+//! entry: its fixtures hold the old forms, which the rename must never touch. The format set here
+//! is a placeholder, a test's and nobody's choice (owner item 523).
 
 use super::*;
+
+/// A placeholder set: every field the parser asks for, none a choice.
+const PLACEHOLDER: &str = r#"
+# A placeholder set for the tests: not a choice.
+status = "placeholder"
+acronym = "QNBF"
+expansion = "Placeholder Binary Format"
+ext.exe = "qexe"
+ext.lib = "qlib"
+ext.app = "qapp"
+ext.pkg = "qpkg"
+ext.drv = "qdrv"
+ext.sym = "qsym"
+ext.container = "qnbf"
+ext.interface = "qidl"
+roles = "qsys"
+name.exe = "Placeholder Executable"
+name.lib = "Placeholder Library"
+name.app = "Placeholder Application"
+name.pkg = "Placeholder Installer"
+name.drv = "Placeholder Driver"
+name.key_certificate = "Placeholder Key Certificate"
+magic.signature = "QNBFSIG1"
+magic.key = "QNBFKEY1"
+magic.test_key = "QNBFTKEY"
+"#;
+
+fn set() -> FormatSet {
+    formats::parse(PLACEHOLDER).unwrap()
+}
 
 fn text<'a>(path: &'a str, bytes: &'a [u8]) -> Text<'a> {
     Text {
         path,
         bytes,
         regions: regions(path, bytes).unwrap(),
+        set: None,
     }
 }
 
@@ -28,253 +60,412 @@ fn refused(path: &str, s: &str) -> Vec<Kind> {
         .collect()
 }
 
-/// `s`, renamed as a file at `path`, with the table's fixes and notes.
+/// What the rules leave for a person in `s`, at `path`: the reword list.
+fn left(path: &str, s: &str) -> Vec<&'static str> {
+    judged(path, s)
+        .into_iter()
+        .filter_map(|v| match v {
+            Verdict::Judge(why) => Some(why),
+            _ => None,
+        })
+        .collect()
+}
+
+/// `s`, renamed as a file at `path` with the placeholder set, with the table's fixes and notes.
 fn renamed(path: &str, s: &str) -> String {
-    let change = change_text(path, s.as_bytes(), &mut Used::default()).unwrap();
+    let set = set();
+    let change = change_text(path, s.as_bytes(), &mut Used::default(), Some(&set)).unwrap();
     String::from_utf8(change.new.unwrap_or_else(|| s.as_bytes().to_vec())).unwrap()
 }
 
 #[test]
-fn the_new_name_and_english_words_are_not_the_old_name() {
+fn english_words_gits_remote_and_inner_words_are_not_the_old_name() {
     for s in [
-        "ORIGINS OS",
-        "origins-kernel:",
         "original",
         "Originally",
         "originates",
         "origination",
-        "Origins",
+        "ORIGINAL",
+        "the origin of a call",
+        "point of origin",
+        "git push origin main",
+        "git diff origin/main",
+        "refs/remotes/origin/land/batch-25",
+        "TheOrigin",
     ] {
-        assert_eq!(judged("a.md", s), vec![Verdict::NotTheName], "{s}");
+        // Not the old name, by a rule or by the table's entry for git's remote.
+        assert!(
+            refused("x/a.md", s).is_empty(),
+            "{s}: {:?}",
+            judged("x/a.md", s)
+        );
+        assert!(left("x/a.md", s).is_empty(), "{s}");
+        assert_eq!(renamed("x/a.md", s), s);
     }
 }
 
 #[test]
 fn each_form_becomes_the_new_name() {
     for (old, new) in [
-        ("the Origin OS kernel", "the ORIGINS OS kernel"),
-        ("ORIGIN OS — DIRECTIVE", "ORIGINS OS — DIRECTIVE"),
         (
-            "Origin Server and Origin SDK",
-            "ORIGINS Server and ORIGINS SDK",
+            "the Origin OS kernel",
+            "the Intuence Operating System kernel",
         ),
         (
-            "the Origin Native Binary Format",
-            "the ORIGINS Native Binary Format",
+            "ORIGINS OS — a directive",
+            "Intuence Operating System — a directive",
         ),
         (
-            "Origin's loader, Origin\u{2019}s kernel",
-            "ORIGINS' loader, ORIGINS\u{2019} kernel",
+            "Origin, ORIGINS and Arnava.",
+            "Intuence Operating System, Intuence Operating System and Intuence Operating System.",
         ),
-        ("Origin-owned keys", "ORIGINS-owned keys"),
-        ("OriginFS, version 0", "ORIGINSFS, version 0"),
-        ("magic `\"ORIGINFS\"`", "magic `\"ORIGINSF\"`"),
-        ("OriginFirmware-1.zip", "ORIGINSFirmware-1.zip"),
-        ("use origin_frame::stack;", "use origins_frame::stack;"),
-        ("origin-frame = { path }", "origins-frame = { path }"),
-        ("`origin.core`'s stubs", "`origins.core`'s stubs"),
-        ("origin::install", "origins::install"),
-        ("#include <origin/kernel.h>", "#include <origins/kernel.h>"),
-        ("liborigin_core.so", "liborigins_core.so"),
+        ("ARNAVA OS", "Intuence Operating System"),
         (
-            "origin_kernel_handle_close(h)",
-            "origins_kernel_handle_close(h)",
+            "an Origin OS process",
+            "an Intuence Operating System process",
         ),
-        ("ORIGIN_KAT_SCALE=1", "ORIGINS_KAT_SCALE=1"),
-        ("\\EFI\\ORIGIN\\KERNEL.ONBF", "\\EFI\\ORIGINS\\KERNEL.ONBF"),
         (
-            "\\\\EFI\\\\ORIGIN\\\\KERNEL.ONBF",
-            "\\\\EFI\\\\ORIGINS\\\\KERNEL.ONBF",
+            "Origin Server and ORIGINS SDK",
+            "Intuence Server and Intuence SDK",
         ),
-        ("/boot/efi/EFI/ORIGIN/x", "/boot/efi/EFI/ORIGINS/x"),
         (
-            "origin-kernel: boot verdict: 1 of 1",
-            "origins-kernel: boot verdict: 1 of 1",
+            "Arnava Desktop, Origin OS UI",
+            "Intuence Desktop, Intuence UI",
         ),
-        ("origin-boot: read x", "origins-boot: read x"),
-        ("serial=ORIGIN0001", "serial=ORIGINS0001"),
-        ("b\"origin udp\"", "b\"origins udp\""),
-        ("PR vighnesha-os/origin-os#2", "PR vighnesha-os/origins#2"),
-        ("\"/work/origin-os\"", "\"/work/origins\""),
-        ("hostname origin-os\\n", "hostname origins\\n"),
         (
-            "origin-os-atom-horizontal-4k.png",
-            "origins-os-atom-horizontal-4k.png",
+            "Origin Compositor and Origin Setup",
+            "Intuence Compositor and Intuence Setup",
+        ),
+        ("Origin's kernel", "Intuence Operating System's kernel"),
+        (
+            "Origin\u{2019}s kernel",
+            "Intuence Operating System\u{2019}s kernel",
+        ),
+        ("ORIGINS' kernel", "Intuence Operating System's kernel"),
+        ("Arnava's page", "Intuence Operating System's page"),
+        ("OriginFS and OriginFs", "IntuenceFS and IntuenceFS"),
+        (
+            "`origin-kernel: boot verdict`",
+            "`intuence-kernel: boot verdict`",
+        ),
+        ("use origin_frame::random;", "use intuence_frame::random;"),
+        ("origin.core.v1", "intuence.core.v1"),
+        (
+            "ORIGIN_LOOM_DEEP and ORIGINS_X",
+            "INTUENCE_LOOM_DEEP and INTUENCE_X",
+        ),
+        ("origins-version.toml", "intuence-version.toml"),
+        ("OriginFirmware", "IntuenceFirmware"),
+        ("arnava-site", "intuence-site"),
+        ("origin-os-x and origin-osx", "intuence-x and intuence-osx"),
+        ("b\"origin-os\\n\"", "b\"intuence\\n\""),
+        ("\\EFI\\ORIGIN\\FIRST.OSE", "\\EFI\\INTUENCE\\FIRST.QEXE"),
+        (
+            "Origin OS random root",
+            "Intuence Operating System random root",
+        ),
+        (
+            "the origin.oidl.interface.v1 label",
+            "the intuence.oidl.interface.v1 label",
         ),
     ] {
         assert_eq!(renamed("x/a.rs", old), new, "{old}");
+    }
+}
+
+#[test]
+fn a_formats_name_for_people_comes_from_the_set() {
+    for (old, new) in [
+        (
+            "the Origin Native Binary Format (ONBF)",
+            "the Placeholder Binary Format (QNBF)",
+        ),
+        (
+            "ORIGINS System Executable (`.ose`)",
+            "Placeholder Executable (`.qexe`)",
+        ),
+        ("the Origin OS Shared Library", "the Placeholder Library"),
+        ("Origin Key Certificates", "Placeholder Key Certificate"),
+        (
+            "Origin Software Installer and Origin Driver Package",
+            "Placeholder Installer and Placeholder Driver",
+        ),
+    ] {
+        let got = renamed("x/a.md", old);
+        // The plural `s` stays where it was: the set's name is singular.
+        let want = if old.ends_with("Certificates") {
+            format!("{new}s")
+        } else {
+            new.to_string()
+        };
+        assert_eq!(got, want, "{old}");
+    }
+    // The gate, which has no set, still finds the old name there.
+    assert_eq!(
+        refused("x/a.md", "Origin Application Bundle"),
+        vec![Kind::FormatExpansion]
+    );
+}
+
+#[test]
+fn the_formats_tokens_follow_the_set_and_their_boundaries() {
+    for (old, new) in [
+        ("ONBFSIG1 and ONBFTKEY", "QNBFSIG1 and QNBFTKEY"),
+        ("b\"\\x89ONBF\\r\\n\\x1a\"", "b\"\\x89QNBF\\r\\n\\x1a\""),
+        (
+            "onbf-pack, onbf_first, onbf/format",
+            "qnbf-pack, qnbf_first, qnbf/format",
+        ),
+        ("OnbfHeader and ParsedOnbf", "QnbfHeader and ParsedQnbf"),
+        ("two ONBFs", "two QNBFs"),
+        ("ONBF-R3 and ONBF-MERKLE-1", "QNBF-R3 and QNBF-MERKLE-1"),
+        ("KERNEL.ONBF and a.onbf", "KERNEL.QNBF and a.qnbf"),
+        (
+            "a.ose, b.osl, c.oapp, d.osi, e.od, f.osym",
+            "a.qexe, b.qlib, c.qapp, d.qpkg, e.qdrv, f.qsym",
+        ),
+        ("x.osem and y.odt", "x.osem and y.odt"),
+        (
+            "\"[dependencies]\\nonbf-pack = 1\"",
+            "\"[dependencies]\\nqnbf-pack = 1\"",
+        ),
+    ] {
+        assert_eq!(renamed("x/a.rs", old), new, "{old}");
+    }
+    // What the boundaries refuse is listed for a person, not renamed.
+    let set = set();
+    let s = b"onbfdump and the `ose` profile; ACPI's _OSI, OSI_STRINGS and Self::Osi";
+    let change = change_text("x/a.md", s, &mut Used::default(), Some(&set)).unwrap();
+    assert!(change.new.is_none());
+    let forms: Vec<&str> = change.left.iter().map(|(_, form, _)| *form).collect();
+    assert_eq!(forms, ["ONBF", "ose"]);
+}
+
+#[test]
+fn an_extension_is_renamed_only_where_a_files_name_ends() {
+    for (old, new) in [
+        ("boots FIRST.OSE.", "boots FIRST.QEXE."),
+        (
+            "sdk/interfaces/origin.kernel.oidl",
+            "sdk/interfaces/intuence.kernel.qidl",
+        ),
+        (
+            "the label origin.oidl.interface.v1",
+            "the label intuence.oidl.interface.v1",
+        ),
+        ("[profile.dev.package.oidl]", "[profile.dev.package.oidl]"),
+        (
+            "[profile.dev.package.onbf-merkle]",
+            "[profile.dev.package.qnbf-merkle]",
+        ),
+        ("let v = self.osi(args)?;", "let v = self.osi(args)?;"),
+        ("x.ose_loader and y.od-z", "x.ose_loader and y.od-z"),
+    ] {
+        assert_eq!(renamed("x/a.rs", old), new, "{old}");
+    }
+}
+
+#[test]
+fn the_signing_contexts_and_roles_follow_item_527() {
+    for (old, new) in [
+        (
+            "b\"origin/onbf/1/origin-kernel\"",
+            "b\"qnbf/1/qsys-kernel\"",
+        ),
+        (
+            "\"origin/onbf/1/origin-boot-program\"",
+            "\"qnbf/1/qsys-boot-program\"",
+        ),
+        (
+            "\"origin/onbf/1/publisher\" and \"origin/onbf/1/\"",
+            "\"qnbf/1/publisher\" and \"qnbf/1/\"",
+        ),
+        (
+            "the role `origin-kernel`'s key",
+            "the role `qsys-kernel`'s key",
+        ),
+        (
+            "sign(\"KRN\", \"origin-release\")",
+            "sign(\"KRN\", \"qsys-release\")",
+        ),
+        (
+            "TEST-ONLY-origin-driver-attest.ed25519",
+            "TEST-ONLY-qsys-driver-attest.ed25519",
+        ),
+        (
+            "\"TEST-ONLY origin-kernel key 1\"",
+            "\"TEST-ONLY qsys-kernel key 1\"",
+        ),
+        // The kernel's log prefix and a longer dashed name are not roles.
+        (
+            "origin-kernel: boot verdict",
+            "intuence-kernel: boot verdict",
+        ),
+        (
+            "origin-kernel-client and origin-releases",
+            "intuence-kernel-client and intuence-releases",
+        ),
+    ] {
+        assert_eq!(renamed("x/a.rs", old), new, "{old}");
+    }
+    // Without a set, the gate still finds the old name in each.
+    assert_eq!(
+        refused("x/a.rs", "\"origin/onbf/1/origin-kernel\""),
+        vec![Kind::SigningContext]
+    );
+    assert_eq!(
+        refused("x/a.rs", "role origin-release,"),
+        vec![Kind::SigningRole]
+    );
+}
+
+#[test]
+fn a_sentence_that_cannot_take_the_full_name_is_left_for_a_person() {
+    for (s, why) in [
+        ("the scope of Origin", "after \"of\""),
+        ("a Origin machine", "after \"a\": the new name takes \"an\""),
+        ("a Origin SDK", "after \"a\": the new name takes \"an\""),
+        (
+            "an Origin Shared Library",
+            "an article before a format's name: the set's name decides it",
+        ),
+        ("Origin-owned code", "a hyphenated compound"),
+        ("Origin OS-owned code", "a hyphenated compound"),
+        (
+            "the Origin Compute API",
+            "before a name that is not one of the six components",
+        ),
+        (
+            "Origin Driver ABI",
+            "before a name that is not one of the six components",
+        ),
+        (
+            "ORIGIN KERNEL LOG",
+            "in capitals among capitals: fixed-width bytes or a heading",
+        ),
+        (
+            "Origin system A",
+            "before \"system\": the full name would say it twice",
+        ),
+        (
+            "Origins",
+            "\"Origins\" in title case: the English word or the old name",
+        ),
+        ("Originfoo", "the name joined to a word"),
+        // ORIGINFS standing alone is kept with the fixed-width bytes; joined, it is left.
+        (
+            "the ORIGINFSx magic",
+            "the filesystem's 8-byte magic: IntuenceFS does not fit (listed with the bytes)",
+        ),
+    ] {
+        assert_eq!(left("x/a.md", s), [why], "{s}");
+        assert_eq!(renamed("x/a.md", s), s, "{s}: not renamed");
     }
 }
 
 #[test]
 fn a_mangled_name_gets_its_length_raised() {
-    for (old, new) in [
-        (
-            "_RNvNtCs1_16origin_boot_uefi4uefi10char16_len",
-            "_RNvNtCs1_17origins_boot_uefi4uefi10char16_len",
-        ),
-        (
-            "_ZN12origin_frame5stack17STACK_REGION_BASE17h4567E",
-            "_ZN13origins_frame5stack17STACK_REGION_BASE17h4567E",
-        ),
-        (
-            "contains(\"11origin_boot7measure\")",
-            "contains(\"12origins_boot7measure\")",
-        ),
-    ] {
-        assert_eq!(renamed("x/a.rs", old), new, "{old}");
-    }
-    // A number that does not count the identifier after it is not a length.
-    assert_eq!(renamed("x/a.rs", "1origin_x"), "1origins_x");
-    assert_eq!(mangled_length(b"99origin_x", 2), None);
+    assert_eq!(
+        renamed("x/a.txt", "_ZN16origin_boot_uefi4mainE"),
+        "_ZN18intuence_boot_uefi4mainE"
+    );
+    assert_eq!(
+        renamed("x/a.txt", "17origins_boot_uefi"),
+        "18intuence_boot_uefi"
+    );
+    assert_eq!(renamed("x/a.txt", "14OriginFirmware"), "16IntuenceFirmware");
+    // Two old names in one identifier: the length grows by both.
+    assert_eq!(renamed("x/a.txt", "13origin_origin"), "17intuence_intuence");
+    // Digits that cannot count the identifier are not its length.
+    assert_eq!(renamed("x/a.txt", "99origin_x"), "99intuence_x");
 }
 
 #[test]
 fn a_second_run_changes_nothing() {
-    let once = renamed(
-        "framekernel/src/testfill.rs",
-        "Origin OS; origin_frame; *b\"ORIGIN TEST FILL\"; 16origin_boot_uefi; Origin's",
-    );
-    assert_eq!(renamed("framekernel/src/testfill.rs", &once), once);
-    assert!(once.contains("*b\"ORIGINS TESTFILL\""), "{once}");
-    assert!(once.contains("17origins_boot_uefi"), "{once}");
+    let s = "Origin OS, ORIGINS SDK, Arnava's page, origin_frame, ORIGIN_X, OriginFS, \
+             the Origin Native Binary Format (ONBF), a.ose, ONBFSIG1, the scope of Origin";
+    let once = renamed("x/a.md", s);
+    assert_ne!(once, s);
+    assert_eq!(renamed("x/a.md", &once), once);
 }
 
 #[test]
 fn the_kept_forms_stay() {
     for (path, s) in [
-        ("docs/a.md", "`origin/main` and origin/land/batch-12"),
-        ("docs/a.md", "vivo has shipped \"OriginOS\""),
+        ("x/a.md", "the Developer Certificate of Origin"),
+        ("x/a.md", "vivo's OriginOS"),
         (
-            "docs/a.md",
-            "kernel signature verified: origin-kernel, Ed25519",
-        ),
-        ("docs/a.md", "the context origin/onbf/1/origin-release"),
-        (
-            "boot/uefi/trust/README.md",
-            "TEST-ONLY-origin-kernel.ed25519",
-        ),
-        ("docs/a.md", "a package of unknown origin"),
-        (
-            "framekernel/src/pin.rs",
-            "fn judge(origin: CallOrigin) { match origin {} }",
+            "x/a.md",
+            "github.com/vighnesha-os/origins and vighnesha-os.github.io/origins/",
         ),
         (
-            "framekernel/src/process.rs",
-            "syscall_origin: (u64, u64), self.origin.0",
+            "x/a.md",
+            "github.com/vighnesha-os/origin-os.git and vighnesha-os/arnava",
+        ),
+        ("x/a.py", "icon = \"assets/branding/arnava-icon.png\""),
+        (
+            "x/a.md",
+            "![logo](assets/branding/origin-os-atom-horizontal-4k.png)",
         ),
         (
-            "framekernel/src/process.rs",
-            "let mapped = self.origin.mapped_at(base).ok_or(Error::InvalidArgs)?;",
+            "framekernel/src/ipc_proof.rs",
+            "const TEXT: &[u8; 16] = b\"origin ipc proof\";",
         ),
-        ("docs/a.md", "the system-call origin before it"),
+        ("framekernel/src/testfill.rs", "*b\"ORIGIN TEST FILL\""),
         (
-            "boot/uefi/src/bench.rs",
-            "t[10..16].copy_from_slice(b\"ORIGIN\");",
+            "framekernel/src/blockcache.rs",
+            "*b\"ORIGIN NVME LBA 00000000 \"",
         ),
-        (
-            "firmware/acpi/aml/src/tests/load.rs",
-            "load_table_of(\"OEMT\", \"ORIGIN7\", \"\")",
-        ),
-        (
-            "developer-tools/xtask/src/turns.rs",
-            "const FILE_NAME: &str = \"origin-xtask-turn.lock\";",
-        ),
-        (
-            "developer-tools/xtask/src/turns.rs",
-            "pub(crate) const HELD: &str = \"ORIGIN_XTASK_LOCK_HELD\";",
-        ),
-        (
-            "developer-tools/xtask/src/main.rs",
-            "  ORIGIN_XTASK_LOCK_HELD              set by a run that holds the turn",
-        ),
-        (
-            "developer-tools/bench/latitude.py",
-            "((\"origin-kernel:\", KERNEL_LINE),)",
-        ),
-        (
-            "docs/engineering/CLAUDE-v7.1.md",
-            "# ORIGIN OS — Origin's directive",
-        ),
-        ("docs/hardware/records/a.log", "origin-kernel: boot verdict"),
-        (
-            "security/crypto/tools/ed25519_reference.py",
-            "hashlib.sha512(f\"origin-crypto/ed25519/{label}/{counter}\".encode())",
-        ),
-        (
-            "security/crypto/tools/mldsa_reference.py",
-            "hashlib.sha512(f\"origin-crypto/mldsa/{label}/{counter}\".encode())",
-        ),
-        (
-            "security/crypto/tools/ed25519_reference.py",
-            "b\"abc\", b\"Origin OS\",",
-        ),
-        (
-            "security/crypto/tools/mldsa_reference.py",
-            "(b\"Origin OS\", b\"origin/onbf/1/publisher\"),",
-        ),
+        ("framekernel/src/originfs.rs", "*b\"ORIGINFS\""),
+        ("boot/uefi/src/bench.rs", "*b\"ORIGIN\""),
+        ("framekernel/src/syscall.rs", "the call's origin"),
+        ("x/a.rs", "let o = CallOrigin::Range;"),
     ] {
-        assert!(
-            refused(path, s).is_empty(),
-            "{path}: {s}: {:?}",
-            judged(path, s)
-        );
-        assert!(
-            judged(path, s)
-                .iter()
-                .any(|v| matches!(v, Verdict::Kept(_))),
-            "{path}: {s}"
-        );
+        assert!(refused(path, s).is_empty(), "{s}: {:?}", judged(path, s));
+        assert!(left(path, s).is_empty(), "{s}");
+        assert_eq!(renamed(path, s), s, "{s}");
+    }
+}
+
+#[test]
+fn a_file_kept_whole_keeps_the_formats_names_too() {
+    for path in [
+        "docs/engineering/OWNER_DECISIONS.md",
+        "docs/AUTHORSHIP.md",
+        "docs/engineering/SIMILARITY_LOADER_2026-12-03.md",
+        "docs/engineering/handoffs/2026-11-07-handoff.md",
+        "docs/hardware/records/2026-11-20-x.log",
+    ] {
+        let s = "Origin OS and ONBF's .ose";
+        assert!(refused(path, s).is_empty(), "{path}");
+        assert_eq!(renamed(path, s), s, "{path}");
     }
 }
 
 #[test]
 fn a_kept_form_applies_only_where_it_is_listed() {
-    // The six-byte field outside its files, the bench's kept prefix outside the bench tool, the
-    // kernel's English word outside the kernel's files, and a role followed by a colon (a log
-    // prefix) are each renamed.
     assert_eq!(
-        refused("docs/a.md", "copy_from_slice(b\"ORIGIN\")"),
-        vec![Kind::Capitals]
+        renamed("x/a.rs", "b\"origin ipc proof\""),
+        "b\"intuence ipc proof\""
     );
-    assert_eq!(
-        refused("x/a.py", "\"origin-kernel:\""),
-        vec![Kind::LogPrefix]
-    );
-    assert_eq!(refused("x/a.rs", "fn f(origin: u8)"), vec![Kind::Word]);
-    assert_eq!(
-        refused("docs/a.md", "origin-kernel: x"),
-        vec![Kind::LogPrefix]
-    );
-    // The kernel's files keep the English word, but not the product in sample text or a name.
-    assert_eq!(
-        refused("framekernel/src/ipc_proof.rs", "b\"origin ipc proof\""),
-        vec![Kind::Word]
-    );
-    assert_eq!(
-        refused(
-            "framekernel/src/pin.rs",
-            "`origin.core`'s offsets; Origin's pin"
-        ),
-        vec![Kind::Interface, Kind::Possessive]
-    );
-    // A dashed name longer than a role is not the role.
-    assert_eq!(
-        refused("docs/a.md", "origin-kernel-client"),
-        vec![Kind::Identifier]
-    );
+    // The six-byte OEM ID is kept only in the files that hold such fields.
+    assert_eq!(refused("x/a.rs", "*b\"ORIGIN\""), vec![Kind::ShortName]);
 }
 
 #[test]
 fn a_marked_region_keeps_what_it_holds_and_nothing_else() {
-    let s = format!("Origin OS {REGION_OPEN}`origin-kernel: boot verdict`{REGION_CLOSE} Origin OS");
+    let s = format!(
+        "Origin OS {REGION_OPEN}`origin-kernel: boot verdict` ONBF{REGION_CLOSE} Origin OS"
+    );
     assert_eq!(
         refused("docs/a.md", &s),
         vec![Kind::FullName, Kind::FullName]
     );
     assert_eq!(
         renamed("docs/a.md", &s),
-        format!("ORIGINS OS {REGION_OPEN}`origin-kernel: boot verdict`{REGION_CLOSE} ORIGINS OS")
+        format!(
+            "Intuence Operating System {REGION_OPEN}`origin-kernel: boot verdict` ONBF{REGION_CLOSE} Intuence Operating System"
+        )
     );
 }
 
@@ -301,39 +492,18 @@ fn a_region_left_open_or_closed_twice_is_an_error() {
 }
 
 #[test]
-fn the_sheet_keeps_its_cells_and_the_renames_record() {
-    let sheet = "docs/engineering/OWNER_DECISIONS.md";
-    let s = "## Items\n\nOrigin OS prose.\n\n| # | Question | Answer |\n|---|---|---|\n| 315, answered | Origin's own name, \"Origin OS\"? | **Origin's own name** |\n\n### The product is ORIGINS (items 423 and 424): 2026-11-30\n\nInstead of Origin OS.\n\n### Next\n\nOrigin again.\n";
-    let kinds = refused(sheet, s);
-    assert_eq!(
-        kinds,
-        vec![Kind::FullName, Kind::ShortName],
-        "{:?}",
-        judged(sheet, s)
-    );
-    // The same text in another file keeps nothing: five are renamed, and the one after "of" is
-    // left for a person.
-    assert_eq!(refused("docs/a.md", s).len(), 5);
-    assert_eq!(left("docs/a.md", s), vec!["after \"of\""]);
-}
-
-#[test]
 fn a_kept_section_runs_to_a_heading_of_its_level_or_higher() {
-    let sheet = "docs/engineering/OWNER_DECISIONS.md";
-    let s = "### The rename's open points, the mirror's timing and A24's wording (items 425 to 429): Accepted\n\nIn place of OriginFS's magic.\n\n#### Inside\n\nOrigin OS still kept.\n\n## Next part\n\nOrigin renamed.\n";
-    assert_eq!(
-        refused(sheet, s),
-        vec![Kind::ShortName],
-        "{:?}",
-        judged(sheet, s)
-    );
     // ADR-0006's amendment, under the file's name before the rename and after it.
-    let adr = "# ADR-0006\n\nOriginFS.\n\n## Amendment 1 (Accepted, 2026-11-30): the magic\n\nIn place of `\"ORIGINFS\"`.\n";
+    let adr = "# ADR-0006\n\nOriginFS.\n\n## Amendment 1 (Accepted, 2026-11-30): the magic\n\nOriginFS's magic.\n\n# Next\n\nOriginFS.\n";
     for path in [
         "docs/adr/ADR-0006-originfs.md",
-        "docs/adr/ADR-0006-originsfs.md",
+        "docs/adr/ADR-0006-intuencefs.md",
     ] {
-        assert_eq!(refused(path, adr), vec![Kind::Filesystem], "{path}");
+        assert_eq!(
+            refused(path, adr),
+            vec![Kind::Filesystem, Kind::Filesystem],
+            "{path}"
+        );
     }
 }
 
@@ -346,25 +516,15 @@ fn code_that_names_the_markers_opens_no_region() {
 }
 
 #[test]
-fn a_hand_fix_applies_once_and_then_finds_its_work_done() {
-    let path = "framekernel/src/ipc_proof.rs";
-    let once = renamed(path, "const TEXT: &[u8; 16] = b\"origin ipc proof\";");
-    assert_eq!(once, "const TEXT: &[u8; 16] = b\"origins ipcproof\";");
-    assert_eq!(renamed(path, &once), once);
-    // A fix whose text is gone and whose work is not there is an error, not a silent pass.
-    let err = change_text(path, b"nothing here", &mut Used::default())
-        .err()
-        .unwrap();
-    assert!(err.contains("finds its old text 0 times"), "{err}");
-}
-
-#[test]
 fn a_kept_document_gets_its_note_once() {
-    let path = "docs/hardware/records/2026-11-20-x.md";
-    let once = renamed(path, "# Rental A\n\nOrigin booted.\n");
+    let record = "docs/hardware/records/2026-11-20-x.md";
+    let once = renamed(record, "# Rental A\n\nOrigin booted.\n");
     let note = table::NOTES[1].1;
-    assert_eq!(once, format!("# Rental A\n\n{note}\n\nORIGINS booted.\n"));
-    assert_eq!(renamed(path, &once), once);
+    assert_eq!(
+        once,
+        format!("# Rental A\n\n{note}\n\nIntuence Operating System booted.\n")
+    );
+    assert_eq!(renamed(record, &once), once);
 }
 
 /// A ustar archive of `members`, as the initramfs is built: mode, owner and time zero.
@@ -394,73 +554,78 @@ fn tar(members: &[(&str, &[u8])]) -> Vec<u8> {
 
 #[test]
 fn the_initramfs_is_rebuilt_in_place() {
+    let set = set();
     let old = tar(&[
         ("etc/hostname", b"origin-os\n"),
         ("etc/motd", b"Welcome to Origin OS.\n"),
     ]);
-    let (new, counts) = rebuild_tar(
-        "framekernel/assets/initramfs.tar",
-        &old,
-        &mut Used::default(),
-    )
-    .unwrap();
+    let path = "framekernel/assets/initramfs.tar";
+    let (new, counts) = rebuild_tar(path, &old, &mut Used::default(), Some(&set)).unwrap();
     assert_eq!(new.len(), old.len());
     assert_eq!(
         new,
         tar(&[
-            ("etc/hostname", b"origins\n"),
-            ("etc/motd", b"Welcome to ORIGINS OS.\n")
+            ("etc/hostname", b"intuence\n"),
+            ("etc/motd", b"Welcome to Intuence Operating System.\n")
         ])
     );
     assert_eq!(counts.values().sum::<usize>(), 2);
     // Rebuilt again, it does not change.
     assert_eq!(
-        rebuild_tar(
-            "framekernel/assets/initramfs.tar",
-            &new,
-            &mut Used::default()
-        )
-        .unwrap()
-        .0,
+        rebuild_tar(path, &new, &mut Used::default(), Some(&set))
+            .unwrap()
+            .0,
         new
     );
 }
 
 #[test]
 fn a_member_that_would_outgrow_its_blocks_is_refused() {
-    let full = vec![b'x'; 506];
-    let mut data = full.clone();
+    let mut data = vec![b'x'; 506];
     data.extend_from_slice(b"origin");
     let old = tar(&[("a", &data)]);
-    let err = rebuild_tar("t.tar", &old, &mut Used::default()).unwrap_err();
+    let err = rebuild_tar("t.tar", &old, &mut Used::default(), None).unwrap_err();
     assert!(err.contains("no longer fits"), "{err}");
 }
 
 #[test]
 fn paths_are_renamed_by_the_same_rules() {
+    let set = set();
     let mut used = Used::default();
     for (old, new) in [
         (
             "framekernel/syscalls/src/origin_kernel/mod.rs",
-            Some("framekernel/syscalls/src/origins_kernel/mod.rs"),
+            Some("framekernel/syscalls/src/intuence_kernel/mod.rs"),
         ),
         (
             "sdk/interfaces/origin.kernel.oidl",
-            Some("sdk/interfaces/origins.kernel.oidl"),
+            Some("sdk/interfaces/intuence.kernel.qidl"),
         ),
-        ("origin-version.toml", Some("origins-version.toml")),
+        ("origin-version.toml", Some("intuence-version.toml")),
         (
             "docs/adr/ADR-0006-originfs.md",
-            Some("docs/adr/ADR-0006-originsfs.md"),
+            Some("docs/adr/ADR-0006-intuencefs.md"),
         ),
-        ("boot/uefi/trust/TEST-ONLY-origin-kernel.mldsa87", None),
+        (
+            "boot/uefi/trust/TEST-ONLY-origin-kernel.mldsa87",
+            Some("boot/uefi/trust/TEST-ONLY-qsys-kernel.mldsa87"),
+        ),
+        (
+            "tests/onbf-nversion/corpus/made/signed-0001.onbf",
+            Some("tests/qnbf-nversion/corpus/made/signed-0001.qnbf"),
+        ),
+        (
+            "runtime/onbf/format/src/lib.rs",
+            Some("runtime/qnbf/format/src/lib.rs"),
+        ),
+        ("assets/branding/arnava-icon.png", None),
         (
             "docs/requirements/directive-02-original-source-policy.md",
             None,
         ),
     ] {
         assert_eq!(
-            renamed_path(old, &mut used).unwrap().as_deref(),
+            renamed_path(old, &mut used, Some(&set)).unwrap().as_deref(),
             new,
             "{old}"
         );
@@ -469,12 +634,10 @@ fn paths_are_renamed_by_the_same_rules() {
 
 #[test]
 fn mixed_case_is_an_error_with_its_place() {
-    let t = text("x/a.rs", b"\nfoo oRiGiN");
+    let t = text("x/a.md", b"line one\nan OrIgin\n");
     let err = verdicts(&t).unwrap_err();
-    assert!(
-        err.contains("x/a.rs:2:") && err.contains("mixed case"),
-        "{err}"
-    );
+    assert!(err.contains("x/a.md:2"), "{err}");
+    assert!(err.contains("mixed case"), "{err}");
 }
 
 #[test]
@@ -488,24 +651,6 @@ fn the_table_holds_together() {
             );
         }
     }
-    for special in table::SPECIAL {
-        assert!(
-            !occurrences(special.old.as_bytes()).is_empty(),
-            "{}",
-            special.old
-        );
-        assert!(
-            occurrences(special.new.as_bytes()).iter().all(|&i| {
-                special
-                    .new
-                    .as_bytes()
-                    .get(i + LETTERS.len())
-                    .is_some_and(|b| b.eq_ignore_ascii_case(&b's'))
-            }),
-            "{}",
-            special.new
-        );
-    }
     for fix in table::FIXES {
         assert_ne!(fix.old, fix.new, "{}", fix.why);
         assert!(
@@ -514,11 +659,31 @@ fn the_table_holds_together() {
             fix.why
         );
     }
-    assert!(table::NOTES.iter().all(|(_, note)| {
-        occurrences(note.as_bytes())
-            .iter()
-            .all(|&i| note.as_bytes().get(i + LETTERS.len()) == Some(&b'S'))
-    }));
+    // The notes carry no old name, so a noted record passes the gate.
+    for (_, note) in table::NOTES {
+        assert!(occurrences(note.as_bytes()).is_empty(), "{note}");
+        assert!(!note.contains(table::SHORT_FORM), "{note}");
+    }
+    // The new forms carry none of the old letters and no short form.
+    for new in [
+        table::NEW_FULL,
+        table::COMPONENT_PREFIX,
+        table::NEW_FILESYSTEM,
+        table::NEW_LOWER,
+        table::NEW_UPPER,
+        table::NEW_TITLE,
+    ] {
+        assert!(occurrences(new.as_bytes()).is_empty(), "{new}");
+        assert!(!new.contains(table::SHORT_FORM), "{new}");
+    }
+    assert_eq!(
+        table::NEW_LOWER.len(),
+        8,
+        "a mangled name's length grows by this"
+    );
+    for entry in table::BYTES {
+        assert!(!entry.forms.is_empty(), "{}", entry.what);
+    }
 }
 
 #[test]
@@ -542,78 +707,30 @@ fn matches_path_takes_one_star() {
     ));
 }
 
-/// The gate's negative controls (contract §4): each planted form, alone in a file, fails the
-/// gate with its named kind; KN0, with nothing planted, passes.
+/// The gate's negative controls: each planted form, alone in a file, fails the gate with its
+/// named kind or its reason; with nothing planted, nothing.
 #[test]
 fn each_planted_form_fails_the_gate_with_its_kind() {
-    assert!(
-        refused(
-            "docs/adr/ADR-0001.md",
-            "ORIGINS OS, origins-kernel:, original"
-        )
-        .is_empty(),
-        "KN0"
-    );
-    for (control, path, plant, kind) in [
-        (
-            "KN1",
-            "docs/adr/ADR-0001.md",
-            "the Origin OS loader",
-            Kind::FullName,
-        ),
-        ("KN2", "x/a.rs", "// Origin's comment", Kind::Possessive),
-        ("KN3", "docs/a.md", "# ORIGIN OS", Kind::FullName),
-        ("KN4", "x/a.rs", "\"origin-kernel: boot\"", Kind::LogPrefix),
-        ("KN5", "x/a.rs", "use origin_frame::x;", Kind::Identifier),
-        (
-            "KN6",
-            "sdk/interfaces/a.oidl",
-            "library origin.core;",
-            Kind::Interface,
-        ),
-        ("KN7", "x/a.rs", "liborigin_core", Kind::Identifier),
-        (
-            "KN8",
-            ".github/workflows/ci.yml",
-            "ORIGIN_KAT_SCALE: 1",
-            Kind::Variable,
-        ),
-        (
-            "KN9",
-            "x/a.rs",
-            "\"\\\\EFI\\\\ORIGIN\\\\KERNEL.ONBF\"",
-            Kind::BootPath,
-        ),
-        ("KN10", "docs/a.md", "OriginFS", Kind::Filesystem),
-        ("KN11", "x/a.rs", "16origin_boot_uefi", Kind::Mangled),
-        ("KN12", "x/a.rs", "let origin = 1;", Kind::Word),
-        (
-            "KN13",
-            "docs/a.md",
-            "the Origin Server",
-            Kind::EditionOrComponent,
-        ),
-        (
-            "KN14",
-            "docs/a.md",
-            "the Origin Shared Library",
-            Kind::FormatExpansion,
-        ),
-        (
-            "KN15",
-            "docs/a.md",
-            "vighnesha-os/origin-os#9",
-            Kind::OldRepositoryName,
-        ),
-        (
-            "KN16",
-            "x/a.rs",
-            "b\"Origin OS random root, 1\"",
-            Kind::Label,
-        ),
+    for (s, kind) in [
+        ("Origin OS", Kind::FullName),
+        ("ORIGINS", Kind::ShortName),
+        ("Arnava", Kind::ShortName),
+        ("Origin SDK", Kind::EditionOrComponent),
+        ("Origin's", Kind::Possessive),
+        ("OriginFS", Kind::Filesystem),
+        ("\\EFI\\ORIGIN\\", Kind::BootPath),
+        ("origin-boot:", Kind::LogPrefix),
+        ("ORIGIN_X", Kind::Variable),
+        ("origin.core", Kind::Interface),
+        ("origin_frame", Kind::Identifier),
+        ("arnava-x", Kind::Identifier),
+        ("16origin_boot_uefi", Kind::Mangled),
+        ("Origin System Executable", Kind::FormatExpansion),
     ] {
-        assert_eq!(refused(path, plant), vec![kind], "{control}: {plant}");
+        assert_eq!(refused("x/a.rs", s), vec![kind], "{s}");
     }
+    assert_eq!(left("x/a.md", "the scope of Origin").len(), 1);
+    assert!(refused("x/a.rs", "nothing planted, the origin of a call").is_empty());
 }
 
 #[test]
@@ -629,12 +746,12 @@ fn binary_bytes_are_found_and_kept_only_where_listed() {
         binary_findings("x/a.bin", seed, &mut used).unwrap().len(),
         1
     );
-    let corpus = b"\0korigin-test\0";
+    let corpus = b"\0korigin-test\0arnava\0";
     assert_eq!(
         binary_findings("tests/onbf-nversion/corpus/made/a.onbf", corpus, &mut used)
             .unwrap()
             .len(),
-        1
+        2
     );
 }
 
@@ -646,23 +763,22 @@ fn only_the_old_names_of_the_variables_xtask_reads_are_refused() {
             .collect::<Vec<_>>()
             .into_iter()
     };
-    let listed = ["ORIGINS_LOOM_DEEP", "ORIGINS_XTASK_LOCK_HELD"];
+    let listed = ["INTUENCE_LOOM_DEEP", "INTUENCE_XTASK_LOCK_HELD"];
     let read = |name: &str| listed.contains(&name);
-    let families = ["ORIGINS_LOOM_"];
-    // One old name refused, its new one named.
+    let families = ["INTUENCE_LOOM_"];
     let err = refuse_old_names(names(&["ORIGIN_LOOM_DEEP", "HOME"]), &read, &families).unwrap_err();
     assert!(
-        err.contains("ORIGIN_LOOM_DEEP is now ORIGINS_LOOM_DEEP"),
+        err.contains("ORIGIN_LOOM_DEEP is now INTUENCE_LOOM_DEEP"),
         "{err}"
     );
-    // A member of a family xtask reads whole, refused the same way.
-    let err = refuse_old_names(names(&["ORIGIN_LOOM_SPINS"]), &read, &families).unwrap_err();
+    // ORIGINS' prefix, which a tree renamed by TASKS item 215's rehearsal used, the same way.
+    let err = refuse_old_names(names(&["ORIGINS_LOOM_SPINS"]), &read, &families).unwrap_err();
     assert!(
-        err.contains("ORIGIN_LOOM_SPINS is now ORIGINS_LOOM_SPINS"),
+        err.contains("ORIGINS_LOOM_SPINS is now INTUENCE_LOOM_SPINS"),
         "{err}"
     );
     // An unrelated variable with the same first letters passes, as do the new names.
-    let others = names(&["ORIGIN_FOO", "ORIGINS_LOOM_DEEP", "ORIGINAL"]);
+    let others = names(&["ORIGIN_FOO", "INTUENCE_LOOM_DEEP", "ORIGINAL"]);
     assert!(refuse_old_names(others, &read, &families).is_ok());
 }
 
@@ -677,77 +793,152 @@ fn the_turn_locks_variable_is_not_refused_until_step_2() {
 
 #[test]
 fn the_guard_asks_each_module_that_reads_variables() {
-    // The boot settings keep their names private and answer for them; the guard holds none.
     assert!(reads_variable(crate::loom::DEEP));
     assert!(reads_variable(crate::loom::EXPERIMENT));
     assert!(!reads_variable("HOME"));
     assert!(!reads_variable(crate::loom::SEARCH_FAMILY));
 }
 
-/// What the judgement rule leaves for a person in `s`, at `path`.
-fn left(path: &str, s: &str) -> Vec<&'static str> {
-    judged(path, s)
-        .into_iter()
-        .filter_map(|v| match v {
-            Verdict::Judge(why) => Some(why),
-            _ => None,
-        })
-        .collect()
-}
-
-#[test]
-fn another_bodys_name_is_kept_and_a_doubtful_one_left_for_a_person() {
-    // The Developer Certificate of Origin is the Linux Foundation's, not the product's.
-    let dco = "certify the [Developer Certificate of Origin, version 1.1](https://developercertificate.org/)";
-    assert_eq!(
-        judged("CONTRIBUTING.md", dco),
-        vec![Verdict::Kept("another body's name (part 14)")]
-    );
-    assert_eq!(renamed("CONTRIBUTING.md", dco), dco);
-    // Not renamed, and refused by the gate, until a person decides.
-    for (s, why) in [
-        ("a Certificate of Origin for the goods", "after \"of\""),
-        ("the Certificate Origin field", "after \"Certificate\""),
-        ("the country of origin of a part", "after \"of\""),
-        ("the scope of Origin is wide", "after \"of\""),
-        ("an Acme Origin cloud", "after a capitalised word"),
-    ] {
-        assert_eq!(left("docs/a.md", s), vec![why], "{s}");
-        assert_eq!(renamed("docs/a.md", s), s, "{s}");
-    }
-    // A context a person judged the product's is renamed, and sentence starts pass.
-    for (old, new) in [
-        ("no mark of Origin's tests", "no mark of ORIGINS' tests"),
-        ("/// The Origin region kind", "/// The ORIGINS region kind"),
-        ("(d) Have Origin set it", "(d) Have ORIGINS set it"),
-        ("| Touches Origin |", "| Touches ORIGINS |"),
-        (
-            "It ran. Then Origin halted.",
-            "It ran. Then ORIGINS halted.",
-        ),
-    ] {
-        assert!(left("docs/a.md", old).is_empty(), "{old}");
-        assert_eq!(renamed("docs/a.md", old), new);
-    }
-}
-
 #[test]
 fn the_gate_refuses_what_is_left_for_a_person() {
     // A finding, not a pass: the dry run reports it, and the gate names it.
     let mut used = Used::default();
-    let change = change_text("docs/a.md", b"the scope of Origin", &mut used).unwrap();
+    let change = change_text("docs/a.md", b"the scope of Origin", &mut used, None).unwrap();
     assert!(change.new.is_none());
     assert_eq!(change.judged.len(), 1);
+}
+
+#[test]
+fn a_set_is_refused_unless_whole_and_brand_free() {
+    assert!(set().placeholder);
+    // An extension longer than the old ones is a set's choice (item 526 has nine letters).
+    assert!(formats::parse(&PLACEHOLDER.replace("\"qapp\"", "\"qsealedap\"")).is_ok());
+    let with = |from: &str, to: &str| {
+        assert_eq!(PLACEHOLDER.matches(from).count(), 1, "{from}");
+        formats::parse(&PLACEHOLDER.replace(from, to)).unwrap_err()
+    };
+    for (from, to, says) in [
+        ("acronym = \"QNBF\"", "acronym = \"QNB\"", "not 4 capitals"),
+        (
+            "magic.key = \"QNBFKEY1\"",
+            "magic.key = \"QNBFKEY\"",
+            "not 8 printable",
+        ),
+        (
+            "ext.lib = \"qlib\"",
+            "ext.lib = \"qexe\"",
+            "repeats the extension",
+        ),
+        ("ext.lib = \"qlib\"", "ext.lib = \"Q\"", "not 2 to 12"),
+        (
+            "expansion = \"Placeholder Binary Format\"",
+            "expansion = \"Intuence Binary Format\"",
+            "product name",
+        ),
+        (
+            "name.exe = \"Placeholder Executable\"",
+            "name.exe = \"Origin Executable\"",
+            "product name",
+        ),
+        ("ext.app = \"qapp\"", "ext.app = \"arnava\"", "product name"),
+        (
+            "status = \"placeholder\"",
+            "status = \"maybe\"",
+            "`placeholder` or `chosen`",
+        ),
+        (
+            "roles = \"qsys\"",
+            "roles = \"Qsys\"",
+            "not 3 to 16 lower-case",
+        ),
+        ("roles = \"qsys\"", "roles = \"origins\"", "product name"),
+        (
+            "ext.app = \"qapp\"",
+            "ext.app = \"qsealedappxyz\"",
+            "not 2 to 12",
+        ),
+        ("roles = \"qsys\"\n", "", "has no `roles`"),
+        (
+            "magic.test_key = \"QNBFTKEY\"",
+            "magic.test_key = \"QNBFTKEY\"\nmagic.test_key = \"QNBFTKE2\"",
+            "given twice",
+        ),
+        (
+            "magic.test_key = \"QNBFTKEY\"",
+            "magic.test_key = \"QNBFTKEY\"\nmagic.other = \"QNBFOTH1\"",
+            "no role uses",
+        ),
+        ("ext.sym = \"qsym\"\n", "", "has no `ext.sym`"),
+    ] {
+        let err = with(from, to);
+        assert!(err.contains(says), "{from} -> {to}: {err}");
+    }
+}
+
+#[test]
+fn the_command_refuses_to_run_without_a_set() {
+    let err = run(&["--dry-run"]).unwrap_err();
+    assert!(err.contains("no format set"), "{err}");
+    let err = run(&["--formats", "x", "--address", "vighnesha-os/intuence"]).unwrap_err();
+    assert!(err.contains("runs alone"), "{err}");
+}
+
+/// A scratch directory under the target, emptied first.
+fn scratch(name: &str) -> PathBuf {
+    let dir = crate::target_dir().join("xtask").join(name);
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+#[test]
+fn the_address_moves_alone() {
+    let dir = scratch("product-name-address");
+    let readme = "github.com/vighnesha-os/origins, vighnesha-os.github.io/origins/ and \
+                  vighnesha-os/origins-x; Origin OS stays for the main run";
+    std::fs::write(dir.join("README.md"), readme).unwrap();
+    std::fs::create_dir_all(dir.join("docs/engineering")).unwrap();
+    let sheet = "docs/engineering/OWNER_DECISIONS.md";
+    std::fs::write(dir.join(sheet), "vighnesha-os/origins").unwrap();
+    let root = dir.to_string_lossy().into_owned();
+    assert!(move_address(&dir, "someone-else/intuence", false).is_err());
+    assert!(move_address(&dir, "vighnesha-os/a b", false).is_err());
+    move_address(Path::new(&root), "vighnesha-os/intuence", true).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(dir.join("README.md")).unwrap(),
+        readme
+    );
+    move_address(Path::new(&root), "vighnesha-os/intuence", false).unwrap();
+    let after = std::fs::read_to_string(dir.join("README.md")).unwrap();
+    let sheet_after = std::fs::read_to_string(dir.join(sheet)).unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(
+        after,
+        "github.com/vighnesha-os/intuence, vighnesha-os.github.io/intuence/ and \
+         vighnesha-os/origins-x; Origin OS stays for the main run"
+    );
+    assert_eq!(
+        sheet_after, "vighnesha-os/origins",
+        "the sheet is kept whole"
+    );
+}
+
+#[test]
+fn the_gate_refuses_the_short_form_outside_its_rule() {
+    let dir = scratch("product-name-short-form");
+    std::fs::write(dir.join("README.md"), "the Intuence OS kernel\n").unwrap();
+    std::fs::write(dir.join("b.md"), "Intuence OSes are not a form\n").unwrap();
+    let err = gate(&["--root", &dir.to_string_lossy()]).unwrap_err();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(err.contains("README.md:1: \"Intuence OS\""), "{err}");
+    assert!(!err.contains("b.md:1"), "{err}");
 }
 
 #[test]
 fn a_plain_copy_is_read_with_its_hidden_directories_but_git() {
     // The end-to-end controls run the gate on `git archive`'s export, which is no checkout:
     // its CI workflows and cargo's settings must be read there as they are in git.
-    let dir = crate::target_dir()
-        .join("xtask")
-        .join("product-name-plain-copy");
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = scratch("product-name-plain-copy");
     for path in [
         "README.md",
         ".github/workflows/ci.yml",
@@ -772,41 +963,5 @@ fn a_plain_copy_is_read_with_its_hidden_directories_but_git() {
             ".github/workflows/ci.yml",
             "README.md"
         ]
-    );
-}
-
-#[test]
-fn the_reference_scripts_keep_only_their_labels_and_messages() {
-    // A printed header names the crate, as its committed file does after the rename.
-    let script = "security/crypto/tools/ed25519_reference.py";
-    assert_eq!(
-        renamed(
-            script,
-            "print(\"# vectors for origin-crypto. Generated by\")"
-        ),
-        "print(\"# vectors for origins-crypto. Generated by\")"
-    );
-    assert_eq!(
-        renamed(script, "msg = b\"Origin OS\"  # not Origin OS's name"),
-        "msg = b\"Origin OS\"  # not ORIGINS OS's name"
-    );
-    // The same forms in another file are renamed.
-    assert_eq!(
-        renamed("security/crypto/src/a.rs", "f\"origin-crypto/ed25519/{x}\""),
-        "f\"origins-crypto/ed25519/{x}\""
-    );
-}
-
-#[test]
-fn a_kept_fields_method_call_stays_and_the_library_is_still_renamed() {
-    // The field reads like an interface's name before a method; only its receiver tells.
-    let p = "framekernel/src/process.rs";
-    assert_eq!(
-        renamed(p, "self.origin.mapped_at(base) /// maps `origin.core`"),
-        "self.origin.mapped_at(base) /// maps `origins.core`"
-    );
-    assert_eq!(
-        renamed("framekernel/src/other.rs", "self.origin.mapped_at(base)"),
-        "self.origins.mapped_at(base)"
     );
 }

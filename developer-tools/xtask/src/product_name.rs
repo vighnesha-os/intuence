@@ -1,25 +1,37 @@
-//! The product is ORIGINS (TASKS item 215; owner items 423 and 424). `cargo xtask
-//! rename-origins` rewrites the old name, and `cargo xtask product-name-gate`, part of `check`,
-//! refuses it wherever the table does not keep it.
+//! The product is the Intuence Operating System (TASKS items 215 and 263; owner items 519 to 524).
+//! `cargo xtask rename-product --formats FILE` rewrites the old names, and `cargo xtask
+//! product-name-gate`, part of `check`, refuses them wherever the table does not keep them.
 //!
 //! One table (`product_name/table.rs`) serves both, so the gate refuses exactly what the command
-//! would rename:
-//! - **What is not the old name:** the six letters followed by `s` (the new name, or the English
-//!   plural), or by `al`, `ate` or `ati` (English words built on them).
-//! - **What is kept** (item 424 part 14, and the rulings on the contract): whole files, exact
-//!   forms around an occurrence, the bare English word in listed files, and regions: those marked
-//!   in a document, the decision sheet's question and answer cells, and the record of the rename.
-//! - **Everything else is renamed:** the six letters become `origins`, `ORIGINS` or, from title
-//!   case, `ORIGINS` (part 1); a few special forms (the possessive, the old repository name,
-//!   ORIGINSFS's magic) and the decimal length in front of a mangled name follow the table.
+//! would rename. The old names are anchored on two sets of six letters, `origin` and `arnava`, in
+//! any case:
+//! - **What is not the old name:** English words built on the first (`original`, `originate`,
+//!   `origination`), the bare English word in lower case, git's remote, and the six letters
+//!   inside a longer word in title case (`CallOrigin`).
+//! - **What is kept** (item 424 part 14, ruling 6 of TASKS item 263): whole files, exact forms
+//!   around an occurrence, the bare English word in listed files, and regions marked in a
+//!   document. Bytes of a fixed width that the new name does not fit are kept and listed.
+//! - **What is left for a person** (the reword list): the name where a sentence cannot take the
+//!   full name, by the strict reading of item 522 (ruling 1): after "of" or "a", before a name
+//!   that is not one of the six components, in a hyphenated compound, and in capitals among
+//!   capitals. The tool never guesses.
+//! - **Everything else is renamed:** the product to "Intuence Operating System", its six
+//!   components to "Intuence Desktop" and the like, OriginFS to IntuenceFS, identifiers to
+//!   `intuence`, `Intuence` or `INTUENCE` (ruling 3), and the decimal length in front of a
+//!   mangled name with them.
+//!
+//! The formats' names are a parameter ([`formats`], owner item 523): the command refuses to run
+//! without a set, and renames the container's acronym, its extensions, its magics and its names
+//! for people by the set it is given. The repository's address is another (`--address`, item 524),
+//! for a pull request of its own: it changes the address and nothing else.
 //!
 //! The command changes text files and paths, rebuilds the initramfs in place, applies the
-//! table's hand fixes, and adds part 14's dated note to the kept documents. It never touches
-//! `CLAUDE.md`, which changes in a records pull request of its own (item 106), and it starts no
-//! first-party program: what must be regenerated afterwards (the interface code, its locks, the
-//! two reference tools' outputs, the N-version corpus) it prints, as commands to run in the
-//! renamed tree. It refuses a tree with uncommitted changes, and works out every change before
-//! it writes any.
+//! table's hand fixes, adds part 14's dated note to the kept documents, and lists the bytes that
+//! carry the name with the vectors that must be made again (ruling 5); it makes none of them. It
+//! never touches `CLAUDE.md`, which changes in a records pull request of its own (item 106), and
+//! it starts no first-party program: what must be regenerated afterwards it prints, as commands
+//! to run in the renamed tree. It refuses a tree with uncommitted changes, and works out every
+//! change before it writes any.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -30,17 +42,21 @@ use std::path::{Path, PathBuf};
 use crate::documents::{git, tracked_paths, tree_paths};
 use crate::{Result, read_file, repo_root};
 
+pub(crate) mod formats;
 mod table;
 #[cfg(test)]
 mod tests;
 
+use formats::{FormatSet, OLD_ACRONYM};
 use table::{End, Keep, Scope};
 
-/// The six letters, in lower case.
+/// The first old name's six letters, in lower case.
 const LETTERS: &[u8; 6] = table::LOWER;
+/// The second's (the name the public pages used from 2026-12-02, owner item 449).
+const ARNAVA: &[u8; 6] = table::ARNAVA;
 
-/// What the bytes after the six letters may start with for the occurrence to be an English word
-/// built on them ("original", "originate", "origination"), which is not the old name.
+/// What the bytes after `origin` may start with for the occurrence to be an English word built
+/// on them ("original", "originate", "origination"), which is not the old name.
 const ENGLISH_ENDINGS: [&[u8]; 3] = [b"al", b"ate", b"ati"];
 
 /// The markers of a region a document keeps word for word (ruling Q6): only verbatim material
@@ -56,14 +72,13 @@ const DIRECTIVE: &str = "CLAUDE.md";
 /// What one occurrence of the six letters is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Verdict {
-    /// Not the old name: the new name, the English plural, or an English word built on it.
+    /// Not the old name: an English word, git's remote, or the letters inside a longer word.
     NotTheName,
     /// Kept, by the table's entry or the region of this name.
     Kept(&'static str),
-    /// Left for a person: the six letters after "of", "Certificate" or a capitalised word that
-    /// may make them part of another body's name (the coordinating session's rule of
-    /// 2026-11-30, after "Developer Certificate of Origin"). Not renamed; the gate refuses it
-    /// until a person renames it by hand or the table keeps it or judges its context ours.
+    /// Left for a person: where the sentence cannot take the full name, or the six letters may be
+    /// part of another body's name (after "of", "Certificate" or a capitalised word). Not
+    /// renamed; the gate refuses it until a person rewords it or the table keeps it.
     Judge(&'static str),
     /// Renamed: `range` of the bytes becomes `new`.
     Renamed {
@@ -76,62 +91,49 @@ enum Verdict {
 /// What a renamed occurrence was, for the report. The rename does not depend on it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Kind {
-    /// The product in full: the name followed by "OS".
     FullName,
-    /// An edition or a component: Desktop, Server, SDK, UI, Setup, Compositor, …
-    EditionOrComponent,
-    /// A format's expansion: "… Native Binary Format" and the like (part 6).
-    FormatExpansion,
-    /// The possessive (part 3).
-    Possessive,
-    /// The short name in prose, or capitalised in code.
     ShortName,
-    /// The filesystem's name (part 7), its magic included.
+    EditionOrComponent,
+    FormatExpansion,
+    Possessive,
     Filesystem,
-    /// The kernel's and the bench's path on the boot volume.
     BootPath,
-    /// A boot log prefix, and every matcher of one.
     LogPrefix,
-    /// Part 13's labels.
     Label,
-    /// A variable's, a constant's or a C macro's name in capitals.
     Variable,
-    /// An interface's name (`….core`), an SDK module (`…::install`) or the C header directory.
     Interface,
-    /// A crate's name or path, a generated module, a C function, a compiler flag, an assembly
-    /// label, a tool's name: the six letters inside an identifier or a dashed name.
     Identifier,
-    /// A mangled name, its decimal length raised by one.
     Mangled,
-    /// The bare word in lower case: the product in sample text, payloads and identifiers.
-    Word,
-    /// The name in capitals in data: a serial, a disk pattern, a test fill, a volume label.
-    Capitals,
-    /// The repository's old name (ruling Q11).
-    OldRepositoryName,
+    FormatAcronym,
+    FormatExtension,
+    FormatMagic,
+    SigningContext,
+    SigningRole,
 }
 
 impl Kind {
     pub(crate) fn name(self) -> &'static str {
         match self {
-            Self::FullName => "the full name (part 5)",
-            Self::EditionOrComponent => "editions and components (part 2)",
-            Self::FormatExpansion => "format expansions (part 6)",
-            Self::Possessive => "the possessive (part 3)",
-            Self::ShortName => "the short name (parts 1, 5)",
-            Self::Filesystem => "ORIGINSFS (part 7)",
-            Self::BootPath => "the boot path (part 8)",
-            Self::LogPrefix => "boot log prefixes and their matchers (parts 8, 9)",
-            Self::Label => "part 13's labels",
-            Self::Variable => "variables, constants and macros (part 9)",
-            Self::Interface => "interface names and SDK modules (part 9)",
-            Self::Identifier => {
-                "crates, paths, generated and C names, flags, labels, tools (part 9)"
+            Self::FullName => "the old full name, now the full name (ruling 1)",
+            Self::ShortName => "the old short name, now the full name (ruling 1)",
+            Self::EditionOrComponent => "the six components' prefix (ruling 1)",
+            Self::FormatExpansion => "a format's name for people, from the set (item 523)",
+            Self::Possessive => "the full name's possessive (ruling 1)",
+            Self::Filesystem => "IntuenceFS (ruling 2)",
+            Self::BootPath => "the boot path (ruling 5)",
+            Self::LogPrefix => "boot log prefixes and their matchers (ruling 5)",
+            Self::Label => "labels that bytes are derived from (ruling 5)",
+            Self::Variable => "variables, constants and macros (ruling 3)",
+            Self::Interface => "interface names and SDK modules (ruling 3)",
+            Self::Identifier => "crates, paths, generated and C names, flags, tools (ruling 3)",
+            Self::Mangled => "mangled names, their lengths with them (ruling 3)",
+            Self::FormatAcronym => "the container's acronym, from the set (item 523)",
+            Self::FormatExtension => "the formats' extensions, from the set (item 523)",
+            Self::FormatMagic => "the formats' 8-byte magics, from the set (item 523)",
+            Self::SigningContext => "the signing contexts, `<acronym>/1/` (item 527 (1))",
+            Self::SigningRole => {
+                "the signing roles named for the product, by the set's word (item 527 (1))"
             }
-            Self::Mangled => "mangled names (part 9)",
-            Self::Word => "the bare word in data and code (parts 5, 9)",
-            Self::Capitals => "the name in capitals in data (part 8)",
-            Self::OldRepositoryName => "the repository's old name (part 14, ruling Q11)",
         }
     }
 }
@@ -142,14 +144,18 @@ struct Text<'a> {
     path: &'a str,
     bytes: &'a [u8],
     regions: Vec<(Range<usize>, &'static str)>,
+    /// The formats' names, for a format's name for people; the gate, which writes nothing,
+    /// has none.
+    set: Option<&'a FormatSet>,
 }
 
-/// Where the six letters occur in `bytes`, in any case.
+/// Where either name's six letters occur in `bytes`, in any case.
 fn occurrences(bytes: &[u8]) -> Vec<usize> {
     let mut at = Vec::new();
     let mut i = 0;
     while i + LETTERS.len() <= bytes.len() {
-        if bytes[i..i + LETTERS.len()].eq_ignore_ascii_case(LETTERS) {
+        let six = &bytes[i..i + LETTERS.len()];
+        if six.eq_ignore_ascii_case(LETTERS) || six.eq_ignore_ascii_case(ARNAVA) {
             at.push(i);
             i += LETTERS.len();
         } else {
@@ -213,7 +219,6 @@ fn form_at(bytes: &[u8], i: usize, form: &[u8], end: End) -> bool {
     match end {
         End::Any => true,
         End::NotWord => !next.is_some_and(word_byte),
-        End::NotName => !next.is_some_and(|b| word_byte(b) || b == b'-' || b == b':'),
     }
 }
 
@@ -221,9 +226,14 @@ fn form_at(bytes: &[u8], i: usize, form: &[u8], end: End) -> bool {
 /// not the first part of a dotted name (`word.core`), though `word.0` is the bare word, and not
 /// opening a string (`"word …"` is sample text, the product's).
 fn bare_word(bytes: &[u8], i: usize) -> bool {
+    bare_word_to(bytes, i, i + LETTERS.len())
+}
+
+/// [`bare_word`] for the word from `i` to `end`.
+fn bare_word_to(bytes: &[u8], i: usize, end: usize) -> bool {
     let before = i.checked_sub(1).map(|j| bytes[j]);
-    let after = bytes.get(i + LETTERS.len()).copied();
-    let next = bytes.get(i + LETTERS.len() + 1).copied();
+    let after = bytes.get(end).copied();
+    let next = bytes.get(end + 1).copied();
     !before.is_some_and(|b| word_byte(b) || b == b'-' || b == b'/' || b == b'"')
         && !after.is_some_and(|b| word_byte(b) || b == b'-' || b == b'/')
         && !(after == Some(b'.') && next.is_some_and(|b| b.is_ascii_alphabetic()))
@@ -301,11 +311,11 @@ fn regions(path: &str, bytes: &[u8]) -> Result<Vec<(Range<usize>, &'static str)>
     Ok(out)
 }
 
-/// The verdict on the occurrence at `i`.
+/// What the occurrence at `i` is.
 fn classify(t: &Text, i: usize) -> Result<Verdict> {
+    let six = &t.bytes[i..i + LETTERS.len()];
     let after = &t.bytes[i + LETTERS.len()..];
-    if after.first().is_some_and(|b| b.eq_ignore_ascii_case(&b's'))
-        || ENGLISH_ENDINGS.iter().any(|e| starts_with_ci(after, e))
+    if six.eq_ignore_ascii_case(LETTERS) && ENGLISH_ENDINGS.iter().any(|e| starts_with_ci(after, e))
     {
         return Ok(Verdict::NotTheName);
     }
@@ -315,46 +325,375 @@ fn classify(t: &Text, i: usize) -> Result<Verdict> {
     if let Some(keep) = table::KEPT.iter().find(|k| k.keeps(t, i)) {
         return Ok(Verdict::Kept(keep.name));
     }
-    rename(t.path, t.bytes, i)
+    rename(t, i)
 }
 
-/// How the occurrence at `i` is renamed.
-fn rename(path: &str, bytes: &[u8], i: usize) -> Result<Verdict> {
+/// The case six letters are written in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Case {
+    Lower,
+    Upper,
+    Title,
+}
+
+/// The case of `six`, or `None` for mixed case.
+fn case_of(six: &[u8]) -> Option<Case> {
+    if six.iter().all(u8::is_ascii_lowercase) {
+        Some(Case::Lower)
+    } else if six.iter().all(u8::is_ascii_uppercase) {
+        Some(Case::Upper)
+    } else if six[0].is_ascii_uppercase() && six[1..].iter().all(u8::is_ascii_lowercase) {
+        Some(Case::Title)
+    } else {
+        None
+    }
+}
+
+/// The new name as an identifier in `case` (ruling 3).
+fn identifier(case: Case) -> &'static str {
+    match case {
+        Case::Lower => table::NEW_LOWER,
+        Case::Upper => table::NEW_UPPER,
+        Case::Title => table::NEW_TITLE,
+    }
+}
+
+/// Where the old name at `i` ends: after its six letters and, for `origin`, after the `s` that
+/// made it ORIGINS, in the same case. `None` for an `s` in another case (`Origins`).
+fn name_end(bytes: &[u8], i: usize) -> Option<usize> {
     let six = &bytes[i..i + LETTERS.len()];
-    let upper = six == table::UPPER;
-    if six != LETTERS && !upper && six != table::TITLE {
+    let end = i + LETTERS.len();
+    let Some(&s) = bytes.get(end).filter(|b| b.eq_ignore_ascii_case(&b's')) else {
+        return Some(end);
+    };
+    if !six.eq_ignore_ascii_case(LETTERS) {
+        return Some(end);
+    }
+    match (case_of(six), s) {
+        (Some(Case::Upper), b'S') | (Some(Case::Lower), b's') => Some(end + 1),
+        _ => None,
+    }
+}
+
+/// A rename of `range` to `new`.
+fn renamed(kind: Kind, range: Range<usize>, new: &str) -> Verdict {
+    Verdict::Renamed {
+        kind,
+        range,
+        new: new.to_string(),
+    }
+}
+
+/// How the occurrence at `i` is renamed, or why it is not.
+fn rename(t: &Text, i: usize) -> Result<Verdict> {
+    let bytes = t.bytes;
+    let six = &bytes[i..i + LETTERS.len()];
+    let Some(case) = case_of(six) else {
         let line = 1 + bytes[..i].iter().filter(|&&b| b == b'\n').count();
         return Err(format!(
-            "{path}:{line}: the six letters in mixed case ({}): neither a rule nor the table says what they become",
+            "{}:{line}: the six letters in mixed case ({}): neither a rule nor the table says what they become",
+            t.path,
             String::from_utf8_lossy(six)
         ));
+    };
+    let Some(end) = name_end(bytes, i) else {
+        return Ok(Verdict::Judge(
+            "\"Origins\" in title case: the English word or the old name",
+        ));
+    };
+    if case != Case::Upper
+        && let Some(verdict) = mangled(bytes, i, case)
+    {
+        return Ok(verdict);
     }
+    let before = i.checked_sub(1).map(|j| bytes[j]);
+    let next = bytes.get(end).copied();
+    let rest = &bytes[end..];
+    match case {
+        Case::Lower => return Ok(signing(t, i).unwrap_or_else(|| lower(bytes, i, end))),
+        Case::Upper if rest.starts_with(b"FS") => {
+            return Ok(Verdict::Judge(
+                "the filesystem's 8-byte magic: IntuenceFS does not fit (listed with the bytes)",
+            ));
+        }
+        Case::Title if rest.starts_with(b"FS") || rest.starts_with(b"Fs") => {
+            return Ok(renamed(Kind::Filesystem, i..end + 2, table::NEW_FILESYSTEM));
+        }
+        Case::Upper if next.is_some_and(word_byte) || before.is_some_and(word_byte) => {
+            let kind = if next == Some(b'_') || before == Some(b'_') {
+                Kind::Variable
+            } else {
+                Kind::Identifier
+            };
+            return Ok(renamed(kind, i..end, table::NEW_UPPER));
+        }
+        Case::Upper
+            if matches!(before, Some(b'\\' | b'/')) || matches!(next, Some(b'\\' | b'/')) =>
+        {
+            return Ok(renamed(Kind::BootPath, i..end, table::NEW_UPPER));
+        }
+        Case::Title if before.is_some_and(|b| b.is_ascii_lowercase() || b.is_ascii_digit()) => {
+            // Inside a longer word: `CallOrigin`, the system-call origin.
+            return Ok(Verdict::NotTheName);
+        }
+        Case::Title
+            if next.is_some_and(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
+                || before == Some(b'_') =>
+        {
+            return Ok(renamed(Kind::Identifier, i..end, table::NEW_TITLE));
+        }
+        Case::Title if next.is_some_and(|b| b.is_ascii_lowercase()) => {
+            return Ok(Verdict::Judge("the name joined to a word"));
+        }
+        _ => {}
+    }
+    prose(t, i, end, case)
+}
+
+/// The lower-case occurrence from `i` to `end`: `origin` standing alone is the English word, and
+/// so is git's remote; anything else is an identifier.
+fn lower(bytes: &[u8], i: usize, end: usize) -> Verdict {
+    let origin = bytes[i..i + LETTERS.len()] == *LETTERS;
+    if origin && (bare_word_to(bytes, i, end) || git_remote(bytes, i, end)) {
+        return Verdict::NotTheName;
+    }
+    // `origin-os`, the old name with "OS" in an identifier (a hostname, a key), loses its
+    // "-os": the new name takes no short form (owner item 522).
+    let end =
+        if bytes[end..].starts_with(b"-os") && !bytes.get(end + 3).is_some_and(|&b| word_byte(b)) {
+            end + 3
+        } else {
+            end
+        };
+    renamed(lower_kind(bytes, i, end), i..end, table::NEW_LOWER)
+}
+
+/// The signing context or role at `i`, by item 527 (1): `origin/onbf/1/` becomes the set's
+/// `<acronym>/1/`, with the role after it if it is one of the product's, and a role standing
+/// alone (`the role origin-kernel`, `TEST-ONLY-origin-kernel.ed25519`) takes the set's word.
+/// Without a set (the gate), each is still the old name.
+fn signing(t: &Text, i: usize) -> Option<Verdict> {
+    let bytes = t.bytes;
+    let word = t.set.map_or(table::NEW_LOWER, |s| s.roles.as_str());
+    let role_at = |j: usize| -> Option<(usize, String)> {
+        let rest = bytes[j..].strip_prefix(&LETTERS[..])?.strip_prefix(b"-")?;
+        let role = table::SIGNING_ROLES
+            .iter()
+            .find(|r| rest.starts_with(r.as_bytes()))?;
+        let end = j + LETTERS.len() + 1 + role.len();
+        let next = bytes.get(end).copied();
+        (!next.is_some_and(|b| word_byte(b) || b == b'-' || b == b':'))
+            .then(|| (end, format!("{word}-{role}")))
+    };
+    if bytes[i..].starts_with(table::OLD_CONTEXT.as_bytes()) {
+        let acronym = t
+            .set
+            .map_or_else(|| OLD_ACRONYM.to_string(), |s| s.acronym.clone());
+        let at = i + table::OLD_CONTEXT.len();
+        let (end, role) = role_at(at).unwrap_or((at, String::new()));
+        let new = format!("{}/1/{role}", acronym.to_ascii_lowercase());
+        return Some(renamed(Kind::SigningContext, i..end, &new));
+    }
+    let before = i.checked_sub(1).map(|j| bytes[j]);
+    if before.is_some_and(|b| b.is_ascii_alphanumeric() || b == b'_') {
+        return None;
+    }
+    role_at(i).map(|(end, new)| renamed(Kind::SigningRole, i..end, &new))
+}
+
+/// Whether the occurrence at `i` is git's remote: `origin/main`, `refs/remotes/origin/…`, though
+/// not ONBF's signature context `origin/onbf/…`, which is the product's.
+fn git_remote(bytes: &[u8], i: usize, end: usize) -> bool {
+    if end != i + LETTERS.len() || bytes.get(end) != Some(&b'/') {
+        return false;
+    }
+    let rest = &bytes[end + 1..];
+    if starts_with_ci(rest, b"onbf/") || !rest.first().is_some_and(u8::is_ascii_alphanumeric) {
+        return false;
+    }
+    match i.checked_sub(1).map(|j| bytes[j]) {
+        None => true,
+        Some(b'/') => bytes[..i].ends_with(b"remotes/"),
+        Some(b) => !(word_byte(b) || b == b'-' || b == b'.'),
+    }
+}
+
+/// What a lower-case identifier is, for the report.
+fn lower_kind(bytes: &[u8], i: usize, end: usize) -> Kind {
+    let after = &bytes[end..];
+    if after.starts_with(b"-kernel:") || after.starts_with(b"-boot:") {
+        return Kind::LogPrefix;
+    }
+    if after.starts_with(b".oidl.interface") {
+        return Kind::Label;
+    }
+    let tail: Vec<u8> = bytes[..i]
+        .iter()
+        .rev()
+        .take(6)
+        .rev()
+        .map(u8::to_ascii_lowercase)
+        .collect();
+    if tail.ends_with(b"efi\\") || tail.ends_with(b"efi/") {
+        return Kind::BootPath;
+    }
+    let next = after.first().copied();
+    if (matches!(next, Some(b'.' | b'/')) && after.get(1).is_some_and(u8::is_ascii_lowercase))
+        || after.starts_with(b"::")
+    {
+        return Kind::Interface;
+    }
+    Kind::Identifier
+}
+
+/// The occurrence at `i` as the start of a mangled name (`16origin_boot_uefi`, Rust's v0 and
+/// legacy schemes alike): the decimal length in front of it grows with every old name the
+/// identifier holds.
+fn mangled(bytes: &[u8], i: usize, case: Case) -> Option<Verdict> {
+    let mut start = i;
+    while start > 0 && bytes[start - 1].is_ascii_digit() {
+        start -= 1;
+    }
+    if start == i {
+        return None;
+    }
+    let length: usize = std::str::from_utf8(&bytes[start..i]).ok()?.parse().ok()?;
+    if length <= LETTERS.len()
+        || i + length > bytes.len()
+        || !bytes[i..i + length].iter().copied().all(word_byte)
+    {
+        return None;
+    }
+    let span = &bytes[i..i + length];
+    let grown: usize = occurrences(span)
+        .into_iter()
+        .map(|at| {
+            let end = name_end(span, at).unwrap_or(at + LETTERS.len());
+            table::NEW_LOWER.len() - (end - at)
+        })
+        .sum();
+    let end = name_end(bytes, i)?;
+    Some(renamed(
+        Kind::Mangled,
+        start..end,
+        &format!("{}{}", length + grown, identifier(case)),
+    ))
+}
+
+/// The name in running text (title case, or capitals standing alone), by the strict reading of
+/// item 522 (ruling 1): the full name, the six components' prefix, the full name's possessive,
+/// or a format's name for people from the set; anywhere else, a person rewords the sentence.
+fn prose(t: &Text, i: usize, mut end: usize, case: Case) -> Result<Verdict> {
+    let bytes = t.bytes;
     if let Some(why) = needs_judgement(bytes, i) {
         return Ok(Verdict::Judge(why));
     }
-    if let Some((start, length)) = mangled_length(bytes, i) {
-        return Ok(Verdict::Renamed {
-            kind: Kind::Mangled,
-            range: start..i + LETTERS.len(),
-            new: format!("{}origins", length + 1),
-        });
+    let os =
+        bytes[end..].starts_with(b" OS") && !bytes.get(end + 3).copied().is_some_and(word_byte);
+    if os {
+        end += 3;
     }
-    for special in table::SPECIAL {
-        if form_at(bytes, i, special.old.as_bytes(), special.end) {
-            let offset = occurrences(special.old.as_bytes())[0];
-            return Ok(Verdict::Renamed {
-                kind: special.kind,
-                range: i - offset..i - offset + special.old.len(),
-                new: special.new.to_string(),
-            });
+    let rest = &bytes[end..];
+    let letter = |k: usize| rest.get(k).is_some_and(u8::is_ascii_alphabetic);
+    for mark in ["'s", "\u{2019}s"] {
+        if rest.starts_with(mark.as_bytes()) && !letter(mark.len()) {
+            let new = format!("{}{mark}", table::NEW_FULL);
+            return Ok(renamed(Kind::Possessive, i..end + mark.len(), &new));
         }
     }
-    let new = if six == LETTERS { "origins" } else { "ORIGINS" };
-    Ok(Verdict::Renamed {
-        kind: kind_of(bytes, i),
-        range: i..i + LETTERS.len(),
-        new: new.to_string(),
-    })
+    let quoted = bytes[..i].ends_with(b"'") || bytes[..i].ends_with("\u{2018}".as_bytes());
+    if bytes[end - 1] == b'S' && !quoted {
+        for (mark, s) in [("'", "'s"), ("\u{2019}", "\u{2019}s")] {
+            if rest.starts_with(mark.as_bytes())
+                && rest.get(mark.len()).is_some_and(u8::is_ascii_whitespace)
+            {
+                let new = format!("{}{s}", table::NEW_FULL);
+                return Ok(renamed(Kind::Possessive, i..end + mark.len(), &new));
+            }
+        }
+    }
+    if rest.first() == Some(&b'-') && letter(1) {
+        return Ok(Verdict::Judge("a hyphenated compound"));
+    }
+    let article = article_before(bytes, i);
+    if rest.first() == Some(&b' ') {
+        let after = &rest[1..];
+        let word = &after[..after
+            .iter()
+            .take_while(|b| b.is_ascii_alphanumeric())
+            .count()];
+        if table::COMPONENTS.iter().any(|c| c.as_bytes() == word) {
+            if article == Some("a") {
+                return Ok(Verdict::Judge("after \"a\": the new name takes \"an\""));
+            }
+            return Ok(renamed(
+                Kind::EditionOrComponent,
+                i..end,
+                table::COMPONENT_PREFIX,
+            ));
+        }
+        for role in formats::ROLES {
+            let Some(name) = role.old_name else { continue };
+            if !after.starts_with(name.as_bytes()) {
+                continue;
+            }
+            let tail = &after[name.len()..];
+            let plural =
+                tail.first() == Some(&b's') && !tail.get(1).is_some_and(u8::is_ascii_alphabetic);
+            if plural || !tail.first().is_some_and(u8::is_ascii_alphabetic) {
+                if article.is_some() {
+                    return Ok(Verdict::Judge(
+                        "an article before a format's name: the set's name decides it",
+                    ));
+                }
+                let new = t
+                    .set
+                    .map_or("<the format set's name>", |set| set.people_name(role.key));
+                return Ok(renamed(Kind::FormatExpansion, i..end + 1 + name.len(), new));
+            }
+        }
+        if word.eq_ignore_ascii_case(b"system") {
+            return Ok(Verdict::Judge(
+                "before \"system\": the full name would say it twice",
+            ));
+        }
+        if word.first().is_some_and(u8::is_ascii_uppercase) {
+            let capitals = case == Case::Upper
+                && word.len() > 1
+                && word.iter().all(|b| !b.is_ascii_lowercase());
+            return Ok(Verdict::Judge(if capitals {
+                "in capitals among capitals: fixed-width bytes or a heading"
+            } else {
+                "before a name that is not one of the six components"
+            }));
+        }
+    }
+    if article == Some("a") {
+        return Ok(Verdict::Judge("after \"a\": the new name takes \"an\""));
+    }
+    let kind = if rest.starts_with(b" random root") || rest.starts_with(b" random processor") {
+        Kind::Label
+    } else if os {
+        Kind::FullName
+    } else {
+        Kind::ShortName
+    };
+    Ok(renamed(kind, i..end, table::NEW_FULL))
+}
+
+/// The indefinite article before `i`, if one stands there: the new name takes "an", and a
+/// format's name for people takes whichever its set's first sound does.
+fn article_before(bytes: &[u8], i: usize) -> Option<&'static str> {
+    let before = &bytes[..i];
+    let alone =
+        |n: usize| before.len() == n || !before[before.len() - n - 1].is_ascii_alphanumeric();
+    if (before.ends_with(b"a ") || before.ends_with(b"A ")) && alone(2) {
+        Some("a")
+    } else if (before.ends_with(b"an ") || before.ends_with(b"An ")) && alone(3) {
+        Some("an")
+    } else {
+        None
+    }
 }
 
 /// Why the occurrence at `i` is left for a person, if it is: after "of" (in capitals, in title
@@ -362,8 +701,8 @@ fn rename(path: &str, bytes: &[u8], i: usize) -> Result<Verdict> {
 /// that opens no sentence, heading, cell or list item and is not one of ours. A context the table
 /// has judged the product's ([`table::JUDGED_OURS`]) is renamed as usual.
 fn needs_judgement(bytes: &[u8], i: usize) -> Option<&'static str> {
-    let six = &bytes[i..i + LETTERS.len()];
-    let (title, upper) = (six == table::TITLE, six == table::UPPER);
+    let case = case_of(&bytes[i..i + LETTERS.len()]);
+    let (title, upper) = (case == Some(Case::Title), case == Some(Case::Upper));
     if i == 0 || bytes[i - 1] != b' ' {
         return None;
     }
@@ -401,81 +740,6 @@ fn opens_sentence(bytes: &[u8], start: usize) -> bool {
     }
 }
 
-/// The decimal length in front of the occurrence at `i`, and where it starts, when it counts an
-/// identifier that starts there: a mangled name's (`16…_boot_uefi`, Rust's v0 and legacy
-/// schemes alike).
-fn mangled_length(bytes: &[u8], i: usize) -> Option<(usize, usize)> {
-    let mut start = i;
-    while start > 0 && bytes[start - 1].is_ascii_digit() {
-        start -= 1;
-    }
-    if start == i || bytes[i] != b'o' {
-        return None;
-    }
-    let length: usize = std::str::from_utf8(&bytes[start..i]).ok()?.parse().ok()?;
-    (length > LETTERS.len()
-        && i + length <= bytes.len()
-        && bytes[i..i + length].iter().copied().all(word_byte))
-    .then_some((start, length))
-}
-
-/// What the occurrence at `i` is, for the report.
-fn kind_of(bytes: &[u8], i: usize) -> Kind {
-    let six = &bytes[i..i + LETTERS.len()];
-    let after = &bytes[i + LETTERS.len()..];
-    let before = &bytes[..i];
-    let ends = |words: &[&str]| words.iter().any(|w| starts_with_ci(after, w.as_bytes()));
-    if ends(&["-kernel:", "-boot:"]) {
-        return Kind::LogPrefix;
-    }
-    let tail: Vec<u8> = before.iter().rev().take(6).rev().copied().collect();
-    let tail = String::from_utf8_lossy(&tail).to_ascii_lowercase();
-    if tail.ends_with("efi\\") || tail.ends_with("efi\\\\") || tail.ends_with("efi/") {
-        return Kind::BootPath;
-    }
-    if starts_with_ci(after, b"fs") {
-        return Kind::Filesystem;
-    }
-    if ends(&[" OS random root", " OS random processor", ".oidl.interface"]) {
-        return Kind::Label;
-    }
-    if six == table::TITLE {
-        if ends(table::FORMAT_EXPANSIONS) {
-            return Kind::FormatExpansion;
-        }
-        if ends(table::COMPONENTS) {
-            return Kind::EditionOrComponent;
-        }
-        if ends(&[" OS"]) {
-            return Kind::FullName;
-        }
-        return Kind::ShortName;
-    }
-    if six == table::UPPER {
-        if ends(&[" OS"]) {
-            return Kind::FullName;
-        }
-        return if after.first() == Some(&b'_') {
-            Kind::Variable
-        } else {
-            Kind::Capitals
-        };
-    }
-    let next = after.first().copied();
-    if (next == Some(b'.') && after.get(1).is_some_and(u8::is_ascii_lowercase))
-        || after.starts_with(b"::")
-        || (next == Some(b'/') && after.get(1).is_some_and(u8::is_ascii_lowercase))
-    {
-        return Kind::Interface;
-    }
-    if next.is_some_and(|b| word_byte(b) || b == b'-')
-        || before.last().copied().is_some_and(word_byte)
-    {
-        return Kind::Identifier;
-    }
-    Kind::Word
-}
-
 /// The occurrences a file renames, as (line, kind, the line's old text).
 type Lines = Vec<(usize, Kind, String)>;
 
@@ -492,14 +756,26 @@ struct FileChange {
     judged: Vec<(usize, &'static str, String)>,
     noted: bool,
     regions: Vec<(usize, usize)>,
+    /// What the formats' rename leaves, as (line, the old form, the line's text).
+    left: Vec<(usize, &'static str, String)>,
 }
 
 /// The verdicts on every occurrence in `t`, in order.
 fn verdicts(t: &Text) -> Result<Vec<(usize, Verdict)>> {
-    occurrences(t.bytes)
-        .into_iter()
-        .map(|i| classify(t, i).map(|v| (i, v)))
-        .collect()
+    let mut out = Vec::new();
+    let mut covered = 0;
+    for i in occurrences(t.bytes) {
+        // Inside a rename that already wrote it: a signing context's role.
+        if i < covered {
+            continue;
+        }
+        let verdict = classify(t, i)?;
+        if let Verdict::Renamed { range, .. } = &verdict {
+            covered = range.end;
+        }
+        out.push((i, verdict));
+    }
+    Ok(out)
 }
 
 /// Where each line of `bytes` starts.
@@ -528,12 +804,27 @@ fn line_of(bytes: &[u8], starts: &[usize], i: usize) -> (usize, String) {
     )
 }
 
+/// The table's entry that keeps the file at `path` whole, if one does: the formats' rename
+/// leaves such a file as it is too.
+fn kept_whole(path: &str) -> Option<&'static str> {
+    table::KEPT
+        .iter()
+        .find(|k| matches!(k.scope, Scope::Files(files) if files.iter().any(|f| matches_path(f, path))))
+        .map(|k| k.name)
+}
+
 /// What renaming `bytes` (the text file at `path`) gives, with the hand fixes and the note.
-fn change_text(path: &str, bytes: &[u8], used: &mut Used) -> Result<FileChange> {
+fn change_text(
+    path: &str,
+    bytes: &[u8],
+    used: &mut Used,
+    set: Option<&FormatSet>,
+) -> Result<FileChange> {
     let t = Text {
         path,
         bytes,
         regions: regions(path, bytes)?,
+        set,
     };
     let mut change = FileChange {
         regions: t
@@ -550,8 +841,7 @@ fn change_text(path: &str, bytes: &[u8], used: &mut Used) -> Result<FileChange> 
         ..FileChange::default()
     };
     let starts = line_starts(bytes);
-    let mut out = Vec::with_capacity(bytes.len() + 64);
-    let mut copied = 0;
+    let mut edits: Vec<(Range<usize>, String, Kind)> = Vec::new();
     for (i, verdict) in verdicts(&t)? {
         match verdict {
             Verdict::NotTheName => {}
@@ -563,21 +853,46 @@ fn change_text(path: &str, bytes: &[u8], used: &mut Used) -> Result<FileChange> 
                 let (line, text) = line_of(bytes, &starts, i);
                 (line, why, text)
             }),
-            Verdict::Renamed { kind, range, new } => {
-                if range.start < copied {
-                    return Err(format!(
-                        "{path}: two renames overlap at byte {}",
-                        range.start
-                    ));
-                }
-                *change.renamed.entry(kind).or_default() += 1;
-                let (line, text) = line_of(bytes, &starts, i);
-                change.lines.push((line, kind, text));
-                out.extend_from_slice(&bytes[copied..range.start]);
-                out.extend_from_slice(new.as_bytes());
-                copied = range.end;
+            Verdict::Renamed { kind, range, new } => edits.push((range, new, kind)),
+        }
+    }
+    if let Some(set) = set
+        && kept_whole(path).is_none()
+    {
+        for edit in set.edits(bytes) {
+            // A product rename that covers the token wrote the set's form itself (a signing
+            // context, a format's name for people).
+            let covered = edits.iter().any(|(r, ..)| r.contains(&edit.range.start));
+            if !covered && !t.regions.iter().any(|(r, _)| r.contains(&edit.range.start)) {
+                edits.push((edit.range, edit.new, edit.kind));
             }
         }
+        let done: Vec<Range<usize>> = edits
+            .iter()
+            .map(|(r, ..)| r.clone())
+            .chain(t.regions.iter().map(|(r, _)| r.clone()))
+            .collect();
+        for (at, form) in formats::left(bytes, &done) {
+            let (line, text) = line_of(bytes, &starts, at);
+            change.left.push((line, form, text));
+        }
+    }
+    edits.sort_by_key(|(r, ..)| r.start);
+    let mut out = Vec::with_capacity(bytes.len() + 64);
+    let mut copied = 0;
+    for (range, new, kind) in edits {
+        if range.start < copied {
+            return Err(format!(
+                "{path}: two renames overlap at byte {}",
+                range.start
+            ));
+        }
+        *change.renamed.entry(kind).or_default() += 1;
+        let (line, text) = line_of(bytes, &starts, range.start);
+        change.lines.push((line, kind, text));
+        out.extend_from_slice(&bytes[copied..range.start]);
+        out.extend_from_slice(new.as_bytes());
+        copied = range.end;
     }
     out.extend_from_slice(&bytes[copied..]);
     for fix in table::FIXES.iter().filter(|f| f.path == path) {
@@ -637,6 +952,7 @@ fn binary_findings(path: &str, bytes: &[u8], used: &mut Used) -> Result<Vec<(usi
         path,
         bytes,
         regions: Vec::new(),
+        set: None,
     };
     let mut out = Vec::new();
     for (i, verdict) in verdicts(&t)? {
@@ -659,6 +975,7 @@ fn rebuild_tar(
     path: &str,
     bytes: &[u8],
     used: &mut Used,
+    set: Option<&FormatSet>,
 ) -> Result<(Vec<u8>, BTreeMap<Kind, usize>)> {
     const BLOCK: usize = 512;
     let mut out = bytes.to_vec();
@@ -680,7 +997,7 @@ fn rebuild_tar(
             .trim_end_matches('\0')
             .to_string();
         let inner = format!("{path}:{member}");
-        let change = change_text(&inner, &out[data.clone()], used)?;
+        let change = change_text(&inner, &out[data.clone()], used, set)?;
         if let Some(new) = change.new {
             if new.len().div_ceil(BLOCK) > blocks.max(1) || (size == 0) != new.is_empty() {
                 return Err(format!(
@@ -727,19 +1044,26 @@ struct Pass {
     regions: Vec<(String, usize)>,
     /// What cannot be renamed: binary files' occurrences outside the table, as (path, offset, kind).
     binary: Vec<(String, usize, Kind)>,
+    /// Binary files holding the container's old acronym (its magics), by directory: vectors to
+    /// make again.
+    binary_formats: BTreeMap<String, usize>,
+    /// What the formats' rename leaves, as (path, line, the old form, the line's text).
+    left: Vec<(String, usize, &'static str, String)>,
+    /// For each entry of [`table::BYTES`], the files and occurrences found.
+    bytes: Vec<(usize, usize)>,
     used: Used,
     read: usize,
 }
 
 /// The new form of `path`, if it changes.
-fn renamed_path(path: &str, used: &mut Used) -> Result<Option<String>> {
+fn renamed_path(path: &str, used: &mut Used, set: Option<&FormatSet>) -> Result<Option<String>> {
     let t = Text {
         path,
         bytes: path.as_bytes(),
         regions: Vec::new(),
+        set,
     };
-    let mut out = String::new();
-    let mut copied = 0;
+    let mut edits = Vec::new();
     for (_, verdict) in verdicts(&t)? {
         match verdict {
             Verdict::Kept(name) => {
@@ -748,18 +1072,34 @@ fn renamed_path(path: &str, used: &mut Used) -> Result<Option<String>> {
             Verdict::NotTheName => {}
             Verdict::Judge(why) => {
                 return Err(format!(
-                    "the path {path} holds the old name {why}: a person decides, by hand"
+                    "the path {path} holds the old name ({why}): a person decides, by hand"
                 ));
             }
-            Verdict::Renamed { range, new, .. } => {
-                out.push_str(&path[copied..range.start]);
-                out.push_str(&new);
-                copied = range.end;
-            }
+            Verdict::Renamed { range, new, .. } => edits.push((range, new)),
         }
     }
-    if copied == 0 {
+    if let Some(set) = set
+        && kept_whole(path).is_none()
+    {
+        edits.extend(
+            set.edits(path.as_bytes())
+                .into_iter()
+                .map(|e| (e.range, e.new)),
+        );
+    }
+    if edits.is_empty() {
         return Ok(None);
+    }
+    edits.sort_by_key(|(r, _)| r.start);
+    let mut out = String::new();
+    let mut copied = 0;
+    for (range, new) in edits {
+        if range.start < copied {
+            return Err(format!("the path {path}: two renames overlap"));
+        }
+        out.push_str(&path[copied..range.start]);
+        out.push_str(&new);
+        copied = range.end;
     }
     out.push_str(&path[copied..]);
     Ok(Some(out))
@@ -767,8 +1107,11 @@ fn renamed_path(path: &str, used: &mut Used) -> Result<Option<String>> {
 
 /// One pass over `paths` under `root`. `directive` says whether CLAUDE.md is renamed too (only
 /// for `--print`); otherwise it is read as the gate reads it but never changed.
-fn pass(root: &Path, paths: &[String], directive: bool) -> Result<Pass> {
-    let mut p = Pass::default();
+fn pass(root: &Path, paths: &[String], directive: bool, set: Option<&FormatSet>) -> Result<Pass> {
+    let mut p = Pass {
+        bytes: vec![(0, 0); table::BYTES.len()],
+        ..Pass::default()
+    };
     let mut used = Used::default();
     for path in paths {
         let full = root.join(path);
@@ -776,13 +1119,21 @@ fn pass(root: &Path, paths: &[String], directive: bool) -> Result<Pass> {
             continue;
         }
         p.read += 1;
-        if let Some(new) = renamed_path(path, &mut used)? {
+        if let Some(new) = renamed_path(path, &mut used, set)? {
             p.moves.push((path.clone(), new));
         }
         let bytes = read_file(&full)?;
         if binary(&bytes) {
+            count_bytes(&mut p.bytes, path, &bytes);
+            if bytes
+                .windows(OLD_ACRONYM.len())
+                .any(|w| w == OLD_ACRONYM.as_bytes())
+            {
+                let dir = path.rsplit_once('/').map_or("", |(d, _)| d);
+                *p.binary_formats.entry(dir.to_string()).or_default() += 1;
+            }
             if rebuilt_archive(path) {
-                let (new, counts) = rebuild_tar(path, &bytes, &mut used)?;
+                let (new, counts) = rebuild_tar(path, &bytes, &mut used, set)?;
                 if new != bytes {
                     for (kind, n) in counts {
                         *p.renamed.entry(kind).or_default() += n;
@@ -797,7 +1148,13 @@ fn pass(root: &Path, paths: &[String], directive: bool) -> Result<Pass> {
             }
             continue;
         }
-        let change = change_text(path, &bytes, &mut used)?;
+        let change = change_text(path, &bytes, &mut used, set)?;
+        if !(change.renamed.is_empty() && change.kept.is_empty() && change.judged.is_empty()) {
+            count_bytes(&mut p.bytes, path, &bytes);
+        }
+        for (line, form, text) in &change.left {
+            p.left.push((path.clone(), *line, form, text.clone()));
+        }
         for (name, n) in &change.kept {
             *p.kept.entry(name).or_default() += n;
         }
@@ -836,6 +1193,29 @@ fn pass(root: &Path, paths: &[String], directive: bool) -> Result<Pass> {
     }
     p.used = used;
     Ok(p)
+}
+
+/// Adds the occurrences of each [`table::BYTES`] entry's forms in the file at `path` to `found`.
+fn count_bytes(found: &mut [(usize, usize)], path: &str, bytes: &[u8]) {
+    for (entry, (files, hits)) in table::BYTES.iter().zip(found.iter_mut()) {
+        if !(entry.files.is_empty() || entry.files.iter().any(|f| matches_path(f, path))) {
+            continue;
+        }
+        let n: usize = entry
+            .forms
+            .iter()
+            .map(|form| {
+                bytes
+                    .windows(form.len())
+                    .filter(|w| *w == form.as_bytes())
+                    .count()
+            })
+            .sum();
+        if n > 0 {
+            *files += 1;
+            *hits += n;
+        }
+    }
 }
 
 /// The keep entries and hand fixes a whole-tree pass never used: each would hide nothing, or
@@ -934,7 +1314,7 @@ fn report(p: &Pass, by_file: bool) -> String {
     );
     let _ = writeln!(
         out,
-        "  left for a person's judgement, not renamed: {}{}",
+        "  needs a reword, left for a person and not renamed: {}{}",
         p.judged.len(),
         if p.judged.is_empty() || by_file {
             ""
@@ -942,6 +1322,13 @@ fn report(p: &Pass, by_file: bool) -> String {
             " (--by-file names them)"
         }
     );
+    let mut why: BTreeMap<&str, usize> = BTreeMap::new();
+    for (_, _, reason, _) in &p.judged {
+        *why.entry(reason).or_default() += 1;
+    }
+    for (reason, n) in &why {
+        let _ = writeln!(out, "    {:>7}  {reason}", count(*n));
+    }
     let _ = writeln!(out, "  renamed, by kind:");
     for (kind, n) in &p.renamed {
         let _ = writeln!(out, "    {:>7}  {}", count(*n), kind.name());
@@ -950,8 +1337,54 @@ fn report(p: &Pass, by_file: bool) -> String {
     for (name, n) in &p.kept {
         let _ = writeln!(out, "    {:>7}  {name}", count(*n));
     }
+    let mut left: BTreeMap<&str, (usize, BTreeSet<&str>)> = BTreeMap::new();
+    for (path, _, form, _) in &p.left {
+        let entry = left.entry(form).or_default();
+        entry.0 += 1;
+        entry.1.insert(path);
+    }
+    let _ = writeln!(
+        out,
+        "  the formats' old names the set leaves, for a person: {}",
+        p.left.len()
+    );
+    for (form, (n, files)) in &left {
+        let _ = writeln!(
+            out,
+            "    {:>7}  `{form}` in {} files",
+            count(*n),
+            files.len()
+        );
+    }
+    let _ = writeln!(
+        out,
+        "  bytes that carry the name, and what must be made again (ruling 5; none is made here):"
+    );
+    for (entry, (files, hits)) in table::BYTES.iter().zip(&p.bytes) {
+        let _ = writeln!(
+            out,
+            "    {} in {} files: {}\n      again: {}",
+            count(*hits),
+            files,
+            entry.what,
+            entry.vectors
+        );
+    }
+    let _ = writeln!(
+        out,
+        "  binary files holding the container's old acronym, to be made again: {}",
+        p.binary_formats.values().sum::<usize>()
+    );
+    for (dir, n) in &p.binary_formats {
+        let _ = writeln!(out, "    {n:>7}  {dir}/");
+    }
     if !by_file {
         return out;
+    }
+    let _ = writeln!(out, "  the formats' old names left:");
+    for (path, line, form, text) in &p.left {
+        let short: String = text.chars().take(160).collect();
+        let _ = writeln!(out, "    {path}:{line}: `{form}`: {short}");
     }
     let _ = writeln!(out, "  paths:");
     for (old, new) in &p.moves {
@@ -998,39 +1431,71 @@ since xtask starts no first-party program):
   cargo metadata --locked --offline --format-version 1 > /dev/null
   cargo xtask product-name-gate";
 
-/// `cargo xtask rename-origins [--root DIR] [--changed-since BASE] [--by-file] [--dry-run]`, or
-/// `cargo xtask rename-origins --print FILE`.
+/// `cargo xtask rename-product --formats FILE [--root DIR] [--changed-since BASE] [--by-file]
+/// [--dry-run]`, `cargo xtask rename-product --formats FILE --print PATH`, or `cargo xtask
+/// rename-product --address OWNER/NAME [--root DIR] [--dry-run]`, the repository's address alone
+/// (item 524), in a pull request of its own.
 pub(crate) fn run(args: &[&str]) -> Result {
     let mut root = repo_root();
     let mut since = None;
     let mut by_file = false;
     let mut dry = false;
     let mut print = None;
+    let mut set_file = None;
+    let mut address = None;
     let mut rest = args.iter();
+    let need = |what: &str| format!("rename-product: {what}");
     while let Some(arg) = rest.next() {
         match *arg {
             "--root" => {
                 root = PathBuf::from(
                     rest.next()
-                        .ok_or("rename-origins: --root needs a directory")?,
+                        .ok_or_else(|| need("--root needs a directory"))?,
                 )
             }
             "--changed-since" => {
                 since = Some(
                     *rest
                         .next()
-                        .ok_or("rename-origins: --changed-since needs a commit")?,
+                        .ok_or_else(|| need("--changed-since needs a commit"))?,
+                )
+            }
+            "--formats" => {
+                set_file = Some(*rest.next().ok_or_else(|| need("--formats needs a file"))?)
+            }
+            "--address" => {
+                address = Some(
+                    *rest
+                        .next()
+                        .ok_or_else(|| need("--address needs OWNER/NAME"))?,
                 )
             }
             "--by-file" => by_file = true,
             "--dry-run" => dry = true,
-            "--print" => print = Some(*rest.next().ok_or("rename-origins: --print needs a file")?),
-            other => return Err(format!("rename-origins: unknown argument `{other}`")),
+            "--print" => print = Some(*rest.next().ok_or_else(|| need("--print needs a file"))?),
+            other => return Err(need(&format!("unknown argument `{other}`"))),
         }
     }
+    if let Some(new) = address {
+        if set_file.is_some() || since.is_some() || print.is_some() {
+            return Err(need(
+                "--address runs alone: the address moves in a pull request of its own (item 524)",
+            ));
+        }
+        return move_address(&root, new, dry);
+    }
+    let set_file = set_file.ok_or_else(|| {
+        need("no format set: the formats' names are a parameter, and no set is compiled in (owner item 523); give one with --formats FILE")
+    })?;
+    let set = formats::parse(&String::from_utf8_lossy(&read_file(Path::new(set_file))?))
+        .map_err(|e| need(&e))?;
+    let status = if set.placeholder {
+        "a placeholder set, for a rehearsal: not a choice"
+    } else {
+        "the chosen set"
+    };
     if let Some(file) = print {
-        // A file's renamed text, written nowhere: how CLAUDE.md's new revision is made (ruling Q2).
-        let p = pass(&root, &[file.to_string()], true)?;
+        let p = pass(&root, &[file.to_string()], true, Some(&set))?;
         let text = match p.writes.into_iter().next() {
             Some((_, bytes)) => bytes,
             None => read_file(&root.join(file))?,
@@ -1039,24 +1504,24 @@ pub(crate) fn run(args: &[&str]) -> Result {
         return Ok(());
     }
     let top = git(&root, &["rev-parse", "--show-toplevel"])
-        .ok_or_else(|| format!("rename-origins: {} is not a git checkout", root.display()))?;
+        .ok_or_else(|| format!("rename-product: {} is not a git checkout", root.display()))?;
     let top = PathBuf::from(String::from_utf8_lossy(&top).trim());
     if top.canonicalize().ok() != root.canonicalize().ok() {
         return Err(format!(
-            "rename-origins: {} is not the top of its checkout",
+            "rename-product: {} is not the top of its checkout",
             root.display()
         ));
     }
     let dirty =
-        git(&root, &["status", "--porcelain"]).ok_or("rename-origins: `git status` failed")?;
+        git(&root, &["status", "--porcelain"]).ok_or("rename-product: `git status` failed")?;
     if !dirty.is_empty() && !dry {
-        return Err("rename-origins: the tree has uncommitted changes; commit them first, so the rename is a commit of its own".into());
+        return Err("rename-product: the tree has uncommitted changes; commit them first, so the rename is a commit of its own".into());
     }
     let paths = match since {
         None => all_paths(&root)?,
         Some(base) => {
             let diff = git(&root, &["diff", "--name-only", "--no-renames", "-z", base])
-                .ok_or_else(|| format!("rename-origins: `git diff {base}` failed"))?;
+                .ok_or_else(|| format!("rename-product: `git diff {base}` failed"))?;
             let mut paths: Vec<String> = diff
                 .split(|&b| b == 0)
                 .filter(|p| !p.is_empty())
@@ -1066,21 +1531,21 @@ pub(crate) fn run(args: &[&str]) -> Result {
             paths
         }
     };
-    let p = pass(&root, &paths, false)?;
+    let p = pass(&root, &paths, false, Some(&set))?;
     if since.is_none() {
         let problems = stale(&p.used);
         if !problems.is_empty() && !dry {
             return Err(format!(
-                "rename-origins: nothing written:\n  {}",
+                "rename-product: nothing written:\n  {}",
                 problems.join("\n  ")
             ));
         }
         for problem in &problems {
-            println!("xtask: rename-origins (dry run): {problem}");
+            println!("xtask: rename-product (dry run): {problem}");
         }
     }
     print!(
-        "xtask: rename-origins{}: {}",
+        "xtask: rename-product{}, formats from {set_file} ({status}): {}",
         if dry {
             " (dry run, nothing written)"
         } else {
@@ -1129,11 +1594,10 @@ pub(crate) fn run(args: &[&str]) -> Result {
     Ok(())
 }
 
-/// The prefix of the variables `xtask` reads, since the rename.
-const NEW_PREFIX: &str = "ORIGINS_";
-/// The prefix they had before it, kept by the table's entry "refuses the old names, so a
-/// setting is never silently ignored".
-const OLD_PREFIX: &str = "ORIGIN_";
+/// The prefix of the variables `xtask` reads since the rename (ruling 3).
+const NEW_PREFIX: &str = "INTUENCE_";
+/// The prefixes they had before it, longest first: ORIGINS' and Origin's.
+const OLD_PREFIXES: [&str; 2] = ["ORIGINS_", "ORIGIN_"];
 
 /// Refuses a variable of the environment set under the old name of one `xtask` reads (the
 /// coordinating session's ruling, 2026-11-30): set so, it would be ignored, and a boot or a gate
@@ -1165,7 +1629,9 @@ fn reads_variable(name: &str) -> bool {
 /// variables: the prefix with the letter the rename adds. `None` for a name without the old
 /// prefix.
 fn new_name(name: &str) -> Option<String> {
-    name.strip_prefix(OLD_PREFIX)
+    OLD_PREFIXES
+        .iter()
+        .find_map(|old| name.strip_prefix(old))
         .map(|rest| format!("{NEW_PREFIX}{rest}"))
 }
 
@@ -1189,14 +1655,97 @@ fn refuse_old_names(
         return Ok(());
     }
     Err(format!(
-        "the product is ORIGINS (TASKS item 215), and so are the variables xtask reads: {}",
+        "the product is the Intuence Operating System (TASKS items 215 and 263), and so are the variables xtask reads: {}",
         refused.into_iter().collect::<Vec<_>>().join("; ")
     ))
 }
 
-/// `cargo xtask product-name-gate`: every occurrence of the six letters in every tracked file
-/// (text and binary) and path is the new name, English, or kept by the table, and every keep
-/// entry and hand fix in the table still applies to something.
+/// Item 524's step: the repository's address and its site's become `new`'s, in every text file
+/// the table does not keep whole (the signed texts, the archived directives and the logs keep
+/// the address they were written with, which forwards). Nothing else changes.
+fn move_address(root: &Path, new: &str, dry: bool) -> Result {
+    let well_formed = |s: &str| {
+        !s.is_empty()
+            && s.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    };
+    let (owner, name) = new.split_once('/').unwrap_or(("", ""));
+    let (old_owner, old_name) = table::ADDRESS.split_once('/').unwrap_or(("", ""));
+    if !well_formed(owner) || !well_formed(name) {
+        return Err(format!(
+            "rename-product: --address `{new}` is not OWNER/NAME"
+        ));
+    }
+    if owner != old_owner {
+        return Err(format!(
+            "rename-product: --address `{new}`: the owner stays {old_owner}; only the name moves"
+        ));
+    }
+    let pairs = [
+        (table::ADDRESS.to_string(), new.to_string()),
+        (
+            format!("{old_owner}.github.io/{old_name}"),
+            format!("{owner}.github.io/{name}"),
+        ),
+    ];
+    let mut writes = Vec::new();
+    let mut moved = 0;
+    for path in all_paths(root)? {
+        let full = root.join(&path);
+        if kept_whole(&path).is_some() || !full.is_file() {
+            continue;
+        }
+        let bytes = read_file(&full)?;
+        if binary(&bytes) {
+            continue;
+        }
+        let mut out = bytes.clone();
+        for (old, new) in &pairs {
+            let mut next = Vec::with_capacity(out.len());
+            let mut i = 0;
+            while i < out.len() {
+                let whole = out[i..].starts_with(old.as_bytes())
+                    && !out
+                        .get(i + old.len())
+                        .is_some_and(|&b| word_byte(b) || b == b'-');
+                if whole {
+                    next.extend_from_slice(new.as_bytes());
+                    i += old.len();
+                    moved += 1;
+                } else {
+                    next.push(out[i]);
+                    i += 1;
+                }
+            }
+            out = next;
+        }
+        if out != bytes {
+            writes.push((path, out));
+        }
+    }
+    println!(
+        "xtask: rename-product --address{}: {} occurrences of {} and its site moved to {new} in {} files",
+        if dry {
+            " (dry run, nothing written)"
+        } else {
+            ""
+        },
+        count(moved),
+        table::ADDRESS,
+        count(writes.len())
+    );
+    if !dry {
+        for (path, bytes) in &writes {
+            fs::write(root.join(path), bytes).map_err(|e| format!("{path}: {e}"))?;
+        }
+    }
+    Ok(())
+}
+
+/// `cargo xtask product-name-gate`: every occurrence of either name's six letters in every
+/// tracked file (text and binary) and path is English or kept by the table, "Intuence OS" is
+/// written nowhere but item 522's quote and rule, and every keep entry and hand fix in the table
+/// still applies to something.
 pub(crate) fn gate(args: &[&str]) -> Result {
     let root = match args {
         [] => repo_root(),
@@ -1204,8 +1753,31 @@ pub(crate) fn gate(args: &[&str]) -> Result {
         _ => return Err("product-name-gate [--root DIR]".into()),
     };
     let paths = all_paths(&root)?;
-    let p = pass(&root, &paths, true)?;
+    let p = pass(&root, &paths, true, None)?;
     let mut findings = Vec::new();
+    for path in &paths {
+        let full = root.join(path);
+        if table::SHORT_FORM_ALLOWED
+            .iter()
+            .any(|f| matches_path(f, path))
+            || !full.is_file()
+        {
+            continue;
+        }
+        let bytes = read_file(&full)?;
+        let starts = line_starts(&bytes);
+        let short = table::SHORT_FORM.as_bytes();
+        for (at, _) in bytes.windows(short.len()).enumerate().filter(|(at, w)| {
+            *w == short && !bytes.get(at + short.len()).copied().is_some_and(word_byte)
+        }) {
+            let (line, text) = line_of(&bytes, &starts, at);
+            let text: String = text.chars().take(120).collect();
+            findings.push(format!(
+                "{path}:{line}: \"{}\": the full name is Intuence Operating System, always (owner item 522): {text}",
+                table::SHORT_FORM
+            ));
+        }
+    }
     for (path, lines) in &p.by_file {
         for (line, kind, text) in lines {
             let short: String = text.chars().take(120).collect();
@@ -1235,7 +1807,7 @@ pub(crate) fn gate(args: &[&str]) -> Result {
     for (path, _) in &p.writes {
         if !p.by_file.iter().any(|(f, _)| f == path) {
             findings.push(format!(
-                "{path}: rename-origins would still change it (an archive, a hand fix or a note)"
+                "{path}: rename-product would still change it (an archive, a hand fix or a note)"
             ));
         }
     }
@@ -1243,7 +1815,7 @@ pub(crate) fn gate(args: &[&str]) -> Result {
     if !findings.is_empty() {
         let shown: Vec<_> = findings.iter().take(60).cloned().collect();
         return Err(format!(
-            "product-name gate (TASKS item 215): {} findings; `cargo xtask rename-origins` renames them, or the table keeps them with a reason:\n  {}{}",
+            "product-name gate (TASKS items 215 and 263): {} findings; `cargo xtask rename-product --formats FILE` renames them, or the table keeps them with a reason:\n  {}{}",
             findings.len(),
             shown.join("\n  "),
             if findings.len() > shown.len() {
@@ -1255,7 +1827,7 @@ pub(crate) fn gate(args: &[&str]) -> Result {
     }
     let kept: usize = p.kept.values().sum();
     println!(
-        "xtask: product-name gate (TASKS item 215): {} files and their paths read; every occurrence of the six letters is the new name, English, or kept by the table ({} kept, by {} entries and the regions), and every entry and hand fix still applies",
+        "xtask: product-name gate (TASKS items 215 and 263): {} files and their paths read; every occurrence of the six letters is the new name, English, or kept by the table ({} kept, by {} entries and the regions), and every entry and hand fix still applies",
         count(p.read),
         count(kept),
         table::KEPT.len()
