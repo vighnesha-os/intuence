@@ -138,6 +138,14 @@ struct Tester<'a> {
 
 impl Tester<'_> {
     fn run(&self) -> Result {
+        // TASKS item 297's control on CI, in a commit that never lands: only the start with one processor, as many
+        // times as ORIGIN_CONTROL_T297 says, one after another.
+        if let Some(runs) = std::env::var("ORIGIN_CONTROL_T297")
+            .ok()
+            .and_then(|runs| runs.parse::<u32>().ok())
+        {
+            return self.control_t297(runs);
+        }
         let first = self.finishes(&[])?;
         if self.settings.accel == Accel::Kvm && first.accel != Accel::Kvm {
             return Err("KVM was asked for, and the start file took the software processor".into());
@@ -176,6 +184,82 @@ impl Tester<'_> {
             println!("{said}");
         }
         Ok(())
+    }
+
+    /// TASKS item 297's control on CI (never landed): `runs` of the package's start with one processor, the one without
+    /// its test disk, its IOMMU and its second processor, one after another, each judged as package-test judges it,
+    /// with the start file and the manifest put back after each. Each prints its kernel's lines of CPU accounting (the
+    /// proof's and each window's), the signs of a slow host before them, its verdict and its judgement. A start passes
+    /// only where package-test passed it and its line says one processor, the 1% clause true and each run and wait its
+    /// busy time true (owner item 530). Its 10% clause may say either, and each "not measured" is counted.
+    fn control_t297(&self, runs: u32) -> Result {
+        let start_file = self.folder.join(if cfg!(windows) {
+            "start.cmd"
+        } else {
+            "start.sh"
+        });
+        let list = self.folder.join(manifest::NAME);
+        let (file, numbers) = (read_file(&start_file)?, read_file(&list)?);
+        let (mut passed, mut unmeasured, mut failed) = (0, 0, Vec::new());
+        for run in 1..=runs {
+            let judged = self.asks_for_a_report_where_parts_are_missing();
+            fs::write(&start_file, &file).map_err(|e| format!("{}: {e}", start_file.display()))?;
+            fs::write(&list, &numbers).map_err(|e| format!("{}: {e}", list.display()))?;
+            let said =
+                |what: &str| println!("xtask: package-test: control run {run} of {runs}: {what}");
+            let record = fs::read_to_string(self.folder.join(LOG)).unwrap_or_default();
+            let lines: Vec<&str> = record.lines().collect();
+            let at = lines.iter().position(|line| line.contains(ACCOUNTING));
+            for line in lines.iter().take(at.unwrap_or(0)) {
+                if slow_host_shown(line) {
+                    said(&format!("a sign of a slow host before it: {line}"));
+                }
+            }
+            for line in lines.iter().filter(|line| {
+                line.contains("scheduler: CPU accounting") || line.contains(" proofs passed")
+            }) {
+                said(line);
+            }
+            let line = at.and_then(|at| lines.get(at)).copied().unwrap_or("");
+            if line.is_empty() {
+                said("no line of CPU accounting in the record");
+            }
+            if line.contains(TENTH_UNMEASURED) {
+                unmeasured += 1;
+                said("its 10% clause was not measured");
+            }
+            let held = processors(line) == Some(1)
+                && line.contains(HUNDREDTH_TRUE)
+                && line.contains(BUSY_ONE_TRUE);
+            match judged {
+                Ok(()) if held => {
+                    passed += 1;
+                    said("the start passed");
+                }
+                Ok(()) => {
+                    said(
+                        "the start failed: its line does not say one processor, the 1% clause true and each run and wait its busy time true",
+                    );
+                    failed.push(run);
+                }
+                Err(e) => {
+                    said(&format!("the start failed: {e}"));
+                    failed.push(run);
+                }
+            }
+        }
+        println!(
+            "xtask: package-test: control: {passed} of {runs} starts passed; {unmeasured} of the {runs} had the 10% clause not measured"
+        );
+        if let Some(said) = unmeasured_line(&self.unmeasured.borrow()) {
+            step_summary(&said);
+            println!("{said}");
+        }
+        if failed.is_empty() {
+            Ok(())
+        } else {
+            Err(format!("the control's runs {failed:?} of {runs} failed"))
+        }
     }
 
     /// Notes the checks that the start whose record is `log` could not measure, if it had any ([`unmeasured`]).
