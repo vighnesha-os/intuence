@@ -95,7 +95,7 @@ If something goes wrong
   the date and time, and which processor the machine was given: with KVM, that
   is your computer's.
   You can report it on GitHub, with a free account there:
-    https://github.com/vighnesha-os/origins/issues
+    https://github.com/vighnesha-os/intuence/issues
   A report there is public. Please look through the file before you add it.
 
 How to check your copy

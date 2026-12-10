@@ -9,12 +9,12 @@
 <p align="center">Founder and Maintainer: <a href="https://github.com/vighnesha-os">VIGHNESHA BOJJA</a></p>
 
 <p align="center">
-  <a href="https://github.com/vighnesha-os/origins/actions/workflows/ci.yml"><img src="https://github.com/vighnesha-os/origins/actions/workflows/ci.yml/badge.svg?branch=main&amp;event=push" alt="Test x86-64"></a>
-  <a href="https://octocounts.com/github/vighnesha-os/origins/tree/main"><img src="https://api.octocounts.com/badge/vighnesha-os/origins/branch/main" alt="OctoCounts: lines of code on main"></a>
+  <a href="https://github.com/vighnesha-os/intuence/actions/workflows/ci.yml"><img src="https://github.com/vighnesha-os/intuence/actions/workflows/ci.yml/badge.svg?branch=main&amp;event=push" alt="Test x86-64"></a>
+  <a href="https://octocounts.com/github/vighnesha-os/intuence/tree/main"><img src="https://api.octocounts.com/badge/vighnesha-os/intuence/branch/main" alt="OctoCounts: lines of code on main"></a>
   <a href="PROGRESS.md"><img src="assets/badges/requirements-done.svg" alt="Requirements done: the share and count are on the progress page"></a>
 </p>
 
-[Browse the public source and documentation index](https://vighnesha-os.github.io/origins/).
+[Browse the public source and documentation index](https://vighnesha-os.github.io/intuence/).
 
 > **A note on names.** The repository's address, its crates and many of its files still carry the project's earlier working names, ORIGINS (Origin OS) and Arnava. They follow in one later change.
 
