@@ -23,7 +23,7 @@ use vnbf_merkle::{NoCache, Shape};
 use crate::vcbor::{ExeFields, KrnFields, exe_manifest, krn_manifest};
 
 /// `"\x89VNBF\r\n\x1a"` (§4.2).
-const MAGIC: [u8; 8] = [0x89, b'O', b'N', b'B', b'F', 0x0D, 0x0A, 0x1A];
+const MAGIC: [u8; 8] = [0x89, b'V', b'N', b'B', b'F', 0x0D, 0x0A, 0x1A];
 const HEADER: usize = 128;
 const ENTRY: usize = 128;
 const PAGE: usize = 4096;

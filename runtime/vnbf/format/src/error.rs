@@ -5,7 +5,7 @@
 pub enum Error {
     /// The input ends before a structure the header or table requires.
     Truncated,
-    /// `magic` is not `89 4F 4E 42 46 0D 0A 1A` (§4.2).
+    /// `magic` is not `89 56 4E 42 46 0D 0A 1A` (§4.2).
     BadMagic,
     /// `format_major` is not 1 (§4.2).
     UnsupportedFormatMajor(u16),

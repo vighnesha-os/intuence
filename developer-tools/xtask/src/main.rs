@@ -2298,10 +2298,10 @@ fn kvm_amd_pin_markers(scenario: &mut Scenario) {
     // what replaces them.
     let probes: [(&str, usize, Vec<&str>); 2] = [
         (
-            "origin-kernel: I/O APIC: IRTE 65 of DeviceID 0x00a0's table not present: ",
+            "intuence-kernel: I/O APIC: IRTE 65 of DeviceID 0x00a0's table not present: ",
             1,
             vec![
-                "origin-kernel: I/O APIC: IRTE 65 of DeviceID 0x00a0's table not present: ",
+                "intuence-kernel: I/O APIC: IRTE 65 of DeviceID 0x00a0's table not present: ",
                 "; fault recorded: none; IRTE restored, ",
                 failed,
             ],
@@ -2461,7 +2461,7 @@ fn is_pin_limit(line: &str) -> bool {
             && line.contains("; fault recorded: none; table returned, DeviceID ")
             && line.matches("'s entry restored: true, ").count() == 2
             && line.contains(", the copy cleared: true; IRTE "));
-    line.starts_with("origin-kernel: I/O APIC: IRTE ")
+    line.starts_with("intuence-kernel: I/O APIC: IRTE ")
         && probe
         && number_before(line, " interrupts arrived in ").is_some_and(|came| came > 0)
         && line.ends_with(" again: true; consistent false: I/O APIC failed")
@@ -2949,7 +2949,7 @@ fn amd_iommu_markers(scenario: &mut Scenario, machine: &Machine, settings: &Sett
     let target = machine.named(cpus.min(2) - 1);
     // The keyboard's IRTE 69 is in the same table, and step 4's copy holds it.
     let keyboard = scenario.markers.iter().any(|m| m == KEYBOARD_FIRST);
-    let first = "origin-kernel: I/O APIC: remapped: the PIT's IRQ0 (GSI 2, edge-triggered, active-high) through IRTE ";
+    let first = "intuence-kernel: I/O APIC: remapped: the PIT's IRQ0 (GSI 2, edge-triggered, active-high) through IRTE ";
     let start = scenario.markers.iter().position(|m| m == first);
     let end = start.and_then(|s| {
         scenario.markers[s..]
@@ -2989,29 +2989,29 @@ const AMD_KEYBOARD_ROUTE: &str = "remapped through IRTE 69 of DeviceID 0x00a0's 
 /// Step 4 of the pin proof under AMD-Vi (TASKS item 296; item 533's reading of F2, form (a)), up to
 /// the number of present IRTEs the copy holds: the I/O APIC's table lent to DeviceID 0x00a1, while
 /// the I/O APIC's own entry remaps through a copy without the PIT's IRTE.
-const AMD_LENT: &str = "origin-kernel: I/O APIC: IRTE 65's table lent to DeviceID 0x00a1, DeviceID 0x00a0's entry on a copy without IRTE 65 that holds the table's ";
+const AMD_LENT: &str = "intuence-kernel: I/O APIC: IRTE 65's table lent to DeviceID 0x00a1, DeviceID 0x00a0's entry on a copy without IRTE 65 that holds the table's ";
 
 /// The pin proof's lines under AMD-Vi on QEMU's q35 (TASKS item 296), its interrupts sent to
 /// `target`; with the keyboard's IRTE in the I/O APIC's table where `keyboard`. The numbers the
 /// kernel measures are left out.
 fn amd_pin_markers(target: &str, keyboard: bool) -> Vec<String> {
     vec![
-        "origin-kernel: I/O APIC: remapped: the PIT's IRQ0 (GSI 2, edge-triggered, active-high) through IRTE ".into(),
+        "intuence-kernel: I/O APIC: remapped: the PIT's IRQ0 (GSI 2, edge-triggered, active-high) through IRTE ".into(),
         format!(
             "65 of DeviceID 0x00a0's interrupt table (I/O APIC 0's, from the IVRS): the redirection entry reads back in compatibility format with vector field 0x41, the IRTE's index and its vector, fixed delivery, destination 0 and mask clear: true; the IRTE reads back vector 0x41 to {target}: true; DeviceID 0x00a0's device table entry blocks DMA and remaps fixed interrupts through that table: true; its pass bits read back INITPass 0, EIntPass 0, NMIPass 0, Lint0Pass 0, Lint1Pass 0 and SysMgt 0, as the IVRS's DTE setting 0x00 asks: true; "
         ),
-        "origin-kernel: I/O APIC: remapped: ".into(),
+        "intuence-kernel: I/O APIC: remapped: ".into(),
         format!(" PIT interrupts arrived on {target} through IRTE 65 in "),
         ", 0 on other CPUs; fault recorded: none; consistent true".into(),
         format!(
-            "origin-kernel: I/O APIC: IRTE 65 of DeviceID 0x00a0's table not present: 0 interrupts arrived in 100 ms; fault recorded: none; IRTE restored, 5 interrupts arrived on {target} again: true; consistent true"
+            "intuence-kernel: I/O APIC: IRTE 65 of DeviceID 0x00a0's table not present: 0 interrupts arrived in 100 ms; fault recorded: none; IRTE restored, 5 interrupts arrived on {target} again: true; consistent true"
         ),
         AMD_LENT.into(),
         format!(
             "{} other present IRTE(s), read back equal: true, a rewrite of IRTE 65 refused while lent: true: 0 interrupts arrived in 100 ms; fault recorded: none; table returned, DeviceID 0x00a1's entry restored: true, DeviceID 0x00a0's entry restored: true, the copy cleared: true; IRTE 65 of DeviceID 0x00a0's table again, 5 interrupts arrived on {target} again: true; consistent true",
             u8::from(keyboard)
         ),
-        "origin-kernel: I/O APIC: remapped: the entry masked, the PIT stopped and IRTE ".into(),
+        "intuence-kernel: I/O APIC: remapped: the entry masked, the PIT stopped and IRTE ".into(),
         " released: true".into(),
     ]
 }
@@ -12633,8 +12633,8 @@ intuence-kernel: a long run 0xffffc00000000000123 is no address\n";
 
     /// The AMD-Vi pin proof's two probes as KVM is taken to leave them (TASKS item 296): the
     /// interrupts came through, nothing was recorded, and everything was restored.
-    const KVM_AMD_NOT_PRESENT: &str = "origin-kernel: I/O APIC: IRTE 65 of DeviceID 0x00a0's table not present: 10 interrupts arrived in 100 ms; fault recorded: none; IRTE restored, 5 interrupts arrived on CPU 1 (APIC ID 1) again: true; consistent false: I/O APIC failed";
-    const KVM_AMD_LENT: &str = "origin-kernel: I/O APIC: IRTE 65's table lent to DeviceID 0x00a1, DeviceID 0x00a0's entry on a copy without IRTE 65 that holds the table's 1 other present IRTE(s), read back equal: true, a rewrite of IRTE 65 refused while lent: true: 10 interrupts arrived in 100 ms; fault recorded: none; table returned, DeviceID 0x00a1's entry restored: true, DeviceID 0x00a0's entry restored: true, the copy cleared: true; IRTE 65 of DeviceID 0x00a0's table again, 5 interrupts arrived on CPU 1 (APIC ID 1) again: true; consistent false: I/O APIC failed";
+    const KVM_AMD_NOT_PRESENT: &str = "intuence-kernel: I/O APIC: IRTE 65 of DeviceID 0x00a0's table not present: 10 interrupts arrived in 100 ms; fault recorded: none; IRTE restored, 5 interrupts arrived on CPU 1 (APIC ID 1) again: true; consistent false: I/O APIC failed";
+    const KVM_AMD_LENT: &str = "intuence-kernel: I/O APIC: IRTE 65's table lent to DeviceID 0x00a1, DeviceID 0x00a0's entry on a copy without IRTE 65 that holds the table's 1 other present IRTE(s), read back equal: true, a rewrite of IRTE 65 refused while lent: true: 10 interrupts arrived in 100 ms; fault recorded: none; table returned, DeviceID 0x00a1's entry restored: true, DeviceID 0x00a0's entry restored: true, the copy cleared: true; IRTE 65 of DeviceID 0x00a0's table again, 5 interrupts arrived on CPU 1 (APIC ID 1) again: true; consistent false: I/O APIC failed";
 
     #[test]
     fn kvm_forgives_the_amd_vi_probes_only_when_all_else_held() {
@@ -12655,7 +12655,7 @@ intuence-kernel: a long run 0xffffc00000000000123 is no address\n";
             KVM_AMD_NOT_PRESENT.replace(": 10 interrupts", ": 0 interrupts"),
             KVM_AMD_LENT.replace(": 10 interrupts", ": 0 interrupts"),
             // No DeviceID to lend to fails, and is not KVM's (owner item 533, F3).
-            "origin-kernel: I/O APIC: IRTE 65 of DeviceID 0x00a0's table not lent: no DeviceID in the device table is free to lend it to: I/O APIC failed".to_string(),
+            "intuence-kernel: I/O APIC: IRTE 65 of DeviceID 0x00a0's table not lent: no DeviceID in the device table is free to lend it to: I/O APIC failed".to_string(),
         ] {
             assert!(!kvm_forgives(&line), "{line}");
         }
@@ -12683,7 +12683,7 @@ intuence-kernel: a long run 0xffffc00000000000123 is no address\n";
             .iter()
             .position(|m| {
                 m.starts_with(
-                    "origin-kernel: I/O APIC: IRTE 65 of DeviceID 0x00a0's table not present: ",
+                    "intuence-kernel: I/O APIC: IRTE 65 of DeviceID 0x00a0's table not present: ",
                 )
             })
             .unwrap();
@@ -12691,7 +12691,7 @@ intuence-kernel: a long run 0xffffc00000000000123 is no address\n";
             .iter()
             .position(|m| {
                 m.starts_with(
-                    "origin-kernel: I/O APIC: IRTE 65 of DeviceID 0x00a0's table not present: ",
+                    "intuence-kernel: I/O APIC: IRTE 65 of DeviceID 0x00a0's table not present: ",
                 )
             })
             .unwrap();

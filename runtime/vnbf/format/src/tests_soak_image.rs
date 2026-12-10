@@ -968,7 +968,7 @@ fn assert_accepted(
 // ------------------------------------------------------------------ the soaks
 
 /// `IMAGE_SEED`, case `n`, reproduces case `n` of the soak below.
-const IMAGE_SEED: u64 = 0x4F4E_4246_494D_4731; // "ONBFIMG1"
+const IMAGE_SEED: u64 = 0x564E_4246_494D_4731; // "ONBFIMG1"
 
 /// Multi-fault soak of `Image::parse`. Never panics (overflow checks are on in test builds).
 /// Every outcome is either a refusal that is truthful about the bytes it names, or an image
@@ -1091,7 +1091,7 @@ fn mutated_images_are_refused_or_keep_every_section_4_rule() {
 }
 
 /// `LOADER_SEED`, case `n`, reproduces case `n` of the soak below.
-const LOADER_SEED: u64 = 0x4F4E_4246_4C4F_4144; // "ONBFLOAD"
+const LOADER_SEED: u64 = 0x564E_4246_4C4F_4144; // "ONBFLOAD"
 
 /// The loader's order (VNBF-R1) under multi-fault input: each layer sees input only after
 /// the layer before it passed, and re-sealing lets faults reach the manifest decoder and

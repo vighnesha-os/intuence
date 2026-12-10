@@ -301,7 +301,7 @@ fn kernel_entry(digest: &[u8; 64]) -> EntrySpec {
         key_id: [9; 32],
         profile: u64::from(profile::KRN),
         content_digest: *digest,
-        id: "intuence.framekernel".to_owned(),
+        id: "system.framekernel".to_owned(),
         version: "0.1.0-dev.3+build.7".to_owned(),
         signing_time: 1_800_000_000,
         sig_ed25519: vec![1; 64],

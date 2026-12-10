@@ -586,7 +586,7 @@ fn entry_for(p: u16, digest: &[u8; 64]) -> EntrySpec {
         profile: u64::from(p),
         content_digest: *digest,
         id: if kernel {
-            "intuence.framekernel".to_owned()
+            "system.framekernel".to_owned()
         } else {
             "org.example.app".to_owned()
         },

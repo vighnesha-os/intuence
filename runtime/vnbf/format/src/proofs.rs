@@ -120,7 +120,7 @@ fn header_parse_any_bytes() {
         Ok(h) => {
             kani::assert(len == 128, "a header is 128 bytes");
             kani::assert(
-                bytes[..8] == [0x89, b'O', b'N', b'B', b'F', 0x0D, 0x0A, 0x1A],
+                bytes[..8] == [0x89, b'V', b'N', b'B', b'F', 0x0D, 0x0A, 0x1A],
                 "§4.2: the magic",
             );
             kani::assert(le(bytes, 8, 2) == 1, "§4.2: format_major 1");

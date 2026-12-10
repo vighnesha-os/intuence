@@ -386,7 +386,7 @@ fn reencode(block: &SignatureBlock<'_>) -> Vec<u8> {
 // ------------------------------------------------------------------ the soak
 
 /// `SIGNATURE_SEED`, case `n`, reproduces case `n` of the soak below.
-const SIGNATURE_SEED: u64 = 0x4F4E_4246_5349_4731; // "VNBFSIG1"
+const SIGNATURE_SEED: u64 = 0x564E_4246_5349_4731; // "VNBFSIG1"
 
 #[test]
 fn mutated_signature_blocks_get_the_models_verdict() {

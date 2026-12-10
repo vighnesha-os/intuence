@@ -4,7 +4,7 @@ use crate::error::Error;
 use crate::read::{Reader, all_zero};
 
 /// `"\x89VNBF\r\n\x1a"`.
-pub const MAGIC: [u8; 8] = [0x89, b'O', b'N', b'B', b'F', 0x0D, 0x0A, 0x1A];
+pub const MAGIC: [u8; 8] = [0x89, b'V', b'N', b'B', b'F', 0x0D, 0x0A, 0x1A];
 /// The only `format_major` this parser reads.
 pub const FORMAT_MAJOR: u16 = 1;
 /// Size of the header in bytes.

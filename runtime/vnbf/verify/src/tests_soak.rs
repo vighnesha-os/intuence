@@ -18,7 +18,7 @@ use super::tests::{Fixture, fixture};
 use super::*;
 use crate::testing::{Reached, Rng, cases, mutate, mutate_window};
 
-const VERIFY_SEED: u64 = 0x4F4E_4246_5645_5231; // "ONBFVER1"
+const VERIFY_SEED: u64 = 0x564E_4246_5645_5231; // "ONBFVER1"
 
 /// ML-DSA-87: c̃ is 64 bytes, then 7 × 640 of z, then 75 hint positions and 8 hint counts.
 const MLDSA_Z: core::ops::Range<usize> = 64..64 + 7 * 640;

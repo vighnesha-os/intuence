@@ -234,12 +234,12 @@ fn soak(seed: u64, count: usize, mutate: fn(&mut Rng, &str) -> Vec<u8>, what: &s
 
 #[test]
 fn mutated_bytes_never_panic_and_what_passes_keeps_the_invariants() {
-    soak(0x4F49_444C_0001, cases(20_000), mutate_bytes, "byte soak");
+    soak(0x5649_444C_0001, cases(20_000), mutate_bytes, "byte soak");
 }
 
 #[test]
 fn mutated_tokens_never_panic_and_what_passes_keeps_the_invariants() {
-    soak(0x4F49_444C_0002, cases(20_000), mutate_tokens, "token soak");
+    soak(0x5649_444C_0002, cases(20_000), mutate_tokens, "token soak");
 }
 
 #[test]
@@ -255,7 +255,7 @@ fn the_same_seed_gives_the_same_mutants() {
 fn the_token_soak_reaches_the_generators() {
     let mut accepted = 0usize;
     for case in 0..2000 {
-        let mut rng = Rng::for_case(0x4F49_444C_0002, case);
+        let mut rng = Rng::for_case(0x5649_444C_0002, case);
         let mutated = mutate_tokens(&mut rng, ECHO);
         let inputs = vec![
             Input {

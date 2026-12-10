@@ -566,7 +566,7 @@ pub(crate) fn prove_remapped(
     if !crate::iommu::routes_ioapic_pins() {
         let _ = writeln!(
             com1,
-            "origin-kernel: I/O APIC: remapped: the IOMMU remaps interrupts, but routes no I/O APIC pin, so the PIT's pin stays masked: I/O APIC failed"
+            "intuence-kernel: I/O APIC: remapped: the IOMMU remaps interrupts, but routes no I/O APIC pin, so the PIT's pin stays masked: I/O APIC failed"
         );
         return false;
     }
@@ -635,7 +635,7 @@ pub(crate) fn prove_remapped(
     let delivered = arrived >= PROOF_TICKS && elsewhere == 0 && blocked.is_none();
     let _ = writeln!(
         com1,
-        "origin-kernel: I/O APIC: remapped: {arrived} PIT interrupts arrived on {named} through IRTE {} in {} ms, {elsewhere} on other CPUs; fault recorded: {}{}; consistent {delivered}{}",
+        "intuence-kernel: I/O APIC: remapped: {arrived} PIT interrupts arrived on {named} through IRTE {} in {} ms, {elsewhere} on other CPUs; fault recorded: {}{}; consistent {delivered}{}",
         route.index,
         elapsed.saturating_mul(1000) / tsc_hz.max(1),
         Recorded(blocked),
@@ -661,13 +661,13 @@ pub(crate) fn prove_remapped(
     let tidy = masked && released;
     let _ = writeln!(
         com1,
-        "origin-kernel: I/O APIC: remapped: the entry masked, the PIT stopped and IRTE {} released: {tidy}; {} fault(s) recorded after{}",
+        "intuence-kernel: I/O APIC: remapped: the entry masked, the PIT stopped and IRTE {} released: {tidy}; {} fault(s) recorded after{}",
         route.index,
         after.len(),
         if tidy { "" } else { ": I/O APIC failed" }
     );
     // The boot tests know KVM by the same signs, from the lines above (`is_pin_limit`).
-    #[cfg(origin_alpha)]
+    #[cfg(intuence_alpha)]
     crate::alpha::filter(
         routed && delivered && tidy,
         [a, b].map(|probe| crate::alpha_page::Stopped {
@@ -677,7 +677,7 @@ pub(crate) fn prove_remapped(
             back: probe.restored && probe.resumed,
         }),
     );
-    #[cfg(not(origin_alpha))]
+    #[cfg(not(intuence_alpha))]
     let _ = (a, b);
     routed && delivered && probed && tidy
 }
@@ -798,7 +798,7 @@ fn routed_amd(
     let ok = entry_ok && irte_ok && table_ok && pass_ok;
     let _ = writeln!(
         com1,
-        "origin-kernel: I/O APIC: remapped: the PIT's IRQ0 (GSI {}, {trigger}-triggered, active-{polarity}) through IRTE {} of DeviceID {dev:#06x}'s interrupt table (I/O APIC {}'s, from the IVRS): the redirection entry reads back in compatibility format with vector field {:#x}, the IRTE's index and its vector, fixed delivery, destination 0 and mask clear: {entry_ok}; the IRTE reads back vector {:#x} to {named}: {irte_ok}; {read}; {stale} earlier fault(s) cleared{}",
+        "intuence-kernel: I/O APIC: remapped: the PIT's IRQ0 (GSI {}, {trigger}-triggered, active-{polarity}) through IRTE {} of DeviceID {dev:#06x}'s interrupt table (I/O APIC {}'s, from the IVRS): the redirection entry reads back in compatibility format with vector field {:#x}, the IRTE's index and its vector, fixed delivery, destination 0 and mask clear: {entry_ok}; the IRTE reads back vector {:#x} to {named}: {irte_ok}; {read}; {stale} earlier fault(s) cleared{}",
         pin.gsi,
         route.index,
         pin.id,
@@ -916,7 +916,7 @@ fn probes_amd(com1: &mut Console, route: &PinRoute, at: &Target<'_>) -> ([Probe;
     let a_ok = a.written && a.arrived == 0 && blocked_record(a.fault) && a.restored && a.resumed;
     let _ = writeln!(
         com1,
-        "origin-kernel: I/O APIC: IRTE {} of DeviceID {dev:#06x}'s table not present: {} interrupts arrived in {BLOCKED_MS} ms; fault recorded: {}{}; IRTE restored, {RESUME_TICKS} interrupts arrived on {named} again: {}; consistent {a_ok}{}",
+        "intuence-kernel: I/O APIC: IRTE {} of DeviceID {dev:#06x}'s table not present: {} interrupts arrived in {BLOCKED_MS} ms; fault recorded: {}{}; IRTE restored, {RESUME_TICKS} interrupts arrived on {named} again: {}; consistent {a_ok}{}",
         route.index,
         a.arrived,
         Recorded(a.fault),
@@ -936,7 +936,7 @@ fn probes_amd(com1: &mut Console, route: &PinRoute, at: &Target<'_>) -> ([Probe;
             // No DeviceID to lend to is a failure, never a step skipped (owner item 533, F3).
             let _ = writeln!(
                 com1,
-                "origin-kernel: I/O APIC: IRTE {} of DeviceID {dev:#06x}'s table not lent: {why}: I/O APIC failed",
+                "intuence-kernel: I/O APIC: IRTE {} of DeviceID {dev:#06x}'s table not lent: {why}: I/O APIC failed",
                 route.index
             );
             let none = Probe {
@@ -979,7 +979,7 @@ fn probes_amd(com1: &mut Console, route: &PinRoute, at: &Target<'_>) -> ([Probe;
     // "read back equal: true" is a literal: the lend returns `Err` for a copy that does not.
     let _ = writeln!(
         com1,
-        "origin-kernel: I/O APIC: IRTE {}'s table lent to DeviceID {to:#06x}, DeviceID {dev:#06x}'s entry on a copy without IRTE {} that holds the table's {copied} other present IRTE(s), read back equal: true, a rewrite of IRTE {} refused while lent: {held}: {} interrupts arrived in {BLOCKED_MS} ms; fault recorded: {}{}; table returned{}, DeviceID {to:#06x}'s entry restored: {lent_back}, DeviceID {dev:#06x}'s entry restored: {own_back}, the copy cleared: {cleared}; IRTE {} of DeviceID {dev:#06x}'s table again, {RESUME_TICKS} interrupts arrived on {named} again: {resumed}; consistent {b_ok}{}",
+        "intuence-kernel: I/O APIC: IRTE {}'s table lent to DeviceID {to:#06x}, DeviceID {dev:#06x}'s entry on a copy without IRTE {} that holds the table's {copied} other present IRTE(s), read back equal: true, a rewrite of IRTE {} refused while lent: {held}: {} interrupts arrived in {BLOCKED_MS} ms; fault recorded: {}{}; table returned{}, DeviceID {to:#06x}'s entry restored: {lent_back}, DeviceID {dev:#06x}'s entry restored: {own_back}, the copy cleared: {cleared}; IRTE {} of DeviceID {dev:#06x}'s table again, {RESUME_TICKS} interrupts arrived on {named} again: {resumed}; consistent {b_ok}{}",
         route.index,
         route.index,
         route.index,

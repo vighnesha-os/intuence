@@ -50,7 +50,7 @@ pub mod flag {
     pub const PERMISSIONS: u32 = READ | WRITE | EXECUTE | RELRO;
 }
 
-pub const MAGIC: [u8; 8] = [0x89, 0x4F, 0x4E, 0x42, 0x46, 0x0D, 0x0A, 0x1A];
+pub const MAGIC: [u8; 8] = [0x89, 0x56, 0x4E, 0x42, 0x46, 0x0D, 0x0A, 0x1A];
 pub const HEADER_SIZE: u64 = 128;
 pub const ENTRY_SIZE: u64 = 128;
 pub const PAGE: u64 = 4096;
