@@ -1251,6 +1251,12 @@ fn the_systems_own_interfaces_become_system() {
             "origin.display and origin.corelib",
             "intuence.display and intuence.corelib",
         ),
+        // The article follows the new word.
+        (
+            "is an `origin.core` helper. An origin.kernel call; Han origin.core",
+            "is a `system.core` helper. A system.kernel call; Han system.core",
+        ),
+        ("an \"origin.directory\"", "a \"system.directory\""),
         // What the generator derives from a library's name follows it.
         (
             "use origin_directory::origin_directory::directory::client::Directory;",

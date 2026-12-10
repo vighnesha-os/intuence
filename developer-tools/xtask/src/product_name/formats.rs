@@ -15,9 +15,10 @@
 //! - `abbr.<name>` for each of the formats' other names in [`ABBREVIATIONS`] (items 527 (4) and
 //!   528 (2): `OCBOR-1` becomes `VCBOR-1`), capitals or digits;
 //! - `abbr.idl` and `name.idl`, together or not at all: the interface language's letters and its
-//!   name for people (item 528 (3)). Without them the language keeps `OIDL`;
-//! - `magic.filesystem`: IntuenceFS's 8-byte magic, brand-free (item 528 (5)). Its value is the
-//!   owner's to approve.
+//!   name for people (item 528 (3)); item 528 (9) names them VIDL. Without them the language
+//!   keeps `OIDL`;
+//! - `magic.filesystem`: IntuenceFS's 8-byte magic, brand-free (item 528 (5)). The owner chose
+//!   NATIVEFS (item 529).
 //!
 //! Kept whole by the table's own entry: it holds the old forms it renames.
 

@@ -847,7 +847,56 @@ pub(super) const QUOTES_NAME: &str =
 /// The hand fixes (215's contract §2.4): tests and texts that assert letters or lengths of the
 /// name. TASKS item 263 starts with none: 215's were written for ORIGINS' lengths, and each is
 /// made again from the rehearsal's failures.
+/// The alpha's pages, which the design document shows again: each fix applies wherever its old
+/// text is, in every file it names. The new name is 16 columns longer than "Arnava OS", and a
+/// page is 80 (`framekernel/src/alpha_page.rs`): the title's gap is computed from the name, and
+/// the sentence the writer draws in one piece (fixed in `FIXES`) loses its second half, which the
+/// last rows already say ("To leave, close this window"). The KVM page has no row to spare.
+pub(super) const PAGE_FIXES: &[(&[&str], Fix)] = &[
+    (
+        &[
+            "framekernel/src/alpha_page/first.txt",
+            "framekernel/src/alpha_page/last.txt",
+            "framekernel/src/alpha_page/last-kvm.txt",
+            "docs/design/ALPHA_SCREENS.md",
+        ],
+        Fix {
+            path: "",
+            old: concat!(
+                "Intuence Operating System 0.1.0-dev, build 0",
+                "                        A development snapshot"
+            ),
+            new: concat!(
+                "Intuence Operating System 0.1.0-dev, build 0",
+                "        A development snapshot"
+            ),
+            why: "the pages' title, its gap computed from the longer name (ending at column 76)",
+        },
+    ),
+    (
+        &[
+            "framekernel/src/alpha_page/last.txt",
+            "framekernel/src/alpha_page/last-kvm.txt",
+            "docs/design/ALPHA_SCREENS.md",
+        ],
+        Fix {
+            path: "",
+            old: "Intuence Operating System has started, checked itself and finished. This page stays here.",
+            new: "Intuence Operating System has started, checked itself and finished.",
+            why: "the last page's second row of text, within 80 columns",
+        },
+    ),
+];
+
 pub(super) const FIXES: &[Fix] = &[
+    // The last page's sentence, which the writer draws in one piece: with the longer name it
+    // would run past the page's 80 columns (see `PAGE_FIXES`).
+    Fix {
+        path: "framekernel/src/alpha_page.rs",
+        old: "has started, checked itself and finished. This page stays here.\"",
+        new: "has started, checked itself and finished.\"",
+        why: "the last page's sentence, within 80 columns with the longer name",
+    },
     // The bench breadcrumb's hex (item 528 (5)): "BCRUMB" in ASCII, and the tests' wrong magic
     // one letter off it, as "ORIGIO" was.
     Fix {
@@ -1083,10 +1132,10 @@ pub(super) const BYTES: &[Bytes] = &[
         vectors: "the test disk's pattern blocks, which xtask writes at each boot",
     },
     Bytes {
-        what: "brand-free: IntuenceFS's 8-byte magic, the set's magic.filesystem, whose value is the owner's to approve (item 528 (5))",
+        what: "brand-free: IntuenceFS's 8-byte magic, the set's magic.filesystem (item 528 (5); the owner chose NATIVEFS, item 529)",
         files: &[],
         forms: &["ORIGINFS"],
-        vectors: "IntuenceFS's images and tests, once the owner approves the value",
+        vectors: "IntuenceFS's images and tests, and ADR-0006's amendment for the new magic (item 529)",
     },
     Bytes {
         what: "hex that spells the old name: the bench breadcrumb's (a hand fix) and three test patterns and seeds, for a person to choose by function",

@@ -606,10 +606,27 @@ fn system_interface(t: &Text, i: usize) -> Option<Verdict> {
         } else {
             table::SYSTEM_WORD.to_string()
         };
+        // "an `origin.core`" becomes "a `system.core`": the article follows the new word.
+        let quote = usize::from(i > 0 && matches!(bytes[i - 1], b'`' | b'"'));
+        let article = (i >= quote + 3)
+            .then(|| &bytes[i - quote - 3..i - quote])
+            .filter(|a| *a == b"an " || *a == b"An ")
+            .filter(|_| {
+                let at = i - quote - 3;
+                at == 0 || !bytes[at - 1].is_ascii_alphanumeric()
+            });
+        let (start, new) = match article {
+            Some(a) => {
+                let capital = if a[0] == b'A' { "A" } else { "a" };
+                let quoted = String::from_utf8_lossy(&bytes[i - quote..i]);
+                (i - quote - 3, format!("{capital} {quoted}{word}"))
+            }
+            None => (i, word),
+        };
         Some(Verdict::Renamed {
             kind: Kind::SystemInterface,
-            range: i..i + len,
-            new: word,
+            range: start..i + len,
+            new,
         })
     };
     let alnum = |k: usize| bytes.get(k).is_some_and(u8::is_ascii_alphanumeric);
@@ -1212,7 +1229,15 @@ fn change_text(
         copied = range.end;
     }
     out.extend_from_slice(&bytes[copied..]);
-    for fix in table::FIXES.iter().filter(|f| f.path == path) {
+    let pages = table::PAGE_FIXES
+        .iter()
+        .filter(|(paths, _)| paths.contains(&path))
+        .map(|(_, fix)| (fix, true));
+    let fixes = table::FIXES
+        .iter()
+        .filter(|f| f.path == path)
+        .map(|f| (f, false));
+    for (fix, every) in fixes.chain(pages) {
         let text =
             String::from_utf8(out).map_err(|_| format!("{path}: not UTF-8 after the rename"))?;
         let (old, new) = (fix.old, fix.new);
@@ -1220,6 +1245,10 @@ fn change_text(
             (1, _) => {
                 change.fixes.push(fix.why);
                 text.replacen(old, new, 1).into_bytes()
+            }
+            (n, _) if every && n > 1 => {
+                change.fixes.extend(std::iter::repeat_n(fix.why, n));
+                text.replace(old, new).into_bytes()
             }
             (0, true) => text.into_bytes(),
             (n, _) => {
@@ -1559,6 +1588,15 @@ fn stale(used: &Used) -> Vec<String> {
             ));
         }
     }
+    for (paths, fix) in table::PAGE_FIXES {
+        if !used.fixes.contains(fix.why) {
+            out.push(format!(
+                "the table's page fix \"{}\" ({}) applies to nothing: remove it",
+                fix.why,
+                paths.join(", ")
+            ));
+        }
+    }
     out
 }
 
@@ -1708,7 +1746,7 @@ fn report(p: &Pass, by_file: bool) -> String {
     }
     let _ = writeln!(
         out,
-        "    {:?} -> the set's magic.filesystem (the owner approves its value)",
+        "    {:?} -> the set's magic.filesystem (the owner's choice, item 529)",
         formats::OLD_FILESYSTEM_MAGIC
     );
     let read: Vec<(&str, usize, Kind, &str)> = p
@@ -1781,16 +1819,25 @@ fn report(p: &Pass, by_file: bool) -> String {
 }
 
 /// What to run in the renamed tree afterwards, in this order.
-const AFTERWARDS: &str = "Then, in the renamed tree (each regenerates what the rename changed; none is run here, \
-since xtask starts no first-party program):
+const AFTERWARDS: &str = "Then, in the renamed tree, once and in this order (each remakes what \
+the rename changed; none is run here, since xtask starts no first-party program). With a set,
+`onbf` in the paths below is the set's acronym in lower case:
+  cargo metadata --locked --offline --format-version 1 > /dev/null (cargo's lock order)
   cargo fmt --all (the renamed identifiers wrap some lines differently)
+  the two test keys, as boot/uefi/trust/README.md says (their seed texts name the signing role)
   cargo xtask regenerate
-  the lock command `cargo xtask check`'s interface gate names for each generated crate (a lock
-      is recorded afresh: every minor changes with the library's name)
+  the lock command `cargo xtask check`'s interface gate names, for each generated crate, on a
+      lock holding its first line alone (every minor changes with the library's name)
+  python3 -I security/crypto/tools/ed25519_reference.py vectors and negative, and
+      mldsa_reference.py vectors and negative, into security/crypto/tests/vectors/
   python3 -I security/random/tools/seed_reference.py
+  python3 -I runtime/onbf/merkle/tools/merkle_reference.py > runtime/onbf/merkle/tests/vectors/merkle.txt
   python3 -I runtime/onbf/verify/tools/make_fixture.py > runtime/onbf/verify/tests/vectors/kernel-block.txt
-  cargo test --package onbf-first -- --ignored write_corpus_index
-  cargo metadata --locked --offline --format-version 1 > /dev/null
+  python3 -I runtime/onbf/verify/tools/make_fixture.py pairings > runtime/onbf/verify/tests/vectors/role-profile-blocks.txt
+  the first side's three corpus steps (tests/onbf-nversion/first/src/tests.rs): the malicious
+      corpus, the fuzz seeds, then write_corpus_index; each changed corpus file shown old and
+      new by `onbf-nversion --show`, whose result lines must not change
+  cargo xtask progress
   cargo xtask product-name-gate";
 
 /// `cargo xtask rename-product --formats FILE [--root DIR] [--changed-since BASE] [--by-file]
