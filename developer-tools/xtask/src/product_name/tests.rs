@@ -653,7 +653,8 @@ fn the_initramfs_is_rebuilt_in_place() {
         ("etc/motd", b"Welcome to Origin OS.\n"),
     ]);
     let path = "framekernel/assets/initramfs.tar";
-    let (new, counts) = rebuild_tar(path, &old, &mut Used::default(), Some(&set)).unwrap();
+    let rebuilt = rebuild_tar(path, &old, &mut Used::default(), Some(&set)).unwrap();
+    let (new, counts) = (rebuilt.bytes, rebuilt.renamed);
     assert_eq!(new.len(), old.len());
     assert_eq!(
         new,
@@ -667,8 +668,42 @@ fn the_initramfs_is_rebuilt_in_place() {
     assert_eq!(
         rebuild_tar(path, &new, &mut Used::default(), Some(&set))
             .unwrap()
-            .0,
+            .bytes,
         new
+    );
+}
+
+#[test]
+fn what_an_archive_member_leaves_for_a_person_is_reported() {
+    // The initramfs's banner repeats the old name, each one before or after a capitalised word:
+    // judged, so left as it is, and the reword list and the gate show it under the member's path.
+    let set = set();
+    let old = tar(&[(
+        "boot/banner.txt",
+        b"Origin OS Origin OS Origin OS Origin OS \n",
+    )]);
+    let path = "framekernel/assets/initramfs.tar";
+    let rebuilt = rebuild_tar(path, &old, &mut Used::default(), Some(&set)).unwrap();
+    assert_eq!(rebuilt.bytes, old);
+    assert!(!rebuilt.judged.is_empty());
+    for (at, line, _, text) in &rebuilt.judged {
+        assert_eq!(
+            (at.as_str(), *line, text.as_str()),
+            (
+                "framekernel/assets/initramfs.tar:boot/banner.txt",
+                1,
+                "Origin OS Origin OS Origin OS Origin OS"
+            )
+        );
+    }
+    let dir = scratch("product-name-archive-member");
+    std::fs::create_dir_all(dir.join("framekernel/assets")).unwrap();
+    std::fs::write(dir.join(path), &old).unwrap();
+    let err = gate(&["--root", &dir.to_string_lossy()]).unwrap_err();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(
+        err.contains("framekernel/assets/initramfs.tar:boot/banner.txt:1: the old name"),
+        "{err}"
     );
 }
 

@@ -1363,18 +1363,32 @@ fn binary_findings(path: &str, bytes: &[u8], used: &mut Used) -> Result<Vec<(usi
     Ok(out)
 }
 
+/// What rebuilding an archive gave: its new bytes, the renames by kind, the table's keeps, and
+/// what its members leave for a person, each under the member's path, `archive:member`.
+#[derive(Debug, Default)]
+struct Rebuilt {
+    bytes: Vec<u8>,
+    renamed: BTreeMap<Kind, usize>,
+    kept: BTreeMap<&'static str, usize>,
+    /// As [`Pass::judged`]: (path, line, why, the line's text).
+    judged: Vec<(String, usize, &'static str, String)>,
+    /// As [`Pass::left`]: (path, line, the old form, the line's text).
+    left: Vec<(String, usize, &'static str, String)>,
+}
+
 /// The initramfs rebuilt in place: each member's data renamed as text, its size and checksum
 /// fields written again. Every member must still fit the 512-byte blocks it had, so the archive
-/// keeps its length (the boot proof's line counts its bytes).
+/// keeps its length (the boot proof's line counts its bytes). What a member leaves for a person
+/// is reported as a text file's is, so the reword list and the gate show it.
 fn rebuild_tar(
     path: &str,
     bytes: &[u8],
     used: &mut Used,
     set: Option<&FormatSet>,
-) -> Result<(Vec<u8>, BTreeMap<Kind, usize>)> {
+) -> Result<Rebuilt> {
     const BLOCK: usize = 512;
     let mut out = bytes.to_vec();
-    let mut counts = BTreeMap::new();
+    let mut r = Rebuilt::default();
     let mut at = 0;
     while at + BLOCK <= out.len() && out[at..at + BLOCK].iter().any(|&b| b != 0) {
         let field = |h: &[u8], r: Range<usize>| -> Result<usize> {
@@ -1393,6 +1407,15 @@ fn rebuild_tar(
             .to_string();
         let inner = format!("{path}:{member}");
         let change = change_text(&inner, &out[data.clone()], used, set)?;
+        for (name, n) in &change.kept {
+            *r.kept.entry(name).or_default() += n;
+        }
+        for (line, why, text) in &change.judged {
+            r.judged.push((inner.clone(), *line, *why, text.clone()));
+        }
+        for (line, form, text) in &change.left {
+            r.left.push((inner.clone(), *line, form, text.clone()));
+        }
         if let Some(new) = change.new {
             if new.len().div_ceil(BLOCK) > blocks.max(1) || (size == 0) != new.is_empty() {
                 return Err(format!(
@@ -1400,7 +1423,7 @@ fn rebuild_tar(
                 ));
             }
             for (kind, n) in change.renamed {
-                *counts.entry(kind).or_default() += n;
+                *r.renamed.entry(kind).or_default() += n;
             }
             let start = at + BLOCK;
             out[start..start + blocks.max(1) * BLOCK].fill(0);
@@ -1413,7 +1436,8 @@ fn rebuild_tar(
         }
         at += BLOCK + blocks * BLOCK;
     }
-    Ok((out, counts))
+    r.bytes = out;
+    Ok(r)
 }
 
 /// The files the table rebuilds as archives.
@@ -1528,13 +1552,18 @@ fn pass(root: &Path, paths: &[String], directive: bool, set: Option<&FormatSet>)
                 *p.binary_formats.entry(dir.to_string()).or_default() += 1;
             }
             if rebuilt_archive(path) {
-                let (new, counts) = rebuild_tar(path, &bytes, &mut used, set)?;
-                if new != bytes {
-                    for (kind, n) in counts {
+                let rebuilt = rebuild_tar(path, &bytes, &mut used, set)?;
+                p.judged.extend(rebuilt.judged);
+                p.left.extend(rebuilt.left);
+                for (name, n) in rebuilt.kept {
+                    *p.kept.entry(name).or_default() += n;
+                }
+                if rebuilt.bytes != bytes {
+                    for (kind, n) in rebuilt.renamed {
                         *p.renamed.entry(kind).or_default() += n;
                     }
                     p.files += 1;
-                    p.writes.push((path.clone(), new));
+                    p.writes.push((path.clone(), rebuilt.bytes));
                 }
                 continue;
             }
@@ -2135,8 +2164,9 @@ pub(crate) fn gate(args: &[&str]) -> Result {
         .or_else(|| Some(root.join(SET_FILE)).filter(|file| file.is_file()));
     let set = match set_file {
         Some(file) => Some(
-            formats::parse(&String::from_utf8_lossy(&read_file(&file)?))
-                .map_err(|e| format!("product-name-gate: the format set {}: {e}", file.display()))?,
+            formats::parse(&String::from_utf8_lossy(&read_file(&file)?)).map_err(|e| {
+                format!("product-name-gate: the format set {}: {e}", file.display())
+            })?,
         ),
         None => None,
     };

@@ -1338,9 +1338,9 @@ pub(super) const BYTES: &[Bytes] = &[
         vectors: "IntuenceFS's images and tests, and ADR-0006's amendment for the new magic (item 529)",
     },
     Bytes {
-        what: "hex that spells the old name: the bench breadcrumb's (a hand fix) and three test patterns and seeds, for a person to choose by function",
+        what: "hex that spells the old name, grouped or not: the bench breadcrumb's (a hand fix) and three test patterns and seeds, for a person to choose by function",
         files: &[],
-        forms: &["4F52_4947_494E"],
+        forms: &["4F52_4947_494E", "4F524947494E"],
         vectors: "framekernel/frame's early pattern, security/random's test world, and the packer's rustc_kernel magic: by hand, if changed",
     },
 ];
