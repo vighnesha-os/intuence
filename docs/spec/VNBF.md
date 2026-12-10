@@ -587,10 +587,10 @@ All of these are first-party Intuence UI apps. Each calls typed SDK services and
 - **Security:** the publishers you allowed, revoked items, integrity events.
 
 Typed APIs, sketched:
-- `origin::install`: `inspect`, `begin`, `progress`, `cancel`, `commit`, `uninstall`, `rollback`, `repair`
-- `origin::apps`: `list`, `info`, `permissions`, `set_permission`
-- `origin::devices`: `tree`, `driver_info`, `restart_driver`, `rollback_driver`
-- `origin::updates`: `check`, `plan`, `apply`, `schedule`
+- `system::install`: `inspect`, `begin`, `progress`, `cancel`, `commit`, `uninstall`, `rollback`, `repair`
+- `system::apps`: `list`, `info`, `permissions`, `set_permission`
+- `system::devices`: `tree`, `driver_info`, `restart_driver`, `rollback_driver`
+- `system::updates`: `check`, `plan`, `apply`, `schedule`
 
 ---
 

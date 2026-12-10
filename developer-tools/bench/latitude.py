@@ -1661,13 +1661,13 @@ def boot_result(text):
             said += f", calls: {calls}"
     verdict = next((l for l in lines if VERDICT_LINE in l or REFUSED_LINE in l), None)
     halted = next((l for l in lines if KERNEL_LINE in l and any(h in l for h in HALTED_LINES)), None)
-    origin = [l for l in lines if KERNEL_LINE in l or LOADER_LINE in l]
+    system_lines = [l for l in lines if KERNEL_LINE in l or LOADER_LINE in l]
     if verdict or halted:
         line = verdict or halted
         return {"ended": True, "summary": line[line.find(KERNEL_LINE):] + said, **seen}
     if any("login:" in l for l in lines):
         return {"ended": True, "summary": "a system other than Intuence Operating System started (a login prompt)", **seen}
-    last = origin[-1] if origin else (lines[-1] if lines else "nothing on the console")
+    last = system_lines[-1] if system_lines else (lines[-1] if lines else "nothing on the console")
     return {"ended": False, "summary": f"no verdict; last line: {last[:200]}{said}", **seen}
 
 
@@ -1922,8 +1922,8 @@ def write_record(args, rental, results):
     (rental.dir / "console-redacted.log").write_text(log)
     # The kernel's lines read as today's, like every other reading here: a kept console's rows
     # are filled too (ruling Q7). The redacted log above keeps the console's own bytes.
-    origin = [l.strip() for l in current(log).splitlines() if KERNEL_LINE in l]
-    pick = lambda word: next((l for l in origin if word in l.lower()), "not printed")
+    kernel_lines = [l.strip() for l in current(log).splitlines() if KERNEL_LINE in l]
+    pick = lambda word: next((l for l in kernel_lines if word in l.lower()), "not printed")
     date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     rows = [
         ("Machine", f"Latitude.sh `{args.plan}`: {cpu.get('Model name', '?')}, CPUID family "
@@ -1938,7 +1938,7 @@ def write_record(args, rental, results):
         ("Date", date),
         ("Result", "; ".join(f"boot {r['boot']}: {r['summary']}" for r in results) or "no boot ran"),
         *runs_row(rental, results),
-        ("Scope", scope_row(origin, lscpu) + ". Bench equipment: it qualifies nothing and "
+        ("Scope", scope_row(kernel_lines, lscpu) + ". Bench equipment: it qualifies nothing and "
                   "supports no hardware claim (CLAUDE.md §74, §76, rules 30 and 40; item 233)"),
         ("Environment", "A physical machine with no hypervisor; the provider's firmware and BMC"),
         ("Boot entry", installed.splitlines()[0] if installed else "The system's files were not installed"),
