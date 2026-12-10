@@ -19,7 +19,7 @@ One row for each statement of CLAUDE.md in §31 to §38. The columns and their r
 | S31-13 | Implement: Driver fault handling. | build | both/hw | 9 | not-started | - | - | - | - | none | - | - |
 | S31-14 | Implement: Recovery. | build | both/hw | 9 | not-started | - | - | - | - | none | - | - |
 | S31-15 | Implement: Rollback. | build | both/hw | 9 | not-started | - | - | - | - | none | - | - |
-| S31-16 | Drivers must use a documented ORIGINS Driver ABI. | build | both/hw | 9 | not-started | - | - | - | - | none | - | - |
+| S31-16 | Drivers must use the system's documented Driver ABI. | build | both/hw | 9 | not-started | - | - | - | - | none | - | - |
 | S31-17 | Programs reach every device technology through typed SDK interfaces in three layers (ADR-0015): the device class; | build | both/hw | 9 | not-started | - | - | - | - | none | - | 82 |
 | S31-18 | Programs reach every device technology through typed SDK interfaces in three layers (ADR-0015): everything the published standard defines; | build | both/hw | 9 | not-started | - | - | - | - | none | - | 82 |
 | S31-19 | Programs reach every device technology through typed SDK interfaces in three layers (ADR-0015): vendor extras, only where the vendor documents them. | build | both/hw | 9 | not-started | - | - | - | - | none | - | 82 |
@@ -99,15 +99,15 @@ One row for each statement of CLAUDE.md in §31 to §38. The columns and their r
 | S36-13 | Begin with a validated display fallback and one supported GPU target. | build | both/hw | 55 | not-started | - | - | - | - | none | The kernel draws its console on the firmware's framebuffer (ADR-0010). There is no GPU target. | - |
 | S36-14 | Support DisplayPort first. HDMI 2.1's high-rate (FRL) modes wait until their licensing allows an open implementation (ADR-0015 D7). | build | both/hw | 55 | not-started | - | - | - | - | none | - | 80 |
 | S36-15 | Do not claim full acceleration without a functional native driver. | rule | both/hw | 55 | not-started | - | - | - | - | none | - | - |
-| S37-01 | Implement a native ORIGINS Compute API for: Accelerator discovery. | build | both/hw | 56 | not-started | - | - | - | - | none | - | - |
-| S37-02 | Implement a native ORIGINS Compute API for: Tensor allocation. | build | both/hw | 56 | not-started | - | - | - | - | none | - | - |
-| S37-03 | Implement a native ORIGINS Compute API for: Memory transfer. | build | both/hw | 56 | not-started | - | - | - | - | none | - | - |
-| S37-04 | Implement a native ORIGINS Compute API for: Asynchronous execution. | build | both/hw | 56 | not-started | - | - | - | - | none | - | - |
-| S37-05 | Implement a native ORIGINS Compute API for: CPU/GPU/NPU scheduling. | build | both/hw | 56 | not-started | - | - | - | - | none | - | - |
-| S37-06 | Implement a native ORIGINS Compute API for: Model-runtime integration. | build | both/hw | 56 | not-started | - | - | - | - | none | - | - |
-| S37-07 | Implement a native ORIGINS Compute API for: Capability discovery. | build | both/hw | 56 | not-started | - | - | - | - | none | - | - |
-| S37-08 | Implement a native ORIGINS Compute API for: Error recovery. | build | both/hw | 56 | not-started | - | - | - | - | none | - | - |
-| S37-09 | Implement a native ORIGINS Compute API for: CPU fallback. | build | both/hw | 56 | not-started | - | - | - | - | none | - | - |
+| S37-01 | Implement the system's native Compute API for: Accelerator discovery. | build | both/hw | 56 | not-started | - | - | - | - | none | - | - |
+| S37-02 | Implement the system's native Compute API for: Tensor allocation. | build | both/hw | 56 | not-started | - | - | - | - | none | - | - |
+| S37-03 | Implement the system's native Compute API for: Memory transfer. | build | both/hw | 56 | not-started | - | - | - | - | none | - | - |
+| S37-04 | Implement the system's native Compute API for: Asynchronous execution. | build | both/hw | 56 | not-started | - | - | - | - | none | - | - |
+| S37-05 | Implement the system's native Compute API for: CPU/GPU/NPU scheduling. | build | both/hw | 56 | not-started | - | - | - | - | none | - | - |
+| S37-06 | Implement the system's native Compute API for: Model-runtime integration. | build | both/hw | 56 | not-started | - | - | - | - | none | - | - |
+| S37-07 | Implement the system's native Compute API for: Capability discovery. | build | both/hw | 56 | not-started | - | - | - | - | none | - | - |
+| S37-08 | Implement the system's native Compute API for: Error recovery. | build | both/hw | 56 | not-started | - | - | - | - | none | - | - |
+| S37-09 | Implement the system's native Compute API for: CPU fallback. | build | both/hw | 56 | not-started | - | - | - | - | none | - | - |
 | S37-10 | Device-specific NPU functionality depends on accessible hardware interfaces and firmware. | build | both/hw | 56 | not-started | - | - | - | - | none | - | - |
 | S38-01 | Track: Required device firmware. | build | both/hw | 47 | not-started | - | - | - | - | none | - | - |
 | S38-02 | Track: Firmware versions. | build | both/hw | 47 | not-started | - | - | - | - | none | - | - |

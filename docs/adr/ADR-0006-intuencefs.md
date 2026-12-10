@@ -1,5 +1,7 @@
 # ADR-0006: IntuenceFS v0, the native filesystem on-disk format
 
+> 2026-12-10: IntuenceFS's superblock magic is `NATIVEFS`, by the owner's item 529, in place of Amendment 1's value (item 427). Every other field, offset and the CRC's range stay as F2 has them. ADR-0001's Amendment 2 records the formats' names decided the same day.
+
 | | |
 |---|---|
 | Status | **Accepted** by the owner on 2026-11-08: the four questions below answered with the recommended option each, and the ADR accepted with F7 (v0 is a bring-up format that never ships in an approved release). A host-tested read-only parser and an image builder exist; a read-only mount beneath the VFS may now be built. **Amendment 1 (below): Accepted** by the owner on 2026-11-30 (item 427); it changes F2's magic. |
