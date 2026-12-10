@@ -1866,6 +1866,8 @@ the rename changed; none is run here, since xtask starts no first-party program)
   python3 -I runtime/onbf/merkle/tools/merkle_reference.py > runtime/onbf/merkle/tests/vectors/merkle.txt
   python3 -I runtime/onbf/verify/tools/make_fixture.py > runtime/onbf/verify/tests/vectors/kernel-block.txt
   python3 -I runtime/onbf/verify/tools/make_fixture.py pairings > runtime/onbf/verify/tests/vectors/role-profile-blocks.txt
+  the fuzz harness's other seed writers, each with `-- tests/fuzz/seeds`: the examples
+      seeds_acpi, seeds_devices and seeds_network (the test tables' OEM ID is brand-free)
   the first side's three corpus steps (tests/onbf-nversion/first/src/tests.rs): the malicious
       corpus, the fuzz seeds, then write_corpus_index; each changed corpus file shown old and
       new by `onbf-nversion --show`, whose result lines must not change

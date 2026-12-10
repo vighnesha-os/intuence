@@ -889,6 +889,35 @@ pub(super) const PAGE_FIXES: &[(&[&str], Fix)] = &[
 ];
 
 pub(super) const FIXES: &[Fix] = &[
+    // The packer's test program: its read-only data keeps its 21 bytes (exe.rs counts them),
+    // with a word that names nothing.
+    Fix {
+        path: "developer-tools/onbf-pack/src/tests/elf_writer.rs",
+        old: "b\"intuence read-only data\"",
+        new: "b\"sample read-only data\"",
+        why: "the packer's test data, brand-free at its old length",
+    },
+    // The export list's test edits its names by their first word, which is the generator's
+    // `origin_kernel_*` and so follows it to `system` (item 528 (10)); alone, the tool reads it
+    // as the English word.
+    Fix {
+        path: "developer-tools/onbf-pack/src/tests/corelib.rs",
+        old: "replacen(\"0 origin\", \"x origin\", 1)",
+        new: "replacen(\"0 system\", \"x system\", 1)",
+        why: "the export list test's first entry, by its new first word",
+    },
+    Fix {
+        path: "developer-tools/onbf-pack/src/tests/corelib.rs",
+        old: "replacen(\"0 origin\", \"4294967296 origin\", 1)",
+        new: "replacen(\"0 system\", \"4294967296 system\", 1)",
+        why: "the export list test's number past 32 bits",
+    },
+    Fix {
+        path: "developer-tools/onbf-pack/src/tests/corelib.rs",
+        old: "replacen(\"7 origin\", \"0 origin\", 1)",
+        new: "replacen(\"7 system\", \"0 system\", 1)",
+        why: "the export list test's numbers out of order",
+    },
     // The last page's sentence, which the writer draws in one piece: with the longer name it
     // would run past the page's 80 columns (see `PAGE_FIXES`).
     Fix {
