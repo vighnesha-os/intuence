@@ -78,7 +78,7 @@ fn left(path: &str, s: &str) -> Vec<&'static str> {
 /// `s`, renamed as a file at `path` with the placeholder set, with the table's fixes and notes.
 fn renamed(path: &str, s: &str) -> String {
     let set = set();
-    let change = change_text(path, s.as_bytes(), &mut Used::default(), Some(&set)).unwrap();
+    let change = change_text(path, s.as_bytes(), &mut Used::default(), Some(&set), None).unwrap();
     String::from_utf8(change.new.unwrap_or_else(|| s.as_bytes().to_vec())).unwrap()
 }
 
@@ -239,7 +239,7 @@ fn the_formats_tokens_follow_the_set_and_their_boundaries() {
     // What the boundaries refuse is listed for a person, not renamed.
     let set = set();
     let s = b"onbfdump and the `ose` profile; ACPI's _OSI, OSI_STRINGS and Self::Osi";
-    let change = change_text("x/a.md", s, &mut Used::default(), Some(&set)).unwrap();
+    let change = change_text("x/a.md", s, &mut Used::default(), Some(&set), None).unwrap();
     assert!(change.new.is_none());
     let forms: Vec<&str> = change.left.iter().map(|(_, form, _)| *form).collect();
     assert_eq!(forms, ["ONBF", "ose"]);
@@ -406,10 +406,6 @@ fn the_kept_forms_stay() {
     for (path, s) in [
         ("x/a.md", "the Developer Certificate of Origin"),
         ("x/a.md", "vivo's OriginOS"),
-        (
-            "docs/engineering/QA_REPORT_ALPHA_9.md",
-            "[Run 1](https://github.com/vighnesha-os/origins/actions/runs/1)",
-        ),
         (
             "x/a.md",
             "github.com/vighnesha-os/origin-os.git and vighnesha-os/arnava",
@@ -833,8 +829,34 @@ fn the_table_holds_together() {
 }
 
 #[test]
-fn matches_path_takes_one_star() {
+fn matches_path_takes_its_stars() {
     assert!(matches_path("docs/a.md", "docs/a.md"));
+    assert!(!matches_path("docs/a.md", "docs/a.mdx"));
+    // The dated reviews' pattern takes two (item 528 (6)).
+    for path in [
+        "docs/engineering/REVIEW_T40_2026-11-13.md",
+        "docs/engineering/DESIGN_REVIEW_2026-11-10.md",
+        "docs/engineering/PRE_MERGE_REVIEW_2026-11-09.md",
+    ] {
+        assert!(
+            matches_path("docs/engineering/*REVIEW_*.md", path),
+            "{path}"
+        );
+        assert!(dated(path), "{path}");
+    }
+    for path in [
+        "docs/engineering/FIRST_REVIEW.md",
+        "docs/engineering/REVIEW_T40.txt",
+        "docs/REVIEW_T40_2026-11-13.md",
+        "docs/engineering/QA.md",
+    ] {
+        assert!(!dated(path), "{path}");
+    }
+    assert!(dated("docs/engineering/QA_REPORT_ALPHA_5.md"));
+    assert!(matches_path("a*b*c", "abc"));
+    assert!(matches_path("a*b*c", "a/x/b/y/c"));
+    assert!(!matches_path("a*b*c", "acb"));
+    assert!(!matches_path("a*bc*c", "abc"));
     assert!(matches_path(
         "docs/engineering/CLAUDE-v7.*.md",
         "docs/engineering/CLAUDE-v7.10.md"
@@ -953,7 +975,7 @@ fn the_guard_asks_each_module_that_reads_variables() {
 fn the_gate_refuses_what_is_left_for_a_person() {
     // A finding, not a pass: the dry run reports it, and the gate names it.
     let mut used = Used::default();
-    let change = change_text("docs/a.md", b"the scope of Origin", &mut used, None).unwrap();
+    let change = change_text("docs/a.md", b"the scope of Origin", &mut used, None, None).unwrap();
     assert!(change.new.is_none());
     assert_eq!(change.judged.len(), 1);
 }
@@ -1125,7 +1147,7 @@ fn fixed_bytes_go_brand_free_by_function() {
             "RSI holds `\"BCRUMB\"` in its high 48 bits",
         ),
         (
-            "docs/engineering/TASKS.md",
+            "docs/engineering/SOURCE_PROVENANCE.md",
             "RSI with `\"ORIGIN\" << 16 | port`",
             "RSI with `\"BCRUMB\" << 16 | port`",
         ),
@@ -1242,7 +1264,7 @@ fn the_formats_other_names_follow_the_set() {
         set: Some(&set),
     };
     let mut used = Used::default();
-    let change = change_text(t.path, t.bytes, &mut used, Some(&set)).unwrap();
+    let change = change_text(t.path, t.bytes, &mut used, Some(&set), None).unwrap();
     assert_eq!(
         String::from_utf8(change.new.unwrap()).unwrap(),
         "the Placeholder Interface Language (QIDL), `qidl`"
@@ -1355,7 +1377,7 @@ fn renamed_with_idl(path: &str, s: &str) -> String {
     );
     let set = formats::parse(&with_idl).unwrap();
     let mut used = Used::default();
-    let change = change_text(path, s.as_bytes(), &mut used, Some(&set)).unwrap();
+    let change = change_text(path, s.as_bytes(), &mut used, Some(&set), None).unwrap();
     change
         .new
         .map_or_else(|| s.to_string(), |b| String::from_utf8(b).unwrap())
@@ -1389,7 +1411,7 @@ fn a_hand_fix_still_applies_where_its_file_has_moved() {
             .map(|other| format!("{}\n", other.new))
             .collect();
         let mut used = Used::default();
-        change_text(&to, text.as_bytes(), &mut used, Some(&set)).unwrap();
+        change_text(&to, text.as_bytes(), &mut used, Some(&set), None).unwrap();
         assert!(used.fixes.contains(fix.why), "{}: {}", fix.path, fix.why);
     }
 }
@@ -1410,12 +1432,13 @@ fn the_boot_partitions_folder_is_the_loaders_wherever_it_is_laid_out() {
 }
 
 #[test]
-fn the_old_address_is_kept_only_in_the_qa_reports() {
-    // Outside the records, the old address is no longer kept: the pull request that moved it
-    // (item 524) has landed, so a new one is the gate's to find.
+fn the_old_address_is_kept_by_no_form() {
+    // The pull request that moved it (item 524) has landed, so a new one is the gate's to find.
+    // The QA reports' links keep it only on their kept lines (item 528 (6)), not by its form.
     let s = "github.com/vighnesha-os/origins";
     assert_ne!(renamed("x/a.md", s), s);
     assert_ne!(renamed("docs/engineering/QA_REPORT.md", s), s);
+    assert_ne!(renamed("docs/engineering/QA_REPORT_ALPHA_9.md", s), s);
 }
 
 #[test]
@@ -1432,4 +1455,265 @@ fn the_committed_set_is_the_chosen_one_and_the_gate_reads_it() {
     let err = gate(&["--root", &dir.to_string_lossy()]).unwrap_err();
     std::fs::remove_dir_all(&dir).unwrap();
     assert!(err.contains("formats.toml"), "{err}");
+}
+
+/// The head line the rename adds to the dated record at `path`.
+fn head_line(path: &str) -> &'static str {
+    table::NOTES
+        .iter()
+        .find(|(pattern, _)| matches_path(pattern, path))
+        .map(|(_, note)| *note)
+        .unwrap()
+}
+
+#[test]
+fn a_dated_record_keeps_its_listed_lines_and_checks_the_rest() {
+    let path = "docs/engineering/TASKS.md";
+    let before = "# Engineering backlog\n\n- `origin-kernel:` prints the verdict\n- ORIGINS OS boots\n- nothing old here\n- ORIGINS OS boots\n";
+    let dir = scratch("product-name-dated-lines");
+    std::fs::create_dir_all(dir.join("docs/engineering")).unwrap();
+    std::fs::write(dir.join(path), before).unwrap();
+    let set = set();
+    let listed = make_kept_lines(&dir, &[path.to_string()], Some(&set)).unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    // Two texts hold an earlier name; the second stands twice.
+    let kept = &listed[path];
+    assert_eq!(kept.len(), 2, "{kept:?}");
+    assert_eq!(kept[&line_hash(b"- ORIGINS OS boots")], 2);
+    assert_eq!(
+        kept[&line_hash(b"- `origin-kernel:` prints the verdict")],
+        1
+    );
+    // The list reads back as it was written.
+    assert_eq!(
+        parse_kept_lines(&render_kept_lines(&listed)).unwrap(),
+        listed
+    );
+    // The run adds the head line and changes nothing else; a second run changes nothing.
+    let once = change_text(
+        path,
+        before.as_bytes(),
+        &mut Used::default(),
+        Some(&set),
+        Some(kept),
+    )
+    .unwrap()
+    .new
+    .unwrap();
+    let once = String::from_utf8(once).unwrap();
+    assert_eq!(
+        once,
+        before.replacen("\n\n", &format!("\n\n{}\n\n", head_line(path)), 1)
+    );
+    assert!(
+        change_text(
+            path,
+            once.as_bytes(),
+            &mut Used::default(),
+            Some(&set),
+            Some(kept)
+        )
+        .unwrap()
+        .new
+        .is_none()
+    );
+    // A new line is renamed; so is a kept line once it is changed, while its twin stays.
+    let later = format!("{once}- Origin OS halts\n").replacen(
+        "- ORIGINS OS boots\n",
+        "- ORIGINS OS boots fast\n",
+        1,
+    );
+    let change = change_text(
+        path,
+        later.as_bytes(),
+        &mut Used::default(),
+        Some(&set),
+        Some(kept),
+    )
+    .unwrap();
+    let after = String::from_utf8(change.new.unwrap()).unwrap();
+    assert!(
+        after.contains("- Intuence Operating System halts\n"),
+        "{after}"
+    );
+    assert!(
+        after.contains("- Intuence Operating System boots fast\n"),
+        "{after}"
+    );
+    assert!(after.contains("- ORIGINS OS boots\n"), "{after}");
+    assert!(
+        after.contains("- `origin-kernel:` prints the verdict\n"),
+        "{after}"
+    );
+    assert_eq!(change.kept[table::DATED_LINES], 2, "{:?}", change.kept);
+    // Without the list, nothing of the record is kept.
+    let bare = change_text(
+        path,
+        once.as_bytes(),
+        &mut Used::default(),
+        Some(&set),
+        None,
+    )
+    .unwrap();
+    assert!(!bare.kept.contains_key(table::DATED_LINES));
+    assert!(
+        !String::from_utf8(bare.new.unwrap())
+            .unwrap()
+            .contains("ORIGINS OS")
+    );
+}
+
+#[test]
+fn the_kept_lines_list_names_only_dated_records() {
+    let hash = line_hash(b"x");
+    assert!(parse_kept_lines(&format!("[docs/engineering/TASKS.md]\n{hash}\n{hash}\n")).is_ok());
+    for bad in [
+        format!("[docs/engineering/QA.md]\n{hash}\n"),
+        format!("{hash}\n"),
+        format!("[docs/engineering/TASKS.md]\n{hash}\n[docs/engineering/TASKS.md]\n"),
+        "[docs/engineering/TASKS.md]\nnot a hash\n".to_string(),
+        format!(
+            "[docs/engineering/TASKS.md]\n{}\n",
+            hash.to_ascii_uppercase()
+        ),
+    ] {
+        assert!(parse_kept_lines(&bad).is_err(), "{bad}");
+    }
+    // Its head names no earlier name, so the gate reads it like any file.
+    assert!(occurrences(KEPT_LINES_HEAD.as_bytes()).is_empty());
+}
+
+/// The gate's negative and positive controls on the dated records (item 528 (6)): with the
+/// list, their kept lines pass; a new line with an earlier name in the task list or a review is
+/// refused at its line, and so is a kept line once changed.
+#[test]
+fn the_gate_refuses_a_new_line_in_a_dated_record_and_passes_the_kept_ones() {
+    let tasks = "docs/engineering/TASKS.md";
+    let review = "docs/engineering/REVIEW_T1_2026-12-10.md";
+    let records = [
+        (
+            tasks,
+            "# Engineering backlog\n\n- ORIGINS OS boots\n- `origin-kernel:` verdict\n",
+        ),
+        (review, "# Review of TASKS item 1\n\nOrigin OS passed.\n"),
+    ];
+    let dir = scratch("product-name-dated-gate");
+    std::fs::create_dir_all(dir.join("docs/engineering")).unwrap();
+    std::fs::create_dir_all(dir.join(table::KEPT_LINES_FILE).parent().unwrap()).unwrap();
+    for (path, text) in records {
+        std::fs::write(dir.join(path), text).unwrap();
+    }
+    let paths: Vec<String> = records.iter().map(|(p, _)| (*p).to_string()).collect();
+    let listed = make_kept_lines(&dir, &paths, None).unwrap();
+    std::fs::write(dir.join(table::KEPT_LINES_FILE), render_kept_lines(&listed)).unwrap();
+    // The records as the run leaves them: each with its head line.
+    for (path, text) in records {
+        let noted = text.replacen("\n\n", &format!("\n\n{}\n\n", head_line(path)), 1);
+        std::fs::write(dir.join(path), noted).unwrap();
+    }
+    let root = dir.to_string_lossy().to_string();
+    let gate_err = || gate(&["--root", &root]).unwrap_err();
+    // The table's other entries keep nothing in a scratch root, so the gate fails here; what
+    // matters is that it names no line of the records.
+    let err = gate_err();
+    assert!(!err.contains(&format!("{tasks}:")), "{err}");
+    assert!(!err.contains(&format!("{review}:")), "{err}");
+    // A new line in each, and a changed kept line.
+    let add = |path: &str, from: &str, to: &str| {
+        let text = std::fs::read_to_string(dir.join(path)).unwrap();
+        std::fs::write(dir.join(path), text.replacen(from, to, 1)).unwrap();
+    };
+    add(
+        tasks,
+        "- ORIGINS OS boots\n",
+        "- ORIGINS OS boots\n- Origin OS halts\n",
+    );
+    add(
+        review,
+        "Origin OS passed.\n",
+        "Origin OS passed.\nArnava OS failed.\n",
+    );
+    add(
+        tasks,
+        "- `origin-kernel:` verdict\n",
+        "- `origin-kernel:` verdicts\n",
+    );
+    let err = gate_err();
+    std::fs::remove_dir_all(&dir).unwrap();
+    for line in [
+        format!("{tasks}:6: the old name"),
+        format!("{tasks}:7: the old name"),
+        format!("{review}:6: the old name"),
+    ] {
+        assert!(err.contains(&line), "{line}: {err}");
+    }
+    for kept in [format!("{tasks}:5:"), format!("{review}:5:")] {
+        assert!(!err.contains(&kept), "{kept}: {err}");
+    }
+}
+
+#[test]
+fn the_map_of_the_earlier_names_is_committed_as_the_table_and_set_give_it() {
+    let root = repo_root();
+    let text = std::fs::read_to_string(root.join(SET_FILE)).unwrap();
+    let chosen = formats::parse(&text).unwrap();
+    let map = earlier_names(&chosen);
+    let committed = std::fs::read_to_string(root.join(table::MAP_FILE)).unwrap_or_default();
+    assert!(
+        committed == map,
+        "{} is not what `rename-product --formats {SET_FILE} --print {}` gives",
+        table::MAP_FILE,
+        table::MAP_FILE
+    );
+    // The head line points to it, beside the records.
+    for pattern in table::DATED {
+        let note = head_line(&pattern.replace('*', "X"));
+        let (dir, name) = table::MAP_FILE.rsplit_once('/').unwrap();
+        assert!(note.contains(&format!("]({name})")), "{note}");
+        assert!(pattern.starts_with(&format!("{dir}/")), "{pattern}");
+    }
+    assert!(!map.contains(table::SHORT_FORM));
+    assert!(map.contains("| `.ose`, ORIGINS System Executable | `.program`, Program | programs |"));
+    // The gate holds it to the set: another set's map is a finding.
+    let other = earlier_names(&set());
+    assert_ne!(other, map);
+}
+
+#[test]
+fn the_map_shows_the_value_a_form_changes() {
+    for (old, new, part) in [
+        (
+            "slice(b\"ORIGINSP\")",
+            "slice(b\"TSTSPCR \")",
+            ("ORIGINSP", "TSTSPCR "),
+        ),
+        (
+            "`\"ORIGIN\" << 16",
+            "`\"BCRUMB\" << 16",
+            ("ORIGIN", "BCRUMB"),
+        ),
+        ("\\\"ORIGIN\\\"", "\\\"TSTOEM\\\"", ("ORIGIN", "TSTOEM")),
+        ("\"ORIGIN7\"", "\"TSTOEM7\"", ("ORIGIN7", "TSTOEM7")),
+        (
+            "ORIGIN\u{0}\u{d}FUZZ",
+            "TSTOEM\u{0}\u{d}FUZZ",
+            ("ORIGIN", "TSTOEM"),
+        ),
+        (
+            "Origin system A",
+            "System A",
+            ("Origin system A", "System A"),
+        ),
+        (
+            "ORIGIN_OS_TYPES_CONTROL",
+            "OS_MEMORY_TYPES_CONTROL",
+            ("ORIGIN_OS_TYPES_CONTROL", "OS_MEMORY_TYPES_CONTROL"),
+        ),
+    ] {
+        assert_eq!(changed_part(old, new), part, "{old}");
+    }
+    // Every by-function form says what it is.
+    for f in table::BY_FUNCTION {
+        assert!(!f.what.is_empty(), "{}", f.old);
+    }
 }

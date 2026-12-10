@@ -30,7 +30,11 @@
 //!
 //! The command changes text files and paths, rebuilds the initramfs in place, applies the
 //! table's hand fixes, adds part 14's dated note to the kept documents, and lists the bytes that
-//! carry the name with the vectors that must be made again (ruling 5); it makes none of them. It
+//! carry the name with the vectors that must be made again (ruling 5); it makes none of them.
+//! The dated records (the task list, the QA reports and the dated reviews) are not kept whole
+//! (item 528 (6)'s reading of 2026-12-10): the first run lists the hashes of their lines that
+//! hold an earlier name, adds a head line to each, and writes the map of the earlier names it
+//! points to; the gate keeps exactly the listed lines and checks every other. It
 //! never touches `CLAUDE.md`, which changes in a records pull request of its own (item 106), and
 //! it starts no first-party program: what must be regenerated afterwards it prints, as commands
 //! to run in the renamed tree. It refuses a tree with uncommitted changes, and works out every
@@ -196,14 +200,25 @@ fn word_byte(b: u8) -> bool {
     b.is_ascii_alphanumeric() || b == b'_'
 }
 
-/// Whether `path` matches `pattern`: the same text, or the text around one `*`.
+/// Whether `path` matches `pattern`: the same text, or the text around its `*`s, each standing
+/// for any run of bytes, `/` included.
 pub(crate) fn matches_path(pattern: &str, path: &str) -> bool {
-    match pattern.split_once('*') {
-        None => pattern == path,
-        Some((head, tail)) => {
-            path.len() >= head.len() + tail.len() && path.starts_with(head) && path.ends_with(tail)
+    let mut parts = pattern.split('*');
+    let Some(mut rest) = path.strip_prefix(parts.next().unwrap_or_default()) else {
+        return false;
+    };
+    let parts: Vec<&str> = parts.collect();
+    let Some((last, middle)) = parts.split_last() else {
+        return rest.is_empty();
+    };
+    // The leftmost place for each middle part leaves the most room for the rest.
+    for part in middle {
+        match rest.find(part) {
+            Some(at) => rest = &rest[at + part.len()..],
+            None => return false,
         }
     }
+    rest.ends_with(last)
 }
 
 impl Keep {
@@ -373,11 +388,21 @@ fn classify(t: &Text, i: usize) -> Result<Verdict> {
     {
         return Ok(Verdict::NotTheName);
     }
-    if let Some((_, name)) = t.regions.iter().find(|(r, _)| r.contains(&i)) {
+    let region = |dated: bool| {
+        t.regions
+            .iter()
+            .find(|(r, name)| (*name == table::DATED_LINES) == dated && r.contains(&i))
+            .map(|(_, name)| *name)
+    };
+    if let Some(name) = region(false) {
         return Ok(Verdict::Kept(name));
     }
     if let Some(keep) = table::KEPT.iter().find(|k| k.keeps(t, i)) {
         return Ok(Verdict::Kept(keep.name));
+    }
+    // A dated record's kept line keeps what no entry of the table does (item 528 (6)).
+    if let Some(name) = region(true) {
+        return Ok(Verdict::Kept(name));
     }
     rename(t, i)
 }
@@ -1178,17 +1203,503 @@ fn kept_whole(path: &str) -> Option<&'static str> {
         .map(|k| k.name)
 }
 
-/// What renaming `bytes` (the text file at `path`) gives, with the hand fixes and the note.
+/// Whether `path` is a dated record (ruling 6, narrowed by item 528 (6)'s reading of 2026-12-10).
+fn dated(path: &str) -> bool {
+    table::DATED
+        .iter()
+        .any(|pattern| matches_path(pattern, path))
+}
+
+/// The dated records' kept lines (item 528 (6)): for each file, the hashes of the lines that held
+/// an earlier name when the run listed them, with how many times each text stood in the file.
+type KeptLines = BTreeMap<String, BTreeMap<String, usize>>;
+
+/// The kept-lines file's head.
+const KEPT_LINES_HEAD: &str = "\
+# The dated records' kept lines (TASKS item 263; ruling 6 as item 528 (6)'s reading of 2026-12-10
+# narrows it). `cargo xtask rename-product` wrote this file once, from the records as they stood
+# before the rename, and never writes it again. The product-name gate keeps exactly these lines of
+# these files and checks every other line, so a new or changed line cannot bring an earlier name
+# back.
+#
+# Under each file, one line per kept line: the first 16 bytes of the SHA-256 of its text, without
+# its line end, in hex. A text that stands in the file more than once is listed as many times.
+";
+
+/// The hash a dated record's kept line is listed under: the first 16 bytes of the SHA-256 of its
+/// text, without its line end, in hex.
+fn line_hash(text: &[u8]) -> String {
+    crate::reproducible::hex(&origin_crypto::Sha256::digest(text)[..16], "")
+}
+
+/// The lines of `bytes`, each as (where it starts, its text without the line end).
+fn lines_of(bytes: &[u8]) -> impl Iterator<Item = (usize, &[u8])> {
+    let mut at = 0;
+    bytes.split_inclusive(|&b| b == b'\n').map(move |line| {
+        let start = at;
+        at += line.len();
+        (start, line.strip_suffix(b"\n").unwrap_or(line))
+    })
+}
+
+/// The regions of a dated record's kept lines: each listed text, as many times as it is listed,
+/// on the first lines that carry it.
+fn dated_lines(bytes: &[u8], kept: &BTreeMap<String, usize>) -> Vec<(Range<usize>, &'static str)> {
+    let mut left = kept.clone();
+    let mut out = Vec::new();
+    for (start, text) in lines_of(bytes) {
+        if let Some(n) = left.get_mut(&line_hash(text)).filter(|n| **n > 0) {
+            *n -= 1;
+            out.push((start..start + text.len(), table::DATED_LINES));
+        }
+    }
+    out
+}
+
+/// The dated records' kept lines as the run lists them, once, from the records under `root` as
+/// they stand: in each, every line that holds something the rename would change or leave for a
+/// person, with every other line of the same text.
+fn make_kept_lines(root: &Path, paths: &[String], set: Option<&FormatSet>) -> Result<KeptLines> {
+    let mut out = KeptLines::new();
+    for path in paths.iter().filter(|path| dated(path)) {
+        let full = root.join(path);
+        if !full.is_file() {
+            continue;
+        }
+        let bytes = read_file(&full)?;
+        if binary(&bytes) {
+            continue;
+        }
+        let change = change_text(path, &bytes, &mut Used::default(), set, None)?;
+        let touched: BTreeSet<usize> = change
+            .lines
+            .iter()
+            .map(|(line, ..)| *line)
+            .chain(change.judged.iter().map(|(line, ..)| *line))
+            .chain(change.left.iter().map(|(line, ..)| *line))
+            .collect();
+        if touched.is_empty() {
+            continue;
+        }
+        let texts: Vec<&[u8]> = lines_of(&bytes).map(|(_, text)| text).collect();
+        let mut times: BTreeMap<String, usize> = BTreeMap::new();
+        for text in &texts {
+            *times.entry(line_hash(text)).or_default() += 1;
+        }
+        let kept = touched
+            .into_iter()
+            .map(|line| {
+                let hash = line_hash(texts[line - 1]);
+                let n = times[&hash];
+                (hash, n)
+            })
+            .collect();
+        out.insert(path.clone(), kept);
+    }
+    Ok(out)
+}
+
+/// The kept-lines file's text: its head, then each file's hashes under its path.
+fn render_kept_lines(kept: &KeptLines) -> String {
+    let mut out = KEPT_LINES_HEAD.to_string();
+    for (path, hashes) in kept {
+        let _ = write!(out, "\n[{path}]\n");
+        for (hash, n) in hashes {
+            for _ in 0..*n {
+                let _ = writeln!(out, "{hash}");
+            }
+        }
+    }
+    out
+}
+
+/// The kept-lines file read back. A file that is not a dated record, or named twice, is an error:
+/// the list keeps lines only where item 528 (6) does.
+fn parse_kept_lines(text: &str) -> Result<KeptLines> {
+    let file = table::KEPT_LINES_FILE;
+    let mut out = KeptLines::new();
+    let mut current: Option<String> = None;
+    for (n, line) in text.lines().enumerate() {
+        let n = n + 1;
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if let Some(path) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
+            if !dated(path) {
+                return Err(format!(
+                    "{file}:{n}: {path} is not a dated record (item 528 (6))"
+                ));
+            }
+            if out.insert(path.to_string(), BTreeMap::new()).is_some() {
+                return Err(format!("{file}:{n}: {path} is listed twice"));
+            }
+            current = Some(path.to_string());
+        } else if line.len() == 32
+            && line
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        {
+            let path = current
+                .as_ref()
+                .ok_or_else(|| format!("{file}:{n}: a hash before any file"))?;
+            if let Some(hashes) = out.get_mut(path) {
+                *hashes.entry(line.to_string()).or_default() += 1;
+            }
+        } else {
+            return Err(format!(
+                "{file}:{n}: neither a file's name in brackets nor a hash"
+            ));
+        }
+    }
+    Ok(out)
+}
+
+/// The kept-lines file under `root`, if there is one.
+fn load_kept_lines(root: &Path) -> Result<Option<KeptLines>> {
+    let file = root.join(table::KEPT_LINES_FILE);
+    if !file.is_file() {
+        return Ok(None);
+    }
+    parse_kept_lines(&String::from_utf8_lossy(&read_file(&file)?)).map(Some)
+}
+
+/// `s` as Markdown code in a table's cell: control bytes escaped, and `|` too.
+fn code_cell(s: &str) -> String {
+    let s: String = s
+        .chars()
+        .map(|c| match c {
+            '|' => "\\|".to_string(),
+            c if c.is_control() => format!("\\u{{{:x}}}", u32::from(c)),
+            c => c.to_string(),
+        })
+        .collect();
+    if s.contains('`') {
+        format!("`` {s} ``")
+    } else {
+        format!("`{s}`")
+    }
+}
+
+/// What a format set's key names, for the map's readers.
+fn what_it_names(key: &str) -> &'static str {
+    match key {
+        "exe" => "programs",
+        "lib" => "shared libraries",
+        "app" => "applications",
+        "pkg" => "installers",
+        "drv" => "driver packages",
+        "sym" => "debug symbols",
+        "container" => "the container",
+        "interface" => "interface sources",
+        "key_certificate" => "key certificates",
+        "cbor" => "the container's CBOR profile",
+        _ => "",
+    }
+}
+
+/// The map from the earlier names to the new (item 528 (6)'s reading of 2026-12-10), which the
+/// dated records' head line points to: written by the run from the table and `set`, and held to
+/// them by the gate.
+fn earlier_names(set: &FormatSet) -> String {
+    let mut out = String::new();
+    let rows = |out: &mut String, head: [&str; 3], rows: &[[String; 3]]| {
+        let _ = writeln!(
+            out,
+            "| {} | {} | {} |\n|---|---|---|",
+            head[0], head[1], head[2]
+        );
+        for [a, b, c] in rows {
+            let _ = writeln!(out, "| {a} | {b} | {c} |");
+        }
+    };
+    let _ = write!(
+        out,
+        "# The earlier names and what they became
+
+The product's name has been {full} since 2026-12-09 (owner items 519 to 522). It was Origin OS \
+until 2026-11-30 and ORIGINS OS after it, and the public pages used Arnava OS from 2026-12-02 \
+(owner item 449). The dated records (the task list, the QA reports and the reviews), the decision \
+sheet and the hand-overs keep the names their entries were written with; this page gives each \
+earlier name's new form.
+
+`cargo xtask rename-product` writes this page from its table \
+(`developer-tools/xtask/src/product_name/table.rs`) and the committed format set (`{SET_FILE}`), \
+and the product-name gate holds it to them: a change is made there, and the page written again \
+(TASKS item 263).
+
+## The product's names
+
+",
+        full = table::NEW_FULL,
+    );
+    let code_list = |items: Vec<String>| {
+        items
+            .iter()
+            .map(|s| code_cell(s))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let roles = table::SIGNING_ROLES;
+    let acronym = set.acronym.to_ascii_lowercase();
+    rows(
+        &mut out,
+        ["Earlier", "Now", "Decided by"],
+        &[
+            [
+                "Origin OS, ORIGINS OS, ORIGINS, Arnava OS, Arnava, and Origin alone, where they \
+                 name the product"
+                    .into(),
+                format!("{}, always in full and with no article", table::NEW_FULL),
+                "owner items 519 to 522; TASKS 263 ruling 1; item 528 (7)".into(),
+            ],
+            [
+                format!("an earlier name before {}", table::COMPONENTS.join(", ")),
+                table::COMPONENTS
+                    .iter()
+                    .map(|c| format!("{} {c}", table::COMPONENT_PREFIX))
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                "ruling 1".into(),
+            ],
+            [
+                "OriginFS".into(),
+                table::NEW_FILESYSTEM.into(),
+                "ruling 2".into(),
+            ],
+            [
+                format!(
+                    "{} in any case, in an identifier, a path, a crate, a variable or a log prefix: {}",
+                    code_list(vec!["origin".into(), "origins".into(), "arnava".into()]),
+                    code_list(vec![
+                        "origin_frame".into(),
+                        "origin-kernel:".into(),
+                        "ORIGIN_LOOM_DEEP".into(),
+                        "origins-version.toml".into(),
+                    ])
+                ),
+                format!(
+                    "{} in the same case: {}",
+                    code_list(vec![
+                        table::NEW_LOWER.into(),
+                        table::NEW_TITLE.into(),
+                        table::NEW_UPPER.into(),
+                    ]),
+                    code_list(vec![
+                        format!("{}_frame", table::NEW_LOWER),
+                        format!("{}-kernel:", table::NEW_LOWER),
+                        format!("{}_LOOM_DEEP", table::NEW_UPPER),
+                        format!("{}-version.toml", table::NEW_LOWER),
+                    ])
+                ),
+                "ruling 3".into(),
+            ],
+            [
+                "Origin's, ORIGINS', Arnava's".into(),
+                "the system's; the project's before the project's own work (its words, code, \
+                 decisions and the like)"
+                    .into(),
+                "item 528 (7)".into(),
+            ],
+            [
+                code_list(
+                    table::SYSTEM_INTERFACES
+                        .iter()
+                        .map(|i| format!("origin.{i}"))
+                        .collect(),
+                ),
+                code_list(
+                    table::SYSTEM_INTERFACES
+                        .iter()
+                        .map(|i| format!("{}.{i}", table::SYSTEM_WORD))
+                        .collect(),
+                ),
+                "item 528 (10)".into(),
+            ],
+            [
+                format!(
+                    "the signing roles {} and their contexts {}",
+                    code_list(roles.iter().map(|r| format!("origin-{r}")).collect()),
+                    code_cell(&format!("{}origin-<role>", table::OLD_CONTEXT))
+                ),
+                format!(
+                    "{} and {}",
+                    code_list(roles.iter().map(|r| format!("{}-{r}", set.roles)).collect()),
+                    code_cell(&format!("{acronym}/1/{}-<role>", set.roles))
+                ),
+                "item 527 (1)".into(),
+            ],
+        ],
+    );
+    let _ = write!(
+        out,
+        "\n## The formats' names\n\nOwner items 523 and 526 to 529, by the committed set.\n\n"
+    );
+    let mut formats_rows: Vec<[String; 3]> = Vec::new();
+    let mut push = |earlier: String, now: String, what: &str| {
+        formats_rows.push([earlier, now, what.to_string()]);
+    };
+    for role in formats::ROLES {
+        let (earlier, now) = match (role.old_ext, role.old_name) {
+            ("", Some(name)) => (
+                format!("ORIGINS {name}"),
+                set.people_name(role.key).to_string(),
+            ),
+            (ext, Some(name)) => (
+                format!("{}, ORIGINS {name}", code_cell(&format!(".{ext}"))),
+                format!(
+                    "{}, {}",
+                    code_cell(&format!(".{}", set.ext[role.key])),
+                    set.people_name(role.key)
+                ),
+            ),
+            (ext, None) => (
+                code_cell(&format!(".{ext}")),
+                code_cell(&format!(".{}", set.ext[role.key])),
+            ),
+        };
+        push(earlier, now, what_it_names(role.key));
+    }
+    let lower = &acronym;
+    push(
+        format!(
+            "{}, in any case: {}",
+            code_cell(formats::OLD_ACRONYM),
+            code_list(vec!["onbf-pack".into(), "ONBF-R3".into()])
+        ),
+        format!(
+            "{}, in the same case: {}",
+            code_cell(&set.acronym),
+            code_list(vec![format!("{lower}-pack"), format!("{}-R3", set.acronym)])
+        ),
+        "the container's acronym, and its tools', crates' and requirements' names",
+    );
+    push(
+        code_cell(&format!("\\x89{}\\r\\n\\x1a", formats::OLD_ACRONYM)),
+        code_cell(&format!("\\x89{}\\r\\n\\x1a", set.acronym)),
+        "the header's magic",
+    );
+    push(
+        code_cell(&format!("{}-MERKLE-1", formats::OLD_ACRONYM)),
+        code_cell(&format!("{}-MERKLE-1", set.acronym)),
+        "the Merkle root's label",
+    );
+    if let Some(vkc) = set.abbr.get("key_certificate") {
+        push(
+            code_cell(&format!("{}okc", table::OLD_CONTEXT)),
+            code_cell(&format!("{lower}/1/{}", vkc.to_ascii_lowercase())),
+            "the key certificate's signing context (item 528 (8))",
+        );
+    }
+    for (key, old) in formats::MAGICS {
+        let what = match *key {
+            "signature" => "the signature block's magic",
+            "key" => "the key file's magic",
+            _ => "the test key file's magic",
+        };
+        push(code_cell(old), code_cell(&set.magic[key]), what);
+    }
+    for (key, old) in formats::ABBREVIATIONS {
+        let Some(new) = set.abbr.get(key) else {
+            continue;
+        };
+        if *key == "suite" {
+            push(
+                code_list(vec![format!("{old}-1"), format!("{old}-1R")]),
+                code_list(vec![format!("{new}-1"), format!("{new}-1R")]),
+                "the signature suites, with their number",
+            );
+        } else {
+            push(code_cell(old), code_cell(new), what_it_names(key));
+        }
+    }
+    if let (Some(abbr), Some(name)) = (set.abbr.get("idl"), set.idl_name.as_ref()) {
+        push(
+            format!(
+                "{}, ORIGINS {}",
+                code_cell(formats::OLD_IDL),
+                formats::OLD_IDL_NAME
+            ),
+            format!("{}, {name}", code_cell(abbr)),
+            "the interface language",
+        );
+    }
+    push(
+        code_cell(formats::OLD_FILESYSTEM_MAGIC),
+        code_cell(&set.fs_magic),
+        "the filesystem's magic",
+    );
+    rows(&mut out, ["Earlier", "Now", "What"], &formats_rows);
+    let _ = write!(
+        out,
+        "\n## Fixed-width values, chosen by function\n\nBytes of a fixed width that spelled an \
+         earlier name carry values chosen for what they do (item 528 (5)). These are the table's; \
+         its hand fixes give the rest, in tests' own code.\n\n"
+    );
+    let mut seen = BTreeSet::new();
+    let by_function: Vec<[String; 3]> = table::BY_FUNCTION
+        .iter()
+        .map(|f| (changed_part(f.old, f.new), f.what))
+        .filter(|pair| seen.insert(*pair))
+        .map(|((old, new), what)| [code_cell(old), code_cell(new), what.to_string()])
+        .collect();
+    rows(&mut out, ["Earlier", "Now", "What"], &by_function);
+    out
+}
+
+/// The value a by-function form changes: what differs between `old` and `new`, widened to the
+/// whole value it stands in, up to a quote, a bracket, a comma or a control byte.
+fn changed_part<'a>(old: &'a str, new: &'a str) -> (&'a str, &'a str) {
+    let stop = |c: char| c.is_control() || "\"`'(),=*".contains(c);
+    let o: Vec<(usize, char)> = old.char_indices().collect();
+    let n: Vec<(usize, char)> = new.char_indices().collect();
+    let mut front = 0;
+    while front < o.len().min(n.len()) && o[front].1 == n[front].1 {
+        front += 1;
+    }
+    let mut back = 0;
+    while back < (o.len() - front).min(n.len() - front)
+        && o[o.len() - 1 - back].1 == n[n.len() - 1 - back].1
+    {
+        back += 1;
+    }
+    // The common parts are the same in both, so widening reads the old one.
+    while front > 0 && !stop(o[front - 1].1) {
+        front -= 1;
+    }
+    while back > 0 && !stop(o[o.len() - back].1) {
+        back -= 1;
+    }
+    let cut = |s: &'a str, chars: &[(usize, char)]| {
+        let from = chars.get(front).map_or(s.len(), |c| c.0);
+        let to = if back == 0 {
+            s.len()
+        } else {
+            chars[chars.len() - back].0
+        };
+        // An escaped quote's backslash belongs to the quote.
+        let part = &s[from..to];
+        part.strip_suffix('\\').unwrap_or(part)
+    };
+    (cut(old, &o), cut(new, &n))
+}
+
+/// What renaming `bytes` (the text file at `path`) gives, with the hand fixes and the note. A
+/// dated record's `kept` lines (item 528 (6)) are regions of their own.
 fn change_text(
     path: &str,
     bytes: &[u8],
     used: &mut Used,
     set: Option<&FormatSet>,
+    kept: Option<&BTreeMap<String, usize>>,
 ) -> Result<FileChange> {
+    let mut regions = regions(path, bytes)?;
+    if let Some(kept) = kept.filter(|_| dated(path)) {
+        regions.extend(dated_lines(bytes, kept));
+    }
     let t = Text {
         path,
         bytes,
-        regions: regions(path, bytes)?,
+        regions,
         set,
     };
     let mut change = FileChange {
@@ -1408,7 +1919,7 @@ fn rebuild_tar(
             .trim_end_matches('\0')
             .to_string();
         let inner = format!("{path}:{member}");
-        let change = change_text(&inner, &out[data.clone()], used, set)?;
+        let change = change_text(&inner, &out[data.clone()], used, set, None)?;
         for (name, n) in &change.kept {
             *r.kept.entry(name).or_default() += n;
         }
@@ -1531,7 +2042,13 @@ fn renamed_path(path: &str, used: &mut Used, set: Option<&FormatSet>) -> Result<
 
 /// One pass over `paths` under `root`. `directive` says whether CLAUDE.md is renamed too (only
 /// for `--print`); otherwise it is read as the gate reads it but never changed.
-fn pass(root: &Path, paths: &[String], directive: bool, set: Option<&FormatSet>) -> Result<Pass> {
+fn pass(
+    root: &Path,
+    paths: &[String],
+    directive: bool,
+    set: Option<&FormatSet>,
+    kept: &KeptLines,
+) -> Result<Pass> {
     let mut p = Pass {
         bytes: vec![(0, 0); table::BYTES.len()],
         ..Pass::default()
@@ -1578,7 +2095,7 @@ fn pass(root: &Path, paths: &[String], directive: bool, set: Option<&FormatSet>)
             }
             continue;
         }
-        let change = change_text(path, &bytes, &mut used, set)?;
+        let change = change_text(path, &bytes, &mut used, set, kept.get(path))?;
         if !(change.renamed.is_empty() && change.kept.is_empty() && change.judged.is_empty()) {
             count_bytes(&mut p.bytes, path, &bytes);
         }
@@ -1627,8 +2144,9 @@ fn pass(root: &Path, paths: &[String], directive: bool, set: Option<&FormatSet>)
 
 /// Adds the occurrences of each [`table::BYTES`] entry's forms in the file at `path` to `found`.
 fn count_bytes(found: &mut [(usize, usize)], path: &str, bytes: &[u8]) {
-    // A file kept whole (a record, the decision sheet, this module) is never made again.
-    if kept_whole(path).is_some() {
+    // A file kept whole (a record, the decision sheet, this module) is never made again, and
+    // nor is a dated record.
+    if kept_whole(path).is_some() || dated(path) {
         return;
     }
     for (entry, (files, hits)) in table::BYTES.iter().zip(found.iter_mut()) {
@@ -1971,8 +2489,21 @@ pub(crate) fn run(args: &[&str]) -> Result {
     } else {
         "the chosen set"
     };
+    // The dated records' kept lines: listed once, by the first run (item 528 (6)).
+    let (kept_lines, listed) = match load_kept_lines(&root)? {
+        Some(kept) => (kept, true),
+        None => (
+            make_kept_lines(&root, &all_paths(&root)?, Some(&set))?,
+            false,
+        ),
+    };
+    let map = earlier_names(&set);
     if let Some(file) = print {
-        let p = pass(&root, &[file.to_string()], true, Some(&set))?;
+        if file == table::MAP_FILE {
+            print!("{map}");
+            return Ok(());
+        }
+        let p = pass(&root, &[file.to_string()], true, Some(&set), &kept_lines)?;
         let text = match p.writes.into_iter().next() {
             Some((_, bytes)) => bytes,
             None => read_file(&root.join(file))?,
@@ -2008,7 +2539,18 @@ pub(crate) fn run(args: &[&str]) -> Result {
             paths
         }
     };
-    let p = pass(&root, &paths, false, Some(&set))?;
+    let mut p = pass(&root, &paths, false, Some(&set), &kept_lines)?;
+    let map_written = fs::read(root.join(table::MAP_FILE)).ok().as_deref() != Some(map.as_bytes());
+    if map_written {
+        p.writes
+            .push((table::MAP_FILE.to_string(), map.into_bytes()));
+    }
+    if !listed {
+        p.writes.push((
+            table::KEPT_LINES_FILE.to_string(),
+            render_kept_lines(&kept_lines).into_bytes(),
+        ));
+    }
     if since.is_none() {
         let problems = stale(&p.used);
         if !problems.is_empty() && !dry {
@@ -2029,6 +2571,26 @@ pub(crate) fn run(args: &[&str]) -> Result {
             ""
         },
         report(&p, by_file)
+    );
+    println!(
+        "  the dated records' kept lines (item 528 (6)): {} lines of {} files, {} {}",
+        count(kept_lines.values().flat_map(BTreeMap::values).sum()),
+        kept_lines.len(),
+        if listed {
+            "as listed in"
+        } else {
+            "listed now in"
+        },
+        table::KEPT_LINES_FILE
+    );
+    println!(
+        "  the map of the earlier names, {}: {}",
+        table::MAP_FILE,
+        if map_written {
+            "written from the table and the set"
+        } else {
+            "as the table and the set give it"
+        }
     );
     if !p.binary.is_empty() {
         // No rule rewrites a binary file but the archives: what is left is for a regeneration
@@ -2177,8 +2739,20 @@ pub(crate) fn gate(args: &[&str]) -> Result {
         None => None,
     };
     let paths = all_paths(&root)?;
-    let p = pass(&root, &paths, true, set.as_ref())?;
+    let kept_lines = load_kept_lines(&root)
+        .map_err(|e| format!("product-name-gate: {e}"))?
+        .unwrap_or_default();
+    let p = pass(&root, &paths, true, set.as_ref(), &kept_lines)?;
     let mut findings = Vec::new();
+    if let Some(set) = &set
+        && fs::read(root.join(table::MAP_FILE)).ok().as_deref()
+            != Some(earlier_names(set).as_bytes())
+    {
+        findings.push(format!(
+            "{}: not the map the table and the format set give; `cargo xtask rename-product --formats FILE` writes it",
+            table::MAP_FILE
+        ));
+    }
     for path in &paths {
         let full = root.join(path);
         if table::SHORT_FORM_ALLOWED

@@ -145,14 +145,15 @@ pub(super) struct ByFunction {
     pub(super) old: &'static str,
     pub(super) new: &'static str,
     pub(super) files: &'static [&'static str],
+    /// What the value is, for the map of the earlier names.
+    pub(super) what: &'static str,
 }
 
 /// The bench breadcrumb's six bytes in RSI's high 48 bits (owner item 428): `BCRUMB`, for
-/// breadcrumb (item 528 (5)).
+/// breadcrumb (item 528 (5)). TASKS.md names it too, in lines its records keep.
 const BREADCRUMB: &[&str] = &[
     "boot/info/src/bench.rs",
     "docs/engineering/SOURCE_PROVENANCE.md",
-    "docs/engineering/TASKS.md",
 ];
 
 /// The fixed-width bytes item 528 (5) makes brand-free, chosen by function, in order: the first
@@ -165,118 +166,140 @@ pub(super) const BY_FUNCTION: &[ByFunction] = &[
         old: "`\"ORIGIN\"`",
         new: "`\"BCRUMB\"`",
         files: BREADCRUMB,
+        what: "the bench breadcrumb in RSI's high 48 bits",
     },
     ByFunction {
         old: "`\"ORIGIN\" << 16",
         new: "`\"BCRUMB\" << 16",
         files: BREADCRUMB,
+        what: "the bench breadcrumb in RSI's high 48 bits",
     },
     // ACPI's six-byte OEM ID in the tables the tests build and inject: TSTOEM, a test OEM.
     ByFunction {
         old: "slice(b\"ORIGIN\")",
         new: "slice(b\"TSTOEM\")",
         files: SIX_BYTE_FILES,
+        what: "ACPI's OEM ID in the tables the tests build",
     },
     ByFunction {
         old: "*b\"ORIGIN\"",
         new: "*b\"TSTOEM\"",
         files: SIX_BYTE_FILES,
+        what: "ACPI's OEM ID in the tables the tests build",
     },
     ByFunction {
         old: "string(\"ORIGIN\")",
         new: "string(\"TSTOEM\")",
         files: SIX_BYTE_FILES,
+        what: "ACPI's OEM ID in the tables the tests build",
     },
     ByFunction {
         old: "\"ORIGIN\",",
         new: "\"TSTOEM\",",
         files: SIX_BYTE_FILES,
+        what: "ACPI's OEM ID in the tables the tests build",
     },
     ByFunction {
         old: "\\\"ORIGIN\\\"",
         new: "\\\"TSTOEM\\\"",
         files: SIX_BYTE_FILES,
+        what: "ACPI's OEM ID in the tables the tests build",
     },
     ByFunction {
         old: "`\"ORIGIN\"`",
         new: "`\"TSTOEM\"`",
         files: SIX_BYTE_FILES,
+        what: "ACPI's OEM ID in the tables the tests build",
     },
     ByFunction {
         old: "(`ORIGIN`,",
         new: "(`TSTOEM`,",
         files: SIX_BYTE_FILES,
+        what: "ACPI's OEM ID in the tables the tests build",
     },
     ByFunction {
         old: "oem_id=\"ORIGIN\"",
         new: "oem_id=\"TSTOEM\"",
         files: SIX_BYTE_FILES,
+        what: "ACPI's OEM ID in the tables the tests build",
     },
     ByFunction {
         old: "\"ORIGIN7\"",
         new: "\"TSTOEM7\"",
         files: SIX_BYTE_FILES,
+        what: "ACPI's OEM ID in the tables the tests build",
     },
     // The SPCR test table's 8-byte OEM table ID beside its OEM ID: TSTSPCR and a space.
     ByFunction {
         old: "slice(b\"ORIGINSP\")",
         new: "slice(b\"TSTSPCR \")",
         files: &["firmware/acpi/spcr/src/lib.rs"],
+        what: "the SPCR test table's OEM table ID",
     },
     ByFunction {
         old: "ORIGINFUZZTBL",
         new: "TSTOEMFUZZTBL",
         files: SIX_BYTE_FILES,
+        what: "the fuzz seeds' OEM ID and table ID",
     },
     ByFunction {
         // An AML string, LoadTable's OEM ID between its signature and its table ID.
         old: "ORIGIN\u{0}\u{d}FUZZ",
         new: "TSTOEM\u{0}\u{d}FUZZ",
         files: SIX_BYTE_FILES,
+        what: "LoadTable's OEM ID, in an AML string",
     },
     // Sixteen bytes each: the kernel's IPC proof text and the reserved-memory test's fill.
     ByFunction {
         old: "origin ipc proof",
         new: "kernel ipc proof",
         files: &["framekernel/src/ipc_proof.rs"],
+        what: "the kernel's IPC proof text, 16 bytes",
     },
     ByFunction {
         old: "ORIGIN TEST FILL",
         new: "MEMORY TEST FILL",
         files: &[],
+        what: "the reserved-memory test's fill, 16 bytes",
     },
     // The block cache's 25-byte disk pattern: the blocks of the marked partition.
     ByFunction {
         old: "ORIGIN NVME LBA",
         new: "MARKED NVME LBA",
         files: &[],
+        what: "the marked partition's block pattern",
     },
     // The GPT partitions' names (36 UTF-16 units). "System B" has no partition yet.
     ByFunction {
         old: "Origin system A",
         new: "System A",
         files: &[],
+        what: "a GPT partition's name",
     },
     ByFunction {
         old: "Origin boot-proof scratch",
         new: "Boot-proof scratch",
         files: &[],
+        what: "a GPT partition's name",
     },
     ByFunction {
         old: "Origin data",
         new: "User data",
         files: &[],
+        what: "a GPT partition's name",
     },
     ByFunction {
         old: "Origin \\u{263A} data",
         new: "User \\u{263A} data",
         files: &[],
+        what: "a GPT partition's name",
     },
     // The bench's control loader, named by ADR-0002 Amendment 7's term (item 528 (6)).
     ByFunction {
         old: "ORIGIN_OS_TYPES_CONTROL",
         new: "OS_MEMORY_TYPES_CONTROL",
         files: &[],
+        what: "the bench's control loader (ADR-0002 Amendment 7's term)",
     },
 ];
 
@@ -352,6 +375,10 @@ pub(super) const KEPT: &[Keep] = &[
     Keep {
         name: "hand-overs (ruling 6)",
         scope: Scope::Files(&["docs/engineering/handoffs/*"]),
+    },
+    Keep {
+        name: "the map from the earlier names to the new, which the dated records point to (item 528 (6))",
+        scope: Scope::Files(&[MAP_FILE]),
     },
     Keep {
         name: "the old names' image files, by path (ruling 6)",
@@ -573,16 +600,8 @@ pub(super) const KEPT: &[Keep] = &[
     },
     // The repository's old addresses (item 524): they forward and are never made again. The
     // address moved in a pull request of its own (327); the QA reports' links to CI runs keep the
-    // address they were written with, as records (the coordinator's ruling). The decision sheet
-    // is kept whole.
-    Keep {
-        name: "the QA reports' links to CI runs, at the address they were written with (item 524)",
-        scope: Scope::Form {
-            text: "vighnesha-os/origins",
-            files: &["docs/engineering/QA_REPORT_ALPHA_*.md"],
-            end: End::NotWord,
-        },
-    },
+    // address they were written with in the dated records' kept lines. The decision sheet is
+    // kept whole.
     Keep {
         name: "the repository's old addresses, which forward (item 524)",
         scope: Scope::Form {
@@ -614,16 +633,6 @@ pub(super) const KEPT: &[Keep] = &[
             text: "OriginOS",
             files: &[],
             end: End::NotWord,
-        },
-    },
-    // The QA reports name the alpha packages they tested, by file name and SHA-256: a record of
-    // what was tested, as the logs are (ruling 6).
-    Keep {
-        name: "the alpha packages' file names in the QA reports (ruling 6)",
-        scope: Scope::Form {
-            text: "arnava-os-0.1.0-dev-",
-            files: &["docs/engineering/QA_REPORT_ALPHA_*.md"],
-            end: End::Any,
         },
     },
     // The English word (part 14, ruling Q10).
@@ -1246,16 +1255,41 @@ pub(super) const SHAPED: &[(&str, bool, &[&str])] = &[
     ("docs/adr/ADR-0006-*.md", false, &["## Amendment 1 "]),
 ];
 
-/// Part 14's dated note, added once after a kept document's first line.
+/// The dated records (ruling 6, narrowed by item 528 (6)'s reading of 2026-12-10): the task list,
+/// the QA reports and the dated reviews keep the names their entries were written with, but not
+/// whole. The run lists the lines that hold an earlier name in [`KEPT_LINES_FILE`], once, and the
+/// gate keeps exactly those lines and checks every other, so a new or changed line cannot bring
+/// an earlier name back.
+pub(super) const DATED: &[&str] = &[
+    "docs/engineering/TASKS.md",
+    "docs/engineering/QA_REPORT_ALPHA_*.md",
+    "docs/engineering/*REVIEW_*.md",
+];
+/// The name the dated records' kept lines are counted under.
+pub(super) const DATED_LINES: &str =
+    "the dated records' lines written before the rename (ruling 6; item 528 (6))";
+/// The hashes of the dated records' kept lines, per file: written by the run, read by the gate.
+pub(super) const KEPT_LINES_FILE: &str = "developer-tools/xtask/src/product_name/kept-lines.txt";
+/// The map from the earlier names to the new, which the dated records' head line points to: the
+/// run writes it from this table and the set, and the gate holds it to them.
+pub(super) const MAP_FILE: &str = "docs/engineering/EARLIER_NAMES.md";
+/// The dated records' head line.
+const DATED_NOTE: &str = "> 2026-12-09: the product's name became Intuence Operating System (owner items 519 to 522), and its formats took new names (owner items 523 and 526 to 529). Entries written before the rename keep the earlier names; [EARLIER_NAMES.md](EARLIER_NAMES.md) gives each one's new form.";
+
+/// Part 14's dated note, added once after a kept document's first line, and the dated records'
+/// head line (item 528 (6)).
 pub(super) const NOTES: &[(&str, &str)] = &[
     (
         "docs/engineering/CLAUDE-v7.*.md",
-        "> The product has been called the Intuence Operating System since 2026-12-09 (owner items 519 to 522). This archived revision keeps the names it was written with.",
+        "> The product's name has been Intuence Operating System since 2026-12-09 (owner items 519 to 522). This archived revision keeps the names it was written with.",
     ),
     (
         "docs/hardware/records/*.md",
-        "> The product has been called the Intuence Operating System since 2026-12-09 (owner items 519 to 522). The console log beside this record keeps the earlier name as the machine printed it.",
+        "> The product's name has been Intuence Operating System since 2026-12-09 (owner items 519 to 522). The console log beside this record keeps the earlier name as the machine printed it.",
     ),
+    (DATED[0], DATED_NOTE),
+    (DATED[1], DATED_NOTE),
+    (DATED[2], DATED_NOTE),
 ];
 
 /// The archives the command rebuilds in place.
