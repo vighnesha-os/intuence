@@ -1,6 +1,7 @@
 //! The formats' names are a parameter (owner item 523, "Brand-free names"; TASKS item 263). No set
 //! is compiled in: `cargo xtask rename-product` refuses to run without `--formats FILE`, and
 //! refuses a set that breaks a length, repeats an extension, or holds a product name, old or new.
+//! An extension is 4 to 12 lower-case letters or digits (owner item 527 (2)).
 //!
 //! The file is one table, `key = "value"` per line, `#` starting a comment:
 //! - `status`: `placeholder` (a rehearsal) or `chosen` (the owner's set);
@@ -186,13 +187,14 @@ pub(crate) fn parse(text: &str) -> Result<FormatSet> {
     for role in ROLES {
         if !role.old_ext.is_empty() {
             let ext = field(&fields, &format!("ext.{}", role.key))?;
-            if !(2..=12).contains(&ext.len())
+            // Item 527 (2): at least four characters, lower case.
+            if !(4..=12).contains(&ext.len())
                 || !ext
                     .bytes()
                     .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
             {
                 return Err(format!(
-                    "the format set's ext.{} `{ext}` is not 2 to 12 lower-case letters or digits",
+                    "the format set's ext.{} `{ext}` is not 4 to 12 lower-case letters or digits (item 527 (2))",
                     role.key
                 ));
             }

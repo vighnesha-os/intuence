@@ -929,7 +929,8 @@ fn a_set_is_refused_unless_whole_and_brand_free() {
             "ext.lib = \"qexe\"",
             "repeats the extension",
         ),
-        ("ext.lib = \"qlib\"", "ext.lib = \"Q\"", "not 2 to 12"),
+        ("ext.lib = \"qlib\"", "ext.lib = \"Q\"", "not 4 to 12"),
+        ("ext.lib = \"qlib\"", "ext.lib = \"qlb\"", "not 4 to 12"),
         (
             "expansion = \"Placeholder Binary Format\"",
             "expansion = \"Intuence Binary Format\"",
@@ -955,7 +956,7 @@ fn a_set_is_refused_unless_whole_and_brand_free() {
         (
             "ext.app = \"qapp\"",
             "ext.app = \"qsealedappxyz\"",
-            "not 2 to 12",
+            "not 4 to 12",
         ),
         ("roles = \"qsys\"\n", "", "has no `roles`"),
         (
