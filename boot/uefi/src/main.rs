@@ -58,6 +58,9 @@ use origin_paging::layout::{self, Placement};
 use origin_paging::{Access, Attributes, Table, TablePool};
 
 mod random;
+// R&D item 4 (never merged): each verification primitive timed in the loader's integer code.
+#[cfg(not(origin_bench))]
+mod speed;
 
 /// The console the panic handler writes to. Set once the system table is validated, and
 /// cleared just before `ExitBootServices` (ADR-0002 B5).
@@ -303,6 +306,9 @@ fn boot(
             "origin-boot: TEST trust store: this loader trusts a development key and must never ship"
         );
     }
+    // R&D item 4 (never merged): what the whole check costs (cost ledger row CL3), in ticks.
+    #[cfg(not(origin_bench))]
+    let check_start = random::rdtsc();
     let v = kernel::verify(file, DEVELOPER_MODE, trust::STORE).map_err(|e| {
         fail(
             out,
@@ -310,6 +316,15 @@ fn boot(
             format_args!("kernel rejected: {e}"),
         )
     })?;
+    #[cfg(not(origin_bench))]
+    {
+        let ticks = random::rdtsc().wrapping_sub(check_start);
+        let _ = writeln!(
+            out,
+            "origin-boot: speed: the kernel's check took {ticks} time-stamp counter ticks for its {} bytes (cost ledger row CL3)",
+            file.len()
+        );
+    }
     if let Some(id) = v.signer {
         let [a, b, c, d, e, f, g, h, ..] = id;
         let short = u64::from_be_bytes([a, b, c, d, e, f, g, h]);
@@ -333,6 +348,8 @@ fn boot(
     // does not read it, so what it reproduces stays as it was.
     #[cfg(not(origin_bench))]
     let program = load_program(image, &bs, out);
+    #[cfg(not(origin_bench))]
+    speed::time_primitives(out);
     #[cfg(origin_bench)]
     let program: Option<CitRoot> = None;
     #[cfg(origin_stack_measure)]

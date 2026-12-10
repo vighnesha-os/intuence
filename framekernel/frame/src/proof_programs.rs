@@ -508,6 +508,179 @@ ipc_step_start:
     jmp .Lstep_exit
 ipc_step_end:
 
+    // R&D item 4 (never merged): SHA-256 with the SHA extensions, in ring 3, over the padded
+    // message the kernel wrote at DATA + 0x1000 (DATA + 0x10 blocks of 64 bytes), DATA + 8 times,
+    // each time timed; written from Intel's SDM entries for SHA256RNDS2, SHA256MSG1 and SHA256MSG2
+    // and from FIPS 180-4. Reports: the sum of the ticks, the digest (4 reports, h0..h7 as two
+    // dwords each), then 120 reports of two counts of 64 ticks each. Exit status 0, or 2 if the
+    // processor lacks SHA, SSE4.1 or SSSE3.
+    .globl ipc_sha_start
+    .globl ipc_sha_end
+ipc_sha_start:
+    xor eax, eax
+    cpuid
+    cmp eax, 7
+    jb .Lsha_missing
+    mov eax, 7
+    xor ecx, ecx
+    cpuid
+    bt ebx, 29
+    jnc .Lsha_missing
+    mov eax, 1
+    cpuid
+    bt ecx, 19
+    jnc .Lsha_missing
+    bt ecx, 9
+    jnc .Lsha_missing
+    mov r13, qword ptr [{DATA} + 8]
+    mov r14, qword ptr [{DATA} + 0x10]
+    mov r12d, {DATA} + 0x3000
+    xor ebx, ebx
+    xor r15d, r15d
+    lea r8, [rip + .Lsha_k]
+    movdqu xmm7, xmmword ptr [rip + .Lsha_mask]
+.Lsha_loop:
+    lfence
+    rdtsc
+    lfence
+    shl rdx, 32
+    or rax, rdx
+    mov rbp, rax
+    // h0..h3 and h4..h7, as ABEF in xmm1 and CDGH in xmm2.
+    movdqu xmm1, xmmword ptr [rip + .Lsha_iv]
+    movdqu xmm2, xmmword ptr [rip + .Lsha_iv + 16]
+    pshufd xmm1, xmm1, 0xB1
+    pshufd xmm2, xmm2, 0x1B
+    movdqa xmm10, xmm1
+    palignr xmm1, xmm2, 8
+    pblendw xmm2, xmm10, 0xF0
+    mov rsi, {DATA} + 0x1000
+    mov r9, r14
+.Lsha_block:
+    movdqa xmm8, xmm1
+    movdqa xmm9, xmm2
+    movdqu xmm3, xmmword ptr [rsi]
+    pshufb xmm3, xmm7
+    movdqu xmm4, xmmword ptr [rsi + 16]
+    pshufb xmm4, xmm7
+    movdqu xmm5, xmmword ptr [rsi + 32]
+    pshufb xmm5, xmm7
+    movdqu xmm6, xmmword ptr [rsi + 48]
+    pshufb xmm6, xmm7
+    mov rcx, r8
+    mov r10d, 12
+.Lsha_scheduled:
+    movdqu xmm0, xmmword ptr [rcx]
+    paddd xmm0, xmm3
+    sha256rnds2 xmm2, xmm1
+    pshufd xmm0, xmm0, 0x0E
+    sha256rnds2 xmm1, xmm2
+    movdqa xmm10, xmm6
+    palignr xmm10, xmm5, 4
+    sha256msg1 xmm3, xmm4
+    paddd xmm3, xmm10
+    sha256msg2 xmm3, xmm6
+    movdqa xmm10, xmm3
+    movdqa xmm3, xmm4
+    movdqa xmm4, xmm5
+    movdqa xmm5, xmm6
+    movdqa xmm6, xmm10
+    add rcx, 16
+    dec r10d
+    jnz .Lsha_scheduled
+    mov r10d, 4
+.Lsha_last:
+    movdqu xmm0, xmmword ptr [rcx]
+    paddd xmm0, xmm3
+    sha256rnds2 xmm2, xmm1
+    pshufd xmm0, xmm0, 0x0E
+    sha256rnds2 xmm1, xmm2
+    movdqa xmm3, xmm4
+    movdqa xmm4, xmm5
+    movdqa xmm5, xmm6
+    add rcx, 16
+    dec r10d
+    jnz .Lsha_last
+    paddd xmm1, xmm8
+    paddd xmm2, xmm9
+    add rsi, 64
+    dec r9
+    jnz .Lsha_block
+    // Back to h0..h3 and h4..h7.
+    pshufd xmm1, xmm1, 0x1B
+    pshufd xmm2, xmm2, 0xB1
+    movdqa xmm10, xmm1
+    pblendw xmm1, xmm2, 0xF0
+    palignr xmm2, xmm10, 8
+    movdqu xmmword ptr [{DATA} + 0x40], xmm1
+    movdqu xmmword ptr [{DATA} + 0x50], xmm2
+    lfence
+    rdtsc
+    lfence
+    shl rdx, 32
+    or rax, rdx
+    sub rax, rbp
+    add r15, rax
+    shr rax, 6
+    cmp rax, 239
+    jbe .Lsha_count
+    mov eax, 239
+.Lsha_count:
+    inc dword ptr [r12 + rax * 4]
+    inc rbx
+    cmp rbx, r13
+    jne .Lsha_loop
+    mov rdi, r15
+    mov eax, {DEBUG_REPORT}
+    syscall
+    xor ebx, ebx
+.Lsha_digest:
+    mov rdi, qword ptr [{DATA} + 0x40 + rbx * 8]
+    mov eax, {DEBUG_REPORT}
+    syscall
+    inc rbx
+    cmp rbx, 4
+    jne .Lsha_digest
+    xor ebx, ebx
+.Lsha_report:
+    mov rdi, qword ptr [r12 + rbx * 8]
+    mov eax, {DEBUG_REPORT}
+    syscall
+    inc rbx
+    cmp rbx, 120
+    jne .Lsha_report
+    xor edi, edi
+    jmp .Lsha_exit
+.Lsha_missing:
+    mov edi, 2
+.Lsha_exit:
+    mov eax, {THREAD_EXIT}
+    syscall
+    jmp .Lsha_exit
+.Lsha_k:
+    .long 0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5
+    .long 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5
+    .long 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3
+    .long 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174
+    .long 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc
+    .long 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da
+    .long 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7
+    .long 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967
+    .long 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13
+    .long 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85
+    .long 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3
+    .long 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070
+    .long 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5
+    .long 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3
+    .long 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208
+    .long 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+.Lsha_iv:
+    .long 0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a
+    .long 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
+.Lsha_mask:
+    .byte 3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12
+ipc_sha_end:
+
     .popsection
 "#,
     DATA = const DATA,
@@ -553,6 +726,8 @@ unsafe extern "C" {
     static ipc_sidt_end: u8;
     static ipc_step_start: u8;
     static ipc_step_end: u8;
+    static ipc_sha_start: u8;
+    static ipc_sha_end: u8;
 }
 
 /// The bytes between two labels of the image.
@@ -616,4 +791,12 @@ pub fn sidt() -> &'static [u8] {
 /// Sets RFLAGS.TF, so that the next instruction traps to #DB.
 pub fn step() -> &'static [u8] {
     between(&raw const ipc_step_start, &raw const ipc_step_end)
+}
+
+/// R&D item 4 (never merged): SHA-256 with the SHA extensions over the padded message at
+/// `DATA + 0x1000`, `DATA + 0x10` blocks long, `DATA + 8` times, each timed in ring 3. It reports
+/// the sum of the ticks, the digest as four reports, then 120 reports of two counts of 64 ticks;
+/// it exits with 2 if the processor lacks SHA, SSE4.1 or SSSE3.
+pub fn sha() -> &'static [u8] {
+    between(&raw const ipc_sha_start, &raw const ipc_sha_end)
 }
