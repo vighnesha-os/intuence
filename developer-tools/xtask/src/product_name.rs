@@ -305,7 +305,7 @@ fn regions(path: &str, bytes: &[u8]) -> Result<Vec<(Range<usize>, &'static str)>
     if text[from..].contains(REGION_CLOSE) {
         return Err(format!("{path}: a kept region closes that never opened"));
     }
-    for (pattern, rows, headings) in table::SHAPED {
+    for (pattern, rows, headings, name) in table::SHAPED {
         if !matches_path(pattern, path) {
             continue;
         }
@@ -320,7 +320,7 @@ fn regions(path: &str, bytes: &[u8]) -> Result<Vec<(Range<usize>, &'static str)>
                 if let Some((from, kept_level)) = open
                     && level <= kept_level
                 {
-                    out.push((from..start, "the rename's own record (ruling Q9)"));
+                    out.push((from..start, *name));
                     open = None;
                 }
                 if open.is_none() && headings.iter().any(|h| line.starts_with(h)) {
@@ -341,7 +341,7 @@ fn regions(path: &str, bytes: &[u8]) -> Result<Vec<(Range<usize>, &'static str)>
             }
         }
         if let Some((from, _)) = open {
-            out.push((from..at, "the rename's own record (ruling Q9)"));
+            out.push((from..at, *name));
         }
     }
     if table::QUOTES

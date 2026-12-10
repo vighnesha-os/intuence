@@ -1247,12 +1247,26 @@ pub(super) const FIXES: &[Fix] = &[
 ];
 
 /// Regions found by a file's shape: (a file or a pattern, whether its numbered rows' cells are
-/// kept, the headings whose sections are kept whole). A section ends at the next heading of its
-/// level or higher (ruling Q9 and its extension of 2026-11-30: each quotes the old forms only as
-/// what they replace).
-pub(super) const SHAPED: &[(&str, bool, &[&str])] = &[
+/// kept, the headings whose sections are kept whole, what keeps them). A section ends at the next
+/// heading of its level or higher (ruling Q9 and its extension of 2026-11-30: each quotes the old
+/// forms only as what they replace).
+pub(super) const SHAPED: &[(&str, bool, &[&str], &str)] = &[
     // ADR-0006, under its name before the rename and after it.
-    ("docs/adr/ADR-0006-*.md", false, &["## Amendment 1 "]),
+    (
+        "docs/adr/ADR-0006-*.md",
+        false,
+        &["## Amendment 1 "],
+        "the rename's own record (ruling Q9)",
+    ),
+    // ADR-0001's Amendment 1, heading included, as accepted: a dated record, which Amendment 2
+    // replaces and whose first lines say so (the Founder session, 2026-12-10, on item 528 (4)'s
+    // reading).
+    (
+        "docs/adr/ADR-0001-*.md",
+        false,
+        &["## Amendment 1 "],
+        "ADR-0001's Amendment 1 as accepted (item 463), which Amendment 2 replaces (item 528 (4)'s reading)",
+    ),
 ];
 
 /// The dated records (ruling 6, narrowed by item 528 (4)'s reading of 2026-12-10): the task list,

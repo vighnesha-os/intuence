@@ -597,6 +597,26 @@ fn a_kept_section_runs_to_a_heading_of_its_level_or_higher() {
 }
 
 #[test]
+fn adr_0001s_amendment_1_is_kept_as_accepted_and_amendment_2_is_renamed() {
+    // Under the file's name before the rename and after it (the Founder session, 2026-12-10).
+    let amendment_1 = "## Amendment 1 (Accepted, 2026-12-03, by the Founder session under item 440, as item 463): Arnava's names, and a file whose name and contents disagree\n\n### N1. The container's name\n\n| 1 | EXE | `.ose` | `.aexe` |\n\nOrigin's ONBF keeps its `.ose` here.\n\n";
+    let adr = format!(
+        "# ADR-0001: Origin Native Binary Format (ONBF)\n\n{amendment_1}## Amendment 2 (Proposed): the names\n\nONBF and `.ose` take the set's names.\n"
+    );
+    for path in ["docs/adr/ADR-0001-onbf.md", "docs/adr/ADR-0001-qnbf.md"] {
+        let out = renamed(path, &adr);
+        assert!(out.contains(amendment_1), "{path}: {out}");
+        assert!(
+            out.contains(
+                "## Amendment 2 (Proposed): the names\n\nQNBF and `.qexe` take the set's names.\n"
+            ),
+            "{path}: {out}"
+        );
+        assert!(!out.starts_with("# ADR-0001: Origin"), "{path}: {out}");
+    }
+}
+
+#[test]
 fn code_that_names_the_markers_opens_no_region() {
     let s =
         format!("const A: &str = \"{REGION_OPEN}\"; Origin; const B: &str = \"{REGION_CLOSE}\";");
