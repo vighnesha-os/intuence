@@ -853,6 +853,12 @@ pub(super) const FIXES: &[Fix] = &[
         new: "m.get(..40).unwrap_or(m.as_str())",
         why: "the package test's marker prefixes, two bytes longer with the name",
     },
+    Fix {
+        path: "developer-tools/xtask/src/package_test.rs",
+        old: "HALT_LINE.get(..38).unwrap()",
+        new: "HALT_LINE.get(..40).unwrap()",
+        why: "the package test's halt line, cut at the same width",
+    },
 ];
 
 /// Regions found by a file's shape: (a file or a pattern, whether its numbered rows' cells are

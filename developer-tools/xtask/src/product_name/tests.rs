@@ -491,9 +491,9 @@ fn the_directives_quoted_statements_wait_for_its_own_change() {
     let s = "| ID | Requirement | Kind | Implementation |\n\
              |---|---|---|---|\n\
              | S3-02 | ORIGINS-owned implementations of Origin's loader. | rule | src/originfs.rs |\n";
-    let path = "docs/requirements/directive-02-original-source-policy.md";
-    assert!(left(path, s).is_empty(), "{:?}", judged(path, s));
-    let out = renamed(path, s);
+    let matrix = "docs/requirements/directive-02-original-source-policy.md";
+    assert!(left(matrix, s).is_empty(), "{:?}", judged(matrix, s));
+    let out = renamed(matrix, s);
     assert!(
         out.contains("| ORIGINS-owned implementations of Origin's loader. |"),
         "{out}"
@@ -505,11 +505,13 @@ fn the_directives_quoted_statements_wait_for_its_own_change() {
 
 #[test]
 fn the_package_tests_prefixes_grow_with_the_name() {
-    let s = ".map(|m| m.get(..38).unwrap_or(m.as_str()))\n\"origin-kernel: x\"\n";
+    let s = ".map(|m| m.get(..38).unwrap_or(m.as_str()))\n\"origin-kernel: x\"\n\
+             HALT_LINE.get(..38).unwrap(),\n";
     let out = renamed("developer-tools/xtask/src/package_test.rs", s);
     assert_eq!(
         out,
-        ".map(|m| m.get(..40).unwrap_or(m.as_str()))\n\"intuence-kernel: x\"\n"
+        ".map(|m| m.get(..40).unwrap_or(m.as_str()))\n\"intuence-kernel: x\"\n\
+         HALT_LINE.get(..40).unwrap(),\n"
     );
     assert_eq!(
         renamed("developer-tools/xtask/src/package_test.rs", &out),
