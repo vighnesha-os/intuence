@@ -3411,3 +3411,46 @@ The Chief Researcher gathered candidates for item 523 and checked each against f
 
   The coordinating session wrote this entry from the Founder session's report, which quotes your answer word for word. No person other than you has reviewed it.
 - **Where it is written:** this sheet; the matrix's list of items without rows, as owed until ADR-0001 Amendment 2 is in the tree. Rows A01-N1 to A01-N4 then name it.
+
+### The rename's rulings (item 528, the Founder session's under item 440), and IntuenceFS's magic (item 529, yours), 2026-12-10
+
+Lane C rehearsed the rename (TASKS item 263) on scratch copies, with item 526's set. It found points the set leaves open, and the Founder session ruled on them under item 440. The last one, IntuenceFS's on-disk magic, replaces your item 427, so it came to you.
+
+| # | Question | Answer |
+|---|---|---|
+| 528 (1), answered | In what order do the rename's records land? | `CLAUDE.md` 7.11 with its matrix rows first, in a pull request of its own (item 106), after your reading. Then the run's pull request, after batch 26, your renaming of the repository (item 524) and the address pull request. Decided by the Founder session under item 440 |
+| 528 (2), answered | What do OCBOR-1, OKC and OSS-1/OSS-1R become (item 527 (4))? | **VCBOR-1** ("the VNBF CBOR profile"), **VKC** ("Key Certificate") and **VSUITE-1 / VSUITE-1R**: lane C's proposal, with a web search on 2026-12-10. Item 527 (2)'s lists and its four-character minimum are for file extensions only, not for these names. Decided by the Founder session under item 440 |
+| 528 (3), answered | What does OIDL become? | The Chief Researcher checked candidates first, and part (9) names it. Decided by the Founder session under item 440 |
+| 528 (4), answered | What does the rename keep? | (a) the QA reports' package file names, as records of the files tested; (b) the AML oracle's lower-case side, which reads as the English word; (c) the public index's sentence on the earlier names, reworded by hand to name Arnava OS too; (e) the directive's quoted statements in the matrix, until 7.11. Decided by the Founder session under item 440 |
+| 528 (5), answered | What happens to the fixed-width bytes that hold the old name? | Brand-free, chosen by function: the GPT partitions' names "System A", "System B" and "Boot-proof scratch"; the IPC proof's text and fill; the disk pattern; the AML oracle's OEM ID and the RSI breadcrumb, never a company's or product's name, nor QEMU's "BOCHS " or "OEMID ". IntuenceFS keeps its name, and its magic goes brand-free by your word (item 529). Every changed label is remade once, with one AI review of them all. Decided by the Founder session under item 440 |
+| 528 (6), answered | May an identifier read as the name shortened to "OS" (item 522)? | No. `ORIGIN_OS_TYPES_CONTROL` becomes `OS_MEMORY_TYPES_CONTROL`, ADR-0002 Amendment 7's term. After the run, the name's gate refuses the shortened name everywhere, with no exceptions: in prose, in capitals with an underscore, and in lower case with one. Decided by the Founder session under item 440 |
+| 528 (7), answered | How is the old name's possessive written? | "The system's" by default, and "the project's" where the subject is the project's work. No article stands before the full name. Lane C reads by hand the cases in `docs/engineering`, `docs/research` and `SOURCE_PROVENANCE.md`. Decided by the Founder session under item 440 |
+| 528 (8), answered | The key certificate's signing context, `vnbf/1/okc` (errata O2)? | `vnbf/1/vkc`, following its name, remade with the other labels. Decided by the Founder session under item 440 |
+| 528 (9), answered | What is the interface language called? | **VIDL**, "Versioned Interface Definition Language", from the Chief Researcher's brief. Its crate and tool are `vidl`, and its label is `vidl.interface.v1`, followed by the same NUL. `oidl_rt` becomes `vidl_rt`, and `oidl-fingerprint 2` becomes `vidl-fingerprint 2`. IFDL was refused: it is FIDL with two letters swapped, and Fuchsia is a reference only under `CLAUDE.md` §3. Decided by the Founder session under item 440 |
+| 528 (10), answered | What are the interface names called? | `system.kernel`, `system.directory` and `system.core`, in place of `origin.kernel`, `origin.directory` and `origin.core`. They are hashed into the interfaces' IDs, so a later rename must never change one, for item 523's reason. Other identifiers follow the rename's rule 3. Decided by the Founder session under item 440 |
+| 528 (11), answered | How are the changed labels, fingerprints and IDs made? | Once, in the run's remake, with the other labels and one AI review of them all. Decided by the Founder session under item 440 |
+| 529, answered | IntuenceFS's 8-byte magic, in place of item 427's `ORIGINSF`? | **"NATIVEFS (Recommended)"** |
+
+- **What 529 changes:**
+  - Only the magic's eight bytes change, by an amendment to ADR-0006. No field, offset or CRC range moves.
+  - Version 0 never ships, so nothing migrates.
+  - The filesystem keeps the name IntuenceFS.
+  - Your second choice was VOLUMEFS.
+- **The checks behind it** (the Chief Researcher's brief of 2026-12-10, as you were told):
+  - file(1)'s 2,858 tests at offset 0;
+  - Wikipedia's lists of file signatures and of filesystems;
+  - a web search.
+
+  As with item 526, "no hit" is not proof that a name is unused.
+- **When:** all of these are applied once, by the rename (TASKS item 263, under item 432's contract). Until then, the code and the tests keep today's names and bytes.
+- **Performance cost** (ADR-0018 V3): none, by construction. These are decisions of naming, and each fixed field keeps its length.
+- **Checked against:**
+  - `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions") and §3;
+  - ADR-0001 and its Amendment 1, ADR-0002 Amendment 7, ADR-0006 Amendment 1 and ADR-0011;
+  - items 427, 432, 440, 461, 522, 523, 526 and 527.
+
+  The coordinating session wrote this entry from the Founder session's reports, which quote your answer to 529 word for word. No person other than you has reviewed it.
+- **Where it is written:** this sheet, and the matrix's list of items without rows, as owed:
+  - 528 until ADR-0001 Amendment 2 is in the tree;
+  - 529 until ADR-0006 Amendment 2 is.
+
