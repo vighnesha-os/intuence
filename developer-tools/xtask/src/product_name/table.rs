@@ -1053,6 +1053,21 @@ pub(super) const FIXES: &[Fix] = &[
         new: "b\"SAMPLE-os\\n",
         why: "the file system test's text after the overwrite",
     },
+    // Two payloads the kernel's network proofs send. The boot checker pins the lengths they
+    // give (a 65-byte echo frame, a 30-byte TCP payload), and the old texts began `origin-os`:
+    // `sample-os` keeps both lengths, as in the file system's test. Round 12's boot found them.
+    Fix {
+        path: "framekernel/src/kernel.rs",
+        old: "let payload = b\"intuence tcp loopback payload\";",
+        new: "let payload = b\"sample-os tcp loopback payload\";",
+        why: "the TCP loopback proof's payload, at the 30 bytes the boot checker pins",
+    },
+    Fix {
+        path: "framekernel/src/kernel.rs",
+        old: "let payload = b\"intuence over the wire\";",
+        new: "let payload = b\"sample-os over the wire\";",
+        why: "the ICMP echo proof's payload, for the 65-byte frame the boot checker pins",
+    },
     // The packer's test program: its read-only data keeps its 21 bytes (exe.rs counts them),
     // with a word that names nothing.
     Fix {
