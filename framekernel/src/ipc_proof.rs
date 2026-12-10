@@ -129,6 +129,8 @@ mod kernel_bound;
 mod memory_objects;
 mod ready;
 mod sealed_image;
+// R&D item 4, never merged: SHA-256 over one page in ring 0 and with the SHA extensions in ring 3.
+pub(crate) mod verify_speed;
 pub(crate) use core_pin::{prove_core_pin, prove_entry_flags};
 pub(crate) use directory::prove_directory;
 pub(crate) use display::prove_display;
