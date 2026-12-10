@@ -2,7 +2,8 @@
 //! copied from the project's own differential vectors (`security/crypto/tests/vectors`) by
 //! the R&D Lead's script. Hex, decoded at compile time.
 
-pub(crate) const ED25519_PUBLIC_KEY: [u8; 32] = super::unhex("ed3bb61b34ccff1f084ed3ec35d36470b2896ff977a1bc8839d16afa53e4082a");
+pub(crate) const ED25519_PUBLIC_KEY: [u8; 32] =
+    super::unhex("ed3bb61b34ccff1f084ed3ec35d36470b2896ff977a1bc8839d16afa53e4082a");
 pub(crate) const ED25519_MESSAGE: [u8; 128] = super::unhex(concat!(
     "748a3cad365dba26168005dd26ed987cc7d86a2fc9ba6f1d89dc75ae28b1a0c6b0a4232b7bd7eae21d60e89ba3a5aba8",
     "68d1752077d80889f099c9c8b2fe51cd5d65225fa1bb2ef886c7f5af50a519e12603e06698af4b7a17fd802c7c506ad9",

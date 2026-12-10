@@ -85,7 +85,7 @@ fn under_tcg() -> bool {
     }
     let [_, b, c, d] = super::cpuid(0x4000_0000);
     let mut name = [0u8; 12];
-    for (at, word) in name.chunks_exact_mut(4).zip([b, c, d]) {
+    for (at, word) in name.as_chunks_mut::<4>().0.iter_mut().zip([b, c, d]) {
         at.copy_from_slice(&word.to_le_bytes());
     }
     &name == b"TCGTCGTCGTCG"

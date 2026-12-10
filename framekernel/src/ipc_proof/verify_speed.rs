@@ -46,7 +46,7 @@ fn under_tcg() -> bool {
     }
     let [_, b, c, d] = cpu::cpuid(0x4000_0000);
     let mut name = [0u8; 12];
-    for (at, word) in name.chunks_exact_mut(4).zip([b, c, d]) {
+    for (at, word) in name.as_chunks_mut::<4>().0.iter_mut().zip([b, c, d]) {
         at.copy_from_slice(&word.to_le_bytes());
     }
     &name == b"TCGTCGTCGTCG"
@@ -184,16 +184,14 @@ fn padded(page: &[u8]) -> Option<Vec<u8>> {
     Some(message)
 }
 
-/// What one ring-3 run found.
-enum Run {
-    /// The processor lacks SHA, SSE4.1 or SSSE3.
-    Missing,
-    /// The sum of the hashes' ticks, the digest, and the counts.
-    Done(u64, [u8; 32], [u32; BUCKETS]),
-}
+/// The processor lacks SHA, SSE4.1 or SSSE3: the program said so and ran no hash.
+struct Lacks;
+
+/// What one ring-3 run found: the sum of the hashes' ticks, the digest, and the counts.
+type Figures = (u64, [u8; 32], [u32; BUCKETS]);
 
 /// One run of the ring-3 program, `hashes` hashes.
-fn run(bsp: CpuIndex, tsc_hz: u64, message: &[u8], hashes: u64) -> Option<Run> {
+fn run(bsp: CpuIndex, tsc_hz: u64, message: &[u8], hashes: u64) -> Option<Result<Figures, Lacks>> {
     let image = Image::new(LIMITS, proof_programs::sha())?;
     image.write_u64(DATA + 8, hashes)?;
     image.write_u64(DATA + 0x10, BLOCKS)?;
@@ -205,7 +203,7 @@ fn run(bsp: CpuIndex, tsc_hz: u64, message: &[u8], hashes: u64) -> Option<Run> {
     }
     match process.ending() {
         Some(Ending::Exited(0)) => {}
-        Some(Ending::Exited(2)) => return Some(Run::Missing),
+        Some(Ending::Exited(2)) => return Some(Err(Lacks)),
         _ => return None,
     }
     let reports = process.reports();
@@ -225,7 +223,7 @@ fn run(bsp: CpuIndex, tsc_hz: u64, message: &[u8], hashes: u64) -> Option<Run> {
         pair[0] = *value as u32;
         pair[1] = (*value >> 32) as u32;
     }
-    Some(Run::Done(sum, digest, counts))
+    Some(Ok((sum, digest, counts)))
 }
 
 /// The count's lower bound in ticks at which the hashes reach `per_thousand` of `hashes`.
@@ -263,14 +261,14 @@ fn ring3(
                     "intuence-kernel: speed: SHA extensions, ring 3: run {n} did not complete"
                 );
             }
-            Some(Run::Missing) => {
+            Some(Err(Lacks)) => {
                 let _ = writeln!(
                     com1,
                     "intuence-kernel: speed: SHA extensions, ring 3: the processor lacks SHA, SSE4.1 or SSSE3"
                 );
                 return;
             }
-            Some(Run::Done(sum, got, counts)) => {
+            Some(Ok((sum, got, counts))) => {
                 let right = got == *digest;
                 let _ = write!(
                     com1,
