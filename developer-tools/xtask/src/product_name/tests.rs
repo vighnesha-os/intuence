@@ -1127,16 +1127,29 @@ fn the_tools_own_code_names_no_crate_the_run_renames() {
 }
 
 #[test]
-fn the_gate_refuses_the_short_form_outside_its_rule() {
+fn the_gate_refuses_the_short_form_outside_the_decision_sheet() {
     let dir = scratch("product-name-short-form");
     std::fs::write(dir.join("README.md"), "the Intuence OS kernel\n").unwrap();
     std::fs::write(dir.join("b.md"), "Intuence OSes are not a form\n").unwrap();
-    // The directive states the rule, and the matrix quotes it: the short form inside those words
-    // stands, and the same line's other short form does not.
+    // The directive states the rule without the short form (7.11, the Founder session's reading
+    // of 2026-12-10): the rule's earlier words are refused like any other use, and the new ones
+    // pass. So is the matrix's README, which once quoted them.
     std::fs::write(
         dir.join("c.md"),
-        "Its full name is always \"Intuence Operating System\", never \"Intuence OS\" (item 522).\n\
-         never \"Intuence OS\" here, but the Intuence OS kernel\n",
+        "Its full name is always \"Intuence Operating System\", never shortened (item 522).\n\
+         Its full name is always \"Intuence Operating System\", never \"Intuence OS\" (item 522).\n",
+    )
+    .unwrap();
+    std::fs::create_dir_all(dir.join("docs/requirements")).unwrap();
+    std::fs::create_dir_all(dir.join("docs/engineering")).unwrap();
+    std::fs::write(
+        dir.join("docs/requirements/README.md"),
+        "| 522 | none | never \"Intuence OS\" |\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("docs/engineering/OWNER_DECISIONS.md"),
+        "\"Intuence OS\" is never written.\n",
     )
     .unwrap();
     let err = gate(&["--root", &dir.to_string_lossy()]).unwrap_err();
@@ -1145,6 +1158,11 @@ fn the_gate_refuses_the_short_form_outside_its_rule() {
     assert!(!err.contains("b.md:1"), "{err}");
     assert!(!err.contains("c.md:1"), "{err}");
     assert_eq!(err.matches("c.md:2: \"Intuence OS\"").count(), 1, "{err}");
+    assert!(
+        err.contains("docs/requirements/README.md:1: \"Intuence OS\""),
+        "{err}"
+    );
+    assert!(!err.contains("OWNER_DECISIONS.md"), "{err}");
 }
 
 #[test]

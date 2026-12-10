@@ -39,17 +39,14 @@ pub(super) const SHORT_FORMS: &[&str] = &[
     concat!("INTUENCE", "_OS"),
     concat!("intuence", "_os"),
 ];
-/// Where the short forms may stand: the decisions that forbid them (item 522's quote and item
-/// 528's), the matrix's rule, and this tool.
+/// Where the short forms may stand: the decision sheet, whose entries for items 522 and 528 quote
+/// the words that forbid them, and this tool. The directive states the rule without them (7.11,
+/// the Founder session's reading of 2026-12-10), and so does the matrix.
 pub(super) const SHORT_FORM_ALLOWED: &[&str] = &[
     "docs/engineering/OWNER_DECISIONS.md",
-    "docs/requirements/README.md",
     "developer-tools/xtask/src/product_name.rs",
     "developer-tools/xtask/src/product_name/*.rs",
 ];
-/// The words in which the directive states item 522's rule (7.11's Revision line), which the
-/// matrix quotes: the short form may stand inside them, in any file.
-pub(super) const SHORT_FORM_RULE: &str = "never \"Intuence OS\"";
 /// The prefix of the six components' names (ruling 1).
 pub(super) const COMPONENT_PREFIX: &str = "Intuence";
 /// The filesystem (ruling 2).
