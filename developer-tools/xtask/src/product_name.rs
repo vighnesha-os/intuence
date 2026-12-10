@@ -432,6 +432,9 @@ fn rename(t: &Text, i: usize) -> Result<Verdict> {
         {
             return Ok(renamed(Kind::BootPath, i..end, table::NEW_UPPER));
         }
+        Case::Upper if rust_constant(t, i, end) => {
+            return Ok(renamed(Kind::Variable, i..end, table::NEW_UPPER));
+        }
         Case::Title if before.is_some_and(|b| b.is_ascii_lowercase() || b.is_ascii_digit()) => {
             // Inside a longer word: `CallOrigin`, the system-call origin.
             return Ok(Verdict::NotTheName);
@@ -448,6 +451,33 @@ fn rename(t: &Text, i: usize) -> Result<Verdict> {
         _ => {}
     }
     prose(t, i, end, case)
+}
+
+/// Whether the capitals from `i` to `end` name a constant in Rust code, as
+/// `const ORIGIN: [Processor; 4]` and `for cpu in ORIGIN {`: a Rust file, outside a line comment
+/// and a string on its line, and followed by punctuation rather than a word. The full name there
+/// would not parse.
+fn rust_constant(t: &Text, i: usize, end: usize) -> bool {
+    let bytes = t.bytes;
+    let after = bytes[end..].iter().find(|&&b| b != b' ');
+    if !t.path.ends_with(".rs") || !after.is_some_and(|b| b":;,.{}()[]".contains(b)) {
+        return false;
+    }
+    let start = bytes[..i]
+        .iter()
+        .rposition(|&b| b == b'\n')
+        .map_or(0, |n| n + 1);
+    let (mut quoted, mut k) = (false, start);
+    while k < i {
+        match bytes[k] {
+            b'\\' if quoted => k += 1,
+            b'"' => quoted = !quoted,
+            b'/' if !quoted && bytes.get(k + 1) == Some(&b'/') => return false,
+            _ => {}
+        }
+        k += 1;
+    }
+    !quoted
 }
 
 /// The lower-case occurrence from `i` to `end`: `origin` standing alone is the English word, and
@@ -1197,6 +1227,10 @@ fn pass(root: &Path, paths: &[String], directive: bool, set: Option<&FormatSet>)
 
 /// Adds the occurrences of each [`table::BYTES`] entry's forms in the file at `path` to `found`.
 fn count_bytes(found: &mut [(usize, usize)], path: &str, bytes: &[u8]) {
+    // A file kept whole (a record, the decision sheet, this module) is never made again.
+    if kept_whole(path).is_some() {
+        return;
+    }
     for (entry, (files, hits)) in table::BYTES.iter().zip(found.iter_mut()) {
         if !(entry.files.is_empty() || entry.files.iter().any(|f| matches_path(f, path))) {
             continue;

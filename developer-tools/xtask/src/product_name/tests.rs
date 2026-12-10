@@ -420,6 +420,22 @@ fn the_kept_forms_stay() {
         ("boot/uefi/src/bench.rs", "*b\"ORIGIN\""),
         ("framekernel/src/syscall.rs", "the call's origin"),
         ("x/a.rs", "let o = CallOrigin::Range;"),
+        (
+            "developer-tools/xtask/src/aml_oracle.rs",
+            "match origin.load {",
+        ),
+        (
+            "developer-tools/public-index/build.py",
+            "first called Origin OS and then ORIGINS. The repository's address",
+        ),
+        (
+            "developer-tools/public-index/test_build.py",
+            "self.assertEqual((home.count(\"Origin OS\"), home.count(\"ORIGINS\")), (1, 1))",
+        ),
+        (
+            "developer-tools/public-index/test_build.py",
+            "self.assertNotIn(\"Origin OS\", shown)",
+        ),
     ] {
         assert!(refused(path, s).is_empty(), "{s}: {:?}", judged(path, s));
         assert!(left(path, s).is_empty(), "{s}");
@@ -450,6 +466,44 @@ fn a_kept_form_applies_only_where_it_is_listed() {
     );
     // The six-byte OEM ID is kept only in the files that hold such fields.
     assert_eq!(refused("x/a.rs", "*b\"ORIGIN\""), vec![Kind::ShortName]);
+    // The AML oracle's field is kept in the oracle only.
+    assert_eq!(
+        renamed("x/a.rs", "match origin.load {"),
+        "match intuence.load {"
+    );
+}
+
+#[test]
+fn a_constant_in_rust_code_takes_the_capitals() {
+    assert_eq!(
+        renamed(
+            "x/a.rs",
+            "const ORIGIN: [u8; 2] = [1, 2];\nfor cpu in ORIGIN {\n"
+        ),
+        "const INTUENCE: [u8; 2] = [1, 2];\nfor cpu in INTUENCE {\n"
+    );
+    // Not in a comment, a string or a file that is not Rust: there it is prose or kept.
+    for (path, s) in [
+        ("x/a.rs", "// read by ORIGIN."),
+        ("x/a.rs", "let s = \"read by ORIGIN.\";"),
+        ("x/a.md", "const ORIGIN: [u8; 2]"),
+    ] {
+        assert!(!refused(path, s).contains(&Kind::Variable), "{s}");
+    }
+}
+
+#[test]
+fn the_specifications_kind_follows_the_code_by_hand_fixes() {
+    let s = "  - `origin`, Origin's own specification;\n\
+             | SP-61 | x | a.md | origin | CLAUDE.md, header; ADR-0001 | - |\n\
+             | SP-62 | y | b.md | origin | ADR-0011 | - |\n";
+    let out = renamed("docs/requirements/specifications.md", s);
+    assert!(
+        out.contains("`intuence`, Intuence Operating System's own specification"),
+        "{out}"
+    );
+    assert_eq!(out.matches("| intuence |").count(), 2, "{out}");
+    assert!(occurrences(out.as_bytes()).is_empty(), "{out}");
 }
 
 #[test]

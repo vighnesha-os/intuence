@@ -214,6 +214,59 @@ pub(super) const KEPT: &[Keep] = &[
             end: End::Any,
         },
     },
+    // The AML oracle calls its own results `origin`, beside acpiexec's: the bare declarations
+    // read as the word, so the field uses stay with them, or the oracle would not build (the
+    // rehearsal, 2026-12-10). A person renames the side whole.
+    Keep {
+        name: "the AML oracle's own results, whose declarations read as the word",
+        scope: Scope::Form {
+            text: "origin.",
+            files: &["developer-tools/xtask/src/aml_oracle.rs"],
+            end: End::Any,
+        },
+    },
+    // The public index says once what the project was called before, and its test counts those
+    // names there (the rehearsal, 2026-12-10).
+    Keep {
+        name: "the public index's sentence on the earlier names, and its test (ruling 6)",
+        scope: Scope::Form {
+            text: "Origin OS and then ORIGINS.",
+            files: &["developer-tools/public-index/build.py"],
+            end: End::Any,
+        },
+    },
+    Keep {
+        name: "the public index's sentence on the earlier names, and its test (ruling 6)",
+        scope: Scope::Form {
+            text: "ORIGINS. The repository's address",
+            files: &["developer-tools/public-index/build.py"],
+            end: End::Any,
+        },
+    },
+    Keep {
+        name: "the public index's sentence on the earlier names, and its test (ruling 6)",
+        scope: Scope::Form {
+            text: "Origin OS\"), home.count(\"ORIGINS\")",
+            files: &["developer-tools/public-index/test_build.py"],
+            end: End::Any,
+        },
+    },
+    Keep {
+        name: "the public index's sentence on the earlier names, and its test (ruling 6)",
+        scope: Scope::Form {
+            text: "ORIGINS\")), (1, 1))",
+            files: &["developer-tools/public-index/test_build.py"],
+            end: End::Any,
+        },
+    },
+    Keep {
+        name: "the public index's sentence on the earlier names, and its test (ruling 6)",
+        scope: Scope::Form {
+            text: "Origin OS\", shown)",
+            files: &["developer-tools/public-index/test_build.py"],
+            end: End::Any,
+        },
+    },
     // The bench tool reads the kept consoles, which carry the old prefixes (ruling Q7).
     Keep {
         name: "the bench tool reads the kept consoles (ruling Q7)",
@@ -720,7 +773,28 @@ pub(super) const JUDGED_OURS: &[&str] = &[
 /// The hand fixes (215's contract §2.4): tests and texts that assert letters or lengths of the
 /// name. TASKS item 263 starts with none: 215's were written for ORIGINS' lengths, and each is
 /// made again from the rehearsal's failures.
-pub(super) const FIXES: &[Fix] = &[];
+pub(super) const FIXES: &[Fix] = &[
+    // The kind is a bare word in the list's cells and its key, which the English rule keeps, and
+    // a quoted word in the code, which is renamed (the rehearsal, 2026-12-10).
+    Fix {
+        path: "docs/requirements/specifications.md",
+        old: "`origin`, Intuence Operating System's own specification",
+        new: "`intuence`, Intuence Operating System's own specification",
+        why: "the specifications' kind for the system's own, as the list in specifications.rs now spells it: the key",
+    },
+    Fix {
+        path: "docs/requirements/specifications.md",
+        old: "| origin | CLAUDE.md, header; ADR-0001 |",
+        new: "| intuence | CLAUDE.md, header; ADR-0001 |",
+        why: "the specifications' kind for the system's own, as the list in specifications.rs now spells it: the container's row",
+    },
+    Fix {
+        path: "docs/requirements/specifications.md",
+        old: "| origin | ADR-0011 |",
+        new: "| intuence | ADR-0011 |",
+        why: "the specifications' kind for the system's own, as the list in specifications.rs now spells it: the interface language's row",
+    },
+];
 
 /// Regions found by a file's shape: (a file or a pattern, whether its numbered rows' cells are
 /// kept, the headings whose sections are kept whole). A section ends at the next heading of its
