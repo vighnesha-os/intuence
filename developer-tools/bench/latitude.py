@@ -951,6 +951,10 @@ LOADER_LINE = "intuence-boot:"
 KERNEL_LINE = "intuence-kernel:"
 VERDICT_LINE = "intuence-kernel: boot verdict:"
 REFUSED_LINE = "intuence-kernel: boot refused"
+# The kernel image's first eight bytes: the container's magic, as
+# runtime/vnbf/format/src/header.rs spells it (`docs/spec/VNBF.md` §1). The product-name gate
+# holds every spelling of it to the header's (check B, TASKS item 263).
+VNBF_MAGIC = b"\x89VNBF\r\n\x1a"
 # Lines after which the kernel halts with no verdict (`framekernel/src/report.rs` and the CPU
 # baseline check in `kernel.rs`): nothing more will come, so the boot need not wait them out.
 HALTED_LINES = ("intuence-kernel: panic: ", "intuence-kernel: invalid boot info: ",
@@ -1011,7 +1015,7 @@ def image_fault(loader, kernel):
     whose lines say "stack measure" (TASKS item 127)."""
     u16 = lambda b, at: int.from_bytes(b[at:at + 2], "little")
     k = kernel[:128]
-    if len(k) < 128 or k[:8] != b"\x89VNBF\r\n\x1a":
+    if len(k) < 128 or k[:8] != VNBF_MAGIC:
         return "KERNEL.VNBF is not a VNBF container"
     if u16(k, 8) != 1 or u16(k, 12) != 6 or u16(k, 112) != 1:
         return (f"KERNEL.VNBF is format {u16(k, 8)}, profile {u16(k, 12)}, architecture "

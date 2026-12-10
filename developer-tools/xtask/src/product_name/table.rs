@@ -1546,3 +1546,130 @@ pub(super) const BYTES: &[Bytes] = &[
         vectors: "security/random's seed_reference.txt (seed_reference.py); the rest are tests' own values",
     },
 ];
+
+/// A form the byte views look for (round 15; lane C's plan of 2026-12-10).
+#[derive(Debug)]
+pub(super) struct ByteForm {
+    /// The form's letters.
+    pub(super) form: &'static str,
+    /// Matched in any case (the six letters), or as written.
+    pub(super) any_case: bool,
+    /// Letters that, right after the form, make it another word (`ORIG` before `IN`).
+    pub(super) not_before: &'static str,
+    /// Looked for in plain text too: a tag the product's name led, which no word rule reads.
+    pub(super) tag: bool,
+    /// The set's key whose value replaces the form byte for byte (`acronym`, or an `abbr.`
+    /// key), or none: a person renames it by function.
+    pub(super) set_key: Option<&'static str>,
+}
+
+/// The forms the byte views look for: both names' six letters, the container's and the formats'
+/// old letters, and the tags the product's name led (the AI review of round 14's labels file).
+/// Three-letter tags such as `OKC` are left out: too many unrelated constants would match them,
+/// and the set's rules read them where they stand as words.
+pub(super) const BYTE_FORMS: &[ByteForm] = &[
+    ByteForm {
+        form: "origin",
+        any_case: true,
+        not_before: "",
+        tag: false,
+        set_key: None,
+    },
+    ByteForm {
+        form: "arnava",
+        any_case: true,
+        not_before: "",
+        tag: false,
+        set_key: None,
+    },
+    ByteForm {
+        form: "ONBF",
+        any_case: false,
+        not_before: "",
+        tag: false,
+        set_key: Some("acronym"),
+    },
+    // OCBOR's first four letters: a four-byte constant spells only them (the contract's
+    // `4F43424F`), and a longer spelling holds them too.
+    ByteForm {
+        form: "OCBO",
+        any_case: false,
+        not_before: "",
+        tag: false,
+        set_key: Some("cbor"),
+    },
+    ByteForm {
+        form: "OIDL",
+        any_case: false,
+        not_before: "",
+        tag: false,
+        set_key: Some("idl"),
+    },
+    ByteForm {
+        form: "OSUITE",
+        any_case: false,
+        not_before: "",
+        tag: false,
+        set_key: Some("suite"),
+    },
+    ByteForm {
+        form: "ORIG",
+        any_case: false,
+        not_before: "IN",
+        tag: true,
+        set_key: None,
+    },
+    ByteForm {
+        form: "ORGN",
+        any_case: false,
+        not_before: "",
+        tag: true,
+        set_key: None,
+    },
+    ByteForm {
+        form: "ORRV",
+        any_case: false,
+        not_before: "",
+        tag: true,
+        set_key: None,
+    },
+];
+
+/// A byte-view hit that is not the product's name: a form, the files, and a text its line holds.
+pub(super) struct ByteKeep {
+    /// The name the report counts it under, with its reason.
+    pub(super) name: &'static str,
+    pub(super) form: &'static str,
+    pub(super) files: &'static [&'static str],
+    /// A text the hit's line must hold (none: any line).
+    pub(super) line: &'static str,
+}
+
+/// The byte views' false matches, each with its reason. One that keeps nothing is stale.
+pub(super) const BYTE_KEEPS: &[ByteKeep] = &[];
+
+/// The header that holds the container's magic: every other spelling of it must equal this one
+/// (check B, the Founder session's, 2026-12-10).
+pub(super) const MAGIC_SOURCE: &str = "runtime/vnbf/format/src/header.rs";
+
+/// The files whose lines the tool never prints, only their places: the N-version comparison's
+/// clean room, and xtask's main.rs, whose signing and tamper functions lane C does not read.
+pub(super) const UNSHOWN: &[&str] = &[
+    "tests/vnbf-nversion/compare/*",
+    "tests/vnbf-nversion/second/*",
+    "tests/onbf-nversion/compare/*",
+    "tests/onbf-nversion/second/*",
+    "*known-disagreements*",
+    "*-check.raw",
+    "*disagreements*.txt",
+    "*lcov*",
+    "*coverage*",
+    "developer-tools/xtask/src/main.rs",
+];
+
+/// The tool's own files, which the table keeps whole for the old forms they hold, but which the
+/// gate's article rule reads like any other file.
+pub(super) const TOOL_FILES: &[&str] = &[
+    "developer-tools/xtask/src/product_name.rs",
+    "developer-tools/xtask/src/product_name/*.rs",
+];

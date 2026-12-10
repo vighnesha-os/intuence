@@ -339,9 +339,9 @@ class Guards(unittest.TestCase):
     BEFORE_IDENTITY_MAPS = "405495c0c27cb34180edca526335d4161bf9cce5"
     AFTER_IDENTITY_MAPS = "ea2293caea775206ab219c7cf25b1b8c40a3d20f"
 
-    @staticmethod
-    def images():
-        """Headers of a minimal UEFI loader and Framekernel image, as `image_fault` reads them."""
+    def images(self):
+        """Headers of a minimal UEFI loader and Framekernel image, as `image_fault` reads them. The
+        kernel's magic is latitude.py's own constant, so the two cannot drift apart."""
         loader = bytearray(0x200)
         loader[:2] = b"MZ"
         loader[0x3C:0x40] = (0x80).to_bytes(4, "little")
@@ -350,7 +350,7 @@ class Guards(unittest.TestCase):
         loader[0x98:0x9A] = (0x20B).to_bytes(2, "little")
         loader[0x98 + 68:0x98 + 70] = (10).to_bytes(2, "little")
         kernel = bytearray(256)
-        kernel[:8] = b"\x89VNBF\r\n\x1a"
+        kernel[:8] = self.lat.VNBF_MAGIC
         kernel[8:10] = (1).to_bytes(2, "little")
         kernel[12:14] = (6).to_bytes(2, "little")
         kernel[112:114] = (1).to_bytes(2, "little")

@@ -1,4 +1,4 @@
-//! The product is the Intuence Operating System (TASKS items 215 and 263; owner items 519 to 524).
+//! The product is Intuence Operating System (TASKS items 215 and 263; owner items 519 to 524).
 //! `cargo xtask rename-product --formats FILE` rewrites the old names, and `cargo xtask
 //! product-name-gate`, part of `check`, refuses them wherever the table does not keep them.
 //!
@@ -49,6 +49,7 @@ use std::path::{Path, PathBuf};
 use crate::documents::{git, tracked_paths, tree_paths};
 use crate::{Result, read_file, repo_root};
 
+mod bytes;
 pub(crate) mod formats;
 mod table;
 #[cfg(test)]
@@ -121,6 +122,7 @@ pub(crate) enum Kind {
     SigningRole,
     FixedBytes,
     ProjectPossessive,
+    ByteSpelling,
 }
 
 impl Kind {
@@ -155,6 +157,9 @@ impl Kind {
                 "the formats' other names, from the set (items 527 (4), 528 (2))"
             }
             Self::FixedBytes => "fixed-width bytes, brand-free by function (item 528 (5))",
+            Self::ByteSpelling => {
+                "the formats' old letters spelled as bytes (a list, hex, escapes), from the set (round 15)"
+            }
             Self::SigningContext => "the signing contexts, `<acronym>/1/` (item 527 (1))",
             Self::SigningRole => {
                 "the signing roles named for the product, by the set's word (item 527 (1))"
@@ -967,8 +972,12 @@ fn prose(t: &Text, i: usize, mut end: usize, case: Case) -> Result<Verdict> {
             }));
         }
     }
-    if article == Some("a") {
-        return Ok(Verdict::Judge("after \"a\": the new name takes \"an\""));
+    if article.is_some() {
+        // No article before the full name (the Founder session's ruling under item 527 (6)): a
+        // person rewords it by function, "a process on the system", "the system's kernel".
+        return Ok(Verdict::Judge(
+            "after \"a\" or \"an\": the full name takes no article",
+        ));
     }
     if article.is_none()
         && table::PROJECT_NOUNS
@@ -1753,6 +1762,28 @@ fn change_text(
             change.left.push((line, form, text));
         }
     }
+    if kept_whole(path).is_none() {
+        // Names spelled as bytes (round 15): the set's letters written in, byte for byte. What
+        // the set cannot rename is left for a person after the hand fixes, below.
+        for hit in bytes::text_hits(path, bytes) {
+            if byte_skipped(&t, &hit, used).is_some() {
+                continue;
+            }
+            let Some(spelled) = set.and_then(|set| hit.edits(bytes, set)) else {
+                continue;
+            };
+            let clash = spelled.iter().any(|(r, _)| {
+                edits
+                    .iter()
+                    .any(|(e, ..)| e.start < r.end && r.start < e.end)
+            });
+            if !clash {
+                for (range, new) in spelled {
+                    edits.push((range, new, Kind::ByteSpelling));
+                }
+            }
+        }
+    }
     edits.sort_by_key(|(r, ..)| r.start);
     let mut out = Vec::with_capacity(bytes.len() + 64);
     let mut copied = 0;
@@ -1821,10 +1852,102 @@ fn change_text(
             format!("{}\n{note}\n{}", &text[..first], &text[first..]).into_bytes()
         };
     }
+    if kept_whole(path).is_none() {
+        // What the views still find once the set's letters and the hand fixes are in.
+        let mut now = self::regions(path, &out)?;
+        if let Some(kept) = kept.filter(|_| dated(path)) {
+            now.extend(dated_lines(&out, kept));
+        }
+        let starts = line_starts(&out);
+        let t = Text {
+            path,
+            bytes: &out,
+            regions: now,
+            set,
+        };
+        for hit in bytes::text_hits(path, &out) {
+            if let Some(name) = byte_skipped(&t, &hit, used) {
+                if let Some(name) = name {
+                    *change.kept.entry(name).or_default() += 1;
+                }
+                continue;
+            }
+            let (line, text) = line_of(&out, &starts, hit.start());
+            change
+                .judged
+                .push((line, byte_why(&hit), format!("[{}] {text}", hit.view.name())));
+        }
+    }
+    if unshown(path) {
+        for (_, _, text) in change.lines.iter_mut() {
+            *text = UNSHOWN_TEXT.into();
+        }
+        for (_, _, text) in change.judged.iter_mut().chain(change.left.iter_mut()) {
+            *text = UNSHOWN_TEXT.into();
+        }
+    }
     if out != bytes {
         change.new = Some(out);
     }
     Ok(change)
+}
+
+/// What the tool prints for a line of a file it never shows ([`table::UNSHOWN`]).
+const UNSHOWN_TEXT: &str = "(not shown: a file lane C does not read)";
+
+/// Whether the tool shows no line of the file at `path`, only its place.
+fn unshown(path: &str) -> bool {
+    table::UNSHOWN.iter().any(|f| matches_path(f, path))
+}
+
+/// Whether a byte-view hit is not to be renamed or reported: in a kept region or line, or six
+/// letters written one after another, which the scanner reaches and the classifier decides itself
+/// (`Some(None)`); or kept by a byte keep (`Some(Some(its name))`). Letters the classifier takes
+/// for part of another word (an escape's letter before them, as in `\nOrigin`) stay findings.
+fn byte_skipped(t: &Text, hit: &bytes::Hit, used: &mut Used) -> Option<Option<&'static str>> {
+    let (path, bytes) = (t.path, t.bytes);
+    if hit
+        .spans
+        .iter()
+        .any(|s| t.regions.iter().any(|(r, _)| r.contains(&s.start)))
+    {
+        return Some(None);
+    }
+    let written = hit.spans.iter().all(|s| s.len() == 1)
+        && hit.spans.windows(2).all(|w| w[0].end == w[1].start);
+    // The formats' letters written as a word are the set's rules' to rename or keep.
+    let end = hit.spans.last().map_or(0, |s| s.end);
+    let bounded = !hit.start().checked_sub(1).is_some_and(|p| word_byte(bytes[p]))
+        && !bytes.get(end).is_some_and(|&c| word_byte(c));
+    if hit.form.set_key.is_some() && hit.view != bytes::View::Binary && written && bounded {
+        return Some(None);
+    }
+    if hit.form.any_case
+        && written
+        && !matches!(classify(t, hit.start()), Ok(Verdict::NotTheName) | Err(_))
+    {
+        return Some(None);
+    }
+    let starts = line_starts(bytes);
+    let (_, text) = line_of(bytes, &starts, hit.start());
+    let keep = table::BYTE_KEEPS.iter().find(|k| {
+        k.form == hit.form.form
+            && k.files.iter().any(|f| matches_path(f, path))
+            && text.contains(k.line)
+    })?;
+    used.byte_keeps.insert(keep.name);
+    Some(Some(keep.name))
+}
+
+/// Why a byte-view hit is left for a person.
+fn byte_why(hit: &bytes::Hit) -> &'static str {
+    if hit.form.set_key.is_some() {
+        "the formats' old letters spelled as bytes, which the set does not rename here: by hand"
+    } else if hit.form.tag {
+        "a tag the product's name led, spelled as bytes or in plain text: brand-free by function, by hand, or a byte keep"
+    } else {
+        "the old name spelled as bytes (a list, hex, escapes or joined literals): brand-free by function, by hand"
+    }
 }
 
 /// Which keep entries and hand fixes a pass used, for the check that none is stale.
@@ -1832,6 +1955,7 @@ fn change_text(
 struct Used {
     keeps: BTreeSet<&'static str>,
     fixes: BTreeSet<&'static str>,
+    byte_keeps: BTreeSet<&'static str>,
 }
 
 /// Whether a hand fix written for `fixed`, a path before the rename, is for the file at `path`:
@@ -1984,6 +2108,12 @@ struct Pass {
     binary_formats: BTreeMap<String, usize>,
     /// What the formats' rename leaves, as (path, line, the old form, the line's text).
     left: Vec<(String, usize, &'static str, String)>,
+    /// Binary files' bytes the views find (round 15), as (path, offset, the form): vectors to
+    /// make again.
+    binary_bytes: Vec<(String, usize, &'static str)>,
+    /// Spellings of the container's magic that are not the header's (check B), as (path, line,
+    /// the bytes in hex).
+    magics: Vec<(String, usize, String)>,
     /// For each entry of [`table::BYTES`], the files and occurrences found.
     bytes: Vec<(usize, usize)>,
     used: Used,
@@ -2054,6 +2184,7 @@ fn pass(
         ..Pass::default()
     };
     let mut used = Used::default();
+    let magic = header_magic(root)?;
     for path in paths {
         let full = root.join(path);
         if !full.is_file() {
@@ -2072,6 +2203,22 @@ fn pass(
             {
                 let dir = path.rsplit_once('/').map_or("", |(d, _)| d);
                 *p.binary_formats.entry(dir.to_string()).or_default() += 1;
+            }
+            // An archive the run rebuilds is read member by member, by the text views.
+            if kept_whole(path).is_none() && !rebuilt_archive(path) {
+                let t = Text {
+                    path,
+                    bytes: &bytes,
+                    regions: Vec::new(),
+                    set: None,
+                };
+                for hit in bytes::binary_hits(&bytes) {
+                    match byte_skipped(&t, &hit, &mut used) {
+                        Some(Some(name)) => *p.kept.entry(name).or_default() += 1,
+                        Some(None) => {}
+                        None => p.binary_bytes.push((path.clone(), hit.start(), hit.form.form)),
+                    }
+                }
             }
             if rebuilt_archive(path) {
                 let rebuilt = rebuild_tar(path, &bytes, &mut used, set)?;
@@ -2094,6 +2241,23 @@ fn pass(
                 p.binary.push((path.clone(), at, kind));
             }
             continue;
+        }
+        if let Some(magic) = &magic
+            && kept_whole(path).is_none()
+        {
+            let starts = line_starts(&bytes);
+            // A kept region or a dated record's kept line keeps a magic as it was written.
+            let mut keeps = regions(path, &bytes)?;
+            if let Some(lines) = kept.get(path).filter(|_| dated(path)) {
+                keeps.extend(dated_lines(&bytes, lines));
+            }
+            for (at, spelled) in bytes::magics(path, &bytes) {
+                if spelled != *magic && !keeps.iter().any(|(r, _)| r.contains(&at)) {
+                    let (line, _) = line_of(&bytes, &starts, at);
+                    let hex = crate::reproducible::hex(&spelled, " ");
+                    p.magics.push((path.clone(), line, hex));
+                }
+            }
         }
         let change = change_text(path, &bytes, &mut used, set, kept.get(path))?;
         if !(change.renamed.is_empty() && change.kept.is_empty() && change.judged.is_empty()) {
@@ -2142,6 +2306,30 @@ fn pass(
     Ok(p)
 }
 
+/// The container's magic as [`table::MAGIC_SOURCE`] spells it, if that file is in the tree.
+fn header_magic(root: &Path) -> Result<Option<Vec<u8>>> {
+    let full = root.join(table::MAGIC_SOURCE);
+    if !full.is_file() {
+        return Ok(None);
+    }
+    // The source is the constant's own line; any other spelling in the file (its doc comment) is
+    // checked against it like every other file's.
+    let text = read_file(&full)?;
+    let starts = line_starts(&text);
+    let found: Vec<_> = bytes::magics(table::MAGIC_SOURCE, &text)
+        .into_iter()
+        .filter(|(at, _)| line_of(&text, &starts, *at).1.contains("const MAGIC"))
+        .collect();
+    match found.as_slice() {
+        [(_, magic)] => Ok(Some(magic.clone())),
+        _ => Err(format!(
+            "{}: {} spellings of the container's magic, where one is the source (check B)",
+            table::MAGIC_SOURCE,
+            found.len()
+        )),
+    }
+}
+
 /// Adds the occurrences of each [`table::BYTES`] entry's forms in the file at `path` to `found`.
 fn count_bytes(found: &mut [(usize, usize)], path: &str, bytes: &[u8]) {
     // A file kept whole (a record, the decision sheet, this module) is never made again, and
@@ -2187,6 +2375,14 @@ fn stale(used: &Used) -> Vec<String> {
             out.push(format!(
                 "the table's hand fix \"{}\" ({}) applies to nothing: remove it",
                 fix.why, fix.path
+            ));
+        }
+    }
+    for keep in table::BYTE_KEEPS {
+        if !used.byte_keeps.contains(keep.name) {
+            out.push(format!(
+                "the table's byte keep \"{}\" keeps nothing: remove it",
+                keep.name
             ));
         }
     }
@@ -2339,6 +2535,37 @@ fn report(p: &Pass, by_file: bool) -> String {
     for (dir, n) in &p.binary_formats {
         let _ = writeln!(out, "    {n:>7}  {dir}/");
     }
+    let mut by_dir: BTreeMap<(&str, &str), (usize, BTreeSet<&str>)> = BTreeMap::new();
+    for (path, _, form) in &p.binary_bytes {
+        let dir = path.rsplit_once('/').map_or("", |(d, _)| d);
+        let entry = by_dir.entry((dir, form)).or_default();
+        entry.0 += 1;
+        entry.1.insert(path);
+    }
+    let _ = writeln!(
+        out,
+        "  binary files' bytes the views find (round 15), to be made again: {} in {} files",
+        count(p.binary_bytes.len()),
+        count(
+            p.binary_bytes
+                .iter()
+                .map(|(path, ..)| path)
+                .collect::<BTreeSet<_>>()
+                .len()
+        )
+    );
+    for ((dir, form), (n, files)) in &by_dir {
+        let _ = writeln!(out, "    {n:>7}  `{form}` in {} files of {dir}/", files.len());
+    }
+    let _ = writeln!(
+        out,
+        "  spellings of the container's magic that are not {}'s (check B): {}",
+        table::MAGIC_SOURCE,
+        p.magics.len()
+    );
+    for (path, line, hex) in &p.magics {
+        let _ = writeln!(out, "    {path}:{line}: {hex}");
+    }
     let _ = writeln!(
         out,
         "  fixed-width bytes made brand-free by function (item 528 (5)), values for the pull request:"
@@ -2396,6 +2623,10 @@ fn report(p: &Pass, by_file: bool) -> String {
     for (path, line, why, text) in &p.judged {
         let short: String = text.chars().take(160).collect();
         let _ = writeln!(out, "    {path}:{line}: {why}: {short}");
+    }
+    let _ = writeln!(out, "  binary files' bytes, file by file:");
+    for (path, at, form) in &p.binary_bytes {
+        let _ = writeln!(out, "    {path}: byte {at}: `{form}`");
     }
     let _ = writeln!(out, "  hand fixes:");
     for (path, why) in &p.fixes {
@@ -2694,7 +2925,7 @@ fn refuse_old_names(
         return Ok(());
     }
     Err(format!(
-        "the product is the Intuence Operating System (TASKS items 215 and 263), and so are the variables xtask reads: {}",
+        "the product is Intuence Operating System (TASKS items 215 and 263), and so are the variables xtask reads: {}",
         refused.into_iter().collect::<Vec<_>>().join("; ")
     ))
 }
@@ -2714,6 +2945,40 @@ pub(crate) const SET_FILE: &str = "developer-tools/xtask/src/product_name/format
 /// committed at [`SET_FILE`] under the root, which check names (the run's own set, so that the
 /// verdict does not depend on how the gate is called). A root without that file, such as a test's
 /// scratch folder, is read with no set.
+/// The gate's findings of an article right before the full name in the file at `path` (the
+/// Founder session's ruling under item 527 (6)), outside what the gate keeps as history: a file
+/// the table keeps whole (but the tool's own), a marked region, a dated record's kept line.
+fn articles(
+    path: &str,
+    bytes: &[u8],
+    starts: &[usize],
+    kept: Option<&BTreeMap<String, usize>>,
+) -> Result<Vec<String>> {
+    let own = table::TOOL_FILES.iter().any(|f| matches_path(f, path));
+    if (kept_whole(path).is_some() && !own) || binary(bytes) {
+        return Ok(Vec::new());
+    }
+    let mut regions = regions(path, bytes)?;
+    if let Some(kept) = kept.filter(|_| dated(path)) {
+        regions.extend(dated_lines(bytes, kept));
+    }
+    Ok(bytes::articles(bytes)
+        .into_iter()
+        .filter(|at| !regions.iter().any(|(r, _)| r.contains(at)))
+        .map(|at| {
+            let (line, text) = line_of(bytes, starts, at);
+            let text: String = if unshown(path) {
+                UNSHOWN_TEXT.into()
+            } else {
+                text.chars().take(120).collect()
+            };
+            format!(
+                "{path}:{line}: an article before the full name, which takes none (the Founder session's ruling under item 527 (6)): reword it by function, \"the system's\": {text}"
+            )
+        })
+        .collect())
+}
+
 pub(crate) fn gate(args: &[&str]) -> Result {
     const USAGE: &str = "product-name-gate [--root DIR] [--formats FILE]";
     let (mut root, mut set_file) = (None, None);
@@ -2755,15 +3020,18 @@ pub(crate) fn gate(args: &[&str]) -> Result {
     }
     for path in &paths {
         let full = root.join(path);
-        if table::SHORT_FORM_ALLOWED
-            .iter()
-            .any(|f| matches_path(f, path))
-            || !full.is_file()
-        {
+        if !full.is_file() {
             continue;
         }
         let bytes = read_file(&full)?;
         let starts = line_starts(&bytes);
+        findings.extend(articles(path, &bytes, &starts, kept_lines.get(path))?);
+        if table::SHORT_FORM_ALLOWED
+            .iter()
+            .any(|f| matches_path(f, path))
+        {
+            continue;
+        }
         for short in table::SHORT_FORMS {
             let form = short.as_bytes();
             for (at, _) in bytes.windows(form.len()).enumerate().filter(|(at, w)| {
@@ -2804,6 +3072,17 @@ pub(crate) fn gate(args: &[&str]) -> Result {
         findings.push(format!(
             "{path}: byte {at}: the old name ({}) in a binary file",
             kind.name()
+        ));
+    }
+    for (path, at, form) in &p.binary_bytes {
+        findings.push(format!(
+            "{path}: byte {at}: `{form}` in a binary file (round 15): make it again from its generator, or keep it in the table"
+        ));
+    }
+    for (path, line, hex) in &p.magics {
+        findings.push(format!(
+            "{path}:{line}: a spelling of the container's magic that is not {}'s (check B): {hex}",
+            table::MAGIC_SOURCE
         ));
     }
     for (path, _) in &p.writes {

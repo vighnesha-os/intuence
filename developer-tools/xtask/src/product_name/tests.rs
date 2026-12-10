@@ -127,10 +127,6 @@ fn each_form_becomes_the_new_name() {
         ),
         ("ARNAVA OS", "Intuence Operating System"),
         (
-            "an Origin OS process",
-            "an Intuence Operating System process",
-        ),
-        (
             "Origin Server and ORIGINS SDK",
             "Intuence Server and Intuence SDK",
         ),
@@ -327,7 +323,20 @@ fn the_signing_contexts_and_roles_follow_item_527() {
 fn a_sentence_that_cannot_take_the_full_name_is_left_for_a_person() {
     for (s, why) in [
         ("the scope of Origin", "after \"of\""),
-        ("a Origin machine", "after \"a\": the new name takes \"an\""),
+        (
+            "a Origin machine",
+            "after \"a\" or \"an\": the full name takes no article",
+        ),
+        // No article before the full name (the Founder session's ruling under item 527 (6)): a
+        // person rewords these by function, "a process on the system", "the system's kernel".
+        (
+            "an Origin OS process",
+            "after \"a\" or \"an\": the full name takes no article",
+        ),
+        (
+            "an Origin OS kernel",
+            "after \"a\" or \"an\": the full name takes no article",
+        ),
         ("a Origin SDK", "after \"a\": the new name takes \"an\""),
         (
             "an Origin Shared Library",
@@ -1323,7 +1332,6 @@ fn the_formats_other_names_follow_the_set() {
             "an `onbf-pack` run; Han ONBF",
             "a `qnbf-pack` run; Han QNBF",
         ),
-        ("an Origin OS kernel", "an Intuence Operating System kernel"),
         (
             "OcborError::Kind and ocbor_built",
             "QcborError::Kind and qcbor_built",
@@ -1805,4 +1813,260 @@ fn the_map_shows_the_value_a_form_changes() {
     for f in table::BY_FUNCTION {
         assert!(!f.what.is_empty(), "{}", f.old);
     }
+}
+
+/// The (view, form) of every byte-view hit in `s`, at `path`.
+/// A plant for the views: its path, its text, and what must be found there.
+type Plant<'a> = (&'a str, &'a str, &'a [(bytes::View, &'a str)]);
+
+fn byte_hits(path: &str, s: &str) -> Vec<(bytes::View, &'static str)> {
+    bytes::text_hits(path, s.as_bytes())
+        .into_iter()
+        .map(|h| (h.view, h.form.form))
+        .collect()
+}
+
+#[test]
+fn names_spelled_as_bytes_are_found_in_each_view() {
+    use bytes::View::{Constant, Escapes, HexText, Items, Prose, Tag};
+    // One plant per shape (lane C's plan for round 15, B1 to B5, and the tags), each with a
+    // control of the same shape that must pass.
+    let found: &[Plant] = &[
+        (
+            "x/h.rs",
+            "[0x89, b'O', b'N', b'B', b'F', 0x0D, 0x0A, 0x1A]",
+            &[(Items, "ONBF")],
+        ),
+        ("x/h.rs", "[0x4f, 0x4e, 0x42, 0x46]", &[(Items, "ONBF")]),
+        ("x/h.py", "(0x4F, 0x49, 0x44, 0x4C)", &[(Items, "OIDL")]),
+        (
+            "x/c.rs",
+            "const A: u64 = 0x4F52_4947_494E;",
+            &[(Constant, "origin")],
+        ),
+        ("x/c.rs", "const B: u32 = 0x4E47_524F;", &[(Constant, "ORGN")]),
+        ("x/c.rs", "const C: u32 = 0x4F43424F;", &[(Constant, "OCBO")]),
+        ("x/s.rs", "// 4f4e4246494d4731", &[(HexText, "ONBF")]),
+        ("x/s.txt", "a4f4e4246494d4731b", &[(HexText, "ONBF")]),
+        ("x/s.txt", "seed=4F49444C", &[(HexText, "OIDL")]),
+        (
+            "x/VNBF.md",
+            "| magic | 89 4F 4E 42 46 0D 0A 1A |",
+            &[(HexText, "ONBF")],
+        ),
+        (
+            "x/e.rs",
+            r#"let s = b"\r\nOrigin\x1b[0m OS\r\n";"#,
+            &[(Escapes, "origin")],
+        ),
+        ("x/e.rs", r#"concat!("Ori", "gin")"#, &[(Escapes, "origin")]),
+        ("x/e.py", r#"x = b"\x89ONBF\r\n\x1a""#, &[(Escapes, "ONBF")]),
+        ("x/t.rs", r#"*b"ORIGBOOT""#, &[(Tag, "ORIG")]),
+        ("x/t.rs", r#"*b"ORGN""#, &[(Tag, "ORGN")]),
+        ("x/t.rs", r#"*b"ORRV""#, &[(Tag, "ORRV")]),
+        // The independent review of the decoders (2026-12-10): a sequence at a literal's edge,
+        // escapes in a comment or a document, and a suffixed byte item.
+        (
+            "x/e.rs",
+            r#"println!("\x1b[1mOrigin\x1b[0m");"#,
+            &[(Escapes, "origin")],
+        ),
+        (
+            "x/e.rs",
+            r#"concat!("\x1b[1m", "ONBF", "\x1b[0m")"#,
+            &[(Escapes, "ONBF")],
+        ),
+        (
+            "x/d.rs",
+            r#"/// The header begins with `b"\x89ONBF\r\n\x1a"`."#,
+            &[(Prose, "ONBF")],
+        ),
+        ("x/d.md", r"Escaped: `\x4f\x4e\x42\x46`.", &[(Prose, "ONBF")]),
+        ("x/h.rs", "[0x4Fu8, 0x4E, 0x42, 0x46]", &[(Items, "ONBF")]),
+    ];
+    for (path, plant, want) in found {
+        assert_eq!(byte_hits(path, plant), *want, "{plant}");
+    }
+    for (path, control) in [
+        ("x/h.rs", "[0x89, b'V', b'N', b'B', b'F', 0x0D, 0x0A, 0x1A]"),
+        ("x/h.rs", "[0x4f, 0x4e, 0x00, 0x46]"),
+        ("x/c.rs", "const A: u64 = 0x4F52_0000_494E;"),
+        ("x/s.rs", "// 4f4e4247494d4731"),
+        ("x/VNBF.md", "| magic | 89 56 4E 42 46 0D 0A 1A |"),
+        ("x/e.rs", r#"let s = b"\r\nOri\x1b[0m gin\r\n";"#),
+        ("x/e.rs", r#"let payload = b"hello origin";"#),
+        ("x/e.py", r#"x = b"\x89VNBF\r\n\x1a""#),
+        ("x/t.rs", "ORIGINAL ORIGINS ORIGIN"),
+        ("x/t.md", "\"Ori\" \"gin\" in prose"),
+        ("x/e.rs", r#"println!("\x1b[1mVNBF\x1b[0m");"#),
+        ("x/d.rs", r#"/// The header begins with `b"\x89VNBF\r\n\x1a"`."#),
+        ("x/d.md", r"A path C:\ORIGIN\x and a pattern \bORGN"),
+        ("x/h.rs", "[0x56u8, 0x4E, 0x42, 0x46]"),
+    ] {
+        assert_eq!(byte_hits(path, control), [], "{control}");
+    }
+    // A binary file's bytes (B6): the old magic is found, the new one is not.
+    let old = bytes::binary_hits(b"\x89ONBF\r\n\x1a\0\0");
+    assert_eq!(
+        old.iter().map(|h| (h.view, h.form.form)).collect::<Vec<_>>(),
+        [(bytes::View::Binary, "ONBF")]
+    );
+    assert!(bytes::binary_hits(b"\x89VNBF\r\n\x1a\0\0").is_empty());
+}
+
+#[test]
+fn the_run_writes_the_sets_letters_where_they_are_spelled_as_bytes() {
+    for (old, new) in [
+        (
+            "const MAGIC: [u8; 8] = [0x89, b'O', b'N', b'B', b'F', 0x0D, 0x0A, 0x1A];",
+            "const MAGIC: [u8; 8] = [0x89, b'Q', b'N', b'B', b'F', 0x0D, 0x0A, 0x1A];",
+        ),
+        ("[0x4f, 0x4e, 0x42, 0x46]", "[0x51, 0x4e, 0x42, 0x46]"),
+        (
+            "const S: u64 = 0x4F4E_4246_494D_4731;",
+            "const S: u64 = 0x514E_4246_494D_4731;",
+        ),
+        ("const L: u32 = 0x4642_4E4F;", "const L: u32 = 0x4642_4E51;"),
+        ("const C: u32 = 0x4F43_424F;", "const C: u32 = 0x5143_424F;"),
+        ("// 4f4e4246494d4731", "// 514e4246494d4731"),
+        ("// a4f4e4246494d4731b", "// a514e4246494d4731b"),
+        (r#"let m = b"\x4fNBF";"#, r#"let m = b"\x51NBF";"#),
+        ("| 89 4F 4E 42 46 0D 0A 1A |", "| 89 51 4E 42 46 0D 0A 1A |"),
+    ] {
+        assert_eq!(renamed("x/a.rs", old), new, "{old}");
+    }
+    // What the set does not rename is left for a person: the tags, the six letters as bytes.
+    let set = set();
+    let s = "static A: [u8; 8] = *b\"ORIGBOOT\";\nlet b = b\"\\r\\nOrigin\\x1b[0m OS\";\n";
+    let change = change_text("x/a.rs", s.as_bytes(), &mut Used::default(), Some(&set), None)
+        .unwrap();
+    assert!(change.new.is_none());
+    let why: Vec<(usize, &str)> = change.judged.iter().map(|(l, w, _)| (*l, *w)).collect();
+    assert_eq!(why.len(), 2, "{why:?}");
+    assert!(why[0].0 == 1 && why[0].1.starts_with("a tag the product's name led"));
+    assert!(why[1].0 == 2 && why[1].1.starts_with("the old name spelled as bytes"));
+}
+
+#[test]
+fn the_gate_refuses_an_article_before_the_full_name() {
+    let n = table::NEW_FULL;
+    let dir = scratch("product-name-article");
+    for (path, text) in [
+        ("a.md", format!("Try the {n} alpha\n")),
+        ("b.md", format!("an {n} kernel\n")),
+        ("c.md", format!("The {n} kernel\n")),
+        ("d.rs", format!("/// one of the\n/// {n} crates\n")),
+        ("h.md", format!("part of the **{n}** runtime\n")),
+        ("e.md", format!("# Try {n}'s alpha: a guide for testers\n")),
+        (
+            "f.md",
+            "a process on the system, one of the system's crates, the system's kernel\n".into(),
+        ),
+        (
+            "docs/engineering/OWNER_DECISIONS.md",
+            format!("the {n} was named\n"),
+        ),
+        (
+            "g.md",
+            format!("{REGION_OPEN}the {n}{REGION_CLOSE}\n"),
+        ),
+    ] {
+        let full = dir.join(path);
+        std::fs::create_dir_all(full.parent().unwrap()).unwrap();
+        std::fs::write(full, text).unwrap();
+    }
+    let err = gate(&["--root", &dir.to_string_lossy()]).unwrap_err();
+    std::fs::remove_dir_all(&dir).unwrap();
+    for refused in ["a.md:1:", "b.md:1:", "c.md:1:", "d.rs:1:", "h.md:1:"] {
+        assert!(
+            err.contains(&format!("{refused} an article before the full name")),
+            "{refused}: {err}"
+        );
+    }
+    for passed in ["e.md", "f.md", "OWNER_DECISIONS.md", "g.md"] {
+        assert!(!err.contains(passed), "{passed}: {err}");
+    }
+}
+
+#[test]
+fn the_gate_finds_names_spelled_as_bytes_and_a_magic_unlike_the_headers() {
+    let dir = scratch("product-name-bytes");
+    let files: &[(&str, &[u8])] = &[
+        (
+            table::MAGIC_SOURCE,
+            b"pub const MAGIC: [u8; 8] = [0x89, b'V', b'N', b'B', b'F', 0x0D, 0x0A, 0x1A];\n",
+        ),
+        ("a.py", b"KERNEL = b\"\\x89VNBF\\r\\n\\x1a\"\n"),
+        ("b.md", b"| 89 56 4E 42 46 0D 0A 1A |\n"),
+        ("c.md", b"| 89 51 4E 42 46 0D 0A 1A |\n"),
+        (
+            "d.rs",
+            b"const M: [u8; 8] = [0x89, b'O', b'N', b'B', b'F', 0x0D, 0x0A, 0x1A];\n",
+        ),
+        ("e.bin", b"\x89ONBF\r\n\x1a\0\0"),
+        ("f.bin", b"\x89VNBF\r\n\x1a\0\0"),
+        ("g.rs", b"static T: [u8; 8] = *b\"ORIGBOOT\";\n"),
+        ("h.rs", b"// ORIGINAL\n"),
+        ("i.rs", b"const U: u64 = 0x1A0A_0D46_424E_4F89;\n"),
+    ];
+    // A magic in a kept region is kept as written (ADR-0001's Amendment 1 as accepted).
+    let kept = format!("{REGION_OPEN}\n| 89 41 4E 42 46 0D 0A 1A |\n{REGION_CLOSE}\n");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("j.md"), kept).unwrap();
+    for (path, data) in files {
+        let full = dir.join(path);
+        std::fs::create_dir_all(full.parent().unwrap()).unwrap();
+        std::fs::write(full, data).unwrap();
+    }
+    let err = gate(&["--root", &dir.to_string_lossy()]).unwrap_err();
+    std::fs::remove_dir_all(&dir).unwrap();
+    for found in [
+        "c.md:1: a spelling of the container's magic that is not",
+        "d.rs:1: a spelling of the container's magic that is not",
+        "d.rs:1: the old name the formats' old letters spelled as bytes",
+        "e.bin: byte 1: `ONBF` in a binary file",
+        "g.rs:1: the old name a tag the product's name led",
+        "i.rs:1: a spelling of the container's magic that is not",
+    ] {
+        assert!(err.contains(found), "{found}: {err}");
+    }
+    for passed in ["a.py:", "b.md:", "f.bin:", "h.rs:", "header.rs:", "j.md:"] {
+        assert!(!err.contains(passed), "{passed} {err}");
+    }
+}
+
+#[test]
+fn every_spelling_of_the_magic_is_the_headers() {
+    // Check B (the Founder session's, 2026-12-10): one source for the container's magic. The
+    // header spells it once, as the set's acronym between the fixed bytes; every other spelling
+    // this list names equals it; latitude.py's test builds its header from latitude.py's.
+    let root = repo_root();
+    let read = |path: &str| read_file(&root.join(path)).unwrap();
+    let header = bytes::magics(table::MAGIC_SOURCE, &read(table::MAGIC_SOURCE));
+    let set = formats::parse(&String::from_utf8(read(SET_FILE)).unwrap()).unwrap();
+    let mut magic = vec![0x89];
+    magic.extend(set.acronym.as_bytes());
+    magic.extend([0x0d, 0x0a, 0x1a]);
+    // The constant, and its doc comment, which spells it the same way.
+    assert!(!header.is_empty());
+    for (_, spelled) in &header {
+        assert_eq!(*spelled, magic, "{}", table::MAGIC_SOURCE);
+    }
+    for path in [
+        "runtime/vnbf/format/src/proofs.rs",
+        "runtime/vnbf/format/src/error.rs",
+        "tests/fuzz/harness/src/vnbf.rs",
+        "docs/spec/VNBF.md",
+        "developer-tools/bench/latitude.py",
+    ] {
+        let found = bytes::magics(path, &read(path));
+        assert!(!found.is_empty(), "{path}: no spelling of the magic");
+        for (_, spelled) in found {
+            assert_eq!(spelled, magic, "{path}");
+        }
+    }
+    let test = "developer-tools/bench/test_latitude.py";
+    let text = read(test);
+    assert!(bytes::magics(test, &text).is_empty());
+    assert!(String::from_utf8(text).unwrap().contains("self.lat.VNBF_MAGIC"));
 }
