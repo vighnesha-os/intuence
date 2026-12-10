@@ -28,6 +28,10 @@ name.key_certificate = "Placeholder Key Certificate"
 magic.signature = "QNBFSIG1"
 magic.key = "QNBFKEY1"
 magic.test_key = "QNBFTKEY"
+magic.filesystem = "QFSMAGIC"
+abbr.cbor = "QCBOR"
+abbr.key_certificate = "QKC"
+abbr.suite = "QSUITE"
 "#;
 
 fn set() -> FormatSet {
@@ -107,9 +111,11 @@ fn english_words_gits_remote_and_inner_words_are_not_the_old_name() {
 #[test]
 fn each_form_becomes_the_new_name() {
     for (old, new) in [
+        // No article before the full name (item 528 (7)): dropped where the name stands alone.
+        ("the Origin OS.", "Intuence Operating System."),
         (
-            "the Origin OS kernel",
-            "the Intuence Operating System kernel",
+            "The ORIGINS OS is ours",
+            "Intuence Operating System is ours",
         ),
         (
             "ORIGINS OS — a directive",
@@ -136,13 +142,10 @@ fn each_form_becomes_the_new_name() {
             "Origin Compositor and Origin Setup",
             "Intuence Compositor and Intuence Setup",
         ),
-        ("Origin's kernel", "Intuence Operating System's kernel"),
-        (
-            "Origin\u{2019}s kernel",
-            "Intuence Operating System\u{2019}s kernel",
-        ),
-        ("ORIGINS' kernel", "Intuence Operating System's kernel"),
-        ("Arnava's page", "Intuence Operating System's page"),
+        ("Origin's kernel", "The system's kernel"),
+        ("Origin\u{2019}s kernel", "The system\u{2019}s kernel"),
+        ("ORIGINS' kernel", "The system's kernel"),
+        ("Arnava's page", "The system's page"),
         ("OriginFS and OriginFs", "IntuenceFS and IntuenceFS"),
         (
             "`origin-kernel: boot verdict`",
@@ -352,10 +355,14 @@ fn a_sentence_that_cannot_take_the_full_name_is_left_for_a_person() {
             "\"Origins\" in title case: the English word or the old name",
         ),
         ("Originfoo", "the name joined to a word"),
-        // ORIGINFS standing alone is kept with the fixed-width bytes; joined, it is left.
+        // ORIGINFS standing alone takes the set's magic.filesystem; joined, it is left.
         (
             "the ORIGINFSx magic",
-            "the filesystem's 8-byte magic: IntuenceFS does not fit (listed with the bytes)",
+            "the filesystem in capitals (ORIGINSFS, or the magic joined to a word): a person decides",
+        ),
+        (
+            "the Origin OS kernel",
+            "after \"the\", before a word: the full name takes no article",
         ),
     ] {
         assert_eq!(left("x/a.md", s), [why], "{s}");
@@ -407,17 +414,6 @@ fn the_kept_forms_stay() {
             "x/a.md",
             "![logo](assets/branding/origin-os-atom-horizontal-4k.png)",
         ),
-        (
-            "framekernel/src/ipc_proof.rs",
-            "const TEXT: &[u8; 16] = b\"origin ipc proof\";",
-        ),
-        ("framekernel/src/testfill.rs", "*b\"ORIGIN TEST FILL\""),
-        (
-            "framekernel/src/blockcache.rs",
-            "*b\"ORIGIN NVME LBA 00000000 \"",
-        ),
-        ("framekernel/src/originfs.rs", "*b\"ORIGINFS\""),
-        ("boot/uefi/src/bench.rs", "*b\"ORIGIN\""),
         ("framekernel/src/syscall.rs", "the call's origin"),
         ("x/a.rs", "let o = CallOrigin::Range;"),
         (
@@ -427,15 +423,6 @@ fn the_kept_forms_stay() {
         (
             "developer-tools/xtask/src/aml_oracle.rs",
             "parse_x(&read(stem, \"origin\")?)",
-        ),
-        (
-            "framekernel/src/gpt.rs",
-            "(2, 3000, DISK - 34, \"Origin data\"),",
-        ),
-        ("x/a.md", "the partition \"Origin system A\""),
-        (
-            "developer-tools/xtask/src/disk.rs",
-            "\"Origin boot-proof scratch\",",
         ),
         (
             "developer-tools/public-index/build.py",
@@ -545,7 +532,7 @@ fn the_specifications_kind_follows_the_code_by_hand_fixes() {
              | SP-62 | y | b.md | origin | ADR-0011 | - |\n";
     let out = renamed("docs/requirements/specifications.md", s);
     assert!(
-        out.contains("`intuence`, Intuence Operating System's own specification"),
+        out.contains("`intuence`, the project's own specification"),
         "{out}"
     );
     assert_eq!(out.matches("| intuence |").count(), 2, "{out}");
@@ -836,11 +823,14 @@ fn each_planted_form_fails_the_gate_with_its_kind() {
 #[test]
 fn binary_bytes_are_found_and_kept_only_where_listed() {
     let mut used = Used::default();
+    // The OEM ID in an ACPI seed is found too: item 528 (5) makes it brand-free, so the seeds are
+    // made again.
     let seed = b"\0\x0dSSDT\0\x0dORIGIN\0\x0dFUZZ\0";
-    assert!(
+    assert_eq!(
         binary_findings("tests/fuzz/seeds/aml/seed-01", seed, &mut used)
             .unwrap()
-            .is_empty()
+            .len(),
+        1
     );
     assert_eq!(
         binary_findings("x/a.bin", seed, &mut used).unwrap().len(),
@@ -1064,5 +1054,171 @@ fn a_plain_copy_is_read_with_its_hidden_directories_but_git() {
             ".github/workflows/ci.yml",
             "README.md"
         ]
+    );
+}
+
+#[test]
+fn fixed_bytes_go_brand_free_by_function() {
+    for (path, old, new) in [
+        (
+            "framekernel/src/ipc_proof.rs",
+            "const TEXT: &[u8; 16] = b\"origin ipc proof\";",
+            "const TEXT: &[u8; 16] = b\"kernel ipc proof\";",
+        ),
+        (
+            "framekernel/src/testfill.rs",
+            "*b\"ORIGIN TEST FILL\"",
+            "*b\"MEMORY TEST FILL\"",
+        ),
+        (
+            "framekernel/src/blockcache.rs",
+            "*b\"ORIGIN NVME LBA 00000000 \"",
+            "*b\"MARKED NVME LBA 00000000 \"",
+        ),
+        (
+            "framekernel/src/originfs.rs",
+            "*b\"ORIGINFS\"",
+            "*b\"QFSMAGIC\"",
+        ),
+        (
+            "boot/uefi/src/bench.rs",
+            "t[10..16].copy_from_slice(b\"ORIGIN\");",
+            "t[10..16].copy_from_slice(b\"TSTOEM\");",
+        ),
+        (
+            "developer-tools/xtask/src/aml_oracle.rs",
+            "oem_id: *b\"ORIGIN\",",
+            "oem_id: *b\"TSTOEM\",",
+        ),
+        (
+            "docs/engineering/SOURCE_PROVENANCE.md",
+            "RSI holds `\"ORIGIN\"` in its high 48 bits",
+            "RSI holds `\"BCRUMB\"` in its high 48 bits",
+        ),
+        (
+            "docs/engineering/TASKS.md",
+            "RSI with `\"ORIGIN\" << 16 | port`",
+            "RSI with `\"BCRUMB\" << 16 | port`",
+        ),
+        (
+            "framekernel/src/gpt.rs",
+            "(2, 3000, DISK - 34, \"Origin data\"),",
+            "(2, 3000, DISK - 34, \"User data\"),",
+        ),
+        (
+            "x/a.md",
+            "the partition \"Origin system A\"",
+            "the partition \"System A\"",
+        ),
+        (
+            "developer-tools/xtask/src/disk.rs",
+            "\"Origin boot-proof scratch\",",
+            "\"Boot-proof scratch\",",
+        ),
+        (
+            "developer-tools/xtask/src/bench.rs",
+            "named by ORIGIN_OS_TYPES_CONTROL",
+            "named by OS_MEMORY_TYPES_CONTROL",
+        ),
+    ] {
+        assert_eq!(renamed(path, old), new, "{old}");
+        // The gate has no set, so the filesystem's magic is left for a person there.
+        if !old.contains("FS") {
+            assert_eq!(refused(path, old), vec![Kind::FixedBytes], "{old}");
+        }
+    }
+    // Outside the files that hold an OEM ID field, six quoted capitals are the old name.
+    assert_eq!(refused("x/a.rs", "*b\"ORIGIN\""), vec![Kind::ShortName]);
+}
+
+#[test]
+fn the_new_name_never_takes_os() {
+    for (old, new) in [
+        (
+            "def test_it_names_origin_os(self):",
+            "def test_it_names_intuence(self):",
+        ),
+        ("ORIGIN_OS_X = 1", "INTUENCE_X = 1"),
+        ("host = \"origin-os\"", "host = \"intuence\""),
+    ] {
+        assert_eq!(renamed("x/a.py", old), new, "{old}");
+    }
+    assert!(table::SHORT_FORMS.iter().any(|f| f.ends_with("_OS")));
+    assert!(table::SHORT_FORMS.iter().any(|f| f.ends_with("_os")));
+}
+
+#[test]
+fn a_possessive_becomes_the_systems_or_the_projects() {
+    for (old, new) in [
+        (
+            "as Origin's loader reads it",
+            "as the system's loader reads it",
+        ),
+        ("Origin's loader reads it.", "The system's loader reads it."),
+        ("x.\nOrigin's loader", "x.\nThe system's loader"),
+        ("the\nOrigin's loader", "the\nthe system's loader"),
+        ("in Origin's own words", "in the project's own words"),
+        ("Origin OS's own repository", "The project's own repository"),
+        ("writes ORIGINS' code", "writes the project's code"),
+        ("ORIGINS' design differs", "The system's design differs"),
+        (
+            "signed with ORIGINS attestation",
+            "signed with the project's attestation",
+        ),
+    ] {
+        assert_eq!(renamed("x/a.md", old), new, "{old}");
+    }
+}
+
+#[test]
+fn the_formats_other_names_follow_the_set() {
+    for (old, new) in [
+        ("an OCBOR-1 map", "an QCBOR-1 map"),
+        (
+            "OcborError::Kind and ocbor_built",
+            "QcborError::Kind and qcbor_built",
+        ),
+        ("const OCBOR_SEED: u64", "const QCBOR_SEED: u64"),
+        (
+            "Key Certificates (OKC); OKCs",
+            "Key Certificates (QKC); QKCs",
+        ),
+        ("`origin/onbf/1/okc`", "`qnbf/1/qkc`"),
+        ("OSS-1 and OSS-1R", "QSUITE-1 and QSUITE-1R"),
+        ("OSS-12, BOSS-1 and OSS-Fuzz", "OSS-12, BOSS-1 and OSS-Fuzz"),
+        ("// \"OCBORSOA\"", "// \"OCBORSOA\""),
+        // Without abbr.idl the interface language keeps its letters (item 528 (3)).
+        ("the OIDL compiler `oidl`", "the OIDL compiler `oidl`"),
+    ] {
+        assert_eq!(renamed("x/a.rs", old), new, "{old}");
+    }
+    let with_idl = format!(
+        "{PLACEHOLDER}abbr.idl = \"QIDL\"\nname.idl = \"Placeholder Interface Language\"\n"
+    );
+    let set = formats::parse(&with_idl).unwrap();
+    let t = Text {
+        path: "x/a.md",
+        bytes: b"the Origin Interface Definition Language (OIDL), `oidl`",
+        regions: Vec::new(),
+        set: Some(&set),
+    };
+    let mut used = Used::default();
+    let change = change_text(t.path, t.bytes, &mut used, Some(&set)).unwrap();
+    assert_eq!(
+        String::from_utf8(change.new.unwrap()).unwrap(),
+        "the Placeholder Interface Language (QIDL), `qidl`"
+    );
+    let half = format!("{PLACEHOLDER}abbr.idl = \"QIDL\"\n");
+    assert!(formats::parse(&half).unwrap_err().contains("together"));
+    let same = PLACEHOLDER.replace("abbr.cbor = \"QCBOR\"", "abbr.cbor = \"OCBOR\"");
+    assert!(formats::parse(&same).unwrap_err().contains("abbr.cbor"));
+    let fs = PLACEHOLDER.replace(
+        "magic.filesystem = \"QFSMAGIC\"",
+        "magic.filesystem = \"QFS\"",
+    );
+    assert!(
+        formats::parse(&fs)
+            .unwrap_err()
+            .contains("magic.filesystem")
     );
 }

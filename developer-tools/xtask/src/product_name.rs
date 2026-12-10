@@ -10,9 +10,12 @@
 //!   inside a longer word in title case (`CallOrigin`).
 //! - **What is kept** (item 424 part 14, ruling 6 of TASKS item 263): whole files, exact forms
 //!   around an occurrence, the bare English word in listed files, and regions marked in a
-//!   document. Bytes of a fixed width that the new name does not fit are kept and listed.
+//!   document. Bytes of a fixed width become brand-free values chosen by function (item 528
+//!   (5)), and the possessive becomes "the system's", or "the project's" before the project's
+//!   work (item 528 (7)).
 //! - **What is left for a person** (the reword list): the name where a sentence cannot take the
-//!   full name, by the strict reading of item 522 (ruling 1): after "of" or "a", before a name
+//!   full name, by the strict reading of item 522 (ruling 1): after "of", "a" or "the" (no
+//!   article before the full name, item 528 (7)), before a name
 //!   that is not one of the six components, in a hyphenated compound, and in capitals among
 //!   capitals. The tool never guesses.
 //! - **Everything else is renamed:** the product to "Intuence Operating System", its six
@@ -107,8 +110,11 @@ pub(crate) enum Kind {
     FormatAcronym,
     FormatExtension,
     FormatMagic,
+    FormatAbbreviation,
     SigningContext,
     SigningRole,
+    FixedBytes,
+    ProjectPossessive,
 }
 
 impl Kind {
@@ -118,7 +124,10 @@ impl Kind {
             Self::ShortName => "the old short name, now the full name (ruling 1)",
             Self::EditionOrComponent => "the six components' prefix (ruling 1)",
             Self::FormatExpansion => "a format's name for people, from the set (item 523)",
-            Self::Possessive => "the full name's possessive (ruling 1)",
+            Self::Possessive => "the possessive, now \"the system's\" (item 528 (7))",
+            Self::ProjectPossessive => {
+                "the possessive of the project's work, now \"the project's\" (item 528 (7))"
+            }
             Self::Filesystem => "IntuenceFS (ruling 2)",
             Self::BootPath => "the boot path (ruling 5)",
             Self::LogPrefix => "boot log prefixes and their matchers (ruling 5)",
@@ -130,6 +139,10 @@ impl Kind {
             Self::FormatAcronym => "the container's acronym, from the set (item 523)",
             Self::FormatExtension => "the formats' extensions, from the set (item 523)",
             Self::FormatMagic => "the formats' 8-byte magics, from the set (item 523)",
+            Self::FormatAbbreviation => {
+                "the formats' other names, from the set (items 527 (4), 528 (2))"
+            }
+            Self::FixedBytes => "fixed-width bytes, brand-free by function (item 528 (5))",
             Self::SigningContext => "the signing contexts, `<acronym>/1/` (item 527 (1))",
             Self::SigningRole => {
                 "the signing roles named for the product, by the set's word (item 527 (1))"
@@ -439,15 +452,29 @@ fn rename(t: &Text, i: usize) -> Result<Verdict> {
     {
         return Ok(verdict);
     }
+    if let Some(verdict) = by_function(t, i) {
+        return Ok(verdict);
+    }
     let before = i.checked_sub(1).map(|j| bytes[j]);
     let next = bytes.get(end).copied();
     let rest = &bytes[end..];
     match case {
         Case::Lower => return Ok(signing(t, i).unwrap_or_else(|| lower(bytes, i, end))),
         Case::Upper if rest.starts_with(b"FS") => {
-            return Ok(Verdict::Judge(
-                "the filesystem's 8-byte magic: IntuenceFS does not fit (listed with the bytes)",
-            ));
+            // IntuenceFS keeps its name; its 8-byte magic goes brand-free, the set's value
+            // (item 528 (5)).
+            let magic = i + formats::OLD_FILESYSTEM_MAGIC.len();
+            return Ok(match t.set {
+                Some(set)
+                    if bytes[i..].starts_with(formats::OLD_FILESYSTEM_MAGIC.as_bytes())
+                        && !bytes.get(magic).copied().is_some_and(word_byte) =>
+                {
+                    renamed(Kind::FixedBytes, i..magic, &set.fs_magic)
+                }
+                _ => Verdict::Judge(
+                    "the filesystem in capitals (ORIGINSFS, or the magic joined to a word): a person decides",
+                ),
+            });
         }
         Case::Title if rest.starts_with(b"FS") || rest.starts_with(b"Fs") => {
             return Ok(renamed(Kind::Filesystem, i..end + 2, table::NEW_FILESYSTEM));
@@ -458,7 +485,7 @@ fn rename(t: &Text, i: usize) -> Result<Verdict> {
             } else {
                 Kind::Identifier
             };
-            return Ok(renamed(kind, i..end, table::NEW_UPPER));
+            return Ok(renamed(kind, i..without_os(bytes, end), table::NEW_UPPER));
         }
         Case::Upper
             if matches!(before, Some(b'\\' | b'/')) || matches!(next, Some(b'\\' | b'/')) =>
@@ -520,15 +547,36 @@ fn lower(bytes: &[u8], i: usize, end: usize) -> Verdict {
     if origin && (bare_word_to(bytes, i, end) || git_remote(bytes, i, end)) {
         return Verdict::NotTheName;
     }
-    // `origin-os`, the old name with "OS" in an identifier (a hostname, a key), loses its
-    // "-os": the new name takes no short form (owner item 522).
-    let end =
-        if bytes[end..].starts_with(b"-os") && !bytes.get(end + 3).is_some_and(|&b| word_byte(b)) {
-            end + 3
-        } else {
-            end
-        };
-    renamed(lower_kind(bytes, i, end), i..end, table::NEW_LOWER)
+    renamed(
+        lower_kind(bytes, i, end),
+        i..without_os(bytes, end),
+        table::NEW_LOWER,
+    )
+}
+
+/// Where the rename of a name ending at `end` stops: past an "-os" or "_os" (or "_OS") that ends
+/// the identifier or a part of it, which the new name never takes (owner item 522; item 528 (6):
+/// the gate refuses `INTUENCE_OS` and `intuence_os`). `origin-os` becomes `intuence`, and
+/// `test_x_origin_os` becomes `test_x_intuence`.
+fn without_os(bytes: &[u8], end: usize) -> usize {
+    let dropped = [b"-os".as_slice(), b"_os", b"_OS"]
+        .iter()
+        .any(|os| bytes[end..].starts_with(os))
+        && !bytes.get(end + 3).is_some_and(u8::is_ascii_alphanumeric);
+    if dropped { end + 3 } else { end }
+}
+
+/// The fixed-width bytes at `i` that item 528 (5) makes brand-free, chosen by function: the
+/// table's form around the occurrence, and what it becomes.
+fn by_function(t: &Text, i: usize) -> Option<Verdict> {
+    table::BY_FUNCTION.iter().find_map(|f| {
+        if !f.files.is_empty() && !f.files.iter().any(|p| matches_path(p, t.path)) {
+            return None;
+        }
+        let start = i.checked_sub(occurrences(f.old.as_bytes()).first().copied()?)?;
+        form_at(t.bytes, i, f.old.as_bytes(), table::End::Any)
+            .then(|| renamed(Kind::FixedBytes, start..start + f.old.len(), f.new))
+    })
 }
 
 /// The signing context or role at `i`, by item 527 (1): `origin/onbf/1/` becomes the set's
@@ -644,8 +692,9 @@ fn mangled(bytes: &[u8], i: usize, case: Case) -> Option<Verdict> {
 }
 
 /// The name in running text (title case, or capitals standing alone), by the strict reading of
-/// item 522 (ruling 1): the full name, the six components' prefix, the full name's possessive,
-/// or a format's name for people from the set; anywhere else, a person rewords the sentence.
+/// item 522 (ruling 1): the full name with no article, the six components' prefix, "the system's"
+/// or "the project's" for the possessive (item 528 (7)), or a format's name for people from the
+/// set; anywhere else, a person rewords the sentence.
 fn prose(t: &Text, i: usize, mut end: usize, case: Case) -> Result<Verdict> {
     let bytes = t.bytes;
     if let Some(why) = needs_judgement(bytes, i) {
@@ -660,18 +709,21 @@ fn prose(t: &Text, i: usize, mut end: usize, case: Case) -> Result<Verdict> {
     let letter = |k: usize| rest.get(k).is_some_and(u8::is_ascii_alphabetic);
     for mark in ["'s", "\u{2019}s"] {
         if rest.starts_with(mark.as_bytes()) && !letter(mark.len()) {
-            let new = format!("{}{mark}", table::NEW_FULL);
-            return Ok(renamed(Kind::Possessive, i..end + mark.len(), &new));
+            return Ok(possessive(
+                bytes,
+                i,
+                end + mark.len(),
+                mark.starts_with('\''),
+            ));
         }
     }
     let quoted = bytes[..i].ends_with(b"'") || bytes[..i].ends_with("\u{2018}".as_bytes());
     if bytes[end - 1] == b'S' && !quoted {
-        for (mark, s) in [("'", "'s"), ("\u{2019}", "\u{2019}s")] {
+        for mark in ["'", "\u{2019}"] {
             if rest.starts_with(mark.as_bytes())
                 && rest.get(mark.len()).is_some_and(u8::is_ascii_whitespace)
             {
-                let new = format!("{}{s}", table::NEW_FULL);
-                return Ok(renamed(Kind::Possessive, i..end + mark.len(), &new));
+                return Ok(possessive(bytes, i, end + mark.len(), mark == "'"));
             }
         }
     }
@@ -694,6 +746,13 @@ fn prose(t: &Text, i: usize, mut end: usize, case: Case) -> Result<Verdict> {
                 i..end,
                 table::COMPONENT_PREFIX,
             ));
+        }
+        // The interface language's name for people, when the set names it (item 528 (3)).
+        if let Some(name) = t.set.and_then(|set| set.idl_name.as_deref())
+            && after.starts_with(formats::OLD_IDL_NAME.as_bytes())
+        {
+            let stop = end + 1 + formats::OLD_IDL_NAME.len();
+            return Ok(renamed(Kind::FormatExpansion, i..stop, name));
         }
         for role in formats::ROLES {
             let Some(name) = role.old_name else { continue };
@@ -734,6 +793,38 @@ fn prose(t: &Text, i: usize, mut end: usize, case: Case) -> Result<Verdict> {
     if article == Some("a") {
         return Ok(Verdict::Judge("after \"a\": the new name takes \"an\""));
     }
+    if article.is_none()
+        && table::PROJECT_NOUNS
+            .iter()
+            .any(|n| rest.starts_with(format!(" {n}").as_bytes()) && !letter(n.len() + 1))
+    {
+        // The project's own act, not the system's: "signed with ORIGINS attestation".
+        let new = sentence_case(bytes, i, "the project's");
+        return Ok(renamed(Kind::ProjectPossessive, i..end, &new));
+    }
+    if let Some(the) = the_before(bytes, i) {
+        // No article before the full name (item 528 (7)): dropped where the name stands alone,
+        // left for a person where a word after it makes the name a modifier.
+        let alone = match rest.first() {
+            None => true,
+            Some(b' ') => {
+                let word: Vec<u8> = rest[1..]
+                    .iter()
+                    .take_while(|b| b.is_ascii_alphabetic())
+                    .copied()
+                    .collect();
+                word.is_empty() || table::AFTER_THE_NAME.iter().any(|w| w.as_bytes() == word)
+            }
+            Some(b) => !b.is_ascii_alphanumeric(),
+        };
+        if !alone {
+            return Ok(Verdict::Judge(
+                "after \"the\", before a word: the full name takes no article",
+            ));
+        }
+        let kind = if os { Kind::FullName } else { Kind::ShortName };
+        return Ok(renamed(kind, the..end, table::NEW_FULL));
+    }
     let kind = if rest.starts_with(b" random root") || rest.starts_with(b" random processor") {
         Kind::Label
     } else if os {
@@ -742,6 +833,65 @@ fn prose(t: &Text, i: usize, mut end: usize, case: Case) -> Result<Verdict> {
         Kind::ShortName
     };
     Ok(renamed(kind, i..end, table::NEW_FULL))
+}
+
+/// The possessive from `i` to `end` (item 528 (7)): "the system's" by default, and "the
+/// project's" before the project's work ([`table::PROJECT_WORDS`], "own" allowed between), with
+/// a capital where a sentence opens. `straight` says which apostrophe the text used.
+fn possessive(bytes: &[u8], i: usize, end: usize, straight: bool) -> Verdict {
+    let mut after = &bytes[end..];
+    after = after.strip_prefix(b" ").unwrap_or(after);
+    after = after.strip_prefix(b"own ").unwrap_or(after);
+    let project = table::PROJECT_WORDS.iter().any(|w| {
+        after.starts_with(w.as_bytes()) && !after.get(w.len()).is_some_and(u8::is_ascii_alphabetic)
+    });
+    let (whose, kind) = if project {
+        ("project", Kind::ProjectPossessive)
+    } else {
+        ("system", Kind::Possessive)
+    };
+    let mark = if straight { "'s" } else { "\u{2019}s" };
+    let new = sentence_case(bytes, i, &format!("the {whose}{mark}"));
+    renamed(kind, i..end, &new)
+}
+
+/// `text` with a capital if the word at `i` opens a sentence: nothing but spaces before it on its
+/// line after a sentence's end, a heading's or list's mark or a cell's bar; or the first word of
+/// its line when the line before is blank or ends a sentence (comment marks aside).
+fn sentence_case(bytes: &[u8], i: usize, text: &str) -> String {
+    let line = bytes[..i]
+        .iter()
+        .rposition(|&b| b == b'\n')
+        .map_or(0, |n| n + 1);
+    let opens = match bytes[line..i].iter().rev().find(|&&b| b != b' ') {
+        Some(b) => b".!?|#\"*-".contains(b) || b.is_ascii_digit(),
+        None if line == 0 => true,
+        None => {
+            let previous = &bytes[bytes[..line - 1]
+                .iter()
+                .rposition(|&b| b == b'\n')
+                .map_or(0, |n| n + 1)..line - 1];
+            let content = String::from_utf8_lossy(previous);
+            let content = content
+                .trim()
+                .trim_start_matches(['/', '!', '#', '*', '-'])
+                .trim();
+            content.is_empty() || content.ends_with(['.', ':', '!', '?'])
+        }
+    };
+    let mut chars = text.chars();
+    match chars.next() {
+        Some(c) if opens => c.to_ascii_uppercase().to_string() + chars.as_str(),
+        _ => text.to_string(),
+    }
+}
+
+/// Where a definite article before `i` starts, if "the" or "The" stands just before it.
+fn the_before(bytes: &[u8], i: usize) -> Option<usize> {
+    let before = &bytes[..i];
+    ((before.ends_with(b"the ") || before.ends_with(b"The "))
+        && (before.len() == 4 || !before[before.len() - 5].is_ascii_alphanumeric()))
+    .then(|| i - 4)
 }
 
 /// The indefinite article before `i`, if one stands there: the new name takes "an", and a
@@ -1445,8 +1595,49 @@ fn report(p: &Pass, by_file: bool) -> String {
     for (dir, n) in &p.binary_formats {
         let _ = writeln!(out, "    {n:>7}  {dir}/");
     }
+    let _ = writeln!(
+        out,
+        "  fixed-width bytes made brand-free by function (item 528 (5)), values for the pull request:"
+    );
+    for f in table::BY_FUNCTION {
+        let _ = writeln!(out, "    {:?} -> {:?}", f.old, f.new);
+    }
+    let _ = writeln!(
+        out,
+        "    {:?} -> the set's magic.filesystem (the owner approves its value)",
+        formats::OLD_FILESYSTEM_MAGIC
+    );
+    let read: Vec<(&str, usize, Kind, &str)> = p
+        .by_file
+        .iter()
+        .filter(|(path, _)| {
+            table::POSSESSIVES_READ
+                .iter()
+                .any(|pattern| matches_path(pattern, path))
+        })
+        .flat_map(|(path, lines)| {
+            lines
+                .iter()
+                .filter(|(_, kind, _)| matches!(kind, Kind::Possessive | Kind::ProjectPossessive))
+                .map(move |(line, kind, text)| (path.as_str(), *line, *kind, text.as_str()))
+        })
+        .collect();
+    let _ = writeln!(
+        out,
+        "  possessives in docs/engineering (SOURCE_PROVENANCE with it) and docs/research, for a person to read (item 528 (7)): {}",
+        read.len()
+    );
     if !by_file {
         return out;
+    }
+    for (path, line, kind, text) in &read {
+        let short: String = text.chars().take(160).collect();
+        let whose = if *kind == Kind::ProjectPossessive {
+            "the project's"
+        } else {
+            "the system's"
+        };
+        let _ = writeln!(out, "    {path}:{line}: {whose}: {short}");
     }
     let _ = writeln!(out, "  the formats' old names left:");
     for (path, line, form, text) in &p.left {
@@ -1833,16 +2024,20 @@ pub(crate) fn gate(args: &[&str]) -> Result {
         }
         let bytes = read_file(&full)?;
         let starts = line_starts(&bytes);
-        let short = table::SHORT_FORM.as_bytes();
-        for (at, _) in bytes.windows(short.len()).enumerate().filter(|(at, w)| {
-            *w == short && !bytes.get(at + short.len()).copied().is_some_and(word_byte)
-        }) {
-            let (line, text) = line_of(&bytes, &starts, at);
-            let text: String = text.chars().take(120).collect();
-            findings.push(format!(
-                "{path}:{line}: \"{}\": the full name is Intuence Operating System, always (owner item 522): {text}",
-                table::SHORT_FORM
-            ));
+        for short in table::SHORT_FORMS {
+            let form = short.as_bytes();
+            for (at, _) in bytes.windows(form.len()).enumerate().filter(|(at, w)| {
+                *w == form
+                    && !bytes
+                        .get(at + form.len())
+                        .is_some_and(u8::is_ascii_alphanumeric)
+            }) {
+                let (line, text) = line_of(&bytes, &starts, at);
+                let text: String = text.chars().take(120).collect();
+                findings.push(format!(
+                    "{path}:{line}: \"{short}\": the full name is Intuence Operating System, always, and no name takes \"OS\" (owner items 522 and 528 (6)): {text}"
+                ));
+            }
         }
     }
     for (path, lines) in &p.by_file {

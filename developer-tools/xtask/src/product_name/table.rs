@@ -16,7 +16,16 @@ pub(super) const ARNAVA: &[u8; 6] = b"arnava";
 pub(super) const NEW_FULL: &str = "Intuence Operating System";
 /// The short form item 522 forbids, which the gate refuses outside [`SHORT_FORM_ALLOWED`].
 pub(super) const SHORT_FORM: &str = "Intuence OS";
-/// Where the short form may stand: item 522's quote and its rule, and this tool.
+/// What the gate refuses outside [`SHORT_FORM_ALLOWED`]: the short form, and the name with "OS"
+/// in an identifier (item 528 (6)). The identifiers' forms are built here, so that this file
+/// holds them only as parts.
+pub(super) const SHORT_FORMS: &[&str] = &[
+    SHORT_FORM,
+    concat!("INTUENCE", "_OS"),
+    concat!("intuence", "_os"),
+];
+/// Where the short forms may stand: the decisions that forbid them (item 522's quote and item
+/// 528's), the matrix's rule, and this tool.
 pub(super) const SHORT_FORM_ALLOWED: &[&str] = &[
     "docs/engineering/OWNER_DECISIONS.md",
     "docs/requirements/README.md",
@@ -116,9 +125,176 @@ const SIX_BYTE_FILES: &[&str] = &[
     "tests/fuzz/seeds/*",
 ];
 
-/// Bytes of a fixed width that the new name does not fit (ruling 5): kept as they are, listed
-/// with the bytes, and changed only by a decision of their own (owner item 428 re-pointed).
-const FIXED_WIDTH: &str = "fixed-width bytes the new name does not fit: kept, listed with the bytes for a decision (ruling 5)";
+/// One fixed-width form that item 528 (5) makes brand-free, chosen by function: the old text
+/// around the name, what it becomes (the same length where the bytes have a fixed width), and
+/// the files it is in (none listed: every file).
+pub(super) struct ByFunction {
+    pub(super) old: &'static str,
+    pub(super) new: &'static str,
+    pub(super) files: &'static [&'static str],
+}
+
+/// The bench breadcrumb's six bytes in RSI's high 48 bits (owner item 428): `BCRUMB`, for
+/// breadcrumb (item 528 (5)).
+const BREADCRUMB: &[&str] = &[
+    "boot/info/src/bench.rs",
+    "docs/engineering/SOURCE_PROVENANCE.md",
+    "docs/engineering/TASKS.md",
+];
+
+/// The fixed-width bytes item 528 (5) makes brand-free, chosen by function, in order: the first
+/// whose files and text match an occurrence is used. Values chosen by lane C on 2026-12-10 and
+/// listed for the pull request: no company's or product's name, and not QEMU's `BOCHS ` or
+/// `OEMID `.
+pub(super) const BY_FUNCTION: &[ByFunction] = &[
+    // The breadcrumb before the OEM ID: the same quoted six bytes in boot/info's bench.rs.
+    ByFunction {
+        old: "`\"ORIGIN\"`",
+        new: "`\"BCRUMB\"`",
+        files: BREADCRUMB,
+    },
+    ByFunction {
+        old: "`\"ORIGIN\" << 16",
+        new: "`\"BCRUMB\" << 16",
+        files: BREADCRUMB,
+    },
+    // ACPI's six-byte OEM ID in the tables the tests build and inject: TSTOEM, a test OEM.
+    ByFunction {
+        old: "slice(b\"ORIGIN\")",
+        new: "slice(b\"TSTOEM\")",
+        files: SIX_BYTE_FILES,
+    },
+    ByFunction {
+        old: "*b\"ORIGIN\"",
+        new: "*b\"TSTOEM\"",
+        files: SIX_BYTE_FILES,
+    },
+    ByFunction {
+        old: "string(\"ORIGIN\")",
+        new: "string(\"TSTOEM\")",
+        files: SIX_BYTE_FILES,
+    },
+    ByFunction {
+        old: "\"ORIGIN\",",
+        new: "\"TSTOEM\",",
+        files: SIX_BYTE_FILES,
+    },
+    ByFunction {
+        old: "\\\"ORIGIN\\\"",
+        new: "\\\"TSTOEM\\\"",
+        files: SIX_BYTE_FILES,
+    },
+    ByFunction {
+        old: "`\"ORIGIN\"`",
+        new: "`\"TSTOEM\"`",
+        files: SIX_BYTE_FILES,
+    },
+    ByFunction {
+        old: "(`ORIGIN`,",
+        new: "(`TSTOEM`,",
+        files: SIX_BYTE_FILES,
+    },
+    ByFunction {
+        old: "oem_id=\"ORIGIN\"",
+        new: "oem_id=\"TSTOEM\"",
+        files: SIX_BYTE_FILES,
+    },
+    ByFunction {
+        old: "\"ORIGIN7\"",
+        new: "\"TSTOEM7\"",
+        files: SIX_BYTE_FILES,
+    },
+    ByFunction {
+        old: "ORIGINFUZZTBL",
+        new: "TSTOEMFUZZTBL",
+        files: SIX_BYTE_FILES,
+    },
+    ByFunction {
+        // An AML string, LoadTable's OEM ID between its signature and its table ID.
+        old: "ORIGIN\u{0}\u{d}FUZZ",
+        new: "TSTOEM\u{0}\u{d}FUZZ",
+        files: SIX_BYTE_FILES,
+    },
+    // Sixteen bytes each: the kernel's IPC proof text and the reserved-memory test's fill.
+    ByFunction {
+        old: "origin ipc proof",
+        new: "kernel ipc proof",
+        files: &["framekernel/src/ipc_proof.rs"],
+    },
+    ByFunction {
+        old: "ORIGIN TEST FILL",
+        new: "MEMORY TEST FILL",
+        files: &[],
+    },
+    // The block cache's 25-byte disk pattern: the blocks of the marked partition.
+    ByFunction {
+        old: "ORIGIN NVME LBA",
+        new: "MARKED NVME LBA",
+        files: &[],
+    },
+    // The GPT partitions' names (36 UTF-16 units). "System B" has no partition yet.
+    ByFunction {
+        old: "Origin system A",
+        new: "System A",
+        files: &[],
+    },
+    ByFunction {
+        old: "Origin boot-proof scratch",
+        new: "Boot-proof scratch",
+        files: &[],
+    },
+    ByFunction {
+        old: "Origin data",
+        new: "User data",
+        files: &[],
+    },
+    ByFunction {
+        old: "Origin \\u{263A} data",
+        new: "User \\u{263A} data",
+        files: &[],
+    },
+    // The bench's control loader, named by ADR-0002 Amendment 7's term (item 528 (6)).
+    ByFunction {
+        old: "ORIGIN_OS_TYPES_CONTROL",
+        new: "OS_MEMORY_TYPES_CONTROL",
+        files: &[],
+    },
+];
+
+/// The words after a possessive (with "own" allowed between) that make it the project's work, not
+/// the system's (item 528 (7)): "in Origin's own words" is the project's.
+pub(super) const PROJECT_WORDS: &[&str] = &[
+    "words",
+    "code",
+    "specification",
+    "specifications",
+    "structure",
+    "documents",
+    "decisions",
+    "work",
+    "text",
+    "keys",
+    "repository",
+    "provenance",
+    "research",
+];
+
+/// The nouns the old name modifies as the project's act (item 528 (7) and the 7.11 reading):
+/// "signed with ORIGINS attestation" becomes "signed with the project's attestation".
+pub(super) const PROJECT_NOUNS: &[&str] = &["attestation"];
+
+/// The words after the name with which an article before it is simply dropped (item 528 (7)):
+/// the name stands alone, as a subject or an object. Any other word after it makes the name a
+/// modifier ("the Origin runtime"), which a person rewords.
+pub(super) const AFTER_THE_NAME: &[&str] = &[
+    "is", "are", "was", "were", "has", "have", "had", "does", "do", "did", "can", "could", "will",
+    "would", "must", "may", "might", "should", "shall", "and", "or", "but", "in", "on", "at", "to",
+    "for", "with", "from", "by", "as", "of", "that", "which", "who", "itself", "under", "into",
+    "over", "uses", "runs", "needs", "gives", "keeps", "takes", "itself",
+];
+
+/// Where the possessives are listed for a person to read (item 528 (7)).
+pub(super) const POSSESSIVES_READ: &[&str] = &["docs/engineering/*", "docs/research/*"];
 
 /// The allowlist (item 424 part 14 and the rulings). The order matters only for which name an
 /// occurrence two entries would keep is counted under.
@@ -299,108 +475,6 @@ pub(super) const KEPT: &[Keep] = &[
             end: End::Any,
         },
     },
-    // Owner item 428, recommended answer: a six-byte field keeps the new name cut to six.
-    Keep {
-        name: FIXED_WIDTH,
-        scope: Scope::Form {
-            text: "slice(b\"ORIGIN\")",
-            files: SIX_BYTE_FILES,
-            end: End::Any,
-        },
-    },
-    Keep {
-        name: FIXED_WIDTH,
-        scope: Scope::Form {
-            text: "*b\"ORIGIN\"",
-            files: SIX_BYTE_FILES,
-            end: End::Any,
-        },
-    },
-    Keep {
-        name: FIXED_WIDTH,
-        scope: Scope::Form {
-            text: "string(\"ORIGIN\")",
-            files: SIX_BYTE_FILES,
-            end: End::Any,
-        },
-    },
-    Keep {
-        name: FIXED_WIDTH,
-        scope: Scope::Form {
-            text: "\"ORIGIN\",",
-            files: SIX_BYTE_FILES,
-            end: End::Any,
-        },
-    },
-    Keep {
-        name: FIXED_WIDTH,
-        scope: Scope::Form {
-            text: "\\\"ORIGIN\\\"",
-            files: SIX_BYTE_FILES,
-            end: End::Any,
-        },
-    },
-    Keep {
-        name: FIXED_WIDTH,
-        scope: Scope::Form {
-            text: "`\"ORIGIN\"`",
-            files: SIX_BYTE_FILES,
-            end: End::Any,
-        },
-    },
-    Keep {
-        name: FIXED_WIDTH,
-        scope: Scope::Form {
-            text: "(`ORIGIN`,",
-            files: SIX_BYTE_FILES,
-            end: End::Any,
-        },
-    },
-    Keep {
-        name: FIXED_WIDTH,
-        scope: Scope::Form {
-            // The bench breadcrumb, as the records describe it.
-            text: "`\"ORIGIN\" << 16",
-            files: &[
-                "docs/engineering/SOURCE_PROVENANCE.md",
-                "docs/engineering/TASKS.md",
-            ],
-            end: End::Any,
-        },
-    },
-    Keep {
-        name: FIXED_WIDTH,
-        scope: Scope::Form {
-            text: "oem_id=\"ORIGIN\"",
-            files: SIX_BYTE_FILES,
-            end: End::Any,
-        },
-    },
-    Keep {
-        name: FIXED_WIDTH,
-        scope: Scope::Form {
-            text: "\"ORIGIN7\"",
-            files: SIX_BYTE_FILES,
-            end: End::Any,
-        },
-    },
-    Keep {
-        name: FIXED_WIDTH,
-        scope: Scope::Form {
-            text: "ORIGINFUZZTBL",
-            files: SIX_BYTE_FILES,
-            end: End::Any,
-        },
-    },
-    Keep {
-        name: FIXED_WIDTH,
-        scope: Scope::Form {
-            // An AML string, LoadTable's OEM ID between its signature and its table ID.
-            text: "ORIGIN\u{0}\u{d}FUZZ",
-            files: SIX_BYTE_FILES,
-            end: End::Any,
-        },
-    },
     // Git's remote (part 14).
     Keep {
         name: "git's remote (part 14)",
@@ -442,77 +516,10 @@ pub(super) const KEPT: &[Keep] = &[
             end: End::Any,
         },
     },
-    // Another body's name (part 14: words that are not the product's name; the coordinating
-    // session's finding of 2026-11-30).
+    // Item 427's magic for the filesystem, which never landed: a record of a decision that item
+    // 528 (5) replaced (ADR-0006 Amendment 1 and its rows).
     Keep {
-        name: FIXED_WIDTH,
-        scope: Scope::Form {
-            text: "origin ipc proof",
-            files: &["framekernel/src/ipc_proof.rs"],
-            end: End::Any,
-        },
-    },
-    Keep {
-        name: FIXED_WIDTH,
-        scope: Scope::Form {
-            text: "ORIGIN TEST FILL",
-            files: &[],
-            end: End::Any,
-        },
-    },
-    Keep {
-        name: FIXED_WIDTH,
-        scope: Scope::Form {
-            text: "ORIGIN NVME LBA",
-            files: &[],
-            end: End::Any,
-        },
-    },
-    // The GPT partitions' names, 36 UTF-16 units: "Origin system A" cannot take the full name
-    // ("system" twice), and "Origin boot-proof scratch" with it would not fit (the rehearsal,
-    // 2026-12-10). The three are named together, by a decision.
-    Keep {
-        name: FIXED_WIDTH,
-        scope: Scope::Form {
-            text: "Origin system A",
-            files: &[],
-            end: End::NotWord,
-        },
-    },
-    Keep {
-        name: FIXED_WIDTH,
-        scope: Scope::Form {
-            text: "Origin data",
-            files: &[],
-            end: End::NotWord,
-        },
-    },
-    Keep {
-        name: FIXED_WIDTH,
-        scope: Scope::Form {
-            text: "Origin \\u{263A} data",
-            files: &[],
-            end: End::NotWord,
-        },
-    },
-    Keep {
-        name: FIXED_WIDTH,
-        scope: Scope::Form {
-            text: "Origin boot-proof scratch",
-            files: &[],
-            end: End::NotWord,
-        },
-    },
-    Keep {
-        name: FIXED_WIDTH,
-        scope: Scope::Form {
-            text: "ORIGINFS",
-            files: &[],
-            end: End::NotWord,
-        },
-    },
-    Keep {
-        name: FIXED_WIDTH,
+        name: "item 427's filesystem magic, never built: a record (item 528 (5) replaced it)",
         scope: Scope::Form {
             text: "ORIGINSF",
             files: &[],
@@ -826,12 +833,44 @@ pub(super) const QUOTES_NAME: &str =
 /// name. TASKS item 263 starts with none: 215's were written for ORIGINS' lengths, and each is
 /// made again from the rehearsal's failures.
 pub(super) const FIXES: &[Fix] = &[
+    // The bench breadcrumb's hex (item 528 (5)): "BCRUMB" in ASCII, and the tests' wrong magic
+    // one letter off it, as "ORIGIO" was.
+    Fix {
+        path: "boot/info/src/bench.rs",
+        old: "pub const MAGIC: u64 = 0x4F52_4947_494E;",
+        new: "pub const MAGIC: u64 = 0x4243_5255_4D42;",
+        why: "the breadcrumb's magic, BCRUMB (item 528 (5))",
+    },
+    Fix {
+        path: "boot/info/src/bench.rs",
+        old: "0x4F52_4947_494E_02F8)",
+        new: "0x4243_5255_4D42_02F8)",
+        why: "the breadcrumb test's register value",
+    },
+    Fix {
+        path: "boot/info/src/bench.rs",
+        old: "0x4F52_4947_494F_02F8,",
+        new: "0x4243_5255_4D43_02F8,",
+        why: "the breadcrumb test's wrong magic",
+    },
+    Fix {
+        path: "boot/info/src/bench.rs",
+        old: "0x4F52_4947_494E_0000,",
+        new: "0x4243_5255_4D42_0000,",
+        why: "the breadcrumb test's magic with port 0",
+    },
+    Fix {
+        path: "boot/info/src/bench.rs",
+        old: "            0x4F52_4947_494E,\n",
+        new: "            0x4243_5255_4D42,\n",
+        why: "the breadcrumb test's magic unshifted",
+    },
     // The kind is a bare word in the list's cells and its key, which the English rule keeps, and
     // a quoted word in the code, which is renamed (the rehearsal, 2026-12-10).
     Fix {
         path: "docs/requirements/specifications.md",
-        old: "`origin`, Intuence Operating System's own specification",
-        new: "`intuence`, Intuence Operating System's own specification",
+        old: "`origin`, the project's own specification",
+        new: "`intuence`, the project's own specification",
         why: "the specifications' kind for the system's own, as the list in specifications.rs now spells it: the key",
     },
     Fix {
@@ -972,7 +1011,7 @@ pub(super) const BYTES: &[Bytes] = &[
         vectors: "the committed Ed25519 and ML-DSA vectors made from them; one independent AI review",
     },
     Bytes {
-        what: "kept, fixed width: the GPT partitions' names (36 UTF-16 units)",
+        what: "brand-free by function: the GPT partitions' names, System A, Boot-proof scratch and User data (item 528 (5))",
         files: &[],
         forms: &[
             "Origin system A",
@@ -980,7 +1019,7 @@ pub(super) const BYTES: &[Bytes] = &[
             "Origin \\u{263A} data",
             "Origin boot-proof scratch",
         ],
-        vectors: "none until a decision (\"system\" twice, and 36 units); then the disk images and the GPT tests",
+        vectors: "the test disk image (xtask writes it at each boot) and the GPT tests' expectations, which the run renames",
     },
     Bytes {
         what: "the boot volume's directory",
@@ -1001,27 +1040,33 @@ pub(super) const BYTES: &[Bytes] = &[
         vectors: "the initramfs (the tool rebuilds it), the VFS tests' lengths and the boot proof's byte count",
     },
     Bytes {
-        what: "kept, fixed width: ACPI's six-byte OEM IDs and the bench breadcrumb (item 428)",
+        what: "brand-free by function: ACPI's six-byte OEM ID in the test tables, TSTOEM, and the bench breadcrumb, BCRUMB (item 528 (5))",
         files: SIX_BYTE_FILES,
         forms: &["\"ORIGIN\"", "ORIGIN7", "ORIGINFUZZTBL", "ORIGIN\\0"],
-        vectors: "none until a decision: six bytes",
+        vectors: "the ACPI fuzz seeds that hold the OEM ID (binary, made by tests/fuzz/harness/examples/seeds.rs), the tables the boot proofs inject, and the census's expected lines",
     },
     Bytes {
-        what: "kept, fixed width: the IPC proof's text and the test fill's magic (16 bytes each)",
+        what: "brand-free by function: the IPC proof's text, kernel ipc proof, and the test fill, MEMORY TEST FILL (16 bytes each, item 528 (5))",
         files: &[],
         forms: &["origin ipc proof", "ORIGIN TEST FILL"],
-        vectors: "none until a decision: sixteen bytes",
+        vectors: "the IPC proof's boot lines if they print the text; the reserved-memory proof's fill",
     },
     Bytes {
-        what: "kept, fixed width: the block cache's disk pattern",
+        what: "brand-free by function: the block cache's 25-byte disk pattern, MARKED NVME LBA (item 528 (5))",
         files: &[],
         forms: &["ORIGIN NVME LBA"],
-        vectors: "none until a decision: a 25-byte unit",
+        vectors: "the test disk's pattern blocks, which xtask writes at each boot",
     },
     Bytes {
-        what: "kept, fixed width: the filesystem's 8-byte magic (ADR-0006; item 427's ORIGINSF never landed)",
+        what: "brand-free: IntuenceFS's 8-byte magic, the set's magic.filesystem, whose value is the owner's to approve (item 528 (5))",
         files: &[],
         forms: &["ORIGINFS"],
-        vectors: "none until a decision: IntuenceFS is ten bytes",
+        vectors: "IntuenceFS's images and tests, once the owner approves the value",
+    },
+    Bytes {
+        what: "hex that spells the old name: the bench breadcrumb's (a hand fix) and three test patterns and seeds, for a person to choose by function",
+        files: &[],
+        forms: &["4F52_4947_494E"],
+        vectors: "framekernel/frame's early pattern, security/random's test world, and the packer's rustc_kernel magic: by hand, if changed",
     },
 ];

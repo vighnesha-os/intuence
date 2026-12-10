@@ -11,7 +11,13 @@
 //!   people today;
 //! - `magic.<role>` for each 8-byte magic in [`MAGICS`];
 //! - `roles`: the word the signing roles named for the product take instead (owner item 527 (1):
-//!   `origin-kernel` becomes `system-kernel` in item 526's set), lower-case letters.
+//!   `origin-kernel` becomes `system-kernel` in item 526's set), lower-case letters;
+//! - `abbr.<name>` for each of the formats' other names in [`ABBREVIATIONS`] (items 527 (4) and
+//!   528 (2): `OCBOR-1` becomes `VCBOR-1`), capitals or digits;
+//! - `abbr.idl` and `name.idl`, together or not at all: the interface language's letters and its
+//!   name for people (item 528 (3)). Without them the language keeps `OIDL`;
+//! - `magic.filesystem`: IntuenceFS's 8-byte magic, brand-free (item 528 (5)). Its value is the
+//!   owner's to approve.
 //!
 //! Kept whole by the table's own entry: it holds the old forms it renames.
 
@@ -91,6 +97,22 @@ pub(super) const MAGICS: &[(&str, &str)] = &[
     ("test_key", "ONBFTKEY"),
 ];
 
+/// The formats' other names (items 527 (4) and 528 (2)), by the set's key: the old letters. The
+/// suites' are renamed only with their number (`OSS-1`, `OSS-1R`), since `OSS` alone is not ours.
+pub(super) const ABBREVIATIONS: &[(&str, &str)] = &[
+    ("cbor", "OCBOR"),
+    ("key_certificate", "OKC"),
+    ("suite", "OSS"),
+];
+
+/// The interface language's letters and its name for people after the product's, renamed only
+/// when the set gives `abbr.idl` and `name.idl` (item 528 (3)).
+pub(super) const OLD_IDL: &str = "OIDL";
+pub(super) const OLD_IDL_NAME: &str = "Interface Definition Language";
+
+/// IntuenceFS's magic before the rename (ADR-0006 F2): `magic.filesystem` replaces it.
+pub(super) const OLD_FILESYSTEM_MAGIC: &str = "ORIGINFS";
+
 /// What no field of a set may contain, in any case: the product's names, old and new.
 const PRODUCT_NAMES: &[&str] = &["origin", "arnava", "intuence"];
 
@@ -105,6 +127,12 @@ pub(crate) struct FormatSet {
     pub(super) magic: BTreeMap<&'static str, String>,
     /// The signing roles' word (item 527 (1)).
     pub(super) roles: String,
+    /// The formats' other names, by [`ABBREVIATIONS`]' keys, and `idl` when the set names it.
+    pub(super) abbr: BTreeMap<&'static str, String>,
+    /// The interface language's name for people, when the set names it (item 528 (3)).
+    pub(super) idl_name: Option<String>,
+    /// IntuenceFS's 8-byte magic (item 528 (5)).
+    pub(super) fs_magic: String,
 }
 
 /// One old token and what it becomes.
@@ -114,6 +142,8 @@ pub(super) struct Token {
     pub(super) new: String,
     /// Matched in any case, and given the case it was found in (the acronym, the extensions).
     pub(super) cased: bool,
+    /// Matched as written, followed by no digit: a name with its number (`OSS-1`, `OSS-1R`).
+    pub(super) numbered: bool,
 }
 
 fn field(fields: &BTreeMap<String, String>, key: &str) -> Result<String> {
@@ -177,7 +207,52 @@ pub(crate) fn parse(text: &str) -> Result<FormatSet> {
         name: BTreeMap::new(),
         magic: BTreeMap::new(),
         roles: field(&fields, "roles")?,
+        abbr: BTreeMap::new(),
+        idl_name: None,
+        fs_magic: field(&fields, "magic.filesystem")?,
     };
+    if set.fs_magic.len() != OLD_FILESYSTEM_MAGIC.len()
+        || !set.fs_magic.bytes().all(|b| b.is_ascii_graphic())
+    {
+        return Err(format!(
+            "the format set's magic.filesystem `{}` is not {} printable bytes, as `{OLD_FILESYSTEM_MAGIC}` is",
+            set.fs_magic,
+            OLD_FILESYSTEM_MAGIC.len()
+        ));
+    }
+    let idl = (fields.get("abbr.idl"), fields.get("name.idl"));
+    let named: Vec<(&'static str, &str)> = ABBREVIATIONS
+        .iter()
+        .copied()
+        .chain(idl.0.map(|_| ("idl", OLD_IDL)))
+        .collect();
+    for (key, old) in named {
+        let abbr = field(&fields, &format!("abbr.{key}"))?;
+        if !(2..=8).contains(&abbr.len())
+            || !abbr
+                .bytes()
+                .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
+            || abbr == old
+        {
+            return Err(format!(
+                "the format set's abbr.{key} `{abbr}` is not 2 to 8 capitals or digits other than `{old}`"
+            ));
+        }
+        if abbr == set.acronym || set.abbr.values().any(|a| *a == abbr) {
+            return Err(format!("the format set repeats `{abbr}` (abbr.{key})"));
+        }
+        set.abbr.insert(key, abbr);
+    }
+    match idl {
+        (Some(_), Some(name)) => set.idl_name = Some(name.clone()),
+        (None, None) => {}
+        _ => {
+            return Err(
+                "the format set gives one of abbr.idl and name.idl: the interface language's letters and its name come together (item 528 (3))"
+                    .into(),
+            );
+        }
+    }
     if !(3..=16).contains(&set.roles.len()) || !set.roles.bytes().all(|b| b.is_ascii_lowercase()) {
         return Err(format!(
             "the format set's roles `{}` is not 3 to 16 lower-case letters",
@@ -221,13 +296,21 @@ pub(crate) fn parse(text: &str) -> Result<FormatSet> {
         }
         set.magic.insert(key, magic);
     }
-    let known: Vec<String> = ["status", "acronym", "expansion", "roles"]
-        .iter()
-        .map(|k| (*k).to_string())
-        .chain(set.ext.keys().map(|k| format!("ext.{k}")))
-        .chain(set.name.keys().map(|k| format!("name.{k}")))
-        .chain(set.magic.keys().map(|k| format!("magic.{k}")))
-        .collect();
+    let known: Vec<String> = [
+        "status",
+        "acronym",
+        "expansion",
+        "roles",
+        "magic.filesystem",
+    ]
+    .iter()
+    .map(|k| (*k).to_string())
+    .chain(set.abbr.keys().map(|k| format!("abbr.{k}")))
+    .chain(set.idl_name.iter().map(|_| "name.idl".to_string()))
+    .chain(set.ext.keys().map(|k| format!("ext.{k}")))
+    .chain(set.name.keys().map(|k| format!("name.{k}")))
+    .chain(set.magic.keys().map(|k| format!("magic.{k}")))
+    .collect();
     if let Some(extra) = fields.keys().find(|k| !known.contains(k)) {
         return Err(format!("the format set has `{extra}`, which no role uses"));
     }
@@ -252,18 +335,46 @@ impl FormatSet {
                 old: (*old).to_string(),
                 new: self.magic[key].clone(),
                 cased: false,
+                numbered: false,
             })
             .collect();
         tokens.push(Token {
             old: OLD_ACRONYM.to_string(),
             new: self.acronym.clone(),
             cased: true,
+            numbered: false,
         });
+        for (key, new) in &self.abbr {
+            let old = if *key == "idl" {
+                OLD_IDL
+            } else {
+                ABBREVIATIONS
+                    .iter()
+                    .find(|(k, _)| k == key)
+                    .map_or("", |(_, o)| o)
+            };
+            tokens.push(if *key == "suite" {
+                Token {
+                    old: format!("{old}-1"),
+                    new: format!("{new}-1"),
+                    cased: false,
+                    numbered: true,
+                }
+            } else {
+                Token {
+                    old: old.to_string(),
+                    new: new.clone(),
+                    cased: true,
+                    numbered: false,
+                }
+            });
+        }
         for role in ROLES.iter().filter(|r| !r.old_ext.is_empty()) {
             tokens.push(Token {
                 old: format!(".{}", role.old_ext),
                 new: format!(".{}", self.ext[role.key]),
                 cased: true,
+                numbered: false,
             });
         }
         tokens.sort_by(|a, b| b.old.len().cmp(&a.old.len()).then(a.old.cmp(&b.old)));
@@ -335,6 +446,16 @@ impl Token {
         let found = bytes.get(i..i + self.old.len())?;
         let before = i.checked_sub(1).map(|j| bytes[j]);
         let after = bytes.get(i + self.old.len()).copied();
+        if self.numbered {
+            return (found == self.old.as_bytes()
+                && !alnum(before)
+                && !after.is_some_and(|b| b.is_ascii_digit()))
+            .then(|| Edit {
+                range: i..i + self.old.len(),
+                new: self.new.clone(),
+                kind: Kind::FormatAbbreviation,
+            });
+        }
         if !self.cased {
             return (found == self.old.as_bytes() && !alnum(before) && !alnum(after)).then(|| {
                 Edit {
@@ -388,8 +509,10 @@ impl Token {
                 },
                 kind: if extension {
                     Kind::FormatExtension
-                } else {
+                } else if self.old == OLD_ACRONYM {
                     Kind::FormatAcronym
+                } else {
+                    Kind::FormatAbbreviation
                 },
             }
         })
