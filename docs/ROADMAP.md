@@ -395,6 +395,12 @@ Given elsewhere by item 262: networking in the runtime (S44-08) to M10, with the
 |---|---|
 | A01-N1, A01-N2 | Arnava's extensions and the container's name, and the bytes that carry the old letters (ADR-0001 Amendment 1) |
 
+**Two more rows placed here (items 523 and 526 to 528, 2026-12-10).** In no exit test, and they change none. The rename applies them (TASKS item 263), and M6 is the milestone of the formats they name.
+
+| Rows | Subject |
+|---|---|
+| A01-V1, A01-V2 | The formats' brand-free names and the container's name, and the bytes that carry the letters (ADR-0001 Amendment 2) |
+
 ## M7. Native packaging
 
 **Proposed, by the rule of item 256; `ONBF.md` §13 by item 267.** **State, 2026-11-12: not started; groundwork only, below.**
@@ -435,6 +441,12 @@ Not started. The tree holds groundwork only: the ONBF container parser knows eac
 | Rows | Subject |
 |---|---|
 | A01-N4 to A01-N6 | A file whose name and contents disagree is refused, where the check lives, and what it does not cover (ADR-0001 Amendment 1) |
+
+**One more row placed here (items 463 and 527, 2026-12-10).** In no exit test, and it changes none. It is A01-N4 to A01-N7 read with Amendment 2's extensions, built with them.
+
+| Rows | Subject |
+|---|---|
+| A01-V4 | N4 to N7, with Amendment 2's extensions (ADR-0001 Amendment 2) |
 
 ## M8. Native graphics
 
