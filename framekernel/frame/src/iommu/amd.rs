@@ -216,6 +216,10 @@ struct Lent {
     own_before: [u64; 4],
 }
 
+/// Why a write to an entry a lend holds is refused ([`AmdVi::held_by_lend`]).
+const HELD: &str =
+    "its device table entry is held by a lent interrupt table until the table returns";
+
 /// What the return of a lent table read back (TASKS item 296).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Returned {
@@ -946,6 +950,17 @@ impl AmdVi {
         Ok((ui, c))
     }
 
+    /// Whether `requester`'s entry on unit `ui` is one of the two a lend holds: the lending
+    /// device's, on the copy, or the DeviceID lent to. Neither entry is written again, and no
+    /// IRTE of the lent table changes ([`AmdVi::write_irte`]), until the table returns: no route
+    /// changes while it is lent (owner item 533, F2's reading, condition 1).
+    fn held_by_lend(&self, ui: usize, requester: u16) -> bool {
+        self.lent.as_ref().is_some_and(|l| {
+            self.interrupts.get(l.table).is_some_and(|t| t.unit == ui)
+                && (requester == l.device || requester == l.to)
+        })
+    }
+
     /// The interrupt remapping table of `requester` on unit `ui`, made on first use: the
     /// device table entry then remaps fixed and arbitrated interrupts through it.
     fn interrupt_table(&mut self, ui: usize, requester: u16) -> Result<usize, &'static str> {
@@ -955,6 +970,9 @@ impl AmdVi {
             .position(|t| t.unit == ui && t.requester == requester)
         {
             return Ok(i);
+        }
+        if self.held_by_lend(ui, requester) {
+            return Err(HELD);
         }
         let unit = self.units.get_mut(ui).ok_or("no unit")?;
         let table = Page::new(true).ok_or("no memory for an interrupt remapping table")?;
@@ -1009,6 +1027,9 @@ impl AmdVi {
     fn attach(&mut self, at: Address) -> Result<Domain, &'static str> {
         let (ui, c) = self.resolve(at)?;
         let requester = c.requester;
+        if self.held_by_lend(ui, requester) {
+            return Err(HELD);
+        }
         let (ranges, sources) = self.ranges_for(ui, at, requester)?;
         let identity = reserved::merge(&ranges).map_err(
             |_| "its memory definitions ask for a page to be both mapped and never mapped",
@@ -1165,6 +1186,9 @@ impl AmdVi {
         index: u16,
         entry: Option<Irte>,
     ) -> Result<(), &'static str> {
+        if self.lent.as_ref().is_some_and(|l| l.table == ti) {
+            return Err("its table is lent: no IRTE of it changes until the table returns");
+        }
         let t = self.interrupts.get(ti).ok_or("no interrupt table")?;
         let unit = self.units.get_mut(t.unit).ok_or("no unit")?;
         if usize::from(index) >= IRT_ENTRIES {

@@ -2294,7 +2294,7 @@ fn kvm_amd_pin_markers(scenario: &mut Scenario) {
             2,
             vec![
                 AMD_LENT,
-                " other present IRTE(s), read back equal: true: ",
+                " other present IRTE(s), read back equal: true, a rewrite of IRTE 65 refused while lent: true: ",
                 "; fault recorded: none; table returned, DeviceID 0x00a1's entry restored: true, DeviceID 0x00a0's entry restored: true, the copy cleared: true; IRTE 65 of DeviceID 0x00a0's table again, ",
                 failed,
             ],
@@ -2440,7 +2440,7 @@ fn is_pin_limit(line: &str) -> bool {
     let probe = ((line.contains(" not present: ") || line.contains(" checking source ID "))
         && line.contains("; fault recorded: none; IRTE restored, "))
         || (line.contains("'s table lent to DeviceID ")
-            && line.contains(" other present IRTE(s), read back equal: true: ")
+            && line.contains(" other present IRTE(s), read back equal: true, a rewrite of IRTE 65 refused while lent: true: ")
             && line.contains("; fault recorded: none; table returned, DeviceID ")
             && line.matches("'s entry restored: true, ").count() == 2
             && line.contains(", the copy cleared: true; IRTE "));
@@ -2991,7 +2991,7 @@ fn amd_pin_markers(target: &str, keyboard: bool) -> Vec<String> {
         ),
         AMD_LENT.into(),
         format!(
-            "{} other present IRTE(s), read back equal: true: 0 interrupts arrived in 100 ms; fault recorded: none; table returned, DeviceID 0x00a1's entry restored: true, DeviceID 0x00a0's entry restored: true, the copy cleared: true; IRTE 65 of DeviceID 0x00a0's table again, 5 interrupts arrived on {target} again: true; consistent true",
+            "{} other present IRTE(s), read back equal: true, a rewrite of IRTE 65 refused while lent: true: 0 interrupts arrived in 100 ms; fault recorded: none; table returned, DeviceID 0x00a1's entry restored: true, DeviceID 0x00a0's entry restored: true, the copy cleared: true; IRTE 65 of DeviceID 0x00a0's table again, 5 interrupts arrived on {target} again: true; consistent true",
             u8::from(keyboard)
         ),
         "origin-kernel: I/O APIC: remapped: the entry masked, the PIT stopped and IRTE ".into(),
@@ -12601,7 +12601,7 @@ origin-kernel: a long run 0xffffc00000000000123 is no address\n";
     /// The AMD-Vi pin proof's two probes as KVM is taken to leave them (TASKS item 296): the
     /// interrupts came through, nothing was recorded, and everything was restored.
     const KVM_AMD_NOT_PRESENT: &str = "origin-kernel: I/O APIC: IRTE 65 of DeviceID 0x00a0's table not present: 10 interrupts arrived in 100 ms; fault recorded: none; IRTE restored, 5 interrupts arrived on CPU 1 (APIC ID 1) again: true; consistent false: I/O APIC failed";
-    const KVM_AMD_LENT: &str = "origin-kernel: I/O APIC: IRTE 65's table lent to DeviceID 0x00a1, DeviceID 0x00a0's entry on a copy without IRTE 65 that holds the table's 1 other present IRTE(s), read back equal: true: 10 interrupts arrived in 100 ms; fault recorded: none; table returned, DeviceID 0x00a1's entry restored: true, DeviceID 0x00a0's entry restored: true, the copy cleared: true; IRTE 65 of DeviceID 0x00a0's table again, 5 interrupts arrived on CPU 1 (APIC ID 1) again: true; consistent false: I/O APIC failed";
+    const KVM_AMD_LENT: &str = "origin-kernel: I/O APIC: IRTE 65's table lent to DeviceID 0x00a1, DeviceID 0x00a0's entry on a copy without IRTE 65 that holds the table's 1 other present IRTE(s), read back equal: true, a rewrite of IRTE 65 refused while lent: true: 10 interrupts arrived in 100 ms; fault recorded: none; table returned, DeviceID 0x00a1's entry restored: true, DeviceID 0x00a0's entry restored: true, the copy cleared: true; IRTE 65 of DeviceID 0x00a0's table again, 5 interrupts arrived on CPU 1 (APIC ID 1) again: true; consistent false: I/O APIC failed";
 
     #[test]
     fn kvm_forgives_the_amd_vi_probes_only_when_all_else_held() {
@@ -12614,6 +12614,8 @@ origin-kernel: a long run 0xffffc00000000000123 is no address\n";
             KVM_AMD_LENT.replace("0x00a1's entry restored: true", "0x00a1's entry restored: false"),
             KVM_AMD_LENT.replace("0x00a0's entry restored: true", "0x00a0's entry restored: false"),
             KVM_AMD_LENT.replace("the copy cleared: true", "the copy cleared: false"),
+            // A route changed while the table was lent: never forgiven (item 533 F2's reading, condition 1).
+            KVM_AMD_LENT.replace("refused while lent: true", "refused while lent: false"),
             KVM_AMD_LENT.replace("table returned,", "table returned (not read back: no table is lent),"),
             KVM_AMD_NOT_PRESENT.replace("fault recorded: none", "fault recorded: DeviceID 0x00a0"),
             KVM_AMD_LENT.replace("fault recorded: none", "fault recorded: DeviceID 0x00a0"),

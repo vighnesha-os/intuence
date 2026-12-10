@@ -938,6 +938,11 @@ fn probes_amd(com1: &mut Console, route: &PinRoute, at: &Target<'_>) -> ([Probe;
             return ([a, none], false);
         }
     };
+    // No route changes while the table is lent (owner item 533, F2's reading, condition 1): the
+    // pin's IRTE, rewritten as it stands, is refused until the table returns. Were it not, the
+    // rewrite would leave the IRTE as it was.
+    let held = crate::iommu::pin_irte(route)
+        .is_some_and(|now| crate::iommu::rewrite_pin(route, Some(now)).is_err());
     wait_ms(SETTLE_MS, tsc_hz);
     let before = taken(at.ids);
     wait_ms(BLOCKED_MS, tsc_hz);
@@ -958,10 +963,11 @@ fn probes_amd(com1: &mut Console, route: &PinRoute, at: &Target<'_>) -> ([Probe;
         restored: lent_back && own_back && cleared,
         resumed,
     };
-    let b_ok = b.arrived == 0 && blocked_record(b.fault) && b.restored && b.resumed;
+    let b_ok = held && b.arrived == 0 && blocked_record(b.fault) && b.restored && b.resumed;
     let _ = writeln!(
         com1,
-        "origin-kernel: I/O APIC: IRTE {}'s table lent to DeviceID {to:#06x}, DeviceID {dev:#06x}'s entry on a copy without IRTE {} that holds the table's {copied} other present IRTE(s), read back equal: true: {} interrupts arrived in {BLOCKED_MS} ms; fault recorded: {}{}; table returned{}, DeviceID {to:#06x}'s entry restored: {lent_back}, DeviceID {dev:#06x}'s entry restored: {own_back}, the copy cleared: {cleared}; IRTE {} of DeviceID {dev:#06x}'s table again, {RESUME_TICKS} interrupts arrived on {named} again: {resumed}; consistent {b_ok}{}",
+        "origin-kernel: I/O APIC: IRTE {}'s table lent to DeviceID {to:#06x}, DeviceID {dev:#06x}'s entry on a copy without IRTE {} that holds the table's {copied} other present IRTE(s), read back equal: true, a rewrite of IRTE {} refused while lent: {held}: {} interrupts arrived in {BLOCKED_MS} ms; fault recorded: {}{}; table returned{}, DeviceID {to:#06x}'s entry restored: {lent_back}, DeviceID {dev:#06x}'s entry restored: {own_back}, the copy cleared: {cleared}; IRTE {} of DeviceID {dev:#06x}'s table again, {RESUME_TICKS} interrupts arrived on {named} again: {resumed}; consistent {b_ok}{}",
+        route.index,
         route.index,
         route.index,
         b.arrived,
