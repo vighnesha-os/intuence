@@ -2,9 +2,8 @@
 //! copied from the project's own differential vectors (`security/crypto/tests/vectors`) by
 //! the R&D Lead's script. Hex, decoded at compile time.
 
-pub(crate) const ED25519_PUBLIC_KEY: [u8; 32] = super::unhex(concat!(
-    "d2c52f55972a19bd9ea7b0e9a69e2588af4aa2888cf749a6283276923eeab5b5",
-));
+pub(crate) const ED25519_PUBLIC_KEY: [u8; 32] =
+    super::unhex("d2c52f55972a19bd9ea7b0e9a69e2588af4aa2888cf749a6283276923eeab5b5");
 pub(crate) const ED25519_MESSAGE: [u8; 128] = super::unhex(concat!(
     "0c6999b51b3e90c7b14a8d91d6c2115050198595ef068da120f24cbd8fa7bf2118c2d35bac052320b9b3641fdcb8fa12",
     "58793e8922b10141b29cd1f7cac3d18b2a7d59b99a61055763be245005b52adf4ca58abdcdc3e9d96c3b0eb36e7828b4",
@@ -58,7 +57,7 @@ pub(crate) const MLDSA65_PUBLIC_KEY: [u8; 1952] = super::unhex(concat!(
     "55e6deccd2751e78dc538e95f253d2e4089b862d0fb07a1b3f0faaeacf7fa0d5d9b3abb4249770d7ae7df0027eb98f93",
     "b5598b165ee4431eda16ffcb9a4052c046d2ee98dc2f050533026d92b42fd2ba",
 ));
-pub(crate) const MLDSA65_CONTEXT: [u8; 1] = super::unhex(concat!("90",));
+pub(crate) const MLDSA65_CONTEXT: [u8; 1] = super::unhex("90");
 pub(crate) const MLDSA65_MESSAGE: [u8; 135] = super::unhex(concat!(
     "fcd0d949ea1eae0fa503f7e420d49ce25c1d41223005f7f285fe4ac4aa6c94a7624e2538d247d8c59aa6cae7402bc2c7",
     "5908897de8e3a62e60afb7575ea89684f6b9ba1a3819af861539fa346cfe505671caeed16fd4f34ed96a223f5c817f8b",
@@ -192,7 +191,7 @@ pub(crate) const MLDSA87_PUBLIC_KEY: [u8; 2592] = super::unhex(concat!(
     "4c1eed1ab3aca063ba8584a5d50d074f7ad0cd0bf4050817a6648cde9c3e5882e8fadbcfde20da12c8bc49a9be604894",
     "1dd65c7853c3bd8ed8001ce450ab662c74cbb1f9e50ba9a7ad8871763e914eab6b7aa8258fd180f430e8c80f748a8930",
 ));
-pub(crate) const MLDSA87_CONTEXT: [u8; 1] = super::unhex(concat!("70",));
+pub(crate) const MLDSA87_CONTEXT: [u8; 1] = super::unhex("70");
 pub(crate) const MLDSA87_MESSAGE: [u8; 135] = super::unhex(concat!(
     "aaec0c63c88d125c85f4765cc58192dadad4f3e49d71620b60697abda5a1c45ed6dcd8f9fc1f765bf606683a68f7c04a",
     "96273f5b6d4a532e57ac7ed0f8ba57c1dc7395cef1795c31790635a3ffe90af48de990e55152a8e09c91c92ecafe18c1",
