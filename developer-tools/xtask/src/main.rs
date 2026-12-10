@@ -5514,33 +5514,32 @@ fn sealed_image_markers(cpus: u32, accel: Accel) -> Vec<String> {
 /// processor's number, the times, the threads' own measures, the window they were judged in and
 /// B25's figure are left free: the times are measured, a second window is the proof's own
 /// response to a slow host (the review of TASKS item 103, R-F1), and B25 is a trend that judges
-/// nothing (CL55). Moves need two processors taking part, and the busy-time clause a processor
-/// apart from the boot flow's (R-F3): a machine of one says so of both. A failure also ends its
+/// nothing (CL55). Moves need two processors taking part: a machine of one says so. The busy-time
+/// clause holds the threads' runs against their processor's busy time where it is not the boot
+/// flow's (R-F3), and on a machine of one each thread's run and wait against it, within a tick of
+/// 10 ms stated in nanoseconds (TASKS item 297; owner item 530). A failure also ends its
 /// line ": scheduler failed", and an own measure that could not be judged in either window says
 /// "not measured", which fails every boot of ours (TASKS item 278).
 fn accounting_markers(cpus: u32) -> Vec<String> {
     let (moves, busy) = if cpus >= 2 {
         (
-            "moved 4 times, counted 4".to_string(),
-            " ms, at most a twentieth of its run), its processor's busy time in that window their runs within a tick true (".to_string(),
+            "moved 4 times, counted 4",
+            " ms, at most a twentieth of its run), its processor's busy time in that window their runs within a tick true (",
         )
     } else {
         (
-            "moves need two processors taking part (1): not run".to_string(),
-            " ms, at most a twentieth of its run), its processor's busy time against their runs needs a processor apart from the boot flow's: not run, both preempted true; a thread that yielded 20 times gave the processor up ".to_string(),
+            "moves need two processors taking part (1): not run",
+            " ms, at most a twentieth of its run), its processor's busy time in that window each one's run and wait within a tick (10000000 ns) true (",
         )
     };
-    let preempted = (cpus >= 2).then(|| {
-        " ms), both preempted true; a thread that yielded 20 times gave the processor up ".into()
-    });
     [
         "origin-kernel: scheduler: CPU accounting: two equal threads on CPU ".into(),
         " for 1 s: each one's wait the other's run within 1% and a tick true (ran ".into(),
         " ms), each one's run its own measure within 10% true (".into(),
-        busy,
+        busy.into(),
+        " ms), both preempted true; a thread that yielded 20 times gave the processor up ".into(),
     ]
     .into_iter()
-    .chain(preempted)
     .chain([
         format!(
             " times; {moves}; every processor's busy, idle and running stretch its clock since its start on {cpus} of {cpus}; accounting at a switch "

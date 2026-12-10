@@ -3454,3 +3454,22 @@ Lane C rehearsed the rename (TASKS item 263) on scratch copies, with item 526's 
   - 528 until ADR-0001 Amendment 2 is in the tree;
   - 529 until ADR-0006 Amendment 2 is.
 
+### CPU accounting on one processor: each thread's run and wait against its processor's busy time (item 530): decided by the Founder session, 2026-12-10
+
+TASKS item 297's start on GitHub's Mac came to the Founder session, which chose among lane A's options on your behalf (item 440), as it decided item 518 for TASKS item 295.
+
+| # | Question | Answer |
+|---|---|---|
+| 530, answered | On a start with one processor, the CPU accounting proof's busy clause says "not run", so item 518's condition (b) can never hold there, and a start there whose 10% clause is "not measured" always fails the package's test: which option, 1, 2 or 3? | **2: on one processor, each thread's run and wait against its processor's busy time, which stands for (b); option 1 refused, option 3 the fallback only** |
+
+- **What was seen:** pull request 323's run 48452592434, attempt 1 (job 148832325802, at `b7b37f64`), the package's start on GitHub's Mac with one processor under QEMU's software processor. In both windows each thread ran unseen for 5.6% to 7.3% of its run, over the twentieth, and 65% to 94% of that was the host's stalls. Three of item 278's signs came earlier in the same boot. Attempt 2 passed with the clause measured.
+- **Refused:** option 1, more windows on one processor, on remedy 3's figures: the windows that went over came in clusters, and this boot went over in both. Option 3, amending item 518 to take "not run" on one processor, stays the fallback only. The 10% clause and the twentieth's limit stay as they are.
+- **The ruling:**
+    1. On one processor only, each thread's run and wait over the window come to the processor's busy time over it, each thread judged by itself, within a tick stated in the code and in the line as 10000000 ns. On two processors or more the busy clause is unchanged.
+    2. On a start with one processor, this clause, measured and true, stands for item 518's condition (b). The rest of item 518 is unchanged: (a), the 1% clause true; (c), a sign of a slow host before the line; its term 3, every boot of ours refusing "not measured"; and its term 4, "not measured" counted apart and never a pass.
+    3. The clause holds the scheduler's own accounts against one another; only the 10% clause holds them against the thread's own measure. That is the trade item 518 already took on two processors.
+    4. Five planted controls, each in a scratch copy, compiling and passing Clippy, none committed: C1 to C3 and C2b, and C4, end to end on a local start with one processor: the 10% clause forced "not measured" in both windows and one of item 278's signs planted before it, which the package's test lets through as "not measured: CPU accounting", counted apart, with the new clause true; with C2's under-count planted as well, refused; with the sign removed, refused.
+    5. Clearing under R3: one job of five starts with one processor on GitHub's Mac, on a control branch that never lands (`ci-control/t297`). Each start needs the new clause measured and true, the 1% clause true, and the package's test passing it. The 10% clause may read either way, but every "not measured" is counted and reported with its figures and the signs before it. If any start fails, the clearing fails and goes to the Founder session before any rerun, and the clause is never changed to fit. This is the Founder session's reading of R3 for this task only. It does not change R3 for a change to a timing clause itself.
+- **Built** by lane A in TASKS item 297, on `claude/lane-a-t297`. Not on `main`.
+- **Performance cost** (ADR-0018 V3): none on any scheduler path, by construction. The change is in the proof's own code, and it reads nothing new.
+- **Where it is written:** ADR-0020's note of 2026-12-10 under S23; rows A20-S14 and A20-S23 name it.
