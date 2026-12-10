@@ -1491,7 +1491,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **Landed** on `main` on 2026-12-10, in batch 26: PR 323, merge `0d9e16a2`, on the Founder session's word (owner item 441). It carried K1, K2 and K3, the AI review's fixes (U1 to U3), and ADR-0022 Amendment 1 (item 525).
       - **Locally,** the first `boot-matrix` stopped on "not measured" (TASKS item 295's tally). Its rerun alone passed.
       - **On CI,** the package run's macOS job read accounting "not measured" on attempt 1. Its failed jobs were rerun once on the Founder session's word, and attempt 2 passed every job.
-      - **Review:** an AI review (ultrareview, started by the owner), and an independent AI reading of U1. **No person has reviewed it.**
+      - **Review:** an AI review (ultrareview, started by the owner); the Founder session's reading of K3's fixes (`aac69892..5833400e`) before batch 26; and an independent AI reading of U1. **No person has reviewed it.**
 
 290. **Fuzz findings stay private in public CI (the Chief Security Architect's ruling of 2026-12-07 on TASKS item 285's S4, finding SF-18; owner item 512; CLAUDE.md §1, "Protect diagnostic data", §58, §60, §72). Numbered by the coordinating session on 2026-12-07; lane C, after TASKS item 283, first in batch 22.**
     - **The finding.** CI's `fuzz` job runs in public. When a target finds a crash, libFuzzer prints the input, in hex and in Base64 when it is short, and the harness's own assertions print field values, so a finding's input would be public before its fix lands.
@@ -1540,15 +1540,16 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
         - Attempt 2 (job 148870916969) passed, with CPU accounting measured. This is TASKS item 297's evidence.
 296. **AMD-Vi's routing of I/O APIC pins, so the keyboard's IRQ 1 is delivered under AMD-Vi (ADR-0007; ADR-0022 I5; TASKS item 289, K3). Numbered by the coordinating session on 2026-12-09; not started.**
     - **What.** Under AMD-Vi (`ORIGIN_QEMU_IOMMU=amd`) the framework routes no I/O APIC pin yet (`origin_frame::iommu::routes_ioapic_pins` is false), so the keyboard says "not supported: IRQ 1 is not routed". This task routes the pins through AMD-Vi's interrupt remapping, with the keyboard's proof true on that machine.
-297. **CPU accounting's start with one processor under a slow host (the Founder session's ruling B of 2026-12-10 on PR 323's CI; ADR-0020 S14; TASKS items 103, 278 and 295; owner item 518; CLAUDE.md §72). Numbered by the coordinating session on 2026-12-10; lane A.**
-    - **The problem.** On a start with one processor, the proof can only pass or fail. Its busy clause reads "not run" there, so item 518's allowance never applies, and "not measured" fails the package's test. On CI's macOS arm64 runner (1 processor, QEMU's software processor) this happens at random. PR 323's attempt 1 is the evidence (TASKS item 295's tally).
-    - **What.** Lane A first proposes, and writes no code until the Founder session rules. The options to weigh:
-      - more windows on one processor before giving up;
-      - a cross-check on one processor where the busy clause stands;
-      - an amendment to item 518's conditions for starts with one processor only, the Founder session's under item 440.
-    - **Fixed.** The 10% tolerance and the bound of a twentieth unseen are never widened.
-    - **Cleared under R3:** a planted control that fails as it should, then five runs in a row on CI's macOS arm64 runner with one processor and TCG. All five must pass, and "not measured" is not a pass.
-    - **Starts** after batch 26, from `main` at `0d9e16a2`.
+297. **CPU accounting on one processor: each thread's run and wait against its processor's busy time (owner item 530, the Founder session's ruling of 2026-12-10 under item 440 on lane A's proposal, option 2; ADR-0020 S14 and S23; TASKS items 103, 278 and 295; CLAUDE.md §72). Numbered by the coordinating session; lane A.**
+    - **The finding.** PR 323's package start with one processor on GitHub's Mac (run 48452592434, attempt 1, job 148832325802) said check 2's 10% clause "not measured", with three of item 278's signs earlier in the same boot. The package's test refused it: on one processor the busy clause said "not run", so item 518's condition (b) could never hold there. Attempt 2 passed.
+    - **The ruling:** on one processor only, each thread's run and wait over the window against its processor's busy time, each thread judged by itself, within a tick stated as 10000000 ns. Measured and true, it stands for item 518's condition (b), and the rest of item 518 is unchanged. Controls C1 to C4 and C2b; then five starts with one processor on GitHub's Mac (`ci-control/t297`, which never lands), each needing the new clause and the 1% clause true and the package's test passing it.
+    - **2026-12-10: built** by lane A on `claude/lane-a-t297`, from `main` at `0d9e16a2`: the code at `2c7dc81b`, the controls and the gates. The entry under "Task contracts" holds them. Not on `main`. **No person has reviewed it.**
+    - **2026-12-10: cleared under R3 and item 530** by the Founder session, which read the log itself. The control branch `ci-control/t297` (at `2ad058d9`, never to land) ran one job of five starts with one processor on GitHub's Mac: run 48475631955, job 148910365977.
+      - All five passed, each "on 1 of 1", with the 1% clause true and the new clause true and exact: 1009, 1002, 1008, 1053 and 1040 ms.
+      - The 10% clause was measured in all five, with at most 22 ms unseen. Wait timing was not measured in three of the five, as item 278 allows.
+298. **The package test hears owner item 500's marks as the page test does, in `tells()`'s check of the start file's words (TASKS items 253, 282 and 295; owner items 500 and 518; CLAUDE.md §72). Numbered by the coordinating session; accepted by the Founder session under item 440 on 2026-12-10; lane A.**
+    - **The fault.** Since TASKS item 282 landed on 2026-12-07, a result that asks for a report keeps "(expected here)" on a failure the machine expects. Under the software processor, the whole machine's speculation controls fail as expected. `tells()` in `package_test.rs` heard "expected" as one of TASKS item 253's calming words, because item 500's rule had been built into the page test alone. So every start of the whole machine there with a check "not measured" was refused, item 278's and item 518's let-through alike. The gate refused more than was ruled, never less, so no false "passed" reached `main`. TASKS item 297's control C4 found it.
+    - **2026-12-10: built** by lane A on `claude/lane-a-t298`, cut from `claude/lane-a-t297` at `0ea34a91`: the code at `c2e73a9d`, its controls and the gates. The entry under "Task contracts" holds them. Not on `main`. **No person has reviewed it.**
 
 ## Waiting on the owner
 
@@ -16258,9 +16259,10 @@ The kernel's two halves, the spinner's publication and the proof's readings, are
 **Performance cost (ADR-0018 V3):** none in the kernel; the package's test reads one more line of each start's record.
 
 **Known limits.**
-- A start with one processor has no busy clause ("not run"), so a "not measured" there is refused: condition (b) cannot hold. The package's start without its second processor is one.
+- A start with one processor has no busy clause ("not run"), so a "not measured" there is refused: condition (b) cannot hold. The package's start without its second processor is one. TASKS item 297 (owner item 530) gives such a start a clause of its own, each thread's run and wait against the busy time, which stands for (b) there.
 - 1b's line counts a step held by a switch wholly as switch path, so its shares of the path are an upper bound: in run 5's second window, thread 2's came to 1692 µs a switch, in a boot whose UART's worst section was 146 ms.
 - The evidence on CI is the next batch's package jobs, each named; no macOS control is pushed for this part.
+- Missed here, and found by TASKS item 297's control C4: on a start of the whole machine under the software processor, the let-through was refused after `accounting_clause` let it through, because `tells()` heard the "(expected here)" that TASKS item 282 keeps beside a check not measured. The seven host tests used result lines with no mark, and the gates' starts said "true", so the let-through never ran end to end. TASKS item 298 applies owner item 500's rule there.
 
 ### 289, K1. Keys as usages, Pause decoded whole, and the US layout above the kernel (ADR-0022 I3, I5, KB9 to KB11; owner items 501 to 510; CLAUDE.md §56, §72)
 
@@ -16478,3 +16480,159 @@ Built by lane B on `claude/lane-b-t289-k3`, cut from K2's merge `45a363de` and b
 | Required tests | T1's host test; the codegen and sema tests; the counted proof and the typed scenario; controls 1, 2, 3, 4, 5, 6, 8, 11, 13, 14, T1, Q12, the codegen's and the sema's; for the review's fixes, the proof's reads before the thread's round ((a) in the typed boot, (b) and (c) in every boot), the test through call 21's decoder, and controls U1, U1c, U2 and U3 |
 | Actual deliverables | The files above, the records named in this entry |
 | Acceptance | The host tests, the kernel's Clippy, `check`, `boot-test` with the typed scenario, `ORIGIN_QEMU_IOMMU=amd boot-test`, `boot-legacy-free`, `boot-matrix`, `package-test` and the 31 quick gates pass; each control is caught |
+
+### 297. CPU accounting on one processor: each thread's run and wait against its processor's busy time (owner item 530; ADR-0020 S14 and S23; TASKS items 103, 278 and 295; CLAUDE.md §72)
+
+Numbered by the coordinating session; ruled by the Founder session under item 440 as owner item 530 (2026-12-10), on lane A's proposal (`t297-proposal.md`, option 2). Built by lane A on `claude/lane-a-t297`, cut from `main` at `0d9e16a2`; the code is `2c7dc81b`. **No person has reviewed it.**
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 297 |
+| Objective | On a start with one processor, a busy-time clause that can hold, so that item 518's condition (b) can |
+| Source ownership | `framekernel/src/accounting_window.rs`, `framekernel/src/accounting_proof.rs`; in `developer-tools/xtask/src/`, `package_test.rs` and `main.rs`'s `accounting_markers` |
+| Architecture contract | ADR-0020 S14 and S23, and its note of 2026-12-10; owner items 518 and 530 |
+| Relevant specifications | None |
+| Required dependencies | TASKS items 103, 278 and 295 |
+| Security invariants | None changes: the proof reads the accounts the switch keeps, and nothing new |
+| Performance constraints | Nothing on the switch, the tick or any scheduler path; `sched.rs`, `runqueue.rs` and `shootdown.rs` unchanged |
+| Required tests | Five host tests; controls C1 to C4 and C2b, each in a scratch copy, compiling and passing Clippy, never committed; then five starts with one processor on GitHub's Mac (`ci-control/t297`) |
+| Actual deliverables | The files above, and the records this entry names |
+| Acceptance | The host tests, the controls, the kernel's Clippy, the 31 quick gates, `check`, `boot-test` and `package-test`; then the five starts, each with the new clause measured and true, the 1% clause true, and the package's test passing it |
+
+**The finding.** On PR 323's run 48452592434, attempt 1 (job 148832325802, at `b7b37f64`), the package's start with one processor on GitHub's Mac said check 2's 10% clause "not measured". In both windows each thread ran unseen for 5.6% to 7.3% of its run, and 65% to 94% of that was the host's stalls. Three of item 278's signs came earlier in the same boot. The package's test refused it, since on one processor the busy clause said "not run", and item 518's condition (b) could never hold there. Attempt 2 passed.
+
+**The ruling (owner item 530, the Founder session's under item 440).** Option 2: on one processor only, each thread's run plus its wait over the window against its processor's busy time over it, each thread judged by itself, within a tick stated in the code and in the line as 10000000 ns. On a start with one processor, this clause, measured and true, stands for item 518's condition (b); the rest of item 518 is unchanged. Option 1, more windows, was refused on remedy 3's figures; option 3, amending item 518 to take "not run", is the fallback only.
+
+**Why it holds.** Each thread never yields and is pinned to the one processor, so it is either running or ready for the whole window. The processor runs no idle time while a thread is ready: slot 0 there is the boot flow, and it counts as busy. So every stretch of the busy time in the window is that thread's run or part of its wait, whoever else ran. Both sides are that processor's own TSC, so a host that pauses the processor lengthens both alike. The clause catches a stretch closed into the busy time and charged to no one (the review of TASKS item 103, R-F3), a wait closed wrong, and an idle turn while a thread was ready. It holds the scheduler's accounts against one another, as the 1% clause does; only the 10% clause holds them against the thread's own measure.
+
+**What it does.**
+- `accounting_window.rs`: `Window` keeps each thread's wait over the window (`waited`, beside `run`), and `runs_and_waits_are_busy(tolerance)` is true where each thread's run plus wait is within `tolerance` of the busy time. A sum past `u64` is no match.
+- `accounting_proof.rs`: on one processor, the busy clause is `runs_and_waits_are_busy` at a tick, `TICK_NS` (10000000 ns, from the timer's `HZ`) in TSC ticks (`ticks_of`). The line says "its processor's busy time in that window each one's run and wait within a tick (10000000 ns) true (A and B ms of C ms)", with each thread's run plus wait and the busy time. On two processors or more the clause and its words are as they were.
+- `main.rs`: `accounting_markers(1)` asks for the new words, "true", in place of "not run". The marker "both preempted true" is now asked for on every machine.
+- `package_test.rs`: `busy_held` reads how many processors the line says ("… since its start on N of M;") and asks for the one-processor clause on one and the old clause on more. A line that says neither is no hold.
+
+**Tests.**
+- In `accounting_window.rs`: `each_one_s_run_and_wait_is_the_busy_time_whoever_else_runs`, a simulation in which a third context takes a turn after each spinner's, and `a_run_or_wait_off_the_busy_time_is_seen_each_thread_by_itself`, in which one thread's error is caught even where the two threads' errors cancel in their sum, and a sum past `u64` is no match.
+- In `package_test.rs`: `one_processor_s_not_measured_is_let_through_where_each_run_and_wait_held`, `one_processor_s_not_measured_is_refused_without_its_terms`, and `one_processor_s_words_count_on_one_processor_alone`. The markers test asks that one processor's markers hold the new words and not "apart from the boot flow's".
+
+**The controls,** at `2c7dc81b`. Each plant is in a scratch copy and never committed; each compiled, passed Clippy and was taken out after its run.
+- **On the host** (03:48 to 03:52 UTC, in a fresh export under W's `cargo xtask exclusive`). Unplanted, the window's 7 tests and the package test's 29 pass.
+  - C1a, the clause on each thread's run alone, its wait left out: both window tests fail.
+  - C1b, the two threads' sum against twice the busy time: only `a_run_or_wait_off_the_busy_time_is_seen_each_thread_by_itself` fails.
+  - C3a, one processor's words taken on a machine of more, and C3b, the old "not run" taken for (b) on one processor: each fails `one_processor_s_words_count_on_one_processor_alone` alone.
+- **End to end** (04:34 to 04:46 UTC, in a throwaway local clone of the commit under W's `cargo xtask exclusive`).
+  - Each plant's files were marked unchanged in the clone's own index, so that the package names the commit. Each plant built and passed the kernel's Clippy on its target, and then `package-test` ran.
+  - Each plant acts only on the boot processor's queue, or where the proof's processor is the boot one. So the package's start with two processors runs unplanted, and its start with one processor is the one judged.
+  - Unplanted, `package-test` passed, and its start with one processor said "within a tick (10000000 ns) true (1000 and 1000 ms of 1000 ms)".
+
+| Control | Plant | Result on the start with one processor |
+|---|---|---|
+| C2 | Each stretch's run and each wait at its close under-counted by 0.4 ms | The 1% clause true (ran 482 and 525 ms, waited 526 and 483 ms) and the 10% clause true; the new clause **false** (979 and 979 ms of 1019 ms). The proof failed, and `package-test` refused the start |
+| C2b | A stretch before the boot flow's turn charged to no thread | The 1% clause false and the new clause **false** (1019 and 510 ms of 1019 ms); refused |
+| C4 | Both windows forced "not measured", and one of item 278's signs planted before the line | `package-test` **passed**: the result "85 of 87 checks passed. 1 FAILED, 1 not measured. Please report it.", and its last line "not measured: CPU accounting, in 1 of its starts". The 1% clause true and the new clause true (1020 and 1020 ms of 1020 ms) |
+| C4 with C2 | Both | The 1% clause true and the new clause **false** (960 and 960 ms of 1000 ms). The proof failed, and `package-test` refused the start |
+| C4 without the sign | Both windows forced "not measured" alone | Refused: "the record shows no other sign of a slow host before it", with the new clause true (1001 and 1001 ms of 1001 ms) |
+
+C2 shows what the clause adds. At 0.4 ms a switch, about 4% of a run, the 10% clause still said "true", and the new clause did not.
+
+An earlier end-to-end run (03:54 to 04:04 UTC) planted on every processor. Its start with two processors was judged first, so it did not reach the start with one processor. It found the fault below.
+
+**The gates,** at `2c7dc81b`, 04:04 to 04:31 UTC, on the development Mac (QEMU 11.1.3's software processor, AC power, rustc 1.100.0). They ran in one turn of the lock, each step under a time limit that stops its process group, with the tree clean throughout:
+- the 31 quick gates (the keeper's script): all passed, in 44 s;
+- `cargo xtask build`;
+- the kernel's host tests: 804 passed and 1 ignored; its doc tests: 3;
+- `origin-frame`'s host tests: 482 passed and 1 ignored;
+- xtask's host tests: 995 passed and 2 ignored;
+- `cargo xtask check`: passed in 1221 s, 3971 passed and 34 ignored;
+- `boot-test`: passed, 20 of 20 scenarios;
+- `package-test`: passed in 90 s. Its start with one processor said "each one's run and wait within a tick (10000000 ns) true (1019 and 1019 ms of 1019 ms)", and its 10% clause was true.
+
+The kernel's Clippy on its own target, `-D warnings`, passed at `2c7dc81b` in both control runs.
+
+**Found beside it, and not changed here: item 518's let-through fails on a whole machine under the software processor.**
+- The earlier end-to-end run's C4 reached the package's start with two processors. There `accounting_clause` let the "not measured" through, as item 518 says. `tells` then refused the start.
+- Its result, "85 of 87 checks passed. 1 FAILED (expected here), 1 not measured. Please report it.", holds "expected". That is one of TASKS item 253's calming words (`CALMING`), and a result that is not a good one may say none of them.
+- TASKS item 282 (owner item 500) keeps "(expected here)" on a failure the machine expects, and a check not measured takes no mark away (`alpha_page::marked_by`). Under the software processor the speculation controls fail as expected. So every start of the whole machine there with any check "not measured" is refused: item 518's let-through and item 278's alike.
+- `package_test.rs`'s page test strips item 500's marks (`unmarked`), but `tells` does not. The host tests of items 278 and 295 use result lines with no mark.
+- The start with one processor has parts missing, so its result carries no mark, and this task's path is not touched.
+- Reported to the coordinating session, and fixed as TASKS item 298.
+
+**Review.** AI review: none so far. No person has reviewed this change.
+
+**Performance cost (ADR-0018 V3):** none on the switch, the tick or any scheduler path, by construction. The proof keeps two numbers more for each window, and its line is 15 bytes longer.
+
+**Known limits.**
+- The clause holds the accounts against one another, not against the thread's own measure. On one processor, a "not measured" 10% clause that this clause lets through leaves the accounts unchecked against each thread's own count for that start.
+- The tick's tolerance is the whole window's, for each thread. An error of less than a tick over the window is not seen.
+- The five starts on CI are not run here: the coordinating session pushes `ci-control/t297`, which never lands.
+
+### 298. The package test hears owner item 500's marks as the page test does, in `tells()`'s check of the start file's words (owner items 500 and 518; TASKS items 253, 278, 282 and 295; CLAUDE.md §72)
+
+Numbered by the coordinating session; accepted by the Founder session under item 440 on 2026-12-10, from the fault that TASKS item 297's control C4 found. Built by lane A on `claude/lane-a-t298`, cut from `claude/lane-a-t297` at `0ea34a91`, since both change `package_test.rs`; the code is `c2e73a9d`. **No person has reviewed it.**
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 298 |
+| Objective | Owner item 500's two marks, where item 500 allows them, are no calming words in the package test's check of the start file's words, as they are none in its page test |
+| Source ownership | `developer-tools/xtask/src/package_test.rs`: `tells`, `heard`, `without_marks` and three host tests |
+| Architecture contract | Owner item 500; the Founder session's rule of 2026-12-04 (TASKS item 253); TASKS item 282; owner items 518 and 278's let-through, unchanged |
+| Relevant specifications | None |
+| Required dependencies | TASKS items 253, 282 and 295; TASKS item 297, on whose branch it is built |
+| Security invariants | Every calming word beside a result that is not a good one is still refused, except item 500's two marks on the result's line and its failures' line where the result ends "Please report it." What `note_unmeasured` lets through is unchanged, and it is judged before `tells` |
+| Performance constraints | None: host code of the package test only |
+| Required tests | Three host tests; controls C298-1 to C298-3, each a plant in a scratch copy, compiling and passing Clippy, never committed; the whole machine end to end under a planted "not measured" |
+| Actual deliverables | The code above, and the records this entry names |
+| Acceptance | The host tests, the controls, the 31 quick gates, xtask's host tests and Clippy, `check` and `package-test`; in the batch, CI's package jobs read as below |
+
+**The fault.**
+- Since TASKS item 282 landed on 2026-12-07, a result that asks for a report keeps "(expected here)" on a failure the machine expects (owner item 500), and a check not measured takes no mark away (`alpha_page::marked_by`).
+- Under the software processor, the whole machine's speculation controls fail as expected. So a start of the whole machine there with a check "not measured" has a result such as "85 of 87 checks passed. 1 FAILED (expected here), 1 not measured. Please report it."
+- `tells()` heard "expected" in it as one of TASKS item 253's calming words (`CALMING`), because item 500's rule had been built into the page test alone (`unmarked`, in the tests).
+- So every such start was refused, items 278's and 518's let-through alike, after `note_unmeasured` had let it through.
+- The gate refused more than was ruled, never less, so no false "passed" reached `main`. The host tests of items 278 and 295 used result lines with no mark, and the gates' own starts measured every check, so the let-through never ran end to end on the whole machine until TASKS item 297's control C4.
+
+**What it does.**
+- `heard(words, result)` is the calming check that `tells` now calls. Beside a good result it hears nothing, as before. Beside any other result it hears every line of the start file's words with a calming word, as before, with one exception.
+- The exception: where the result ends "Please report it.", the result's own line ("  " and the result) and the line of its failures ("  FAILED: …") are heard without item 500's marks. Each " (expected here)" and each " (N of them expected here)" whose N is a count is taken out first.
+- A mark on any other line, a mark in any other form, a mark on a result that does not end "Please report it.", and every other calming word anywhere, are heard, and the start is refused.
+- `without_marks` moved out of the tests, so that the page test and `heard` take the marks out by one function. A bracket with anything but a count before "of them" is now left in place, and so heard, where the test helper asserted.
+
+**Tests.**
+- `a_marked_result_with_a_check_not_measured_is_told`: the whole machine under the software processor, its speculation controls failed as expected, with CPU accounting not measured, with wait timing not measured, and with a second failure in place of either. Each result holds its mark and ends "Please report it."; `calming` finds "expected" in the result's line alone, `heard` finds nothing, and `tells` passes.
+- `a_calming_word_beside_a_marked_report_is_still_heard`: beside that result, "busy", "fault", "Normal", a mark on a line of its own, "As expected." and "(2 expected here)" are each refused by `tells`. On the result's own line, " (x of them expected here)", " ( of them expected here)", " (expected  here)" and " (expected)" are heard.
+- `a_mark_on_a_result_that_asks_for_no_report_is_heard`: a mark of either form on a result that does not end "Please report it.", one cut short of it among them, is heard on the result's line and its failures' line; beside a good result nothing is heard.
+- The page test's `unmarked` uses the moved `without_marks`.
+
+**The controls,** at `c2e73a9d`, in a throwaway local clone of the commit under W's `cargo xtask exclusive`. Each plant's files were marked unchanged in the clone's own index, so that a package names the commit. Each plant stayed in that clone and was never committed; each compiled and passed Clippy (xtask's on all targets, and the kernel's on its own target where it changed the kernel). Each was taken out after its run, and the clone was checked clean and removed.
+- **On the host** (05:51 to 05:53 and 06:22 UTC). Unplanted, xtask's Clippy passed and the package test's 33 host tests passed.
+  - C298-1, the old check: no line has its marks taken out, planted inside `heard`. `a_marked_result_with_a_check_not_measured_is_told` and `a_calming_word_beside_a_marked_report_is_still_heard` fail. Its first plant, `tells` calling `calming` as before, left `heard` unused and failed Clippy; it was replaced by this one and run again.
+  - C298-2, the marks taken out of every line: `a_calming_word_beside_a_marked_report_is_still_heard` alone fails.
+  - C298-3, the marks taken out whatever the result's ending: `a_mark_on_a_result_that_asks_for_no_report_is_heard` alone fails.
+- **The whole machine, end to end** (05:53 to 05:58 and 06:23 to 06:24 UTC). Each kernel plant acts on every processor. So the package's start of the whole machine (two processors, its disk and its IOMMU) is judged first, and its start with one processor after it.
+
+| Control | Plant | Result |
+|---|---|---|
+| W4 | Every window's 10% clause forced "not measured", and one of item 278's signs planted before the proof's line | `package-test` **passed**: "not measured: CPU accounting, in 2 of its starts". The whole machine's start finished in 37.0 s and was told. The start with one processor said "85 of 87 checks passed. 1 FAILED, 1 not measured. Please report it.", with TASKS item 297's clause true (1000 and 1000 ms of 1000 ms) |
+| W4 with C298-1 | Both | Refused on the whole machine, as before this task: `the result is "85 of 87 checks passed. 1 FAILED (expected here), 1 not measured. Please report it.", and beside it stands ["  85 of 87 checks passed. 1 FAILED (expected here), 1 not measured. Please report it."]` |
+| W4 with C2 | W4, and each stretch's run and each wait at its close under-counted by 0.4 ms | On the whole machine ("on 2 of 2"), the 1% clause true and the busy clause **false** (999 and 959 ms). The proof failed, and the start was refused |
+| W4 without the sign | Every window's 10% clause forced "not measured" alone | Refused on the whole machine ("on 2 of 2"): "the record shows no other sign of a slow host before it" |
+
+W4 and W4 with C298-1 differ in the check alone: this task is what lets the whole machine's "not measured" through. W4 with C2 and W4 without the sign show that it is let through only on item 518's terms.
+
+**The gates,** at `c2e73a9d`, 05:58 to 06:19 UTC, on the development Mac (QEMU 11.1.3's software processor, AC power, rustc 1.100.0). They ran in one turn of the lock, each step under a time limit that stops its process group, with the tree clean throughout:
+- the 31 quick gates (the keeper's script): all passed, in 38 s;
+- `cargo xtask build`;
+- xtask's host tests: 998 passed and 2 ignored, the three new tests among them;
+- xtask's Clippy on all targets, `-D warnings`: passed;
+- `cargo xtask check`: passed in 1171 s, 3974 passed and 34 ignored;
+- `package-test`: passed in 64 s, with every check of its starts measured.
+
+**How CI's package run in the batch shows it (condition 5).** From a planted local start, as TASKS item 297's C4 did on one processor: W4 above is a start of the whole machine with CPU accounting forced "not measured" and one of item 278's signs before the line. It is let through on item 518's terms and told with its mark, where the old check refused it; W4 without the sign, and W4 with C2, are refused. CI's package jobs in the batch are also read: a whole-machine start that says "not measured" there names it in the job's last lines ("not measured: …, in N of its starts"), and its record holds the sign and the accounting line that let it through. A run where every check was measured shows nothing of this path, and is no evidence for it either way.
+
+**Review.** AI review: none so far. No person has reviewed this change.
+
+**Performance cost (ADR-0018 V3):** none: host code of the package test only.
+
+**Known limits.**
+- The two lines where a mark is allowed are found by their text: the result's line as `told` writes it, and the line that starts "  FAILED: ". A start file that wrote either otherwise would have its mark heard, and be refused, never passed.
+- `heard` takes item 500's marks only out of words a start file prints; the page's own text is held by the page test, as before.

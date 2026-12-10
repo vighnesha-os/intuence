@@ -167,6 +167,8 @@ pub struct Window {
     pub number: u64,
     /// Each thread's run time.
     pub run: [u64; 2],
+    /// Each thread's ready-wait.
+    pub waited: [u64; 2],
     /// Each thread's own measure of it.
     pub own: [u64; 2],
     /// Each thread's steps left out, less its waits: time it ran and could not see. Each wait is
@@ -207,6 +209,7 @@ impl Window {
         Self {
             number,
             run: grew(|r, i| r.run[i]),
+            waited,
             own: grew(|r, i| r.sums[i].own),
             unseen: [0, 1].map(|i| dropped[i].saturating_sub(waited[i])),
             path: [0, 1].map(|i| signed(switched[i]).saturating_sub(signed(waited[i]))),
@@ -230,6 +233,23 @@ impl Window {
             .iter()
             .zip(self.run)
             .any(|(&unseen, run)| unseen > run / 20)
+    }
+
+    /// Whether each thread's run and wait over the window come to its processor's busy time over it
+    /// within `tolerance` ticks, each thread judged by itself (TASKS item 297; owner item 530). Where
+    /// the two threads never yield and are pinned to one processor, each is running or ready for the
+    /// whole window, and that processor runs no idle time while a thread is ready: every stretch of
+    /// its busy time in the window is that thread's run or part of its wait, whoever else ran, the
+    /// boot flow included. Both sides are stretches of that processor's own TSC, so a host that
+    /// pauses the processor lengthens both alike. A stretch closed into busy time and charged to no
+    /// thread's run leaves a run short (the review of TASKS item 103, R-F3), and a wait left open or
+    /// closed twice moves a wait. A sum past `u64` is no match.
+    #[must_use]
+    pub fn runs_and_waits_are_busy(&self, tolerance: u64) -> bool {
+        self.run.iter().zip(self.waited).all(|(&run, waited)| {
+            run.checked_add(waited)
+                .is_some_and(|sum| sum.abs_diff(self.busy) <= tolerance)
+        })
     }
 
     /// Its line in the boot log, of `windows` at most, its times in microseconds of `tsc_hz`
@@ -304,6 +324,9 @@ mod tests {
         tail: u64,
         head: u64,
         stall: u64,
+        // A third context's turn after each spinner's, in ticks, as the boot flow takes on one
+        // processor: both spinners wait through it.
+        third: u64,
         every: u64,
         bound: u64,
         // Per spinner: its checkpoint, its latest reading, and its own switches away when it last
@@ -328,6 +351,7 @@ mod tests {
                 tail,
                 head,
                 stall,
+                third: 0,
                 every: 7,
                 bound: 2500,
                 cp: [Checkpoint::default(); 2],
@@ -376,6 +400,13 @@ mod tests {
             self.busy += end - start;
             self.clock = end;
             self.running = 1 - i;
+            // The third context's turn: busy time, and a wait for both spinners.
+            if self.third > 0 {
+                self.busy += self.third;
+                self.waited[0] += self.third;
+                self.waited[1] += self.third;
+                self.clock += self.third;
+            }
         }
 
         /// What the proof reads at the clock, the sums cut there by `cut`.
@@ -532,6 +563,7 @@ mod tests {
         let w = Window {
             number: 2,
             run: [511_000_000, 488_000_000],
+            waited: [488_000_000, 511_000_000],
             own: [482_000_000, 433_000_000],
             unseen: [29_000_000, 55_000_000],
             path: [-1_000_000, 4_000_000],
@@ -565,6 +597,76 @@ mod tests {
         ] {
             assert!(!line.contains(word), "{word}");
         }
+    }
+
+    #[test]
+    fn each_one_s_run_and_wait_is_the_busy_time_whoever_else_runs() {
+        // One processor: a 10 000-tick turn each, and after each the boot flow's turn of 700
+        // ticks, with stalls in spinner 0's turns; the proof reads 6000 ticks after the first clock
+        // and 1500 after the last.
+        let mut sim = Sim::new(10_000, 120, 80, 3000);
+        sim.third = 700;
+        sim.start();
+        for _ in 0..3 {
+            sim.turn();
+        }
+        let w = sim.window(40, [6000, 1500], cut);
+        // Every tick of the window is each one's run or part of its wait: exactly so.
+        for i in [0, 1] {
+            assert_eq!(w.run[i] + w.waited[i], w.busy, "thread {i}: {w:?}");
+        }
+        assert!(w.runs_and_waits_are_busy(0), "{w:?}");
+        // The two processors' clause, their runs against the busy time, cannot hold here: the boot
+        // flow's 40 turns are busy time and neither one's run.
+        assert_eq!(w.busy - (w.run[0] + w.run[1]), 40 * 700);
+        // Without the boot flow's turns the clause holds all the same.
+        let mut alone = Sim::new(10_000, 120, 80, 0);
+        alone.start();
+        let w = alone.window(10, [6000, 1500], cut);
+        assert!(w.runs_and_waits_are_busy(0), "{w:?}");
+    }
+
+    #[test]
+    fn a_run_or_wait_off_the_busy_time_is_seen_each_thread_by_itself() {
+        let w = Window {
+            run: [500, 480],
+            waited: [480, 500],
+            busy: 980,
+            ..Window::default()
+        };
+        assert!(w.runs_and_waits_are_busy(0));
+        // A stretch closed into busy time and charged to no thread's run (R-F3): thread 1 short.
+        let short = Window {
+            run: [500, 470],
+            ..w
+        };
+        assert!(short.runs_and_waits_are_busy(10));
+        assert!(!short.runs_and_waits_are_busy(9));
+        // A wait counted twice: thread 0 long.
+        let long = Window {
+            waited: [495, 500],
+            ..w
+        };
+        assert!(!long.runs_and_waits_are_busy(14));
+        // One thread short and the other long by as much: their sum matches twice the busy time,
+        // and each is judged by itself.
+        let both = Window {
+            run: [520, 460],
+            ..w
+        };
+        assert_eq!(
+            both.run[0] + both.waited[0] + both.run[1] + both.waited[1],
+            2 * both.busy
+        );
+        assert!(!both.runs_and_waits_are_busy(19));
+        assert!(both.runs_and_waits_are_busy(20));
+        // A sum past u64 is no match.
+        let over = Window {
+            run: [u64::MAX, 480],
+            busy: u64::MAX,
+            ..w
+        };
+        assert!(!over.runs_and_waits_are_busy(0));
     }
 
     #[test]

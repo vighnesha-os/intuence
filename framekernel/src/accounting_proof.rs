@@ -36,8 +36,14 @@
 //!      the switch path and stalls: figures that judge nothing.
 //!    - `T`'s busy time over the window comes to the two threads' runs over it within a tick: a
 //!      switch that closes a stretch into busy time and does not charge it to the thread leaves the
-//!      runs short (the review's R-F3). On one processor the boot flow shares `T`, and this clause
-//!      is not run.
+//!      runs short (the review's R-F3). On one processor the boot flow shares `T`, and its turns are
+//!      busy time and neither thread's run: there, each thread's run and wait over the window come
+//!      to `T`'s busy time over it instead, each thread judged by itself, within a tick stated in
+//!      nanoseconds ([`TICK_NS`]). Each never yields and is pinned to `T`, so it is running or ready
+//!      throughout, and `T` runs no idle time meanwhile: every stretch of the window is its run or
+//!      part of its wait, whoever else ran. Both sides are `T`'s own TSC, so a slow host lengthens
+//!      both alike. It holds the accounts against one another, as the 1% clause does, not against
+//!      the thread's own measure (TASKS item 297; owner item 530).
 //! 3. **Switches are counted by their kind.** Both threads were preempted (involuntary switches);
 //!    a third that yields [`YIELDS`] times beside them gave the processor up by its own act at
 //!    least that many times.
@@ -80,6 +86,8 @@ const SECONDS: u64 = 1;
 /// The most windows check 2 measures: one, and once again where its threads ran unseen for more
 /// than a twentieth of a run ([`Window::unseen_too_long`]).
 const WINDOWS: u64 = 2;
+/// The one-processor clause's tolerance, a tick, in nanoseconds (TASKS item 297; owner item 530).
+const TICK_NS: u64 = 1_000_000_000 / crate::timer::HZ;
 /// How many times check 3's thread yields.
 const YIELDS: u64 = 20;
 /// How many times check 4's thread is moved.
@@ -251,6 +259,11 @@ fn near(wait: u64, run: u64, runs: u64, tsc_hz: u64) -> bool {
 /// Whether `own` comes to `run` within a tenth of `run`.
 fn within_a_tenth(own: u64, run: u64) -> bool {
     own.abs_diff(run) <= run / 10
+}
+
+/// `ns` nanoseconds in ticks of `tsc_hz`.
+fn ticks_of(ns: u64, tsc_hz: u64) -> u64 {
+    u64::try_from(u128::from(ns) * u128::from(tsc_hz) / 1_000_000_000).unwrap_or(u64::MAX)
 }
 
 /// Milliseconds of `ticks` at `tsc_hz`.
@@ -487,10 +500,16 @@ pub(crate) fn prove(com1: &mut Console, online: &Online, tsc_hz: u64) -> Outcome
             .zip(w.run)
             .all(|(&own, run)| within_a_tenth(own, run))
     });
-    // The third, on a processor of the two threads' own.
+    // The third, on a processor of the two threads' own: their runs against its busy time. On the
+    // boot processor, which the boot flow shares, each one's run and wait against it, each thread
+    // by itself (TASKS item 297; owner item 530).
     let alone = t != CpuIndex::BOOT;
     let window_runs = window.map_or(0, |w| w.run[0].saturating_add(w.run[1]));
-    let busy_ok = !alone || window.is_some_and(|w| w.busy.abs_diff(window_runs) <= tick(tsc_hz));
+    let busy_ok = if alone {
+        window.is_some_and(|w| w.busy.abs_diff(window_runs) <= tick(tsc_hz))
+    } else {
+        window.is_some_and(|w| w.runs_and_waits_are_busy(ticks_of(TICK_NS, tsc_hz)))
+    };
     let preempted = a.involuntary > 0 && b.involuntary > 0;
     let voluntary = found.yielded.map_or(0, |account| account.voluntary);
     let (made, counted) = found.moved.unwrap_or((0, 0));
@@ -520,8 +539,11 @@ pub(crate) fn prove(com1: &mut Console, online: &Online, tsc_hz: u64) -> Outcome
             ms(window_runs)
         );
     } else {
-        busy_words.push_str(
-            "its processor's busy time against their runs needs a processor apart from the boot flow's: not run",
+        let [first, second] = [0, 1].map(|i| ms(w.run[i].saturating_add(w.waited[i])));
+        let _ = write!(
+            busy_words,
+            "its processor's busy time in that window each one's run and wait within a tick ({TICK_NS} ns) {busy_ok} ({first} and {second} ms of {} ms)",
+            ms(w.busy)
         );
     }
     let mut moved_words = String::new();

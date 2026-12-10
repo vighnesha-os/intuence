@@ -821,10 +821,34 @@ const TENTH_TRUE: &str = " ms), each one's run its own measure within 10% true (
 const TENTH_UNMEASURED: &str = " ms), each one's run its own measure within 10% not measured (";
 /// Its third clause, the busy time of the threads' own processor, where it held.
 const BUSY_TRUE: &str = "its processor's busy time in that window their runs within a tick true (";
+/// Its third clause on a machine of one processor, each thread's run and wait its processor's busy time, where it
+/// held: it stands for the busy time there (TASKS item 297; owner item 530).
+const BUSY_ONE_TRUE: &str = "its processor's busy time in that window each one's run and wait within a tick (10000000 ns) true (";
+/// Where the line says how many processors the machine has: "… since its start on {whole} of {processors}; …".
+const PROCESSORS: &str = " its clock since its start on ";
+
+/// How many processors the CPU accounting proof's line `said` says the machine has.
+fn processors(said: &str) -> Option<u32> {
+    let (_, after) = said.split_once(PROCESSORS)?;
+    let (_, after) = after.split_once(" of ")?;
+    after.split(';').next()?.parse().ok()
+}
+
+/// Whether the CPU accounting proof's line `said` says that its busy time held, in the words for its machine: on one
+/// processor each thread's run and wait against it (TASKS item 297; owner item 530), on more the threads' runs. The
+/// one's words on a machine of more, or the more's on a machine of one, are no such word.
+fn busy_held(said: &str) -> bool {
+    match processors(said) {
+        Some(1) => said.contains(BUSY_ONE_TRUE),
+        Some(_) => said.contains(BUSY_TRUE),
+        None => false,
+    }
+}
 
 /// Fails unless the CPU accounting proof's line in the record `log`, if it has one, says its second clause held, or says
 /// that clause was not measured only as package-test may let it be (TASKS item 295; R295-4, owner item 518): its first
-/// clause and its busy time held, in the same line, and the record shows a slow host by another sign before that line
+/// clause and its busy time held, in the same line ([`busy_held`]: on one processor, each thread's run and wait against
+/// it, as TASKS item 297 and owner item 530 have it), and the record shows a slow host by another sign before that line
 /// ([`slow_host_shown`], as for TASKS item 278). The boots of ours refuse it whatever else the line says.
 fn accounting_clause(log: &str) -> Result {
     let mut before = 0;
@@ -842,7 +866,7 @@ fn accounting_clause(log: &str) -> Result {
                 Err(format!(
                     "the CPU accounting proof's 10% clause was {NOT_MEASURED}, and its 1% clause did not hold: {said:?}"
                 ))
-            } else if !said.contains(BUSY_TRUE) {
+            } else if !busy_held(said) {
                 Err(format!(
                     "the CPU accounting proof's 10% clause was {NOT_MEASURED}, and its busy time did not hold: {said:?}"
                 ))
@@ -931,13 +955,62 @@ fn tells(words: &str, log: &str, accel: Accel, found: Found) -> Result {
     if !words.contains(&told) {
         return Err(format!("the start file did not say {told:?}"));
     }
-    if !alpha_page::is_good(result) && !calming(words).is_empty() {
+    let heard = heard(words, result);
+    if !heard.is_empty() {
         return Err(format!(
-            "the result is {result:?}, and beside it stands {:?}",
-            calming(words)
+            "the result is {result:?}, and beside it stands {heard:?}"
         ));
     }
     Ok(())
+}
+
+/// The lines of the start file's `words` that would tell a person beside `result` that nothing is wrong: those with one
+/// of the [`CALMING`] words, where the result is no good one (the Founder session, 2026-12-04). Owner item 500's two
+/// marks, "(expected here)" and "(N of them expected here)", are not heard on the result's own line or the line of its
+/// failures where the result ends "Please report it." (TASKS items 282 and 298). A mark anywhere else, or in any other
+/// form, is heard.
+fn heard<'a>(words: &'a str, result: &str) -> Vec<&'a str> {
+    if alpha_page::is_good(result) {
+        return Vec::new();
+    }
+    let reports = result.ends_with(alpha_page::REPORT);
+    let its_line = format!("  {result}");
+    words
+        .lines()
+        .filter(|&line| {
+            let marked = reports && (line == its_line || line.starts_with("  FAILED: "));
+            if marked {
+                !calming(&without_marks(line)).is_empty()
+            } else {
+                !calming(line).is_empty()
+            }
+        })
+        .collect()
+}
+
+/// `line` without owner item 500's marks: each " (expected here)", and each " (N of them expected here)" whose N is a
+/// count. A bracket with anything else before "of them" is no mark, and stays.
+fn without_marks(line: &str) -> String {
+    const SOME: &str = " of them expected here)";
+    let mut line = line.replace(" (expected here)", "");
+    let mut from = 0;
+    while let Some(end) = line
+        .get(from..)
+        .and_then(|rest| rest.find(SOME))
+        .map(|at| from + at)
+    {
+        let start = line[..end].rfind(" (");
+        match start {
+            Some(start)
+                if end > start + 2 && line[start + 2..end].bytes().all(|b| b.is_ascii_digit()) =>
+            {
+                line.replace_range(start..end + SOME.len(), "");
+                from = start;
+            }
+            _ => from = end + SOME.len(),
+        }
+    }
+    line
 }
 
 /// The lines of `said` that have one of the [`CALMING`] words.
@@ -1447,6 +1520,19 @@ mod tests {
         )
     }
 
+    /// The CPU accounting proof's line on a machine of one processor, its clauses as [`accounting`]'s, in the kernel's
+    /// words for one processor (TASKS item 297): written for these tests.
+    fn accounting_one(hundredth: &str, tenth: &str, busy: &str) -> String {
+        let end = match (hundredth, tenth, busy) {
+            ("true", "true", "true") => "",
+            ("true", "not measured", "true") => ": CPU accounting not measured",
+            _ => ": scheduler failed",
+        };
+        format!(
+            "{ACCOUNTING}0 for 1 s: each one's wait the other's run within 1% and a tick {hundredth} (ran 1037 and 1168 ms, waited 1171 and 1040 ms), each one's run its own measure within 10% {tenth} (468 and 524 ms of 496 and 566 ms in window 2 of 2, time it ran unseen 27 and 41 ms, at most a twentieth of its run), its processor's busy time in that window each one's run and wait within a tick (10000000 ns) {busy} (1066 and 1066 ms of 1066 ms), both preempted true; a thread that yielded 20 times gave the processor up 21 times; moves need two processors taking part (1): not run; every processor's busy, idle and running stretch its clock since its start on 1 of 1; accounting at a switch 115 ns (B25's 20 ns, a trend, judging nothing); ended true{end}"
+        )
+    }
+
     /// A sign of a slow host that is not the accounting proof's own: a scheduler window that stalled and was run again,
     /// as `slow_host_shown` reads it. Written for these tests.
     const STALLED: &str = "origin-kernel: scheduler: window of 517 ms, run 1, 0 s of 30 spent: CPU 1's 9th switch at 588 ms, longest gap 61 ms: stalled, run again";
@@ -1547,6 +1633,78 @@ mod tests {
         );
     }
 
+    /// TASKS item 297 (owner item 530): on one processor, each thread's run and wait against its processor's busy time
+    /// stands for the busy time, and the 10% clause not measured is let through as on more, with a sign before it.
+    #[test]
+    fn one_processor_s_not_measured_is_let_through_where_each_run_and_wait_held() {
+        let said = accounting_one("true", "not measured", "true");
+        assert_eq!(processors(&said), Some(1));
+        assert!(busy_held(&said));
+        assert_eq!(
+            unmeasured(&record(STALLED, &said, "")),
+            Ok(Some("CPU accounting"))
+        );
+        assert_eq!(
+            accounting_clause(&accounting_one("true", "true", "true")),
+            Ok(())
+        );
+    }
+
+    /// TASKS item 297: on one processor, without a sign before the line, with the 1% clause false or with each run and
+    /// wait off the busy time, the 10% clause not measured is refused.
+    #[test]
+    fn one_processor_s_not_measured_is_refused_without_its_terms() {
+        let said = accounting_one("true", "not measured", "true");
+        let refused = accounting_clause(&record("", &said, "")).unwrap_err();
+        assert!(
+            refused.contains("no other sign of a slow host before it"),
+            "{refused}"
+        );
+        let said = accounting_one("false", "not measured", "true");
+        let refused = accounting_clause(&record(STALLED, &said, "")).unwrap_err();
+        assert!(refused.contains("its 1% clause did not hold"), "{refused}");
+        let said = accounting_one("true", "not measured", "false");
+        let refused = accounting_clause(&record(STALLED, &said, "")).unwrap_err();
+        assert!(refused.contains("its busy time did not hold"), "{refused}");
+    }
+
+    /// TASKS item 297: the one processor's words stand for the busy time on a machine of one alone, and the clause it
+    /// had before, "not run", stands for nothing.
+    #[test]
+    fn one_processor_s_words_count_on_one_processor_alone() {
+        // The one processor's words in a line of two processors.
+        let two = accounting("true", "not measured", "true").replace(
+            "their runs within a tick true (999 and 999 ms)",
+            "each one's run and wait within a tick (10000000 ns) true (999 and 999 ms of 999 ms)",
+        );
+        assert_eq!(processors(&two), Some(2));
+        assert!(two.contains(BUSY_ONE_TRUE) && !two.contains(BUSY_TRUE));
+        let refused = accounting_clause(&record(STALLED, &two, "")).unwrap_err();
+        assert!(refused.contains("its busy time did not hold"), "{refused}");
+        // The two processors' words in a line of one.
+        let one = accounting_one("true", "not measured", "true").replace(
+            "each one's run and wait within a tick (10000000 ns) true (1066 and 1066 ms of 1066 ms)",
+            "their runs within a tick true (1066 and 1066 ms)",
+        );
+        assert!(one.contains(BUSY_TRUE) && !one.contains(BUSY_ONE_TRUE));
+        let refused = accounting_clause(&record(STALLED, &one, "")).unwrap_err();
+        assert!(refused.contains("its busy time did not hold"), "{refused}");
+        // The words before TASKS item 297.
+        let before = accounting_one("true", "not measured", "true").replace(
+            "in that window each one's run and wait within a tick (10000000 ns) true (1066 and 1066 ms of 1066 ms)",
+            "against their runs needs a processor apart from the boot flow's: not run",
+        );
+        assert!(
+            before.contains(": not run, both preempted true"),
+            "{before}"
+        );
+        let refused = accounting_clause(&record(STALLED, &before, "")).unwrap_err();
+        assert!(refused.contains("its busy time did not hold"), "{refused}");
+        // A line that says no number of processors.
+        assert_eq!(processors("origin-kernel: no such line"), None);
+        assert!(!busy_held(&format!("{ACCOUNTING}0 {BUSY_ONE_TRUE}")));
+    }
+
     /// TASKS item 295 (R295-4): the boots of ours still refuse the clause not measured, whatever its line says, by
     /// their marker and by the words they fail on.
     #[test]
@@ -1579,6 +1737,10 @@ mod tests {
             assert!(markers.contains(HUNDREDTH_TRUE));
         }
         assert!(crate::accounting_markers(2).concat().contains(BUSY_TRUE));
+        // On one processor, each thread's run and wait against the busy time (TASKS item 297).
+        let one = crate::accounting_markers(1).concat();
+        assert!(one.contains(BUSY_ONE_TRUE) && !one.contains(BUSY_TRUE));
+        assert!(!one.contains("apart from the boot flow's"));
     }
 
     /// No start whose result is no good one says that nothing is wrong, on neither screen. Of everything that the start
@@ -1781,22 +1943,6 @@ mod tests {
         rows.join("\n")
     }
 
-    /// `row` without its marks of either form; a bracket with anything but a count before "of them" is no mark.
-    fn without_marks(row: &str) -> String {
-        const SOME: &str = " of them expected here)";
-        let mut row = row.replace(" (expected here)", "");
-        while let Some(end) = row.find(SOME) {
-            let start = row[..end].rfind(" (").unwrap();
-            let count = &row[start + 2..end];
-            assert!(
-                !count.is_empty() && count.bytes().all(|b| b.is_ascii_digit()),
-                "{row}"
-            );
-            row.replace_range(start..end + SOME.len(), "");
-        }
-        row
-    }
-
     /// The package test hears it too, wherever in the start file's words it stands.
     #[test]
     fn a_calming_word_beside_a_report_is_heard() {
@@ -1823,6 +1969,129 @@ mod tests {
             assert!(tells(&more, &log, Accel::Tcg, no_disk).is_err(), "{more}");
         }
         assert_eq!(calming("Its default is usable.\nIts business"), [""; 0]);
+    }
+
+    /// The words of a start of the whole machine under the software processor, whose speculation controls fail as
+    /// expected there, with `verdict`, and its log: as `tells` reads them.
+    fn whole_machine(verdict: &str, unmeasured: Option<&str>) -> (String, String, String) {
+        let mut log = format!("{BOOT_VERDICT}{verdict}\n");
+        let result = alpha::result(&log, Accel::Tcg, alpha::WORKED).unwrap();
+        log += &format!("{}{result}\n", alpha_page::RECORDED);
+        if let Some(names) = unmeasured {
+            log += &format!("{RECORDED_UNMEASURED}{names}\n");
+        }
+        (told(&log).unwrap(), log, result)
+    }
+
+    /// TASKS item 298: owner item 500's marks, on a result that asks for a report, are no calming words in the start
+    /// file's words either. A check not measured beside a failure that the machine expects, as items 278 and 518 let
+    /// one through, is told with its mark and not refused; so is a second failure beside it.
+    #[test]
+    fn a_marked_result_with_a_check_not_measured_is_told() {
+        let total = Proof::ALL.len();
+        for (verdict, unmeasured, mark) in [
+            (
+                format!(
+                    "degraded: {} of {total} proofs passed; not measured: CPU accounting; failed: speculation controls",
+                    total - 2
+                ),
+                Some("CPU accounting"),
+                " 1 FAILED (expected here), 1 not measured. ",
+            ),
+            (
+                format!(
+                    "degraded: {} of {total} proofs passed; not measured: wait timing; failed: speculation controls",
+                    total - 2
+                ),
+                Some("wait timing"),
+                " 1 FAILED (expected here), 1 not measured. ",
+            ),
+            (
+                format!(
+                    "degraded: {} of {total} proofs passed; failed: speculation controls, CPU accounting",
+                    total - 2
+                ),
+                None,
+                " 2 FAILED (1 of them expected here). ",
+            ),
+        ] {
+            let (words, log, result) = whole_machine(&verdict, unmeasured);
+            assert!(
+                result.contains(mark) && result.ends_with(alpha_page::REPORT),
+                "{result}"
+            );
+            // The words hold "expected", and only in the mark.
+            assert_eq!(calming(&words), [format!("  {result}").as_str()], "{words}");
+            assert_eq!(heard(&words, &result), [""; 0], "{words}");
+            assert_eq!(tells(&words, &log, Accel::Tcg, alpha::WORKED), Ok(()));
+        }
+    }
+
+    /// TASKS item 298: beside a marked result that asks for a report, every other calming word is still heard, and so
+    /// is a mark on any other line or in any other form.
+    #[test]
+    fn a_calming_word_beside_a_marked_report_is_still_heard() {
+        let total = Proof::ALL.len();
+        let verdict = format!(
+            "degraded: {} of {total} proofs passed; not measured: CPU accounting; failed: speculation controls",
+            total - 2
+        );
+        let (words, log, _) = whole_machine(&verdict, Some("CPU accounting"));
+        assert_eq!(tells(&words, &log, Accel::Tcg, alpha::WORKED), Ok(()));
+        for (before, after) in [
+            ("Is it busy?\n", ""),
+            ("", "\n  That is no fault.\n"),
+            ("", "\nNormal."),
+            ("", "\n  (expected here)\n"),
+            ("As expected.\n", ""),
+            ("", "\n  1 FAILED (2 expected here)\n"),
+        ] {
+            let more = format!("{before}{words}{after}");
+            let refused = tells(&more, &log, Accel::Tcg, alpha::WORKED).unwrap_err();
+            assert!(refused.contains("and beside it stands"), "{refused}");
+        }
+        // On the result's own line, a bracket in another form is no mark: "expected" is heard in it.
+        for other in [
+            " (x of them expected here)",
+            " ( of them expected here)",
+            " (expected  here)",
+            " (expected)",
+        ] {
+            let result = format!(
+                "85 of {total} checks passed. 1 FAILED{other}, 1 not measured. Please report it."
+            );
+            let words = format!("Its result:\n  {result}\n");
+            assert_eq!(
+                heard(&words, &result),
+                [format!("  {result}").as_str()],
+                "{result}"
+            );
+        }
+    }
+
+    /// TASKS item 298: a mark on a result that does not end "Please report it." is heard (owner item 500), wherever the
+    /// result ends otherwise; and nothing is heard beside a good one.
+    #[test]
+    fn a_mark_on_a_result_that_asks_for_no_report_is_heard() {
+        for result in [
+            "85 of 87 checks passed. 1 FAILED (expected here), 1 not measured.",
+            "85 of 87 checks passed. 2 FAILED (1 of them expected here).",
+            "85 of 87 checks passed. 1 FAILED (expected here), 1 not measured. Please report",
+        ] {
+            let line = format!("  {result}");
+            let words =
+                format!("Its result:\n{line}\n  FAILED: speculation controls (expected here)\n");
+            assert_eq!(
+                heard(&words, result),
+                [
+                    line.as_str(),
+                    "  FAILED: speculation controls (expected here)"
+                ],
+                "{result}"
+            );
+        }
+        let good = "86 of 87 checks passed. 1 FAILED, as expected here.";
+        assert_eq!(heard(&format!("  {good}\n"), good), [""; 0]);
     }
 
     /// The two results that the start files know as good ones are the kernel's own.

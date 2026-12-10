@@ -857,6 +857,14 @@ Each has negative controls (`docs/engineering/M3_SCHEDULING_PLAN.md`).
 - The only mover there is the periodic pull, which sends no ask.
 - So (a) would reach the window only if the periodic pull could ask: a message from one busy processor to another, which neither (a) nor Amendment 1 has.
 
+**Note of 2026-12-10 (TASKS item 297; owner item 530, the Founder session's under item 440): "CPU accounting"'s busy-time clause on one processor.** The clause holds the two threads' runs over the window against their processor's busy time, within a tick, and needs a processor of their own (the review of TASKS item 103, R-F3). On one processor the boot flow shares it, so the clause said "not run", and item 518's condition (b) could never hold there. There, each thread's run and wait over the window now come to the processor's busy time over it, each thread judged by itself, within a tick stated as 10000000 ns:
+- Each thread never yields and is pinned there, so it is running or ready for the whole window, and the processor runs no idle time while a thread is ready. Every stretch of its busy time in the window is that thread's run or part of its wait, whoever else ran, the boot flow included.
+- Both sides are the processor's own TSC, so a host that pauses the processor lengthens both alike.
+- It holds the scheduler's accounts against one another, as the 1% clause does. Only the 10% clause holds them against the thread's own measure.
+- On a machine of one, this clause, measured and true, stands for item 518's condition (b). Item 518 is otherwise unchanged, and on two processors or more the clause is as it was.
+
+No decision changes: "CPU accounting" stays a Report, its row's words are unchanged, and this is one more clause of its check 2 where the old one could not run.
+
 ## Invariants, and what shows each holds
 
 | Invariant (ledger §6) | Held by | Loom | Boot proof and control |
