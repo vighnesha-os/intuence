@@ -1468,16 +1468,16 @@ fn head_line(path: &str) -> &'static str {
 
 #[test]
 fn a_dated_record_keeps_its_listed_lines_and_checks_the_rest() {
-    let path = "docs/engineering/TASKS.md";
+    let record = "docs/engineering/TASKS.md";
     let before = "# Engineering backlog\n\n- `origin-kernel:` prints the verdict\n- ORIGINS OS boots\n- nothing old here\n- ORIGINS OS boots\n";
     let dir = scratch("product-name-dated-lines");
     std::fs::create_dir_all(dir.join("docs/engineering")).unwrap();
-    std::fs::write(dir.join(path), before).unwrap();
+    std::fs::write(dir.join(record), before).unwrap();
     let set = set();
-    let listed = make_kept_lines(&dir, &[path.to_string()], Some(&set)).unwrap();
+    let listed = make_kept_lines(&dir, &[record.to_string()], Some(&set)).unwrap();
     std::fs::remove_dir_all(&dir).unwrap();
     // Two texts hold an earlier name; the second stands twice.
-    let kept = &listed[path];
+    let kept = &listed[record];
     assert_eq!(kept.len(), 2, "{kept:?}");
     assert_eq!(kept[&line_hash(b"- ORIGINS OS boots")], 2);
     assert_eq!(
@@ -1491,7 +1491,7 @@ fn a_dated_record_keeps_its_listed_lines_and_checks_the_rest() {
     );
     // The run adds the head line and changes nothing else; a second run changes nothing.
     let once = change_text(
-        path,
+        record,
         before.as_bytes(),
         &mut Used::default(),
         Some(&set),
@@ -1503,11 +1503,11 @@ fn a_dated_record_keeps_its_listed_lines_and_checks_the_rest() {
     let once = String::from_utf8(once).unwrap();
     assert_eq!(
         once,
-        before.replacen("\n\n", &format!("\n\n{}\n\n", head_line(path)), 1)
+        before.replacen("\n\n", &format!("\n\n{}\n\n", head_line(record)), 1)
     );
     assert!(
         change_text(
-            path,
+            record,
             once.as_bytes(),
             &mut Used::default(),
             Some(&set),
@@ -1524,7 +1524,7 @@ fn a_dated_record_keeps_its_listed_lines_and_checks_the_rest() {
         1,
     );
     let change = change_text(
-        path,
+        record,
         later.as_bytes(),
         &mut Used::default(),
         Some(&set),
@@ -1548,7 +1548,7 @@ fn a_dated_record_keeps_its_listed_lines_and_checks_the_rest() {
     assert_eq!(change.kept[table::DATED_LINES], 2, "{:?}", change.kept);
     // Without the list, nothing of the record is kept.
     let bare = change_text(
-        path,
+        record,
         once.as_bytes(),
         &mut Used::default(),
         Some(&set),
