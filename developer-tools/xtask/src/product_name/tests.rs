@@ -1179,7 +1179,17 @@ fn a_possessive_becomes_the_systems_or_the_projects() {
 #[test]
 fn the_formats_other_names_follow_the_set() {
     for (old, new) in [
-        ("an OCBOR-1 map", "an QCBOR-1 map"),
+        // The article follows a word that no longer starts with a vowel.
+        ("an OCBOR-1 map", "a QCBOR-1 map"),
+        (
+            "An ONBF image, an `.ose` file",
+            "A QNBF image, a `.qexe` file",
+        ),
+        (
+            "an `onbf-pack` run; Han ONBF",
+            "a `qnbf-pack` run; Han QNBF",
+        ),
+        ("an Origin OS kernel", "an Intuence Operating System kernel"),
         (
             "OcborError::Kind and ocbor_built",
             "QcborError::Kind and qcbor_built",

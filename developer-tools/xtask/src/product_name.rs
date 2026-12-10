@@ -106,6 +106,7 @@ pub(crate) enum Kind {
     Variable,
     Interface,
     SystemInterface,
+    Article,
     Identifier,
     Mangled,
     FormatAcronym,
@@ -137,6 +138,9 @@ impl Kind {
             Self::Interface => "interface names and SDK modules (ruling 3)",
             Self::SystemInterface => {
                 "the system's own interfaces, the core library and the generator's names from them, now system (item 528 (10))"
+            }
+            Self::Article => {
+                "\"an\" before a renamed word that now starts with a consonant, now \"a\" (\"an ONBF\" becomes \"a VNBF\")"
             }
             Self::Identifier => "crates, paths, generated and C names, flags, tools (ruling 3)",
             Self::Mangled => "mangled names, their lengths with them (ruling 3)",
@@ -559,6 +563,29 @@ fn lower(bytes: &[u8], i: usize, end: usize) -> Verdict {
         i..without_os(bytes, end),
         table::NEW_LOWER,
     )
+}
+
+/// Where `before`, the text written so far, ends in the article "an" (or "An") for a word whose
+/// old form starts with a vowel and whose new form does not: the index of its "n", which goes.
+/// "an ONBF image" becomes "a VNBF image", and "an `.ose`" becomes "a `.program`". A backtick,
+/// quote, asterisk, bracket or dot may stand between the article and the word.
+fn article_n(before: &[u8], old: &[u8], new: &str) -> Option<usize> {
+    let first = |word: &[u8]| word.iter().copied().find(|b| *b != b'.');
+    let vowel = |b: u8| b"aeiouAEIOU".contains(&b);
+    let (was, now) = (first(old)?, first(new.as_bytes())?);
+    if !vowel(was) || vowel(now) || !now.is_ascii_alphabetic() {
+        return None;
+    }
+    let mut end = before.len();
+    for marks in [&b"`\"*("[..], &b"."[..]] {
+        if end > 0 && marks.contains(&before[end - 1]) {
+            end -= 1;
+        }
+    }
+    let at = end.checked_sub(3)?;
+    let article = &before[at..end];
+    let alone = at == 0 || !before[at - 1].is_ascii_alphanumeric();
+    ((article == b"an " || article == b"An ") && alone).then_some(at + 1)
 }
 
 /// Where the rename of a name ending at `end` stops: past an "-os" or "_os" (or "_OS") that ends
@@ -1223,8 +1250,13 @@ fn change_text(
         }
         *change.renamed.entry(kind).or_default() += 1;
         let (line, text) = line_of(bytes, &starts, range.start);
-        change.lines.push((line, kind, text));
         out.extend_from_slice(&bytes[copied..range.start]);
+        if let Some(n) = article_n(&out, &bytes[range.clone()], &new) {
+            out.remove(n);
+            *change.renamed.entry(Kind::Article).or_default() += 1;
+            change.lines.push((line, Kind::Article, text.clone()));
+        }
+        change.lines.push((line, kind, text));
         out.extend_from_slice(new.as_bytes());
         copied = range.end;
     }
