@@ -1004,7 +1004,7 @@ fn interpret<H: Host>(
         found.fail(TOLERATED);
     }
     // Nor do QEMU's tables store data longer than a field: one that did would be a place where
-    // Intuence Operating System and ACPICA leave the hardware different, to learn of (step B5's point 1).
+    // our interpreter and ACPICA leave the hardware different, to learn of (step B5's point 1).
     if seen.pieces != 0 {
         let _ = writeln!(out, "{LINE}stored in pieces {} time(s)", seen.pieces);
         found.fail(IN_PIECES);

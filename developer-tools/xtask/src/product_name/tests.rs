@@ -1826,6 +1826,76 @@ fn byte_hits(path: &str, s: &str) -> Vec<(bytes::View, &'static str)> {
         .collect()
 }
 
+/// Standard Base64 with padding, written here so that the view is checked against an encoder of
+/// the test's own (the delta review's N2).
+fn base64_of(data: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::new();
+    for chunk in data.chunks(3) {
+        let n = chunk
+            .iter()
+            .enumerate()
+            .fold(0u32, |v, (i, &b)| v | (u32::from(b) << (16 - 8 * i)));
+        for k in 0..4 {
+            out.push(if k <= chunk.len() {
+                char::from(ALPHABET[((n >> (18 - 6 * k)) & 63) as usize])
+            } else {
+                '='
+            });
+        }
+    }
+    out
+}
+
+#[test]
+fn every_form_is_found_in_base64_at_each_alignment() {
+    // The delta review's N2 (2026-12-10): every form, in each spelling the view reads (small
+    // letters, a capital first and capitals for a form read in any case), at each of the three
+    // alignments, after zero bytes and after 0xFF bytes and before bytes that spell nothing. Its
+    // control, the same bytes with the form's first byte changed, gives no Base64 hit.
+    assert_eq!(base64_of(b"\0\0ONBF\x01"), "AABPTkJGAQ==");
+    let mut planted = 0;
+    for form in table::BYTE_FORMS {
+        let spellings = if form.any_case {
+            let lower = form.form.to_ascii_lowercase();
+            let title = format!("{}{}", lower[..1].to_ascii_uppercase(), &lower[1..]);
+            vec![lower, title, form.form.to_ascii_uppercase()]
+        } else {
+            vec![form.form.to_string()]
+        };
+        for spelling in &spellings {
+            for align in 0..3 {
+                for fill in [0x00u8, 0xff] {
+                    let mut data = vec![fill; align];
+                    data.extend_from_slice(spelling.as_bytes());
+                    data.extend_from_slice(&[1, 2, 3]);
+                    let plant = format!("Base64: {}", base64_of(&data));
+                    let base64: Vec<_> = byte_hits("x/b.txt", &plant)
+                        .into_iter()
+                        .filter(|(view, _)| *view == bytes::View::Base64)
+                        .collect();
+                    assert_eq!(
+                        base64,
+                        [(bytes::View::Base64, form.form)],
+                        "{spelling} at {align}: {plant}"
+                    );
+                    data[align] = b'#';
+                    let control = format!("Base64: {}", base64_of(&data));
+                    assert!(
+                        byte_hits("x/b.txt", &control)
+                            .iter()
+                            .all(|(view, _)| *view != bytes::View::Base64),
+                        "{control}"
+                    );
+                    planted += 1;
+                }
+            }
+        }
+    }
+    // Nine forms, two of them read in any case: 13 spellings, 3 alignments, 2 fills.
+    assert_eq!(planted, 78);
+}
+
 #[test]
 fn names_spelled_as_bytes_are_found_in_each_view() {
     use bytes::View::{Base64, Constant, Decimal, Escapes, HexText, Items, Prose, Tag};
@@ -1918,6 +1988,11 @@ fn names_spelled_as_bytes_are_found_in_each_view() {
         ),
         // ORIG is not read where the Base64 of ORIGIN stands (its `not_before`).
         ("x/b.txt", "Base64: T1JJR0lO", &[(Base64, "origin")]),
+        // The name with its first letter a capital, at each alignment (the delta review's N2):
+        // "Origin\1\2", "\0Origin\1\2" and "\0\0Origin\1\2".
+        ("x/b.txt", "Base64: T3JpZ2luAQI=", &[(Base64, "origin")]),
+        ("x/b.txt", "Base64: AE9yaWdpbgEC", &[(Base64, "origin")]),
+        ("x/b.txt", "Base64: AABPcmlnaW4BAg==", &[(Base64, "origin")]),
     ];
     for (path, plant, want) in found {
         assert_eq!(byte_hits(path, plant), *want, "{plant}");

@@ -22,7 +22,8 @@
 //!
 //! Known limits, which no file in the tree holds: C character lists (`{'O', 'N', …}`); xxd's
 //! groups of four digits; a literal or a Base64 run broken across lines; odd digit counts;
-//! constants over 16 digits. `ORIG_` (as in `ORIG_HEAD`) would be a false match, which fails the
+//! constants over 16 digits; a single decimal integer spelling a form, as a magic written as one
+//! `u32` in decimal (its hex spelling is read, as a constant). `ORIG_` (as in `ORIG_HEAD`) would be a false match, which fails the
 //! gate visibly rather than passing unseen.
 
 use super::formats::FormatSet;

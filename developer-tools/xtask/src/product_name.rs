@@ -2945,17 +2945,6 @@ fn refuse_old_names(
 /// [`gate`] by name.
 pub(crate) const SET_FILE: &str = "developer-tools/xtask/src/product_name/formats.toml";
 
-/// `cargo xtask product-name-gate`: every occurrence of either name's six letters in every
-/// tracked file (text and binary) and path is English or kept by the table, "Intuence OS" is
-/// written nowhere but item 522's quote and rule, and every keep entry and hand fix in the table
-/// still applies to something.
-///
-/// The gate reads with the format set as well: a tree the rename has already run on then shows
-/// any old format name left in it, and a hand fix whose file moved with the set (`oidl/`, the
-/// container's tools) is found at its new path. The set is `--formats FILE`, or else the one
-/// committed at [`SET_FILE`] under the root, which check names (the run's own set, so that the
-/// verdict does not depend on how the gate is called). A root without that file, such as a test's
-/// scratch folder, is read with no set.
 /// The gate's findings of an article right before the full name in the file at `path` (the
 /// Founder session's ruling under item 527 (6)), outside what the gate keeps as history: a file
 /// the table keeps whole (but the tool's own), a marked region, a dated record's kept line.
@@ -2990,6 +2979,17 @@ fn articles(
         .collect())
 }
 
+/// `cargo xtask product-name-gate`: every occurrence of either name's six letters in every
+/// tracked file (text and binary) and path is English or kept by the table, "Intuence OS" is
+/// written nowhere but item 522's quote and rule, and every keep entry and hand fix in the table
+/// still applies to something.
+///
+/// The gate reads with the format set as well: a tree the rename has already run on then shows
+/// any old format name left in it, and a hand fix whose file moved with the set (`oidl/`, the
+/// container's tools) is found at its new path. The set is `--formats FILE`, or else the one
+/// committed at [`SET_FILE`] under the root, which check names (the run's own set, so that the
+/// verdict does not depend on how the gate is called). A root without that file, such as a test's
+/// scratch folder, is read with no set.
 pub(crate) fn gate(args: &[&str]) -> Result {
     const USAGE: &str = "product-name-gate [--root DIR] [--formats FILE]";
     let (mut root, mut set_file) = (None, None);
