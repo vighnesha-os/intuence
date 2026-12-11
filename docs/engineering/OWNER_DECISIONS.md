@@ -3728,3 +3728,24 @@ Earlier on 2026-12-11, in the Founder session's chat, you typed:
 - **Performance cost** (ADR-0018 V3): none, by construction.
 - **Checked against:** `CLAUDE.md` 7.11 §1; items 440 and 487 (the one ultrareview run, and the rest of the repository to the project's own sessions). Given in the Founder session's chat and relayed by it to the coordinating session, which did not see it typed. The words are yours, quoted word for word as relayed; no person has reviewed this entry.
 - **Where it is written:** this sheet; the "Who read A, E and C" paragraph of `docs/engineering/REVIEW_2026-12-09_README.md`; the list of items without rows in `docs/requirements/README.md`.
+
+### QEMU's download site in your Claude Project (item 541): your words, 2026-12-11
+
+The Project's build-check thread reported that the Project's network settings deny `download.qemu.org`, so its threads could not boot QEMU. Asked "Allow download.qemu.org in the cloud Project, so its QEMU boots can run?", you typed, on 2026-12-11 in the Founder session's chat:
+
+> "I'll allow it"
+
+and then, in the same chat:
+
+> "check cloud task status and add download.qemu.org to allow list, if it is not"
+
+| # | Question | Answer |
+|---|---|---|
+| 541, answered | Allow `download.qemu.org` in the cloud Project, so its QEMU boots can run? | **"I'll allow it"** |
+
+- **What it records:** you asked for the setting in the Founder session's chat, and the Founder session carried it out at your request on 2026-12-11. The cloud environment the Project uses keeps its network access limited. `download.qemu.org` is its one allowed domain, and package managers stay allowed. Nothing else was changed. Any other cloud session on that environment gets the same allowance.
+- **What it changes:** once the host is allowed, the Project's threads may run QEMU boots. Their results are evidence under emulation, like CI's, and never evidence of hardware (CLAUDE.md §74).
+- **What it does not change:** TASKS item 287's contract and exclusions, area B's, and the clean room's apply to the Project's threads as to every session.
+- **Performance cost** (ADR-0018 V3): none, by construction. It changes no code.
+- **Checked against:** `CLAUDE.md` 7.11 §1 ("Reserve the owner's decisions") and §74; items 440 and 540. An account's setting is yours (item 440); this one was changed at your own request. Given in the Founder session's chat and relayed by it to the coordinating session, which did not see it typed. The words are yours, quoted word for word as relayed; no person has reviewed this entry.
+- **Where it is written:** this sheet; the list of items without rows in `docs/requirements/README.md`.
