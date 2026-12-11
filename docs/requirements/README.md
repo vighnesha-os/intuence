@@ -224,6 +224,7 @@ Every answered item of `docs/engineering/OWNER_DECISIONS.md` is named in the "De
 | 538 | none | The coordinating session renames the repository's description, its topic and the project board to Intuence Operating System: the owner's words. Carried out on 2026-12-11. Settings of names, which no row carries. |
 | 539 | none | The cloud threads read the units their first passes of TASKS item 287 left unread in areas A, C and E: the owner's words, given in the Founder session. Done the same day. A review's reading, which no row carries. |
 | 540 | none | TASKS item 287's review goes to threads in the owner's Claude Project: the owner's words, given in the Founder session. Done on 2026-12-11. How a review is staffed, which no row carries. |
+| 541 | none | The owner allows `download.qemu.org` in the cloud Project, so its threads may boot QEMU: the owner's words, given in the Founder session, which set it at the owner's request on 2026-12-11. An account's setting, which no row carries; the boots are evidence under emulation only. |
 
 ## Scope changes
 
