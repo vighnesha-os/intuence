@@ -37,10 +37,7 @@
 //!   [`gate`] therefore holds the file on `main` to its triggers, permissions and conditions
 //!   ([`workflow_problems`]), and who may push and dispatch stays the owner's.
 //! - **What it touches.** An issue is this tool's own when its body starts with [`MARKER`] and
-//!   its author is the workflow's bot ([`BOT`]). A body of the bot's that starts with
-//!   [`EARLIER_MARKER`], the marker from before the product's rename, is its own too; the plan
-//!   edits that body to start with [`MARKER`], and nothing writes the earlier marker (TASKS item
-//!   300). It creates, edits, closes and reopens only those:
+//!   its author is the workflow's bot ([`BOT`]). It creates, edits, closes and reopens only those:
 //!   - an issue a person opened is never edited or closed, even one that carries the marker;
 //!   - it only ever adds its label, through the endpoint that adds, keeping any a person set;
 //!   - one of its issues closed as a duplicate is left alone;
@@ -86,16 +83,10 @@ use super::process_tree::Running;
 use super::{Result, repo_root};
 
 /// The first bytes of every generated issue's body, then the item's number and [`MARKER_END`].
-/// It names no product (owner item 528 (5); TASKS item 300).
+/// It names no product (owner item 528 (5); TASKS item 300). A body that begins with any other
+/// marker, the one from before the product's rename among them, has no marker (TASKS item 303).
 pub(crate) const MARKER: &str = "<!-- tasks-issue v1 item=";
 const MARKER_END: &str = " -->";
-
-/// The marker the generated issues carried before the product's rename (TASKS items 263 and
-/// 300), read and never written. A bot's issue whose body starts with it is this tool's own, as
-/// with [`MARKER`], and the plan edits its body to start with [`MARKER`]: after the first
-/// `--apply` that reaches them all, it is left only on issues the plan does not edit, such as
-/// one closed as a duplicate. A person's issue that carries it is left alone, as with [`MARKER`].
-pub(crate) const EARLIER_MARKER: &str = "<!-- origin-tasks-issue v1 item=";
 
 /// The author of every issue the CI job writes with the workflow's own token.
 pub(crate) const BOT: &str = "github-actions[bot]";
@@ -989,8 +980,8 @@ fn entity(lower: &str) -> bool {
 
 // ------------------------------------------------------------------ GitHub's issues
 
-/// An issue on GitHub that this tool made: a body that starts with [`MARKER`] or
-/// [`EARLIER_MARKER`], and [`BOT`] its author.
+/// An issue on GitHub that this tool made: a body that starts with [`MARKER`], and [`BOT`] its
+/// author.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Existing {
     pub(crate) number: u64,
@@ -999,15 +990,13 @@ pub(crate) struct Existing {
     pub(crate) body: String,
     pub(crate) open: bool,
     pub(crate) labels: Vec<String>,
-    /// Its body starts with [`EARLIER_MARKER`].
-    pub(crate) earlier: bool,
 }
 
 /// What a listing of a repository's issues holds: this tool's issues, and what it left alone.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Listing {
     pub(crate) ours: Vec<Existing>,
-    /// Issues a person opened that carry the marker, or the earlier one.
+    /// Issues a person opened that carry the marker.
     pub(crate) people_with_marker: usize,
     /// Pull requests, which the issues endpoint also returns.
     pub(crate) pull_requests: usize,
@@ -1021,17 +1010,7 @@ pub(crate) struct Listing {
 
 /// The item a body's marker names.
 fn marker_item(body: &str) -> Option<u32> {
-    item_after(body, MARKER)
-}
-
-/// The item the marker from before the rename names, in a body that starts with it.
-fn earlier_marker_item(body: &str) -> Option<u32> {
-    item_after(body, EARLIER_MARKER)
-}
-
-/// The item that `marker`, at the start of `body`, names.
-fn item_after(body: &str, marker: &str) -> Option<u32> {
-    let rest = body.strip_prefix(marker)?;
+    let rest = body.strip_prefix(MARKER)?;
     let (number, _) = rest.split_once(MARKER_END)?;
     strict_number(number)
 }
@@ -1076,15 +1055,11 @@ fn read_entry(entry: &Json, listing: &mut Listing) -> Result {
         .get("title")
         .and_then(Json::as_str)
         .ok_or_else(|| format!("issue {number} from GitHub without a title"))?;
-    let (item, earlier) = match (marker_item(body), earlier_marker_item(body)) {
-        (Some(item), _) => (item, false),
-        (None, Some(item)) => (item, true),
-        (None, None) => {
-            if author == BOT && title.starts_with("TASKS ") {
-                listing.unmarked.push(number);
-            }
-            return Ok(());
+    let Some(item) = marker_item(body) else {
+        if author == BOT && title.starts_with("TASKS ") {
+            listing.unmarked.push(number);
         }
+        return Ok(());
     };
     if author != BOT {
         listing.people_with_marker += 1;
@@ -1116,7 +1091,6 @@ fn read_entry(entry: &Json, listing: &mut Listing) -> Result {
         body: body.to_string(),
         open,
         labels,
-        earlier,
     });
     Ok(())
 }
@@ -1224,17 +1198,7 @@ pub(crate) fn plan(
         }
         if normal(&issue.body) != normal(&want.body) {
             edit.body = Some(want.body.clone());
-            let marked = match issue.body.strip_prefix(EARLIER_MARKER) {
-                Some(rest) => {
-                    edit.why
-                        .push("its marker is the one from before the rename (TASKS item 300)");
-                    format!("{MARKER}{rest}")
-                }
-                None => issue.body.clone(),
-            };
-            if normal(&marked) != normal(&want.body) {
-                edit.why.push("its text changed in TASKS.md");
-            }
+            edit.why.push("its text changed in TASKS.md");
         }
         match (want.state, issue.open) {
             (State::Open, false) => {
@@ -1744,9 +1708,8 @@ pub(crate) fn live_with(
         ));
     }
     let line = format!(
-        "{} generated issues on GitHub ({} with the marker from before the rename); left alone: {} pull requests, {} issues a person opened with the marker, {} closed as duplicates; the plan: {}",
+        "{} generated issues on GitHub; left alone: {} pull requests, {} issues a person opened with the marker, {} closed as duplicates; the plan: {}",
         listing.ours.len(),
-        listing.ours.iter().filter(|i| i.earlier).count(),
         listing.pull_requests,
         listing.people_with_marker,
         listing.duplicates,

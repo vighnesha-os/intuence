@@ -1611,6 +1611,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **What.** The earlier marker's constant in `issues.rs` goes, with its one entry in the product-name table. A bot's issue with a TASKS title and no marker still refuses the plan, as it did before item 300.
     - **First, a check that writes nothing:** no issue on GitHub, open or closed, a person's included, still begins with the earlier marker. If one does, lane C stops and tells the coordinating session.
     - **Tests.** Item 300's host tests that read the earlier marker go, or are turned round: a body that begins with it is now a body with no marker.
+    - **2026-12-11: built** by lane C on `claude/lane-c-t303`, from `main` at `4f1fe3c3`. The entry under "Task contracts" holds it. Not on `main`. **No person has reviewed it.**
 304. **What a call that writes, waits and reads in one kernel entry saves on one processor, and whether naming the peer changes what runs (ADR-0011 L4 and L11; ADR-0005 P8; ADR-0020 S12 and S14; cost rows B3, B12 and CL18; CLAUDE.md §53). Numbered by the coordinating session on 2026-12-11 for the R&D Lead's item 5, after the Founder session had accepted it; the R&D Lead, at the Founder session's start.**
     - **What.** A round trip between two processes pinned to one processor, timed in ring 3: today's composed call, six system calls, against a prototype that writes, waits and reads in one kernel entry a side, two system calls. The prototype's two private numbers were open only to two kernel proof processes. The run queue's own pick still decided what ran (S12), and S14's accounting was unchanged. QEMU's software processor's figures do not count.
     - **How.** On the R&D Lead's own branch, `rnd/direct-handoff` at `c426616e`, through draft PR 343, never merged: the hypothesis written before any figure was read, then 132 runs of 10,000 round trips for each call on each processor, three in each of the boot matrix's 44 boots, with a negative control in each boot. Runs 48734316656 and 48734316615 passed every job.
@@ -16998,3 +16999,40 @@ Numbered by the coordinating session on 2026-12-11; lane C. No person has review
 - **Issue and pull request text:** the mirror's bodies are written again from `TASKS.md`. Older text is history, and nothing reads it back.
 - **Repository addresses in dated records:** GitHub forwards a renamed repository's address.
 - **The CI scripts that read GitHub:** they read the runs of `ci.yml` and the jobs named for real-CPU boots, and neither name changed.
+
+### 303. The issue mirror forgets its marker from before the rename (the Founder session's word of 2026-12-11; TASKS items 150, 263 and 300)
+
+Numbered by the coordinating session on 2026-12-11; lane C. No person has reviewed this entry.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 303 |
+| Objective | `cargo xtask issues` no longer reads the marker from before the rename: a body that begins with it is a body with no marker, as one that begins with any other text is |
+| Source ownership | `developer-tools/xtask/src/issues.rs` and its tests; one entry fewer in `developer-tools/xtask/src/product_name/table.rs` |
+| Architecture contract | TASKS item 150's mirror with item 300's marker: only the bot's issues are touched, and a bot's issue with a TASKS title and no marker refuses the plan before anything is sent |
+| Relevant specifications | None beyond item 300's |
+| Required dependencies | TASKS item 300, on `main` since `89dd6fe2`; every one of the bot's issues moved to the new marker by `046ee9d6`'s run |
+| Security invariants | An issue a person opened is never edited, whatever its body begins with. A bot's issue with a TASKS title and no marker still refuses the plan. Nothing writes a marker but the new one |
+| Performance constraints | None: the pace and the cap are unchanged |
+| Required tests | Item 300's six tests of the earlier marker go. Two take their place, with a stand-in marker of the same shape under another name: a body that begins with it has no marker, so the bot's issue with a TASKS title is taken for one whose marker is gone and a person's is not counted; and a run with such an issue of the bot's refuses its plan and writes nothing, while a person's is left alone |
+| Actual deliverables | The mirror's code as it stood before item 300, with item 300's marker; the two tests; one product-name entry fewer; and this record |
+| Acceptance | The issues tests and xtask's, xtask's Clippy, the issues gate and its dry run, the product-name gate at 0 findings over the whole tree, the 31 quick gates on a clean tree, a read of every issue on GitHub that writes nothing and finds none that begins with or contains the earlier marker, and CI on the pull request |
+
+**What changes.**
+- **`issues.rs`:** the earlier marker's constant goes, with everything that read it:
+  - the field that marked an issue as carrying it, and the function that read its item;
+  - the plan's reason "its marker is the one from before the rename";
+  - its count in brackets in the live modes' summary line, which reads again "N generated issues on GitHub; left alone: …";
+  - its mentions in the module's documentation and in the documentation of an existing issue and of a listing.
+
+  The code reads as it did at `dc90a72e`, before item 300, apart from the marker itself. The marker's documentation now says that a body that begins with any other marker, the earlier one among them, has none.
+- **`product_name/table.rs`:** the entry that kept the earlier marker in `issues.rs` goes. The tree's code no longer spells it. Older records that quote it are kept as they were, by the table's other entries and regions.
+- **Tests:** the stand-in marker is not the earlier one, so the tree's code does not spell an earlier name again.
+
+**The check that writes nothing.** Every issue on GitHub was read with `gh issue list --state all --json`, which writes nothing:
+- by the coordinating session on 2026-12-11: 162 issues, numbered 140 to 346, all of them beginning with the new marker, and none beginning with or containing the earlier one;
+- by lane C again before its hand-over, on 2026-12-11 at about 09:07Z: the same 162 issues, 147 open and 15 closed, all by the workflow's bot, all beginning with the new marker, and none beginning with or containing the earlier one, with or without its brackets.
+
+No session ran `--plan-live` or `--apply`.
+
+**After it lands.** The next run on `main` plans the bodies `TASKS.md` gives, as any run does. A body of the bot's that began with the earlier marker would now refuse the plan, as one with no marker always has; none does.
