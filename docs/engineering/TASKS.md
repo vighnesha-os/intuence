@@ -1653,6 +1653,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **What.** A lost `E0` leaves Delete marked down, so the next Control, Alt and Delete is no chord, and its Delete may go to the program as a repeat. After a resynchronisation the loan keeps Control and Alt, so a program can be sent a Delete with them and imitate the secure prompt. The fix, and any change to ADR-0022's text it needs, come with host tests and a control each.
 314. **The merge rule's judge does not hold its own job list (TASKS item 287, finding C287-C3, low; TASKS item 229). Numbered by the coordinating session on 2026-12-11 from TASKS item 287's review (`docs/engineering/REVIEW_2026-12-09_*.md`), under the Founder session's rulings of that day (owner item 440); lane C, after item 317.**
     - **What.** `refusals` in `developer-tools/xtask/src/merge_rule.rs` requires a result for every job in its own `JOBS`. Item 229's limit stands: a pull request's own workflow can replace the judge.
+    - **2026-12-11: built** by lane C on `claude/lane-c-t314`, from `main` at `cf1f2d60`, under the coordinating session's ruling of that day on decision 1 and the Founder session's on decision 2. The entry under "Task contracts" holds them. Not on `main`. **No person has reviewed it.**
 315. **`cargo-fuzz` is pinned by version alone (TASKS item 287, finding C287-C4, info to low; CLAUDE.md §60). Numbered by the coordinating session on 2026-12-11 from TASKS item 287's review (`docs/engineering/REVIEW_2026-12-09_*.md`), under the Founder session's rulings of that day (owner item 440); lane C, after item 314.**
     - **What.** Install it the way `cargo-deny` is installed, by the `.crate` file's SHA-256, or record a ruling like R143-13.
     - **Ruled 2026-12-11** by the Founder session under owner item 440 (security register SF-30): the `.crate` file's SHA-256 pin, as role 16 preferred, since `cargo-fuzz` runs before the seal and sees a finding's input in the clear (SF-18). No ruling like R143-13 is recorded. The test: a planted wrong hash fails the install, as for `cargo-deny`.
@@ -17041,3 +17042,40 @@ Numbered by the coordinating session on 2026-12-11; lane C. No person has review
 No session ran `--plan-live` or `--apply`.
 
 **After it lands.** The next run on `main` plans the bodies `TASKS.md` gives, as any run does. A body of the bot's that began with the earlier marker would now refuse the plan, as one with no marker always has; none does.
+
+### 314. The merge rule's judge does not hold its own job list (TASKS item 287, finding C287-C3, low; TASKS item 229)
+
+Numbered by the coordinating session on 2026-12-11; lane C, under the rulings of the same day. No person has reviewed this entry.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 314 |
+| Objective | The merge rule's judge, built from the tip of the branch merged into, requires a result from every job its own list holds. A pull request can then no longer drop a job by deleting it from `ci.yml` and from its own list |
+| Source ownership | `refusals` and the module's doc in `developer-tools/xtask/src/merge_rule.rs`; its tests in `merge_rule/tests.rs` |
+| Architecture contract | TASKS item 229: the one required check judges every job's result, and on a pull request its judge is built from the tip of the branch merged into |
+| Relevant specifications | GitHub's `needs` context, which holds every job a job needs, with its `result`, skipped ones included |
+| Required dependencies | Item 229's `JOBS`, and `merge-rule-gate`, which holds `ci.yml` and the last job's `needs` to it |
+| Security invariants | A pull request cannot pass the merge rule with fewer jobs than the tip's list holds. Item 229's Limit stands: one that rewrites the job `merge-rule` judges itself |
+| Performance constraints | None: the judge reads one list more |
+| Required tests | Each job the list holds, dropped in turn, is refused for code and for documents, with the full results as the control. A job the list does not hold is judged by its result, and a renamed job is refused by one line naming its old name. Results that name nothing are refused for every listed job |
+| Actual deliverables | The rule, the module's doc, one test changed and two new, and this record |
+| Acceptance | xtask's tests and Clippy, `merge-rule-gate`, the product-name gate both ways, the 31 quick gates on a clean tree, and CI on the pull request |
+
+**The finding.** `refusals` required results only from the jobs that run on every change, `changes` and `check`. A pull request that deleted `fuzz` from `ci.yml`, from the last job's `needs` and from its own `JOBS` passed its own `merge-rule-gate`, which runs from its own tree inside `check`. It then passed the merge rule too: the tip's judge listed `fuzz` but never asked for its result.
+
+**The rulings** (2026-12-11):
+1. **Decision 1, the coordinating session's: (a).** A job the tip's list does not hold, as a pull request that adds one has, is judged by its result, as before: `success` passes, anything else is refused, and `skipped` passes for documents only. Refusing it would turn every pull request that adds a job red, and two have: `supply-chain` (PR 126) and `audits` (PR 309).
+2. **Decision 2, the Founder session's: (a), on 2026-12-11, under owner item 440.** A pull request that removes or renames a job on purpose is refused on its own run, because the tip's list still holds the job. Any escape a pull request could open would also let it drop `fuzz`. The push to `main` that follows is judged by its own list. It has happened once: the product rename changed the N-version job's name (commit `cee2ee59`, PR 335). (b), a stub kept in `ci.yml` until the list on `main` no longer holds the job, is refused: a stub that passes without testing is worse than a red line someone has named. Such a pull request merges under five conditions:
+   1. **Named in advance.** Its description and its TASKS entry name each job it removes or renames, with the reason, before CI runs. A red merge-rule line that names any other job, or has any other cause, blocks as it always has.
+   2. **A rename shows its new job working.** The new name ran and passed in the same run, judged by its result, as decision 1 says. An outright removal says what now covers the removed job's checks, or that nothing does and why. The second needs the Founder session's word in so many words, not the merge word alone.
+   3. **The merge word names the red line.** The word under owner item 441 or 430 for such a pull request quotes the red line it accepts. Without that, the red line blocks.
+   4. **The push run on `main` afterwards** is green, the merge rule included, under the new list. If it is not, it goes to the Founder session before anything else lands.
+   5. **The limit is recorded:** the judge cannot see a change to the list of jobs until it lands, and these conditions cover that one case. The module's doc holds the first four next to item 229's limit.
+
+**What `main` holds** (`cf1f2d60`). The job `merge-rule`'s `needs` names the 15 jobs of `JOBS` but itself, each once, with none missing and none extra. So the next ordinary pull request gives every result. `merge-rule-gate` already holds that:
+- every job of `ci.yml` is in `JOBS`, and every entry of `JOBS` is a job;
+- the last job needs every other job, once each.
+
+**Limits.**
+- Item 229's Limits stand.
+- The judge cannot see a change to the list of jobs until it lands, so it cannot tell a job removed on purpose from one dropped. Decision 2's conditions cover that one case.

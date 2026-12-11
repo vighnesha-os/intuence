@@ -10,9 +10,27 @@
 //! - **On a pull request the judge is built from the tip of the branch merged into**
 //!   (`.github/ci/merge-rule.sh`), so a change to this file judges the next pull request, not its
 //!   own.
+//! - **The judge asks for a result from every job it lists** ([`JOBS`]; TASKS item 314). So a pull
+//!   request that drops a job, from `ci.yml` or from the last job's `needs`, is refused by the
+//!   tip's list, whatever its own list says. One that removes or renames a job on purpose is
+//!   refused the same way, by one line naming the job removed or the name given up, and merges
+//!   only as the last item below says. A job the tip's list does not hold, as a pull request that
+//!   adds one has, is judged by its result alone.
 //! - **What no mechanism here stops:** GitHub runs a pull request's own workflow file, so one that
 //!   rewrites the job `merge-rule` in `ci.yml` judges itself. The session that asks for a merge
 //!   reads every change under `.github/` and says so.
+//! - **A job removed or renamed on purpose** (TASKS item 314; the Founder session's ruling of
+//!   2026-12-11, under owner item 440). The judge cannot see a change to the list of jobs until it
+//!   lands, so such a pull request's merge rule is red. These conditions cover that case alone:
+//!   1. Its description and its TASKS entry name each job it removes or renames, with the reason,
+//!      before CI runs. A red line that names any other job, or has any other cause, blocks as it
+//!      always has.
+//!   2. A renamed job ran under its new name in the same run and passed, judged by its result. A
+//!      removal says what now covers the removed job's checks, or that nothing does and why; the
+//!      second needs the Founder session's word for it in so many words, beyond the merge word.
+//!   3. The merge word for it quotes the red line it accepts. Without that, the red line blocks.
+//!   4. The run of the push to `main` that follows is green, the merge rule included, under the
+//!      new list. If it is not, it goes to the Founder session before anything else lands.
 //!
 //! [`gate`], part of `check`, holds `ci.yml` to [`JOBS`], so a job added under a new name fails
 //! until it is listed here. It reads the workflow's lines and not its YAML, and refuses a line
@@ -243,10 +261,12 @@ fn results(needs: &str) -> Result<Vec<(String, String)>> {
         .collect()
 }
 
-/// Why a change of this kind does not pass with these results: nothing, if it does.
+/// Why a change of this kind does not pass with these results: nothing, if it does. Every job of
+/// [`JOBS`] but the last must have a result (TASKS item 314); a job the list does not hold is
+/// judged by its result alone.
 fn refusals(kind: &Kind, results: &[(String, String)]) -> Vec<String> {
     let mut refused = Vec::new();
-    for job in always() {
+    for (job, _) in JOBS.iter().filter(|(_, runs)| *runs != Runs::Last) {
         if !results.iter().any(|(name, _)| name == job) {
             refused.push(format!("job `{job}` has no result"));
         }
