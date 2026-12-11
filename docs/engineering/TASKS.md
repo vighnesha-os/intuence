@@ -1728,6 +1728,11 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **What.** A plan first, before any code. It weighs the tool setting the public files' mode explicitly, whatever the umask, against the test accepting the mode the umask leaves, and says which the key files' security wants. The private key files must never become wider than they are today, under any umask.
     - **Tests.** The chosen behaviour under umasks 022, 027 and 077, run as the developer, never as root, with the private files' modes checked in each.
     - **Never lane D**, which never sees `vnbf-pack`.
+333. **The coverage step stops at its 50-minute limit and writes no report (low; CLAUDE.md §72; TASKS item 161). Numbered by the coordinating session on 2026-12-12 at the Founder session's request (owner item 440); lane C, plan first.**
+    - **What was seen.** In the job "coverage of the host tests", the coverage step reached its 50-minute limit and wrote no report: first on `main`'s push run at `8804a3ec` and on batch 29's pull request at `f1bee7d7`, which the Founder session read from the jobs' annotations and timings alone. Lane C then read the timings of the 31 most recent coverage runs and found 16 that reached the limit, so the report is lost about half the time. The job fails nothing, so no run was blocked.
+    - **What.** Set the job's time budget against its real duration, measured across recent runs from the jobs' and steps' start and end times as GitHub records them, with a margin. If the time itself must come down, say how. The change is made in `ci.yml`, or on the xtask side.
+    - **Within item 164's clean room.** No session opens the coverage step's log, artifact or lcov files, `developer-tools/xtask/src/coverage.rs` or `coverage/` to diagnose it. Only a coverage step's table of packages and counts may be read. An edit to `coverage.rs`, if one is needed, is given to the keeper in words and made by the keeper alone.
+    - **The API.** Reading the runs' timings uses GitHub's API sparingly: one read per run, never a fast poll (the Founder session's rule of 2026-12-12, after four waiters polling every 3 seconds spent the whole hour's allowance).
 
 ## Waiting on the owner
 
