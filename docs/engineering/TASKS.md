@@ -1368,6 +1368,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **What to do:** expect the card's two entries when its driver programmed them, and none when there is no such card. A card that is there and whose entries are missing must still fail. The line says which of the two it was.
     - **Tests:** a boot without a network card and one with a card of another kind, both with a whole verdict for this check; and a control that takes one of the card's entries away, which must fail.
     - **Why now:** the first real machine will have no virtio card. The alpha's virtual machine always has one, so no tester meets this.
+    - **2026-12-11: built** by lane A on `claude/lane-a-t261`, from `main` at `2d89ec5a`: the code at `061cc671`, its controls, QA's E2 and the gates. The entry under "Task contracts" holds them. Not on `main`. **No person has reviewed it.**
 
 262. **A short form for the alpha's testers (`docs/ALPHA_PLAN.md`; TASKS item 257). Numbered by the coordinating session on 2026-12-04; the CTO session, after QA's report (item 258).**
     - **Why:** the bug form asks for what a tester cannot know: a clean checkout, the compiler's version and the commit by `git rev-parse`. Its field for output takes no attached file.
@@ -16870,3 +16871,66 @@ Numbered by the coordinating session on 2026-12-11; lane C. No person has review
 - **Issue and pull request text:** the mirror's bodies are written again from `TASKS.md`. Older text is history, and nothing reads it back.
 - **Repository addresses in dated records:** GitHub forwards a renamed repository's address.
 - **The CI scripts that read GitHub:** they read the runs of `ci.yml` and the jobs named for real-CPU boots, and neither name changed.
+
+### 261. The IOMMU's check asks for the virtio network card's entries only where there is one (ADR-0013 R6; found by TASKS item 255's controls C255-26 and C255-27; QA's E2; CLAUDE.md §72)
+
+Numbered by the coordinating session on 2026-12-03, and given to lane A on 2026-12-11. Built by lane A on `claude/lane-a-t261`, cut from `main` at `2d89ec5a`; the code is `061cc671`. Not on `main`. **No person has reviewed it.**
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 261 |
+| Objective | "IOMMU proofs through NVMe" asks for the virtio network card's two MSI-X entries only where the card's proof found that card, and for none where it found none, so a machine without that card passes this check, as ADR-0013 R6 says; a card that is there and whose entries are missing still fails, and the line says which of the two it was |
+| Source ownership | `framekernel/src/virtionet.rs` (`MSIX_ROUTES`, `Network::card`, `Card`), `storage.rs` (`prove_iommu`'s count, `NetRoutes`), `kernel.rs` (one argument); in `developer-tools/xtask/src/`, `main.rs`'s `boot-other-card`, its runs and markers and their tests, `settings.rs`'s `NetworkCard`, `emulator.rs`'s card arguments, and two tests in `settings/tests.rs` |
+| Architecture contract | ADR-0013 R6, and the inventory's row for "IOMMU proofs through NVMe", now with this task's sentence |
+| Relevant specifications | None. QEMU's devices as its command line names them |
+| Required dependencies | None: `main` at `2d89ec5a` |
+| Security invariants | Where a virtio card is there, its two entries are still asked for, each remapped: a card whose driver programmed none, or one, fails the check. No new `unsafe`. The interrupt-remapping proof's other clauses are unchanged |
+| Performance constraints | None after boot: one comparison in a proof that runs once. `sched.rs`, `runqueue.rs` and `shootdown.rs` unchanged |
+| Required tests | A boot without a network card and one with a card of another kind, each with a whole verdict for this check; a control that takes one of the card's entries away, which must fail; QA's E2 on the package's machine without its card |
+| Actual deliverables | The code above, `cargo xtask boot-other-card` in `boot-matrix`, the host tests and the records |
+| Acceptance | The host tests, the controls, the kernel's Clippy, the 31 quick gates and the product-name gate, `check`, `boot-test` under VT-d and AMD-Vi, `boot-other-card` under both, `boot-other-network`, and `package-test` |
+
+**What it does.**
+- **The card's proof says what it found** (`virtionet::Network::card`): a virtio card for every result but "nothing to test", whatever became of the card (worked, failed or not checked), and none for "nothing to test": no network card at all, or one of another kind, which this kernel has no driver for.
+- **`prove_iommu` takes that** and asks for `MSIX_ROUTES` (2) of the card's entries where there is a virtio card, and 0 where there is none. Before, it asked for 2 on every machine (`routes.len() == nvme_routes + 2`).
+- **The line says which it was** (`storage::NetRoutes`). Where the count is what was asked for, the line is as before, byte for byte: "virtio-net 2". Where there is no virtio card: "virtio-net none, as there is no virtio network card". Where a card is there and its entries are missing: "virtio-net 0 of the 2 that the virtio network card there must have" (or 1 of the 2), and the check fails. An entry where there is no card would read "1, where there is no virtio network card", and fail.
+
+**The boots (`cargo xtask boot-other-card`).** Two machines, each the plain one with the person's IOMMU: without a network card (QEMU's `-nic none`, since q35 otherwise adds an e1000e in the NVMe controller's slot), and with Intel's e1000 (`-device e1000`). `boot-matrix` runs it after `boot-other-network`. Its markers take the plain machine's, with:
+- the virtio card's lines, from its bus mastering to its last, replaced by the kernel's one line: "virtio-net: no network device (none to bring up)", or "virtio-net: network device 8086:100e is not virtio";
+- the interrupt-remapping line with two entries fewer and "virtio-net none, as there is no virtio network card", and no second domain;
+- every count of the PCI functions one fewer without a card (the firmware's bus mastering, the PCI Express capabilities, the quiesce, VT-d's DMAR scopes, AMD-Vi's IVRS entries and /sys's count); with the e1000 the counts stay, as it takes the virtio card's place;
+- the functions with bus mastering on: the NVMe controller alone;
+- the verdict's markers the plain machine's.
+
+The counts are made relative to the machine (`one_fewer`), so the same markers hold on the package's machine, whose markers are taken first.
+
+| Machine | VT-d | AMD-Vi |
+|---|---|---|
+| No network card | passed | passed |
+| Intel's e1000 | passed | passed |
+
+**The controls,** at `061cc671` on 2026-12-11, 08:34 to 08:42 UTC, Rust 1.100.0, QEMU 11.1.3's software processor on the development Mac, on AC power, in one throwaway clone. Without a plant the clone passed the build, xtask's Clippy (with its tests and `alpha-package`'s), the kernel's Clippy on its target, and xtask's 1070 host tests. Each plant compiled and passed Clippy, and was taken out after its run:
+
+| Control | Plant | Result |
+|---|---|---|
+| C261-1 | The card's driver records none of its two entries (`enable_msix_table` leaves `NET_MSIX` empty): a card that is there, whose entries are missing | **Failed,** `boot-test`'s kernel boot: "3 of 3 MSI-X entries (NVMe 3, virtio-net 0 of the 2 that the virtio network card there must have) … consistent false", and the boot on ": IOMMU failed" |
+| C261-2 | One of the card's two entries taken away from what the check reads (`msix_routes` gives one) | **Failed** the same way: "4 of 4 MSI-X entries (NVMe 3, virtio-net 1 of the 2 that the virtio network card there must have) … consistent false" |
+| C261-3 | The rule before this task: the card's two entries asked for on every machine | **Failed,** `boot-other-card` on its first machine, without a card: "3 of 3 MSI-X entries (NVMe 3, virtio-net none, as there is no virtio network card) … consistent false: IOMMU failed" |
+
+**QA's E2,** in the same clone. The package's machine as `alpha-package` makes it, without its network card: its `-netdev` and its `virtio-net-pci` taken out, and the boot disk and the tablet kept in their slots. The alpha's check was planted to expect page 2's row for no card, and a record that names "network" and nothing else, and `boot-alpha` ran. Its first boot, the package's machine, **passed:**
+- **Page 2** said "Not tested. No network card of a kind it knows was found.": the check compares the whole last page, read from the screen, with the one the kernel's own function writes for no card.
+- **No check counted as failed for it:** "virtio-net none, as there is no virtio network card … consistent true", and the verdict "degraded: 86 of 87 proofs passed; failed: speculation controls", which the software processor always fails.
+- **The result asks for a report,** "86 of 87 checks passed. 1 FAILED. Please report it.", and **the record names the network:** "did not work, or was not tested: network" (owner item 472). With a part missing, no failure is called expected (TASKS items 253 and 282), so this is what E2 asks for.
+
+The plant was in the clone only, as the check that the alpha's boot runs expects every part of the package's machine to be there. No start file makes a machine without the card, so a tester meets this only by changing the start.
+
+**The gates** are recorded below, after their turn.
+
+**Review.** AI review: none so far. No person has reviewed this change.
+
+**Performance cost (ADR-0018 V3):** none after boot. The proof runs once, at boot, and compares one count more. `boot-matrix` boots two machines more, each a whole `boot-test` set: about 105 s on the development Mac under the software processor, per IOMMU.
+
+**Known limits.**
+- **Only QEMU's machines.** No physical machine has been booted without a virtio card; the first will have none (`CLAUDE.md` §74).
+- **The e1000 is one other kind.** The kernel tells a virtio card from any other by its vendor and device IDs, so any card it has no driver for reads as none. A card of another kind is not tested at all, and its interrupts are not asked for.
+- **A virtio card whose proof never ran** (no PCI Express enumeration) leaves this check unrun too, as before.
