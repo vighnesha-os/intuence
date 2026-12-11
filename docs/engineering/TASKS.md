@@ -1571,7 +1571,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **The fault.** TASKS item 263's run renamed the mirror's marker. The bot's 158 issues on GitHub, numbered 140 to 332, still begin with the earlier one, so the mirror reads none of them as its own and refuses its plan ("have a TASKS title and no marker … nothing was sent"). It fails safe: nothing was edited or closed. Until this item lands, the issues workflow on `main` fails the same way on every push, which is no reason to run it again.
     - **2026-12-11: built** by lane C on `claude/lane-c-t300`, from `main` at `dc90a72e`. The entry under "Task contracts" holds it. Not on `main`. **No person has reviewed it.**
     - **2026-12-11: ruled** by the Founder session. The two text changes and TASKS 300's own issue go with the marker's edits, as built, and a read-only harness stands as the proof against GitHub's issues, since `--plan-live` refuses outside CI. The entry holds the ruling and the checks.
-    - **Landed** on `main` on 2026-12-11: PR 337, merge `89dd6fe2`, on the Founder session's word (owner item 441). The first run on `main` after it planned the writes and began the apply. **No person has reviewed it.**
+    - **Landed** on `main` on 2026-12-11: PR 337, merge `89dd6fe2`, on the Founder session's word (owner item 441). The first run on `main` after it (48697536393) created this item's issue and moved 149 issues to the new marker, 150 writes, each read back as written. The last 9 follow on the next push to `main`. **No person has reviewed it.**
 
 ## Waiting on the owner
 
