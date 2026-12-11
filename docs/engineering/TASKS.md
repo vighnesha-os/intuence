@@ -1560,6 +1560,9 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 298. **The package test hears owner item 500's marks as the page test does, in `tells()`'s check of the start file's words (TASKS items 253, 282 and 295; owner items 500 and 518; CLAUDE.md §72). Numbered by the coordinating session; accepted by the Founder session under item 440 on 2026-12-10; lane A.**
     - **The fault.** Since TASKS item 282 landed on 2026-12-07, a result that asks for a report keeps "(expected here)" on a failure the machine expects. Under the software processor, the whole machine's speculation controls fail as expected. `tells()` in `package_test.rs` heard "expected" as one of TASKS item 253's calming words, because item 500's rule had been built into the page test alone. So every start of the whole machine there with a check "not measured" was refused, item 278's and item 518's let-through alike. The gate refused more than was ruled, never less, so no false "passed" reached `main`. TASKS item 297's control C4 found it.
     - **2026-12-10: built** by lane A on `claude/lane-a-t298`, cut from `claude/lane-a-t297` at `0ea34a91`: the code at `c2e73a9d`, its controls and the gates. The entry under "Task contracts" holds them. Not on `main`. **No person has reviewed it.**
+300. **The issue mirror reads its marker from before the rename, and moves the bot's issues to a marker that names no product (the Founder session's ruling of 2026-12-11, under owner item 528 (5) and ruling Q7's second reading; TASKS items 150 and 263; CLAUDE.md §79). Numbered by the coordinating session on 2026-12-11; lane C.**
+    - **The fault.** TASKS item 263's run renamed the mirror's marker. The bot's 158 issues on GitHub, numbered 140 to 332, still begin with the earlier one, so the mirror reads none of them as its own and refuses its plan ("have a TASKS title and no marker … nothing was sent"). It fails safe: nothing was edited or closed. Until this item lands, the issues workflow on `main` fails the same way on every push, which is no reason to run it again.
+    - **2026-12-11: built** by lane C on `claude/lane-c-t300`, from `main` at `dc90a72e`. The entry under "Task contracts" holds it. Not on `main`. **No person has reviewed it.**
 
 ## Waiting on the owner
 
@@ -16791,3 +16794,30 @@ Numbered by the coordinating session on 2026-12-10, from a follow-up the Founder
 **First step.** Read 48882 for which structures the IVHD's Coherent flag covers: the device table, the interrupt tables, the command buffer, the event log and the I/O page tables. Then flush where it requires, and record the reading in the project's own words.
 
 **Known limits.** If QEMU's AMD-Vi reports a coherent unit (the boot's line does not say yet; the task's first step checks), no emulated boot runs the new flushes, and only the host tests and a control show them until a physical platform whose unit is not coherent is in scope (`CLAUDE.md` §74).
+
+### 300. The issue mirror's marker after the rename (the Founder session's ruling of 2026-12-11, under owner item 528 (5) and ruling Q7's second reading; TASKS items 150 and 263; CLAUDE.md §79)
+
+Numbered by the coordinating session on 2026-12-11; lane C. No person has reviewed this entry.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 300 |
+| Objective | `cargo xtask issues` finds the bot's issues that still begin with the marker from before the rename, and its plan moves each to a marker that names no product, so the mirror on `main` plans and writes again |
+| Source ownership | `developer-tools/xtask/src/issues.rs` and its tests; one entry in `developer-tools/xtask/src/product_name/table.rs` |
+| Architecture contract | TASKS item 150's mirror: `TASKS.md` stays the record, only the bot's issues are touched, a second run plans nothing, and the writes are paced and capped |
+| Relevant specifications | GitHub's REST documentation, "Rate limits for the REST API" and "Best practices for using the REST API", read again on 2026-12-11 |
+| Required dependencies | TASKS item 263, on `main` at `dc90a72e` |
+| Security invariants | An issue a person opened is never edited, whichever marker it carries. Nothing writes the earlier marker. A bot's issue with a TASKS title and neither marker still refuses the plan |
+| Performance constraints | One write every 3 s and at most 150 a run, under GitHub's secondary limits |
+| Required tests | Host tests: the earlier marker read only where it opens a body; the bot's issue with it read as the tool's own and a person's not; the plan's edit to the new marker, with its reason; a first apply that moves every one, then a plan that is empty; a body with neither marker still refused; 158 such edits over two paced runs |
+| Actual deliverables | The new marker, the earlier one read and never written, the tests, the product-name entry and this record |
+| Acceptance | The issues tests and xtask's, the product-name gate at 0 findings, the 31 quick gates, a read-only plan against GitHub's issues that shows the marker edits and nothing it cannot account for, and CI on the pull request |
+
+**The ruling.**
+- The marker becomes `<!-- tasks-issue v1 item=`. Its end, ` -->`, is unchanged.
+- The marker from before the rename is read as the bot's, with the same author check, and is never written. The product-name table keeps it by one entry, keyed to its constant in `issues.rs` and nowhere else.
+- The plan's edit carries the new marker, so the first apply rewrites the bodies. After that, the earlier marker matches only an issue the plan leaves alone, such as one closed as a duplicate.
+
+**Pacing.** About 158 edits is more than one run's cap of 150. The pace and the cap stay as they are: the first apply makes 150 edits, 20 a minute, in about 7.5 minutes, and the next run makes the rest (the next push to `main`, or a run by hand). GitHub's pages, read again on 2026-12-11, give 1,000 requests an hour per repository for the workflow's token; 80 content-generating requests a minute and 500 an hour; 900 points a minute per endpoint, a write costing 5; and at least one second between writes. Both runs stay inside each figure, so the split by the cap needs no change to the code.
+
+**Until it lands.** The issues workflow on `main` fails safe on every push: its plan job refuses before anything is sent, and the apply job does not run. That is no reason to run it again.
