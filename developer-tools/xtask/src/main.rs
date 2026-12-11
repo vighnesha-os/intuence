@@ -15,6 +15,7 @@ mod aml_oracle;
 use intuence_aml::{ErrorKind, INTERPRETER_REVISION, IntegerWidth, TableKey, Value};
 mod amlalloc;
 mod asmflags;
+mod begins;
 mod bench;
 mod corestubs;
 mod costs;
@@ -115,7 +116,7 @@ commands:
               typed boot (boot-typed-keys's, with its own kernel and Clippy)
   boot-matrix boot-test with each IOMMU (Intel VT-d, AMD-Vi) and 1, 2 and 4 processors,
               one after another, then boot-x2apic, boot-bridge, boot-other-network,
-              boot-other-card, boot-disk, boot-legacy-free,
+              boot-other-card, boot-little-memory, boot-disk, boot-legacy-free,
               boot-random, boot-identity, boot-console, boot-large, boot-rented,
               boot-bench, boot-stack-overflow, boot-panic, boot-late-ap and boot-alpha
   boot-bridge boot-test with the NIC behind a PCIe root port (both IOMMUs): bus mastering is
@@ -125,6 +126,9 @@ commands:
               not checked, never passed or failed
   boot-other-card  boot-test with no network card, and with Intel's e1000, which the kernel
               has no driver for (TASKS item 261): nothing to test, so the verdict is whole
+  boot-little-memory  boot-test with too little memory for the checks, which the kernel says as
+              they begin and last, as it stops; and with the least memory with which every check
+              passes, which must still pass whole (TASKS item 264)
   boot-reserved  the kernel boot with firmware-reserved memory (RMRRs, IVMDs) a TEST ONLY UEFI
               application plants in QEMU's tables (both IOMMUs): the NVMe controller's domain
               identity-maps what the kernel may trust, and the rest is refused by name
@@ -1906,6 +1910,9 @@ fn boot_scenario(settings: &Settings) -> Scenario {
     // After the package's, as it counts the functions from the markers as they then are.
     if settings.network_card != NetworkCard::Virtio {
         other_card_markers(&mut scenario, settings.network_card);
+    }
+    if settings.memory.mib() < LEAST_MEMORY_MIB {
+        little_memory_scenario(&mut scenario);
     }
     if settings.machine_lacks("pit") {
         no_pit_markers(&mut scenario);
@@ -4058,6 +4065,7 @@ fn check_kernel_lines(done: &Completed, settings: &Settings) -> Result {
     console_lines_intact(&done.serial, machine(settings).cpus() as usize)?;
     long_lines_whole(&done.serial)?;
     unwaited_lines_whole(&done.serial)?;
+    begins::check(&done.serial)?;
     check_memory(&done.serial, settings)
 }
 
@@ -4632,10 +4640,20 @@ fn rented_scenario(scenario: &mut Scenario, shape: Shape) {
 /// [`boot_failures`] alone, never this list.
 const QEMU_ONLY_FAILURES: &[&str] = &["are not QEMU's: the proof runs only"];
 
-/// [`boot_failures`] and [`QEMU_ONLY_FAILURES`]: what xtask's QEMU scenarios fail on.
+/// The kernel's two memory lines (TASKS item 264), which fail every QEMU boot of xtask's but `boot-little-memory`'s
+/// first ([`LITTLE_MEMORY_FAILS`]): the need they compare against is measured on QEMU's machines, and every other one
+/// has memory enough. So the passing machine of that pair says neither (the coordinating session's ruling on M1,
+/// 2026-12-11). A physical machine's checker leaves them out, as it does [`QEMU_ONLY_FAILURES`].
+const QEMU_MEMORY_FAILURES: [&str; 2] = [
+    framekernel::bootproof::SHORT_MEMORY,
+    framekernel::bootproof::TOO_LITTLE_MEMORY,
+];
+
+/// [`boot_failures`], [`QEMU_ONLY_FAILURES`] and [`QEMU_MEMORY_FAILURES`]: what xtask's QEMU scenarios fail on.
 fn qemu_boot_failures() -> Vec<&'static str> {
     let mut failures = boot_failures();
     failures.extend_from_slice(QEMU_ONLY_FAILURES);
+    failures.extend_from_slice(&QEMU_MEMORY_FAILURES);
     failures
 }
 
@@ -6122,6 +6140,7 @@ fn main() -> ExitCode {
         ["boot-bridge"] => in_turn_with_settings("boot-bridge", boot_bridge),
         ["boot-other-network"] => in_turn_with_settings("boot-other-network", boot_other_network),
         ["boot-other-card"] => in_turn_with_settings("boot-other-card", boot_other_card),
+        ["boot-little-memory"] => in_turn_with_settings("boot-little-memory", boot_little_memory),
         ["boot-reserved"] => in_turn_with_settings("boot-reserved", boot_reserved),
         ["boot-disk"] => in_turn_with_settings("boot-disk", boot_disk),
         ["boot-large"] => in_turn_with_settings("boot-large", boot_large),
@@ -6196,12 +6215,12 @@ fn entry_settings(command: &str, settings: Settings) -> Result<Settings> {
     Ok(settings)
 }
 
-/// `boot-matrix` and its nineteen scenario commands: each sets every machine's topology, bridge,
+/// `boot-matrix` and its twenty scenario commands: each sets every machine's topology, bridge,
 /// reserved memory, ACPI tables, RAM and table shapes itself (the coordinating session's ruling R5
 /// of 2026-11-19; TASKS item 83). The list is of names, so a new scenario command of
 /// `boot-matrix`'s belongs here, by hand; the host test
-/// `each_kind_of_command_takes_or_refuses_the_person_s_machine_at_entry` holds these twenty.
-const SETS_ITS_MACHINES: [&str; 20] = [
+/// `each_kind_of_command_takes_or_refuses_the_person_s_machine_at_entry` holds these twenty-one.
+const SETS_ITS_MACHINES: [&str; 21] = [
     "boot-matrix",
     "boot-x2apic",
     "boot-bridge",
@@ -6209,6 +6228,8 @@ const SETS_ITS_MACHINES: [&str; 20] = [
     "boot-other-network",
     // TASKS item 261: no network card, and one of another kind.
     "boot-other-card",
+    // TASKS item 264: too little memory, and the least that passes.
+    "boot-little-memory",
     "boot-reserved",
     "boot-disk",
     "boot-legacy-free",
@@ -6306,6 +6327,8 @@ fn boot_matrix(base: &Settings) -> Result {
     boot_other_network(base)?;
     // TASKS item 261: no network card, and one of another kind.
     boot_other_card(base)?;
+    // TASKS item 264: too little memory for the checks, and the least with which they pass.
+    boot_little_memory(base)?;
     boot_reserved(base)?;
     // TASKS item 171: ADR-0013's controls D1 and D2, disks other than the marked one.
     boot_disk(base)?;
@@ -7541,6 +7564,160 @@ fn other_card_runs(base: &Settings) -> Vec<MachineRun> {
         failed: format!("boot-test with {name}"),
     })
     .collect()
+}
+
+/// `boot-little-memory`'s first machine on the plain machine, in MiB: too little for the checks, as QA's test E5 had it
+/// (TASKS item 264). The root then holds about 16 MiB, and the memory objects' programs cannot all be built.
+const LITTLE_MEMORY_MIB: u32 = 96;
+
+/// The same on `boot-sparse`'s machine, whose 67 processors leave about 16 MiB less free: the root holds about what E5's
+/// did. With less, other checks' programs cannot be built either (96 MiB: "IPC and handles"; 108 MiB: the display's).
+const LITTLE_SPARSE_MIB: u32 = 112;
+
+/// The least machine, in MiB, at which every check passed when TASKS item 264 measured it on `boot-sparse`'s
+/// 67-processor machine, where the checks need the most, and passed at every larger size measured:
+/// `boot-little-memory`'s second, which must pass whole. A change that asks the checks for more memory fails it, and
+/// the kernel's [`framekernel::quota::CHECKS_NEED`] is then measured again. Even, as every machine's is.
+const LEAST_MEMORY_MIB: u32 = 136;
+
+/// Runs `boot-test` in this process with too little memory for the checks, which the kernel says as they begin and last,
+/// as it stops; and with the least with which they pass, which must pass whole (TASKS item 264). Below a person's floor
+/// of 512 MiB: no variable sets either.
+fn boot_little_memory(base: &Settings) -> Result {
+    let runs = little_memory_runs(base);
+    let machine = if runs[0].settings.topology == Topology::Sparse {
+        "the 67-processor sparse machine"
+    } else {
+        "the plain machine, as the sparse one does not run here"
+    };
+    let little = runs[0].settings.memory.mib();
+    boot_machines(runs)?;
+    println!(
+        "xtask: boot-little-memory passed on {machine} ({little} MiB: refused, as the kernel said when the checks began and again last; {LEAST_MEMORY_MIB} MiB: passed, with nothing said of memory)"
+    );
+    Ok(())
+}
+
+/// [`boot_little_memory`]'s two machines, at the processor count where [`framekernel::quota::CHECKS_NEED`] was measured
+/// (the coordinating session's ruling on M1, 2026-12-11): `boot-sparse`'s machine ([`sparse_runs`]) wherever that one
+/// runs. Under KVM, and where the any-count machines are held out (CI), the plain one with the person's IOMMU and
+/// processors: it has more memory free at each size, so its two boots still show both lines and a passing boot that says
+/// nothing of memory, but not that the least size is the least.
+fn little_memory_runs(base: &Settings) -> Vec<MachineRun> {
+    let (machine, little) = if base.accel == Accel::Tcg && base.runs_any_count_machines() {
+        (sparse_runs(base).remove(0).settings, LITTLE_SPARSE_MIB)
+    } else {
+        (base.clone(), LITTLE_MEMORY_MIB)
+    };
+    [
+        (little, "too little for the checks"),
+        (LEAST_MEMORY_MIB, "the least with which they pass"),
+    ]
+    .into_iter()
+    .map(|(mib, name)| MachineRun {
+        said: format!("xtask: boot-little-memory: {mib} MiB, {name}"),
+        settings: Settings {
+            memory: Memory::little(mib),
+            ..machine.clone()
+        },
+        failed: format!("boot-test with {mib} MiB"),
+    })
+    .collect()
+}
+
+/// The boot of a machine with too little memory for the checks (TASKS item 264): the kernel's line as they begin, before
+/// the root's sizing, then the refusal and the kernel's last line, with nothing after it. The checks that cannot be
+/// paid for fail, which is what the boot shows; every other failure still fails it.
+fn little_memory_scenario(scenario: &mut Scenario) {
+    let bound = "intuence-kernel: kernel bound: the root holds ";
+    let at = scenario.markers.iter().position(|m| m.starts_with(bound));
+    let at = at.unwrap_or(scenario.markers.len());
+    scenario.markers.truncate(at);
+    scenario.markers.extend([
+        framekernel::bootproof::SHORT_MEMORY.into(),
+        bound.into(),
+        "intuence-kernel: boot refused: ".into(),
+        framekernel::bootproof::TOO_LITTLE_MEMORY.into(),
+    ]);
+    scenario
+        .failures
+        .retain(|f| !LITTLE_MEMORY_FAILS.contains(f));
+    // QEMU's own lines that the IOMMU's device proofs cause: none of them run.
+    scenario.stderr = vec![];
+    scenario.quiet = Some(Duration::from_secs(2));
+    scenario.check = Some(check_little_memory);
+}
+
+/// The failure markers that a machine with too little memory for the checks prints, as QA's test E5 found at 96 MiB:
+/// the two memory lines, the checks whose programs the root cannot pay for, and the refusal that follows them.
+const LITTLE_MEMORY_FAILS: &[&str] = &[
+    framekernel::bootproof::SHORT_MEMORY,
+    framekernel::bootproof::TOO_LITTLE_MEMORY,
+    "intuence-kernel: boot refused",
+    ": memory failed",
+];
+
+/// [`little_memory_scenario`]'s whole log: the console's lines intact, the begin lines in order, the machine's memory,
+/// and the record's two memory lines, the early one with the root's sizing's figures and the last one right after the
+/// refusal. [`check_kernel_lines`] but the console's long lines: those are proved after the memory objects' check, at
+/// which this boot is refused, so it has none of them.
+fn check_little_memory(done: &Completed, settings: &Settings) -> Result {
+    console_lines_intact(&done.serial, machine(settings).cpus() as usize)?;
+    unwaited_lines_whole(&done.serial)?;
+    begins::check(&done.serial)?;
+    check_memory(&done.serial, settings)?;
+    little_memory_said(&done.serial)
+}
+
+/// [`check_little_memory`] but the kernel's lines whole: what the record says of the memory.
+fn little_memory_said(serial: &str) -> Result {
+    let kernel: Vec<&str> = serial
+        .lines()
+        .filter(|l| l.starts_with("intuence-kernel: "))
+        .collect();
+    let need = framekernel::quota::Shortfall::need_mib();
+    let free_kib = memory_figure(
+        serial,
+        "intuence-kernel: kernel bound: the root holds ",
+        " KiB of free frames",
+    )?;
+    let early = format!(
+        "{}{} MiB free as they begin, and they need {need} MiB",
+        framekernel::bootproof::SHORT_MEMORY,
+        free_kib >> 10
+    );
+    if !kernel.contains(&early.as_str()) {
+        return Err(format!(
+            "the record lacks {early:?}, the root's sizing's figures"
+        ));
+    }
+    let last = format!(
+        "{}{} MiB free as the checks began, and they need {need} MiB",
+        framekernel::bootproof::TOO_LITTLE_MEMORY,
+        free_kib >> 10
+    );
+    match kernel.as_slice() {
+        [.., refused, said]
+            if refused.starts_with("intuence-kernel: boot refused: ") && *said == last =>
+        {
+            Ok(())
+        }
+        [.., refused, said] => Err(format!(
+            "the record ends {refused:?}, {said:?}, and not with the refusal and {last:?}"
+        )),
+        _ => Err("the record has too few lines".into()),
+    }
+}
+
+/// The figure that ends just before `after` in the line of `serial` that begins with `prefix`.
+fn memory_figure(serial: &str, prefix: &str, after: &str) -> Result<u64> {
+    serial
+        .lines()
+        .find_map(|line| line.strip_prefix(prefix))
+        .and_then(|rest| rest.split_once(after))
+        .and_then(|(head, _)| head.rsplit(|c: char| !c.is_ascii_digit()).next())
+        .and_then(|figure| figure.parse().ok())
+        .ok_or_else(|| format!("no line {prefix:?} with a figure before {after:?}"))
 }
 
 /// [`boot_other_network`]'s machine: the plain one, with the person's IOMMU.
@@ -11725,6 +11902,98 @@ mod pit_routed_tests {
                     );
                 }
             }
+        }
+    }
+
+    /// TASKS item 264: `boot-little-memory`'s two machines are the sparse one at 112 MiB and at the least that passes,
+    /// both below a person's floor and even, and the plain one where the sparse one does not run (KVM, CI). The first's
+    /// markers end with the line as the checks begin, the root's sizing, the refusal and the last line; the second's are
+    /// its machine's. What the first's record must say: the early line's figures are the root's sizing's, and the last
+    /// line is the record's last, right after the refusal.
+    #[test]
+    fn the_little_memory_machines_say_what_the_kernel_says() {
+        use super::{
+            LEAST_MEMORY_MIB, LITTLE_MEMORY_MIB, LITTLE_SPARSE_MIB, Settings, little_memory_said,
+        };
+        use framekernel::bootproof::{SHORT_MEMORY, TOO_LITTLE_MEMORY};
+        let base = Settings::default();
+        let runs = super::little_memory_runs(&base);
+        let sizes: Vec<u32> = runs.iter().map(|run| run.settings.memory.mib()).collect();
+        assert_eq!(sizes, [LITTLE_SPARSE_MIB, LEAST_MEMORY_MIB]);
+        assert!(sizes.iter().all(|mib| mib % 2 == 0 && *mib < 512));
+        let markers = super::boot_scenario(&runs[0].settings).markers;
+        let end: Vec<&str> = markers[markers.len() - 4..]
+            .iter()
+            .map(String::as_str)
+            .collect();
+        assert_eq!(
+            end,
+            [
+                SHORT_MEMORY,
+                "intuence-kernel: kernel bound: the root holds ",
+                "intuence-kernel: boot refused: ",
+                TOO_LITTLE_MEMORY
+            ]
+        );
+        let sparse = super::sparse_runs(&base).remove(0).settings;
+        for run in &runs {
+            assert_eq!(run.settings.topology, sparse.topology);
+            assert_eq!(run.settings.iommu, sparse.iommu);
+            assert_eq!(run.settings.timeout, sparse.timeout);
+        }
+        let plain = super::boot_scenario(&sparse);
+        let least = super::boot_scenario(&runs[1].settings);
+        assert_eq!(least.markers, plain.markers);
+        // Where the sparse machine does not run, the plain one, with the person's processors and IOMMU.
+        let kvm = Settings {
+            accel: super::Accel::Kvm,
+            ..base.clone()
+        };
+        let ci = Settings {
+            github_actions: true,
+            ..base.clone()
+        };
+        for elsewhere in [kvm, ci] {
+            let runs = super::little_memory_runs(&elsewhere);
+            let sizes: Vec<u32> = runs.iter().map(|run| run.settings.memory.mib()).collect();
+            assert_eq!(sizes, [LITTLE_MEMORY_MIB, LEAST_MEMORY_MIB]);
+            for run in runs {
+                assert_eq!(run.settings.topology, base.topology);
+                assert_eq!(run.settings.iommu, base.iommu);
+            }
+        }
+        // Neither the passing machine nor any other may say the memory was too little.
+        assert!(super::qemu_boot_failures().contains(&SHORT_MEMORY));
+        assert!(super::qemu_boot_failures().contains(&TOO_LITTLE_MEMORY));
+        assert!(!super::boot_failures().contains(&SHORT_MEMORY));
+        for scenario in [&least, &plain] {
+            assert!(scenario.failures.contains(&SHORT_MEMORY));
+            assert!(scenario.failures.contains(&TOO_LITTLE_MEMORY));
+        }
+        assert!(
+            !super::boot_scenario(&runs[0].settings)
+                .failures
+                .contains(&SHORT_MEMORY)
+        );
+        let need = framekernel::quota::Shortfall::need_mib();
+        let record = |early: u64, last: u64, after: &str| {
+            format!(
+                "intuence-kernel: some line\n{SHORT_MEMORY}{early} MiB free as they begin, and they need {need} MiB\n\
+                 intuence-kernel: kernel bound: the root holds 16044 KiB: 81580 KiB of free frames less a reserve of 65536 KiB kept for the kernel's own use; a second sizing is refused and changes nothing: true\n\
+                 intuence-kernel: boot refused: memory objects failed; the kernel stops rather than run without it (ADR-0013)\n\
+                 {TOO_LITTLE_MEMORY}{last} MiB free as the checks began, and they need {need} MiB\n{after}"
+            )
+        };
+        assert_eq!(little_memory_said(&record(79, 79, "")), Ok(()));
+        for (early, last, after) in [
+            (78, 79, ""),
+            (79, 80, ""),
+            (79, 79, "intuence-kernel: more\n"),
+        ] {
+            assert!(
+                little_memory_said(&record(early, last, after)).is_err(),
+                "{early} {last} {after:?}"
+            );
         }
     }
 

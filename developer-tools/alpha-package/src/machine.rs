@@ -41,6 +41,10 @@ pub fn processor(processor: Processor) -> Vec<Argument> {
         .to_vec()
 }
 
+/// The MiB of memory the machine is given, in two nodes of half each. The start files say it to a start that had too
+/// little for the system's checks (TASKS item 264).
+pub const MEMORY_MIB: u32 = 512;
+
 /// The options that both have, for a window called `title`. What the window is, and where the
 /// serial port's output goes, are the caller's.
 #[must_use]
@@ -52,11 +56,11 @@ pub fn rest(title: &str) -> Vec<Argument> {
     let mut option = |name: &str, value: Argument| arguments.extend([name.into(), value]);
     let path = |before, place| Argument::Path { before, place };
     option("-name", title.into());
-    option("-m", "512M".into());
+    option("-m", format!("{MEMORY_MIB}M").into());
     option("-smp", "2".into());
     // Two nodes of memory, as the boot tests' machines have.
     for node in ["onuma0", "onuma1"] {
-        let memory = format!("memory-backend-ram,id={node},size=256M");
+        let memory = format!("memory-backend-ram,id={node},size={}M", MEMORY_MIB / 2);
         option("-object", memory.into());
     }
     option("-numa", "node,nodeid=0,memdev=onuma0".into());

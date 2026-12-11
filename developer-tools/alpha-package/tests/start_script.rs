@@ -43,6 +43,8 @@ That can happen when your computer is slow or has too much else to do.
 Close other programs and try again: each start is a new one.
 If it happens again, please keep intuence-log.txt and report it. START-HERE.txt says how.
 ";
+/// How the system's line begins that says, last, that it had too little memory for its checks (TASKS item 264).
+const TOO_LITTLE: &str = "intuence-kernel: too little memory: ";
 /// The rows under the checks not measured: one with what a shell or `cmd.exe` would read otherwise.
 const UNMEASURED_ROWS: [&str; 2] = [
     "It could not be measured.",
@@ -397,6 +399,7 @@ fn parts() -> Parts {
             last_line: LAST_LINE.into(),
             late: LATE.into(),
             timer_wrong: TIMER_WRONG.into(),
+            too_little: TOO_LITTLE.into(),
             unmeasured: UNMEASURED.into(),
             unmeasured_text: UNMEASURED_ROWS.map(String::from).to_vec(),
         },
@@ -1558,4 +1561,60 @@ fn the_file_starts_from_any_folder() {
     let ended = Ended::new(&command.output().expect("the file can be started"));
     assert_eq!(ended.status, Some(0), "{}", ended.said);
     ended.said_all(&["checked itself and finished"]);
+}
+
+/// A start that ended with too little memory for the system's checks says so with the record's figures, in place of the
+/// rows for any start that ended early, in a window and without one. The line written as the checks begin, which a start
+/// that still passes has too, changes nothing alone. Where the start file was changed to give the machine less memory,
+/// and the manifest with it, the rows say how much it was started with (TASKS item 264).
+#[test]
+fn too_little_memory_is_told_of_in_place_of_the_rows_for_a_start_that_ended_early() {
+    let record = |lines: &[&str]| {
+        let lines: String = lines.iter().map(|line| format!("{line}\\r\\n")).collect();
+        format!("printf '{lines}' >intuence-log.txt")
+    };
+    let early = "intuence-kernel: memory: too little for the checks: 79 MiB free as they begin, and they need 104 MiB";
+    let refused = "intuence-kernel: boot refused: memory objects failed; the kernel stops rather than run without it (ADR-0013)";
+    let last = format!("{TOO_LITTLE}79 MiB free as the checks began, and they need 104 MiB");
+    let stopped = ["a: first", early, refused, last.as_str()];
+    let rows = "It ended before The System had finished. Its record, intuence-log.txt,\n\
+        says it had too little memory: 79 MiB free as its checks began, where they need 104 MiB.\n";
+    in_each_shell("too-little", |tester| {
+        for options in [&[][..], &["--headless"]] {
+            let status = if options.is_empty() { 0 } else { 1 };
+            tester.has_qemu(&record(&stopped), "gtk");
+            let ended = tester.starts(options);
+            assert_eq!(ended.status, Some(status), "{}", ended.said);
+            assert!(ended.said.ends_with(&format!("\n{rows}")), "{}", ended.said);
+            assert!(!ended.said.contains("Did it end"), "{}", ended.said);
+            tester.has_qemu(&record(&["a: first", early]), "gtk");
+            let ended = tester.starts(options);
+            let unfinished = format!("\nIt ended before The System had finished.\n{UNFINISHED}");
+            assert!(ended.said.ends_with(&unfinished), "{}", ended.said);
+        }
+        let script = tester.folder().join("start.sh");
+        let manifest = tester.folder().join("MANIFEST.txt");
+        let good = fs::read(&script).expect("the script");
+        let listed = fs::read_to_string(&manifest).expect("the manifest");
+        let less = String::from_utf8(good.clone())
+            .unwrap()
+            .replace("    -m 512M \\\n", "    -m 96M \\\n");
+        assert_ne!(less.as_bytes(), good, "the script's memory");
+        let relisted = listed.replace(&manifest::sha256(&good), &manifest::sha256(less.as_bytes()));
+        assert_ne!(relisted, listed, "the script's line in the manifest");
+        write(&script, less.as_bytes(), 0o755);
+        fs::write(&manifest, &relisted).expect("the manifest");
+        tester.has_qemu(&record(&stopped), "gtk");
+        let ended = tester.starts(&["--headless"]);
+        let given = "It was started with 96 MiB. The start file gives it 512 MiB: start it again from the start file, unchanged.\n";
+        assert!(
+            ended.said.ends_with(&format!("\n{rows}{given}")),
+            "{}",
+            ended.said
+        );
+        let words = tester.given();
+        assert_eq!(value(&words, "-m", ""), "96M", "{words:?}");
+        write(&script, &good, 0o755);
+        fs::write(&manifest, listed).expect("the manifest");
+    });
 }

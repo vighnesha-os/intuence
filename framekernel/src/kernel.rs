@@ -11,9 +11,10 @@
 use core::fmt::Write;
 use core::panic::PanicInfo;
 
-use crate::bootproof::{Proof, Tally};
+use crate::bootproof::{self, Proof, Tally};
 use intuence_boot_info::{BootInfo, SEGMENT_EXECUTE, SEGMENT_WRITE};
 use intuence_frame::early::{Early, Entry};
+use intuence_frame::once::SetOnce;
 
 use crate::console::Console;
 use crate::cpu::halt;
@@ -202,6 +203,7 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(intuence_bench)] crumbs: 
         crate::alpha::reveal();
         halt();
     }
+    bootproof::begins(&mut com1, &[Proof::Backtrace]);
     proofs.record(Proof::Backtrace, prove_backtrace(&mut com1, &info));
 
     // M2, second step: the physical frame allocator over the boot-info regions, with a
@@ -215,6 +217,7 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(intuence_bench)] crumbs: 
     // M2, third step: the kernel's own page tables, proven with deliberate faults; then
     // the frame allocator is proven again through the new direct map.
     let mut heap_ok = false;
+    bootproof::begins(&mut com1, &[Proof::PageTables]);
     let paging = init_paging(flow, &mut com1, &mut early);
     // The kernel's own tables are loaded, so firmware tables can be mapped: the console's
     // UART is the one the firmware names, if it names one (ADR-0010).
@@ -227,6 +230,7 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(intuence_bench)] crumbs: 
     if paging {
         // M2: the kernel heap, which takes over the frame allocator; from here on the
         // `alloc` crate works in the kernel.
+        bootproof::begins(&mut com1, &[Proof::FrameAllocator]);
         early.start_heap(&mut com1);
         record_or_stop(
             &mut com1,
@@ -234,6 +238,7 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(intuence_bench)] crumbs: 
             Proof::FrameAllocator,
             early.frames_proven(),
         );
+        bootproof::begins(&mut com1, &[Proof::BusMasterQuiesce]);
         quiesced = pcie::quiesce(
             flow,
             &mut com1,
@@ -246,6 +251,7 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(intuence_bench)] crumbs: 
             Proof::BusMasterQuiesce,
             quiesced.is_some() && pcie::quiesced(),
         );
+        bootproof::begins(&mut com1, &[Proof::Heap]);
         heap_ok = prove_heap(&mut com1);
         record_or_stop(&mut com1, &mut proofs, Proof::Heap, heap_ok);
         if heap_ok && !early.prove_user_isolation(flow, &mut com1) {
@@ -264,6 +270,7 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(intuence_bench)] crumbs: 
 
     // M2, fourth step: interrupts. The local APIC in x2APIC mode, its timer calibrated
     // against the PIT and proven by taking periodic interrupts.
+    bootproof::begins(&mut com1, &[Proof::ApicTimer]);
     let tsc_hz = timer::init(flow, &mut com1, info.acpi_rsdp);
     record_or_stop(&mut com1, &mut proofs, Proof::ApicTimer, tsc_hz.is_some());
     if let Some(hz) = tsc_hz {
@@ -271,8 +278,10 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(intuence_bench)] crumbs: 
         // boot flow takes interrupts between the sections of the lines it prints.
         console::allow_interrupt_windows();
         if let Some(q) = quiesced.as_mut() {
+            bootproof::begins(&mut com1, &[Proof::BusMastersSettled]);
             proofs.record(Proof::BusMastersSettled, pcie::settle(&mut com1, q, hz));
         }
+        bootproof::begins(&mut com1, &[Proof::NmiDelivery, Proof::NmiStack]);
         let nmi = prove_nmi_ist(flow, &mut com1, hz);
         proofs.record(Proof::NmiDelivery, nmi.delivered);
         if nmi.delivered {
@@ -280,8 +289,10 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(intuence_bench)] crumbs: 
         }
         // The clocks: the monotonic clock's TSC rate, proven against the RTC, and the wall
         // clock from the RTC (CLAUDE.md §68).
+        bootproof::begins(&mut com1, &[Proof::Clocks]);
         proofs.record(Proof::Clocks, time::init(&mut com1, hz, info.acpi_rsdp));
         // I/O APIC interrupt routing, proven by routing the PIT's IRQ0 (CLAUDE.md §24).
+        bootproof::begins(&mut com1, &[Proof::IoApic]);
         let bsp = timer::X2Apic::here(cpu::this_cpu(flow.here()))
             .map_or(u32::MAX, |l| l.read(timer::ApicRead::Id) as u32);
         proofs.record(
@@ -306,6 +317,7 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(intuence_bench)] crumbs: 
         // Firmware-reserved ranges are identity-mapped only clear of every platform register
         // range (ADR-0007 questions 4 and 8): listed here, or `None` if they cannot be, and
         // then no range is trusted.
+        bootproof::begins(&mut com1, &[Proof::Iommu]);
         let registers = quiesced
             .as_ref()
             .and_then(|q| pcie::reserved_ranges(&mut com1, q, info.acpi_rsdp));
@@ -335,22 +347,27 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(intuence_bench)] crumbs: 
             &mut com1,
             intuence_frame::random::start_boot(cpu::this_cpu(flow.here())),
         );
+        bootproof::begins(&mut com1, &[Proof::Processors]);
         let online = smp::start(flow, &mut com1, sched::run_ap, crate::percpu::size_per_cpu);
         proofs.record(Proof::Processors, online.complete());
         // What each processor put in its own control registers, which ring 3 relies on.
+        bootproof::begins(&mut com1, &[Proof::CpuState]);
         let held = cpu::cpu_states_holding(online.cpus()) == online.cpus().len();
         record_or_stop(&mut com1, &mut proofs, Proof::CpuState, held);
         // ADR-0020 S6: every processor online saves its FPU state as the boot processor does,
         // and so may take part in moves. A failure withdraws moves to and from a processor that
         // does not, which the mover withholds (TASKS item 96; its review's R96-14).
+        bootproof::begins(&mut com1, &[Proof::FpuFormat]);
         proofs.record(
             Proof::FpuFormat,
             cpu::fpu_formats_alike(online.cpus()) == online.cpus().len(),
         );
+        bootproof::begins(&mut com1, &[Proof::SpeculationControls]);
         let controls = prove_speculation(&mut com1, online.cpus()); // ADR-0017, and the clamps below
         #[cfg(intuence_alpha)]
         crate::alpha::started(online.cpus());
         proofs.record(Proof::SpeculationControls, controls);
+        bootproof::begins(&mut com1, &[Proof::Nospec]);
         let clamps = prove_nospec(&mut com1);
         record_or_stop(&mut com1, &mut proofs, Proof::Nospec, clamps);
         // M2 completion: once every enabled processor has left firmware code, the loader's
@@ -369,6 +386,7 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(intuence_bench)] crumbs: 
         crate::cit::start(&mut com1, data);
         // Every boot step, and the two that bring up hardware for good, run once: a repeat
         // changes nothing (`smp::start` would otherwise reset running processors).
+        bootproof::begins(&mut com1, &[Proof::BootSteps]);
         let again = smp::start(flow, &mut com1, sched::run_ap, crate::percpu::size_per_cpu);
         let once = again.cpus().len() == 1
             && !again.complete()
@@ -403,20 +421,25 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(intuence_bench)] crumbs: 
         // CPU topology from CPUID, each processor's on itself, checked against the MADT
         // (CLAUDE.md §24, §27).
         let apic_ids = online.apic_ids();
+        bootproof::begins(&mut com1, &[Proof::Topology]);
         let topology = prove_topology(flow, &mut com1, info.acpi_rsdp, &online);
         proofs.record(Proof::Topology, topology);
         // NUMA affinities from the ACPI SRAT (CLAUDE.md §24, §28).
+        bootproof::begins(&mut com1, &[Proof::Numa]);
         let numa = prove_numa(&mut com1, info.acpi_rsdp, &apic_ids);
         proofs.record(Proof::Numa, numa);
         // Inter-node distances from the ACPI SLIT (CLAUDE.md §27, §28).
+        bootproof::begins(&mut com1, &[Proof::NumaDistances]);
         proofs.record(Proof::NumaDistances, prove_slit(&mut com1, info.acpi_rsdp));
         // The scheduling domains from those reports, the SRAT and any PPTT (ADR-0020 S8, S9;
         // TASKS item 97).
+        bootproof::begins(&mut com1, &[Proof::Domains]);
         proofs.record(
             Proof::Domains,
             prove_domains(&mut com1, info.acpi_rsdp, &online),
         );
         // Every ACPI table the firmware gives, checked whole (ADR-0019 A6, area A; TASKS item 62).
+        bootproof::begins(&mut com1, &[Proof::AcpiTables]);
         proofs.record(
             Proof::AcpiTables,
             crate::acpi_census::prove(&mut com1, info.acpi_rsdp),
@@ -424,6 +447,7 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(intuence_bench)] crumbs: 
         // The framework's measured stack (TASKS item 68), in the boot flow before any thread
         // exists, where the AML proof below is to use it: a known recursion's depth, measured on a
         // painted stack, must equal the depth it sampled, to the byte.
+        bootproof::begins(&mut com1, &[Proof::MeasuredStackBoot]);
         proofs.record(
             Proof::MeasuredStackBoot,
             crate::measured_stack::prove_at_boot(flow, &mut com1, tsc_hz),
@@ -432,6 +456,7 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(intuence_bench)] crumbs: 
         // to hardware (ADR-0019 A3; TASKS item 63, step B3); on any other firmware it runs no AML
         // and passes. It runs here, on the loader's stack with its guard page, before any thread
         // exists, so that nothing else allocates while its heap check runs.
+        bootproof::begins(&mut com1, &[Proof::AmlInterpreter]);
         proofs.record(
             Proof::AmlInterpreter,
             crate::aml_proof::prove(
@@ -443,6 +468,7 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(intuence_bench)] crumbs: 
         // The random-number generator on every processor (CLAUDE.md §59; ADR-0016). If the
         // proof fails, randomness is withheld from here on (ADR-0013 R2, Amendment 1): nothing
         // is launched and nothing is placed at a random address.
+        bootproof::begins(&mut com1, &[Proof::Random]);
         let random = prove_random(flow, &mut com1, online.cpus(), tsc_hz) && stack_value;
         if !random {
             intuence_frame::random::withhold();
@@ -472,16 +498,19 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(intuence_bench)] crumbs: 
         #[cfg(intuence_panic_boot)]
         crate::panic_boot::run(&mut com1, &online, tsc_hz);
         // ADR-0017 Z3, after the proofs above have run several processes in ring 3.
+        bootproof::begins(&mut com1, &[Proof::Ibpb]);
         proofs.record(Proof::Ibpb, prove_ibpb(flow, &mut com1, online.cpus()));
         // The example programs of `sdk/examples/` (TASKS item 256), as a developer reads them.
         // Like every launch they need randomness, for the places the programs go to; without it
         // they are left out, as the launches in `sched::prove` are (ADR-0016 R8).
         if random {
             let bsp = cpu::this_cpu(flow.here()).index();
+            bootproof::begins(&mut com1, &[Proof::IsolationExample]);
             proofs.record(
                 Proof::IsolationExample,
                 crate::examples_proof::prove_isolation(&mut com1, online.cpus(), bsp, tsc_hz),
             );
+            bootproof::begins(&mut com1, &[Proof::MessagesExample]);
             proofs.record(
                 Proof::MessagesExample,
                 crate::examples_proof::prove_messages(&mut com1, online.cpus(), bsp, tsc_hz),
@@ -494,6 +523,7 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(intuence_bench)] crumbs: 
         }
         // ADR-0020 S9 and S17 (TASKS item 106): what the hardware reports of capacity and heat, and
         // the thermal round, once every processor's scheduler runs and takes interrupts.
+        bootproof::begins(&mut com1, &[Proof::HardwareCapacity]);
         proofs.record(
             Proof::HardwareCapacity,
             prove_capacity(flow, &mut com1, online.cpus()),
@@ -502,7 +532,9 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(intuence_bench)] crumbs: 
         // The keyboard (CLAUDE.md §56; ADR-0022; TASKS item 289, K3): the i8042's bring-up, then
         // IRQ 1 routed to this processor, the keyboard's thread, and a program that is lent the
         // display and the keys and reads them, while this processor still runs threads.
+        bootproof::begins(&mut com1, &[Proof::I8042]);
         proofs.record(Proof::I8042, i8042::init(&mut com1, info.acpi_rsdp));
+        bootproof::begins(&mut com1, &[Proof::Keyboard]);
         let here = cpu::this_cpu(flow.here());
         let apic =
             timer::X2Apic::here(here).map_or(u32::MAX, |l| l.read(timer::ApicRead::Id) as u32);
@@ -518,6 +550,7 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(intuence_bench)] crumbs: 
             ),
         );
         // M5 groundwork: PCI Express enumeration through the ACPI MCFG.
+        bootproof::begins(&mut com1, &[Proof::Pcie]);
         if let Some(q) = quiesced.as_mut()
             && let Some(mut reserved) = pcie::reserved_ranges(&mut com1, q, info.acpi_rsdp)
             && {
@@ -544,8 +577,10 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(intuence_bench)] crumbs: 
             proofs.record(Proof::Pcie, true);
             // Anything that turned bus mastering back on is stopped again before any driver
             // attaches.
+            bootproof::begins(&mut com1, &[Proof::BusMastersQuiet]);
             proofs.record(Proof::BusMastersQuiet, pcie::check_quiet(&mut com1, q));
             // M5: the NVMe driver and block I/O, polled and then interrupt-driven.
+            bootproof::begins(&mut com1, &[Proof::Nvme]);
             proofs.record(
                 Proof::Nvme,
                 storage::init(flow, &mut com1, online.cpus(), tsc_hz),
@@ -553,6 +588,7 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(intuence_bench)] crumbs: 
             // M10: bring up the virtio-net NIC; an interrupt-driven receive thread takes the
             // OS onto the network (CLAUDE.md §31, §54). A machine with no card it knows has
             // nothing to test, which is no failure (ADR-0013 Amendment 4).
+            bootproof::begins(&mut com1, &[Proof::NetworkCard]);
             let network = virtionet::prove(flow, &mut com1, online.cpus(), tsc_hz);
             #[cfg(intuence_alpha)]
             crate::alpha::network(network);
@@ -565,6 +601,7 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(intuence_bench)] crumbs: 
             }
             // The IOMMU's own proofs, through the bound NVMe controller: translated DMA, a
             // blocked and recorded DMA, remapped and blocked interrupts.
+            bootproof::begins(&mut com1, &[Proof::IommuDevices]);
             let devices =
                 storage::prove_iommu(flow, &mut com1, online.cpus(), tsc_hz, network.card());
             proofs.record(Proof::IommuDevices, devices);
@@ -575,9 +612,11 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(intuence_bench)] crumbs: 
             // APIC in remappable format and an IRTE that checks the I/O APIC's source ID,
             // with the IRTE made not present and given a wrong source ID (CLAUDE.md §24,
             // §32; ADR-0007 I8).
+            bootproof::begins(&mut com1, &[Proof::IoApicRemapped]);
             let remapped = irq::prove_remapped(flow, &mut com1, online.cpus(), tsc_hz);
             proofs.record(Proof::IoApicRemapped, remapped);
             // Bus mastering is on exactly for what the drivers attached to a domain.
+            bootproof::begins(&mut com1, &[Proof::BusMastering]);
             let mastering = pcie::prove_bus_mastering(&mut com1, q);
             proofs.record(Proof::BusMastering, mastering);
         } else {
@@ -587,24 +626,33 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(intuence_bench)] crumbs: 
     }
 
     // M8/M9 groundwork: the in-memory VFS (paths, directories, files).
+    bootproof::begins(&mut com1, &[Proof::Vfs]);
     proofs.record(Proof::Vfs, prove_vfs(&mut com1));
     // §21 groundwork: extract an embedded initramfs (a ustar image) into a VFS.
+    bootproof::begins(&mut com1, &[Proof::Initramfs]);
     proofs.record(Proof::Initramfs, prove_initramfs(&mut com1));
     // M8 groundwork: the software rasterizer draws a fixed scene whose CRC must match the
     // host-proven one, bit for bit.
+    bootproof::begins(&mut com1, &[Proof::Raster]);
     proofs.record(Proof::Raster, prove_raster(&mut com1));
     // Networking groundwork: build and parse an ICMP echo through a loopback (CLAUDE.md §54).
+    bootproof::begins(&mut com1, &[Proof::Net]);
     proofs.record(Proof::Net, prove_net(&mut com1));
     // TCP: a full connection over an in-memory loopback (CLAUDE.md §54).
+    bootproof::begins(&mut com1, &[Proof::Tcp]);
     proofs.record(Proof::Tcp, prove_tcp(&mut com1));
     // The monotonic timer queue, driven by the real clock (CLAUDE.md §68).
+    bootproof::begins(&mut com1, &[Proof::TimerQueue]);
     proofs.record(Proof::TimerQueue, prove_timers(&mut com1));
     // Integration: a read-only /sys tree in the VFS carrying live discovered facts.
+    bootproof::begins(&mut com1, &[Proof::Sysfs]);
     proofs.record(Proof::Sysfs, prove_sysfs(&mut com1));
     // The console's sending and drawing in sections, proven last so that what it prints is
     // still on the screen when the boot test compares the screen with the serial log.
+    bootproof::begins(&mut com1, &[Proof::ConsoleUartSections]);
     let uart = console::prove_uart_sections(flow, &mut com1);
     proofs.record(Proof::ConsoleUartSections, uart);
+    bootproof::begins(&mut com1, &[Proof::ConsoleSections]);
     let screen = console::prove_sections(flow, &mut com1);
     proofs.record(Proof::ConsoleSections, screen);
 
@@ -613,6 +661,14 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(intuence_bench)] crumbs: 
     smp::report_given_up(&mut com1);
     // The operator's summary: everything above scrolls past on a real machine's screen.
     let _ = proofs.write_verdict(&mut com1);
+    // Too little memory, where a check failed (TASKS item 264). Outside the alpha's build nothing marks a failure
+    // expected; the alpha's writes this line itself, after its record, by its marks.
+    #[cfg(not(intuence_alpha))]
+    let _ = bootproof::write_short_memory(
+        &mut com1,
+        SHORTFALL.get().copied(),
+        proofs.failures().next().is_some(),
+    );
     // The alpha's build only: the picture that a program draws, for a person to see (TASKS item 240),
     // and the last page (TASKS item 255). They change nothing of the verdict.
     #[cfg(intuence_alpha)]
@@ -633,6 +689,7 @@ fn stop_if_refused(com1: &mut Console, proofs: Tally) {
         #[cfg(intuence_alpha)]
         crate::alpha::stop_the_others(com1);
         let _ = proofs.write_refusal(com1);
+        let _ = bootproof::write_short_memory(com1, SHORTFALL.get().copied(), true);
         #[cfg(intuence_alpha)]
         crate::alpha::reveal();
         halt();
@@ -2253,12 +2310,28 @@ fn install_intuence_core(com1: &mut Console) {
     };
 }
 
+/// What this boot had too little memory for its checks, if it had (TASKS item 264): set once, as the root is sized.
+static SHORTFALL: SetOnce<crate::quota::Shortfall> = SetOnce::new();
+
+/// What this boot had too little memory for its checks, if it had: for the alpha's last page.
+#[cfg(intuence_alpha)]
+pub(crate) fn shortfall() -> Option<crate::quota::Shortfall> {
+    SHORTFALL.get().copied()
+}
+
 /// Sizes the kernel's root once, from the bytes the free frames hold now, less the kernel's
 /// reserve (ADR-0005 G5; `process::size_root`), prints both, and shows that a second sizing is
 /// refused and changes nothing. Until it is sized the root pays for nothing, so a process made
 /// before this is refused; the boot proofs' processes all come after it.
 fn size_root(com1: &mut Console) {
     let free = memory::stats().map_or(0, |(_, frames)| frames.saturating_mul(memory::FRAME));
+    // Too little for the checks (TASKS item 264): said now, before the first of them, and again as the boot's last word
+    // if one fails ([`bootproof::write_short_memory`]).
+    if let Some(short) = crate::quota::Shortfall::of(free)
+        && SHORTFALL.set(short).is_ok()
+    {
+        let _ = bootproof::write_short_memory_early(com1, short);
+    }
     let _ = match crate::process::size_root(free) {
         Some((root, reserve)) => {
             let again = crate::process::size_root(free.saturating_mul(2)).is_none()

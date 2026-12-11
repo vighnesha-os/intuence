@@ -148,6 +148,12 @@ impl Memory {
         Memory(gib * 1024)
     }
 
+    /// `mib` MiB, below the floor of 512 that a person's setting keeps: for `boot-little-memory`'s two machines alone
+    /// (TASKS item 264). Even, as every size is, so that its two nodes each hold a whole number of MiB.
+    pub(crate) fn little(mib: u32) -> Memory {
+        Memory(mib)
+    }
+
     /// Its size in MiB.
     pub(crate) fn mib(self) -> u32 {
         self.0
@@ -211,6 +217,9 @@ pub(crate) struct Settings {
     /// accelerator itself and what `cpu` has beside its processor's name
     /// ([`Settings::of_the_package`], `alpha::machine`).
     pub(crate) package: bool,
+    /// The package's machine with a screen of 1920 by 1080 in place of its own, above the largest that shows the
+    /// alpha's pages (TASKS item 264; QA's test D9). Only `boot-alpha` sets it: no variable does.
+    pub(crate) large_screen: bool,
     /// QEMU's log of interrupts and resets ([`DEBUG`]).
     pub(crate) debug: bool,
     /// A boot's timeout set by the person or by `boot-matrix` ([`TIMEOUT`]); `None` for
@@ -244,6 +253,7 @@ impl Default for Settings {
             memory: Memory::default(),
             shape: Shape::Off,
             package: false,
+            large_screen: false,
             debug: false,
             timeout: None,
             only: String::new(),
@@ -303,6 +313,7 @@ impl Settings {
             },
             shape: shape(set(SHAPE))?,
             package: false,
+            large_screen: false,
             debug: set(DEBUG).is_some(),
             timeout: set(TIMEOUT)
                 .map(|v| {
