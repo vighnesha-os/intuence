@@ -53,7 +53,8 @@ Owner item 487 gave the one ultrareview run to the root of trust and the rest of
 - SF-19 (A-1, TASKS 305), SF-20 (A-3, 311), SF-21 (A-4, 308), SF-22 (E-1, 313) and SF-23 (E-3, 313), with A-8's two paths under SF-4.
 - SF-24 (A-5, 310), SF-25 (A-12 with A-13, 316), SF-26 (the keyboard lend's order, from area E's info items, 316), SF-27 (E-8, 316), SF-28 (C287-C2, 307), SF-29 (C287-C3, 314) and SF-30 (C287-C4, 315).
 - SF-31 (C287-C27, TASKS 22, ruled: before any program not built here runs and before the first real machine), SF-32 (C287-C6, 319), SF-33 (C287-C10 and C12, 319), SF-34 (C287-C9, 320) and SF-35 (C287-C14, 317).
-- Its Rulings row says why the other findings are not entered. Area A's second pass is with it: A-22's ACS for the IOMMU threat model, and A-23 for the register.
+- From area A's second pass: SF-36 (A-23, 328), SF-37 (A-18 with A-37, 326) and SF-38 (A-26, 329); A-31 joins SF-25. A-22's ACS half was already T8 and T9 in `THREAT_MODEL_IOMMU.md`, open since 2026-11-08, which now cite VT-d's sections and list ACS1 to ACS6. ACS6 is the Chief Security Architect's proposal, which the Founder session decides when item 324's ACS half is taken. A-22's BAR half is a limit on T25.
+- Its Rulings row says why the other findings are not entered: among them A-16, A-17 and A-19.
 
 **Also from the Project, 2026-12-11:** its build-check thread found `cargo xtask check` passing there, and one `vnbf-pack` test failing when run as root (item 330). Its threads could not boot QEMU, since the Project's network settings, which are the owner's, deny QEMU's download site.
 
