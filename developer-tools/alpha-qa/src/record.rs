@@ -28,9 +28,20 @@ pub const ISOLATION: &str = "isolation: result: ";
 pub const MESSAGES: &str = "messages: result: ";
 /// A panic's first line, after [`KERNEL`].
 pub const PANIC: &str = "panic: ";
-/// The line that a check begins with, after [`KERNEL`], followed by the check's name: TASKS item
-/// 264 adds it. **Provisional:** the words are checked again on the commit that has item 264.
-pub const BEGINS: &str = "alpha: begins: ";
+/// The line that a run of checks begins with, after [`KERNEL`], followed by the names of the
+/// checks it decides, joined by [`BEGINS_BETWEEN`] (TASKS item 264, as its entry and
+/// `framekernel`'s `bootproof::BEGINS` have it at `main` `3e63367a`).
+pub const BEGINS: &str = "begins: ";
+/// What stands between two names of one begin line.
+pub const BEGINS_BETWEEN: &str = "; ";
+/// A failed check's row, after [`KERNEL`], one line a check, under the result (TASKS item 264):
+/// the last page's row, then ". " and its text where it has one. Above 1280 by 800, where the
+/// pages are not shown, these rows say why the result is what it is (D9).
+pub const FAILED_ROW: &str = "alpha: FAILED: ";
+/// The mark of a failure that this machine expects, at the end of its row.
+pub const EXPECTED_MARK: &str = " (expected here)";
+/// How a result ends whose every failure is expected on this machine.
+pub const AS_EXPECTED: &str = ", as expected here.";
 
 /// The boot's verdict, as `boot verdict:` gives it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -95,6 +106,33 @@ impl Verdict {
             .iter()
             .map(|name| name.split(" (").next().unwrap_or(name))
             .collect()
+    }
+}
+
+/// One failed check's row in the record ([`FAILED_ROW`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FailedRow<'a> {
+    /// The check's name, as the verdict gives it.
+    pub name: &'a str,
+    /// Whether the row ends with [`EXPECTED_MARK`].
+    pub expected: bool,
+    /// The text after the row, if it has one.
+    pub text: Option<&'a str>,
+}
+
+impl<'a> FailedRow<'a> {
+    /// Reads the words after [`FAILED_ROW`].
+    #[must_use]
+    pub fn parse(words: &'a str) -> Self {
+        let (row, text) = match words.split_once(". ") {
+            Some((row, text)) => (row, Some(text)),
+            None => (words.strip_suffix('.').unwrap_or(words), None),
+        };
+        Self {
+            name: row.split(" (").next().unwrap_or(row),
+            expected: row.ends_with(EXPECTED_MARK),
+            text: text.filter(|t| !t.trim().is_empty()),
+        }
     }
 }
 
@@ -174,10 +212,85 @@ impl Record {
         self.lines.iter().any(|line| line == LAST)
     }
 
-    /// The name of the last check that began, from the lines of TASKS item 264.
+    /// The names on the last begin line (TASKS item 264): the run of checks that began last, one
+    /// name where it decides one check. Only the kernel's own lines count, not a program's.
     #[must_use]
-    pub fn last_begun(&self) -> Option<&str> {
-        self.last_after(BEGINS)
+    pub fn last_begun(&self) -> Option<Vec<&str>> {
+        self.kernel()
+            .filter_map(|line| line.strip_prefix(BEGINS))
+            .last()
+            .map(|names| names.split(BEGINS_BETWEEN).collect())
+    }
+
+    /// How many begin lines the record has.
+    #[must_use]
+    pub fn begin_lines(&self) -> usize {
+        self.kernel()
+            .filter(|line| line.starts_with(BEGINS))
+            .count()
+    }
+
+    /// Each failed check's row ([`FAILED_ROW`]), in the record's order.
+    #[must_use]
+    pub fn failed_rows(&self) -> Vec<FailedRow<'_>> {
+        self.kernel()
+            .filter_map(|line| line.strip_prefix(FAILED_ROW))
+            .map(FailedRow::parse)
+            .collect()
+    }
+
+    /// Why the result is what it is, as the record says it where no page is shown (TASKS item
+    /// 264; D9 above 1280 by 800): a result that asks for no report, and one row for each check
+    /// the verdict names as failed, each marked expected here and with its text. The words that
+    /// say so, or what does not read so. Any other form is refused.
+    pub fn reason(&self) -> std::result::Result<String, String> {
+        let result = self.result().ok_or("the record has no result")?;
+        let verdict = self
+            .verdict()
+            .ok_or("the record has no verdict that reads")?;
+        let rows = self.failed_rows();
+        let failed = verdict.failed_names();
+        if failed.is_empty() && rows.is_empty() {
+            return if result.starts_with("all ") && result.ends_with(" checks passed.") {
+                Ok(format!("the result \"{result}\", and no check failed"))
+            } else {
+                Err(format!(
+                    "no check failed, and the result \"{result}\" does not say all passed"
+                ))
+            };
+        }
+        if !result.ends_with(AS_EXPECTED) {
+            return Err(format!(
+                "the result \"{result}\" does not call its failures expected"
+            ));
+        }
+        for name in &failed {
+            let found = rows.iter().filter(|row| row.name == *name).count();
+            if found != 1 {
+                return Err(format!(
+                    "the verdict's failed check \"{name}\" has {found} rows in the record, not 1"
+                ));
+            }
+        }
+        for row in &rows {
+            if !failed.contains(&row.name) {
+                return Err(format!(
+                    "a row names \"{}\", which the verdict does not name as failed",
+                    row.name
+                ));
+            }
+            if !row.expected || row.text.is_none() {
+                return Err(format!(
+                    "the row for \"{}\" is not marked expected here with its text",
+                    row.name
+                ));
+            }
+        }
+        let names: Vec<&str> = rows.iter().map(|row| row.name).collect();
+        Ok(format!(
+            "the result \"{result}\", and a row with its text for each failed check, expected here: {}",
+            names.join(", ")
+        ))
     }
 
     /// The lines of a panic: from its first line to the end.
@@ -293,14 +406,97 @@ mod tests {
     #[test]
     fn finds_the_last_check_that_began_and_a_panic() {
         let record = Record::parse(
-            b"intuence-kernel: alpha: begins: VFS\nintuence-kernel: alpha: begins: rasterizer\n\
+            b"intuence-kernel: begins: preemption; scheduler fairness\n\
+              intuence-kernel: begins: rasterizer\n\
               intuence-kernel: a panic in a proof is not this\n\
               intuence-kernel: panic: panicked at src/x.rs:1:1: QA plant\n\
               intuence-kernel: backtrace: 3 frames\n",
         );
-        assert_eq!(record.last_begun(), Some("rasterizer"));
+        assert_eq!(record.last_begun(), Some(vec!["rasterizer"]));
         assert_eq!(record.panic().len(), 2);
         assert!(!record.finished());
-        assert_eq!(record.count(BEGINS), 2);
+        assert_eq!(record.begin_lines(), 2);
+    }
+
+    #[test]
+    fn a_begin_line_names_every_check_of_its_run() {
+        let record = Record::parse(
+            b"intuence-kernel: begins: clock sources\n\
+              intuence-kernel: begins: NMI delivery; NMI stack\n",
+        );
+        assert_eq!(record.last_begun(), Some(vec!["NMI delivery", "NMI stack"]));
+        assert_eq!(record.begin_lines(), 2);
+    }
+
+    #[test]
+    fn the_provisional_prefix_and_a_program_s_line_are_no_begin_lines() {
+        // The form this tool had before TASKS item 264 landed, and words a program wrote.
+        let record = Record::parse(
+            b"intuence-kernel: alpha: begins: rasterizer\n\
+              intuence-kernel: user mode: write: begins: rasterizer\n\
+              begins: rasterizer\n",
+        );
+        assert_eq!(record.last_begun(), None);
+        assert_eq!(record.begin_lines(), 0);
+    }
+
+    #[test]
+    fn reads_a_failure_s_row_in_each_form() {
+        let row = FailedRow::parse(
+            "speculation controls (expected here). QEMU's software processor has none of the guards.",
+        );
+        assert_eq!(row.name, "speculation controls");
+        assert!(row.expected);
+        assert!(row.text.unwrap().starts_with("QEMU's"));
+        let row = FailedRow::parse("NVMe (no storage)");
+        assert_eq!((row.name, row.expected, row.text), ("NVMe", false, None));
+    }
+
+    fn with_rows(result: &str, verdict: &str, rows: &[&str]) -> Record {
+        let mut text = format!(
+            "intuence-kernel: boot verdict: {verdict}\nintuence-kernel: alpha: RESULT: {result}\n"
+        );
+        for row in rows {
+            text.push_str(&format!("intuence-kernel: alpha: FAILED: {row}\n"));
+        }
+        Record::parse(text.as_bytes())
+    }
+
+    #[test]
+    fn a_reason_is_taken_only_in_item_264_s_form() {
+        let verdict = "degraded: 86 of 87 proofs passed; failed: speculation controls";
+        let good = "86 of 87 checks passed. 1 FAILED, as expected here.";
+        let row = "speculation controls (expected here). QEMU's software processor has none.";
+        let words = with_rows(good, verdict, &[row]).reason().unwrap();
+        assert!(words.contains("speculation controls"), "{words}");
+        let all = with_rows("all 87 checks passed.", "87 of 87 proofs passed", &[]);
+        assert!(all.reason().is_ok());
+        // Refused: no row, as before item 264; a result that asks for a report; a row not marked
+        // expected; a row without its text; a row the verdict does not name; one row twice.
+        let refused = [
+            with_rows(good, verdict, &[]),
+            with_rows(
+                "86 of 87 checks passed. 1 FAILED (expected here). Please report it.",
+                verdict,
+                &[row],
+            ),
+            with_rows(
+                good,
+                verdict,
+                &["speculation controls. QEMU's software processor."],
+            ),
+            with_rows(good, verdict, &["speculation controls (expected here)"]),
+            with_rows(
+                good,
+                verdict,
+                &[row, "NUMA distances (expected here). A text."],
+            ),
+            with_rows(good, verdict, &[row, row]),
+            with_rows("all 87 checks passed.", "87 of 87 proofs passed", &[row]),
+            Record::parse(b"intuence-kernel: alpha: RESULT: all 87 checks passed.\n"),
+        ];
+        for (at, record) in refused.iter().enumerate() {
+            assert!(record.reason().is_err(), "{at}: {:?}", record.reason());
+        }
     }
 }

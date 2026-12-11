@@ -40,7 +40,8 @@ pub struct Plant {
 const TALLY: &str = "framekernel/src/bootproof.rs";
 const RECORD: &str = "    pub fn record(&mut self, proof: Proof, passed: bool) {\n";
 const ALPHA: &str = "framekernel/src/alpha.rs";
-const HOST: &str = "        let _ = HOST.set(Host::of(cpu::cpuid));\n";
+/// At the top of `alpha::begin` since TASKS item 264, which sets it on every screen.
+const HOST: &str = "    let _ = HOST.set(Host::of(cpu::cpuid));\n";
 const RECORDED: &str = "    let _ = alpha_page::write_recorded(com1, tally, found, known);\n";
 
 /// Every plant.
@@ -153,7 +154,7 @@ pub const PLANTS: &[Plant] = &[
         edits: &[Edit {
             file: ALPHA,
             anchor: HOST,
-            with: "        let _ = HOST.set(Host::Kvm); // QA plant kvm\n",
+            with: "    let _ = HOST.set(Host::Kvm); // QA plant kvm\n",
         }],
     },
     Plant {

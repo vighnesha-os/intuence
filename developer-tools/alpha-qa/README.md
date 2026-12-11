@@ -136,6 +136,13 @@ with `cargo xtask package`, and run the `faults` group on its file with the same
 | `never-ending` | E11 | the rasterizer's check never ends |
 | `kvm` | D3 | the record and the pages as if under KVM |
 
+E11 reads TASKS item 264's begin lines (`intuence-kernel: begins: `, with a run's names joined by
+"; "): the last must name the rasterizer alone. D9 above 1280 by 800 reads item 264's reason in
+the record: a result that ends ", as expected here.", and one `alpha: FAILED: ` row for each
+check the verdict names as failed, marked "(expected here)" and with its text. Both forms are
+taken from item 264's records, and no real start of a package built with item 264 has been read
+by this tool yet.
+
 ## For a person
 
 The tool does not run these. Each result says so:

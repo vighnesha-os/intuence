@@ -1112,10 +1112,18 @@ fn d9(cx: &mut Context<'_>, at: &Unpacked) -> Result<()> {
                 format!("no page; {lines} rows of the log's lines on the screen at the end"),
             )?;
             if larger {
-                cx.add(
+                // TASKS item 264: there the kernel's lines are the screen, and the record's
+                // failure rows under the result say why it is what it is. Read in the record.
+                let reason = seen.record.reason();
+                cx.check(
                     &format!("{test}, the result's reason"),
-                    Outcome::NotRun,
-                    "a result that names why a larger screen has no pages is TASKS item 264's, and this tool does not know its words yet",
+                    reason.is_ok(),
+                    format!(
+                        "in the record: {}",
+                        match reason {
+                            Ok(words) | Err(words) => words,
+                        }
+                    ),
                 )?;
             }
         } else {
@@ -1323,13 +1331,19 @@ fn faults_group(cx: &mut Context<'_>) -> Result<()> {
                 if seen.qemu_left { "QEMU was still there" } else { "nothing runs on" }
             ),
         )?;
-        let begun = seen.record.last_begun().map(str::to_owned);
+        // TASKS item 264's begin line: the rasterizer's check begins alone, so its line names it
+        // alone, and a check that never ends is the last the record names.
+        let begun = seen.record.last_begun();
         cx.check(
             "E11, the record",
-            begun.as_deref() == Some("rasterizer"),
+            begun.as_deref() == Some(&["rasterizer"][..]),
             match begun {
-                Some(name) => format!("the record names {name:?} as the check that began last"),
-                None => "the record does not name the check that began last".to_owned(),
+                Some(names) => format!(
+                    "the record's last begin line, of {}, names {:?}",
+                    seen.record.begin_lines(),
+                    names.join(crate::record::BEGINS_BETWEEN)
+                ),
+                None => "the record has no begin line".to_owned(),
             },
         )?;
         return Ok(());
