@@ -1563,6 +1563,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 300. **The issue mirror reads its marker from before the rename, and moves the bot's issues to a marker that names no product (the Founder session's ruling of 2026-12-11, under owner item 528 (5) and ruling Q7's second reading; TASKS items 150 and 263; CLAUDE.md §79). Numbered by the coordinating session on 2026-12-11; lane C.**
     - **The fault.** TASKS item 263's run renamed the mirror's marker. The bot's 158 issues on GitHub, numbered 140 to 332, still begin with the earlier one, so the mirror reads none of them as its own and refuses its plan ("have a TASKS title and no marker … nothing was sent"). It fails safe: nothing was edited or closed. Until this item lands, the issues workflow on `main` fails the same way on every push, which is no reason to run it again.
     - **2026-12-11: built** by lane C on `claude/lane-c-t300`, from `main` at `dc90a72e`. The entry under "Task contracts" holds it. Not on `main`. **No person has reviewed it.**
+    - **2026-12-11: ruled** by the Founder session. The two text changes and TASKS 300's own issue go with the marker's edits, as built, and a read-only harness stands as the proof against GitHub's issues, since `--plan-live` refuses outside CI. The entry holds the ruling and the checks.
 
 ## Waiting on the owner
 
@@ -16818,6 +16819,39 @@ Numbered by the coordinating session on 2026-12-11; lane C. No person has review
 - The marker from before the rename is read as the bot's, with the same author check, and is never written. The product-name table keeps it by one entry, keyed to its constant in `issues.rs` and nowhere else.
 - The plan's edit carries the new marker, so the first apply rewrites the bodies. After that, the earlier marker matches only an issue the plan leaves alone, such as one closed as a duplicate.
 
-**Pacing.** About 158 edits is more than one run's cap of 150. The pace and the cap stay as they are: the first apply makes 150 edits, 20 a minute, in about 7.5 minutes, and the next run makes the rest (the next push to `main`, or a run by hand). GitHub's pages, read again on 2026-12-11, give 1,000 requests an hour per repository for the workflow's token; 80 content-generating requests a minute and 500 an hour; 900 points a minute per endpoint, a write costing 5; and at least one second between writes. Both runs stay inside each figure, so the split by the cap needs no change to the code.
+**Pacing.** The plan's 159 writes are more than one run's cap of 150. The pace and the cap stay as they are, 3 s and 150: the merge's push writes 150, 20 a minute, in about 7.5 minutes, and the next run (the next push to `main`, or a run by hand) writes the other 9. GitHub's pages, read again on 2026-12-11, give 1,000 requests an hour per repository for the workflow's token; 80 content-generating requests a minute and 500 an hour; 900 points a minute per endpoint, a write costing 5; and at least one second between writes. Both runs stay inside each figure, so the split by the cap needs no change to the code.
 
 **Until it lands.** The issues workflow on `main` fails safe on every push: its plan job refuses before anything is sent, and the apply job does not run. That is no reason to run it again.
+
+**The Founder session's ruling of 2026-12-11 on the plan.** The migration is not a run of its own. The plan's writes are what the mirror exists to write, so the two issues whose text `TASKS.md` changed after the last apply take that text in the same edit, and TASKS 300's own issue is created in the same run. At the head of this item's pull request, any write beyond these 159 stops the hand-over.
+
+**The plan's writes, 159.**
+- 156 edits change only the marker line.
+- 2 edits also carry text PR 335 changed in `TASKS.md` after the last apply (the run at `b51a4c8f`):
+  - TASKS 263's issue gains six lines, the round-15 record: from "2026-12-10, round 15 of the product's rename" to "No person has reviewed this round.";
+  - TASKS 296's issue changes its "What." line: the variable becomes `INTUENCE_QEMU_IOMMU=amd` and the path `intuence_frame::iommu::routes_ioapic_pins`, where the issue spelled both with the earlier prefix. The product-name gate refuses earlier names in a new line of `TASKS.md`, so the line before is described here and quoted in the pull request.
+- 1 create: TASKS 300's own issue.
+- No close, reopen, label or title change.
+
+**The proof is a read-only harness, not the command.** `cargo xtask issues --plan-live` refuses outside CI by design: its guard requires GitHub Actions and the job's own installation token, and the guard stays as it is.
+- **The harness.** The plan against GitHub's issues was read through a test harness that was never committed, and was deleted after each run. It runs the live modes' own sequence with no commit:
+  - its reads go through `gh api` as GETs, under the development Mac's stored `gh` login, so no token enters the environment;
+  - its write method returns an error.
+- **The check.** Each planned body was compared, line by line, with the live body read again without a login.
+- **The first run,** on 2026-12-11 at this item's first commit, came before the conditions on the token were set. It made 8 GETs and 0 writes, and read no token. The Founder session accepted it. Its counts are the ones above.
+- **The run at the pull request's head** is recorded in the pull request.
+
+**Names the rename changed that live GitHub state depends on.** The mirror's marker is the only live break. Each of the others, checked on 2026-12-11:
+- **Labels:** none carries an earlier name, and `task` exists.
+- **The project board:** its fields and options name no product. Its title and description carry an earlier name, which is the owner's to change.
+- **The repository's description and one of its topics** carry earlier names, which are the owner's to change.
+- **Repository variables:** only `INTUENCE_ISSUES_APPLY` is set, and there are no secrets.
+- **Required checks:** `main` has no branch protection and no rulesets.
+- **CI caches:** no workflow uses one.
+- **Artifacts:** no run reads another run's artifact. Older runs' artifacts keep earlier names until they expire.
+- **The public site:** deployed green at `dc90a72e`, at its new address. The old address answers 404.
+- **Releases:** there are none.
+- **cargo-vet:** its fuzz policy names both of its crates by their new names, and cargo-vet passed on PR 335.
+- **Issue and pull request text:** the mirror's bodies are written again from `TASKS.md`. Older text is history, and nothing reads it back.
+- **Repository addresses in dated records:** GitHub forwards a renamed repository's address.
+- **The CI scripts that read GitHub:** they read the runs of `ci.yml` and the jobs named for real-CPU boots, and neither name changed.
