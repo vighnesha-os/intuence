@@ -121,6 +121,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The document gate reads the history of every commit, a pull request's included, and
+          # refuses a shallow clone (TASKS item 317, finding C287-C14).
+          fetch-depth: 0
       - name: Install the pinned Rust toolchain
         run: bash .github/ci/install-rust.sh
       - run: cargo --locked xtask check

@@ -14,7 +14,8 @@
 //!   a PDF.
 //! - The branch's **history** is judged by name: a document added by one commit and deleted by a
 //!   later one is still published when the branch is pushed. The remedy there is to drop the
-//!   commit, not to delete the file again.
+//!   commit, not to delete the file again. A shallow clone is refused, since its history is
+//!   not all there (TASKS item 317); CI's `check` job fetches the whole of it.
 //!
 //! What it does not see: a scanned page saved as an image, text copied out of a document, and
 //! anything done to avoid it on purpose. Local copies of specifications belong in
@@ -301,9 +302,38 @@ pub(crate) fn tracked_paths(root: &Path) -> Result<Option<Vec<String>>> {
     Ok(Some(nul_separated(&listed).collect()))
 }
 
-/// Every path a commit reachable from `HEAD` added, with that commit. Merges are compared with
-/// each parent, so a file that only a merge brought in is found too.
+/// Every path a commit reachable from `HEAD` added, with that commit, in a clone that holds the
+/// whole history ([`whole_history`]).
 fn added_in_history(root: &Path) -> Result<Vec<Added>> {
+    whole_history(root)?;
+    added_in_log(root)
+}
+
+/// Refuses a shallow clone (TASKS item 317, finding C287-C14). Its history stops at a grafted
+/// commit, which `git log` reads as adding every file it holds, so a file added and deleted
+/// before it is never seen: in a pull request's one-commit checkout, a file that came and went
+/// inside the pull request. CI's `check` job fetches the whole history for this gate
+/// (`fetch-depth: 0`). An answer other than git's `true` or `false` is refused too: then
+/// nothing says the history is whole.
+fn whole_history(root: &Path) -> Result {
+    let answer = git(root, &["rev-parse", "--is-shallow-repository"])
+        .map(|out| String::from_utf8_lossy(&out).trim().to_string());
+    match answer.as_deref() {
+        Some("false") => Ok(()),
+        Some("true") => Err(
+            "document gate: a shallow clone, whose history half would read only its last commits and miss a document added and deleted before them: fetch the whole history (`git fetch --unshallow`, or `fetch-depth: 0` in a CI checkout)"
+                .into(),
+        ),
+        _ => Err(
+            "document gate: `git rev-parse --is-shallow-repository` gave no answer, so whether this clone holds the whole history is unknown"
+                .into(),
+        ),
+    }
+}
+
+/// [`added_in_history`] without asking whether the history is whole. Merges are compared with
+/// each parent, so a file that only a merge brought in is found too.
+fn added_in_log(root: &Path) -> Result<Vec<Added>> {
     if git(root, &["rev-parse", "--verify", "--quiet", "HEAD"]).is_none() {
         // A repository with no commit yet has no history to read.
         return Ok(Vec::new());
@@ -679,6 +709,88 @@ mod tests {
         // The remedy: the branch without the commits that held it.
         run_git(&dir, &["reset", "--quiet", "--hard", "HEAD~2"]);
         assert_eq!(scan(&dir, &[]).expect("the scan").0, [""; 0]);
+    }
+
+    /// TASKS item 317 (finding C287-C14): a shallow clone, such as CI's checkout without a
+    /// `fetch-depth`, is refused. The control shows why: one commit deep, the history half reads
+    /// as added only what that commit holds, and misses a PDF added and deleted before it.
+    #[test]
+    fn a_shallow_clone_is_refused() {
+        let dir = scratch("shallow-source");
+        run_git(&dir, &["init", "--quiet"]);
+        fs::write(dir.join("README.md"), "# A repository\n").unwrap();
+        run_git(&dir, &["add", "README.md"]);
+        run_git(&dir, &["commit", "--quiet", "-m", "first"]);
+        fs::write(dir.join("spec.pdf"), b"%PDF-1.6\n").unwrap();
+        run_git(&dir, &["add", "spec.pdf"]);
+        run_git(&dir, &["commit", "--quiet", "-m", "a specification"]);
+        run_git(&dir, &["rm", "--quiet", "spec.pdf"]);
+        run_git(&dir, &["commit", "--quiet", "-m", "remove it"]);
+        let whole = scan(&dir, &[]).expect("the scan").0;
+        assert_eq!(whole.len(), 1, "{whole:?}");
+        assert!(
+            whole[0].starts_with("spec.pdf: a PDF by its name, no longer tracked"),
+            "{whole:?}"
+        );
+
+        // One commit deep, by git's own transport (`--no-local`), as a CI checkout is.
+        let shallow = scratch("shallow-clone");
+        let path = |p: &Path| p.to_str().expect("a scratch path in UTF-8").to_string();
+        let (from, to) = (path(&dir), path(&shallow));
+        run_git(
+            &dir,
+            &["clone", "--quiet", "--no-local", "--depth", "1", &from, &to],
+        );
+        let refused = scan(&shallow, &[]).expect_err("a shallow clone is refused");
+        assert!(refused.contains("a shallow clone"), "{refused}");
+
+        // The control: what the history half would read without the refusal. The whole history
+        // has the PDF; the shallow clone's has only what its one commit holds.
+        let named = |added: Vec<Added>| -> Vec<String> {
+            added.into_iter().map(|a| a.path).collect::<Vec<_>>()
+        };
+        assert!(named(added_in_log(&dir).unwrap()).contains(&"spec.pdf".to_string()));
+        assert_eq!(named(added_in_log(&shallow).unwrap()), ["README.md"]);
+    }
+
+    /// The lines of the job `id` of the workflow `text`: from its `  id:` line to the next line
+    /// at that indentation or less.
+    fn job_lines<'a>(text: &'a str, id: &str) -> Vec<&'a str> {
+        let head = format!("  {id}:");
+        text.lines()
+            .skip_while(|line| *line != head)
+            .skip(1)
+            .take_while(|line| line.is_empty() || line.starts_with("   "))
+            .collect()
+    }
+
+    /// The `fetch-depth` values of the job `id`.
+    fn fetch_depths<'a>(text: &'a str, id: &str) -> Vec<&'a str> {
+        job_lines(text, id)
+            .into_iter()
+            .filter_map(|line| line.trim().strip_prefix("fetch-depth:"))
+            .map(str::trim)
+            .collect()
+    }
+
+    /// TASKS item 317 (C287-C14): the job that runs this gate in CI, `cargo xtask check`'s,
+    /// checks out the whole history, which the gate needs and refuses to go without. The control:
+    /// the same workflow without that line has no `fetch-depth` in the job, which this test
+    /// would refuse.
+    #[test]
+    fn ci_s_check_job_fetches_the_whole_history() {
+        let ci = fs::read_to_string(repo_root().join(".github/workflows/ci.yml")).expect("ci.yml");
+        assert!(
+            job_lines(&ci, "check").contains(&"      - run: cargo --locked xtask check"),
+            "the `check` job no longer runs `cargo xtask check`: find the job that does"
+        );
+        assert_eq!(fetch_depths(&ci, "check"), ["0"]);
+        let without: String = ci
+            .lines()
+            .filter(|line| line.trim() != "fetch-depth: 0")
+            .map(|line| format!("{line}\n"))
+            .collect();
+        assert_eq!(fetch_depths(&without, "check"), [""; 0]);
     }
 
     /// A copy of a tree that is not a git checkout: every file in it is read.
