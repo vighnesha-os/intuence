@@ -1671,6 +1671,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 315. **`cargo-fuzz` is pinned by version alone (TASKS item 287, finding C287-C4, info to low; CLAUDE.md §60). Numbered by the coordinating session on 2026-12-11 from TASKS item 287's review (`docs/engineering/REVIEW_2026-12-09_*.md`), under the Founder session's rulings of that day (owner item 440); lane C, after item 314.**
     - **What.** Install it the way `cargo-deny` is installed, by the `.crate` file's SHA-256, or record a ruling like R143-13.
     - **Ruled 2026-12-11** by the Founder session under owner item 440 (security register SF-30): the `.crate` file's SHA-256 pin, as role 16 preferred, since `cargo-fuzz` runs before the seal and sees a finding's input in the clear (SF-18). No ruling like R143-13 is recorded. The test: a planted wrong hash fails the install, as for `cargo-deny`.
+    - **2026-12-11: built** by lane C on `claude/lane-c-t315`, from `main` at `b9da7cf4`, under the ruling above and the coordinating session's answers of the same day. The entry under "Task contracts" holds them. Not on `main`. **No person has reviewed it.**
 316. **The rest of the review's findings in areas A and E, as one batch (TASKS item 287: A-6, A-7, A-9 to A-15, E-4 to E-17, and the info and latent items of both). Numbered by the coordinating session on 2026-12-11 from TASKS item 287's review (`docs/engineering/REVIEW_2026-12-09_*.md`), under the Founder session's rulings of that day (owner item 440); normal priority, given to lanes in units by the coordinating session.**
     - **What.** Each finding as `REVIEW_2026-12-09_A.md` and `E.md` give it, read again against the code before it is built, with a regression check each.
     - **Not built:** A-8, which is SF-4 in the security register; and the `shootdown.rs` item, since that file stays unchanged.
@@ -17392,3 +17393,58 @@ Numbered by the coordinating session on 2026-12-11; lane C, under the rulings of
 **Limits.**
 - Item 229's Limits stand.
 - The judge cannot see a change to the list of jobs until it lands, so it cannot tell a job removed on purpose from one dropped. Decision 2's conditions cover that one case.
+
+### 315. `cargo-fuzz` is pinned by version alone (TASKS item 287, finding C287-C4, info to low; CLAUDE.md §60)
+
+Numbered by the coordinating session on 2026-12-11; lane C, under the Founder session's ruling of the same day (owner item 440; security register SF-30). No person has reviewed this entry.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 315 |
+| Objective | CI installs cargo-fuzz from its crate, checked against a pinned SHA-256 before anything in it is unpacked, as cargo-deny is installed. cargo-fuzz runs before a finding is sealed and sees its input in the clear (SF-18) |
+| Source ownership | `.github/ci/install-cargo-fuzz.sh`; the `fuzz` job's install step and its comment in `.github/workflows/ci.yml`; the module's doc, `FUZZ_JOB_RUNS` and the new tests in `developer-tools/xtask/src/fuzz.rs`; cargo-fuzz's line in `docs/engineering/SOURCE_PROVENANCE.md` |
+| Architecture contract | TASKS item 144's fuzz job, held by its allow-list (R3, RR2): its five commands, in order. TASKS item 212's installer for cargo-deny is the pattern |
+| Relevant specifications | crates.io's crate files and the `cksum` its index gives each version; `sha256sum --check --strict` |
+| Required dependencies | cargo-fuzz 0.13.2, the release TASKS item 144 recorded; nothing new |
+| Security invariants | Nothing of the crate is unpacked or built before its digest is checked, and nothing but the lock it carries is built. The fuzz job's allow-list is unchanged: the same two actions, the same five commands in the same order, no sender named, no new step |
+| Performance constraints | None: the job downloads the same crate it built before, from the same host |
+| Required tests | The installer and the provenance file held to the release and the digest, with the committed tree as the control. A planted wrong hash named; another release named; a provenance file without the digest named; four installers that check less named; and the job back on `cargo install` by version refused |
+| Actual deliverables | The installer, the job's line, the module's doc, the tests, the provenance line, and this record |
+| Acceptance | xtask's tests and Clippy, the product-name gate both ways, the 31 quick gates on a clean tree, both scans, and CI on the pull request, where each of the fuzz job's targets runs the installer |
+
+**The ruling** (the Founder session, 2026-12-11, under owner item 440; SF-30): pin the `.crate` file's SHA-256, as role 16 preferred. No ruling like R143-13 is recorded. The test: a planted wrong hash fails the install, as for `cargo-deny`.
+
+**Role 16's condition IF1** (the Chief Security Architect, 2026-12-11, before PR 384 merges; a second commit of this item): `fuzz.rs` holds the installer whole, against the test's own copy of its text, so a line added anywhere in it is refused, not only a change to the lines the other checks name. A process left running past the install step could see a finding before it is sealed (SF-18). The copy is the script's exact text rather than its SHA-256: a change to the script must then change the copy in the same diff, where a reviewer reads both, and a problem quotes the lines that differ, where a digest would say only that the file changed. `the_installer_is_held_whole` plants a second `curl` that sends a file, and a line that leaves a process in the background. Each is named by one problem that quotes it, though the checks of the release, the digest and the order find nothing wrong with either. Role 16 also confirmed that no executed wrong-digest control is needed: under `set -euo pipefail`, every failure stops the script.
+
+**The coordinating session's answers** (2026-12-11, on lane C's plan):
+1. **A third source: yes.** One read of crates.io's API record for cargo-fuzz 0.13.2, held in memory with nothing saved, taking only its checksum and whether it is yanked. No crate was downloaded, and no other version or crate was read. Had the three disagreed, the work would have stopped there.
+2. **The message on the Mac stays.** `check_version` still names `cargo install --locked cargo-fuzz --version 0.13.2`. The installer runs in CI alone: it needs `sha256sum`, which macOS does not have, and fuzzing runs in CI. The module's doc says so.
+3. **Text-level tests only,** as for cargo-deny. An executed control, the installer run against a planted crate with a wrong digest, would need a step in the fuzz job, whose allow-list (R3) is the Chief Security Architect's. None is run.
+
+**The digest,** `5acfd01930e49823e58c30dd8012d3338a620377d7c7d4cc140ca4b2169400e2`. Three records agree:
+- the crate Cargo fetched on 2026-11-26, when cargo-fuzz was installed on the development Mac for TASKS item 144, hashed on 2026-12-11 from Cargo's cache;
+- the `cksum` crates.io's index gives 0.13.2, in the copy Cargo kept on 2026-11-26;
+- crates.io's API record of 0.13.2, read on 2026-12-11 at 18:53:56Z, which gives it as not yanked.
+
+The provenance file had recorded its first eight digits since TASKS item 144. The crate's `Cargo.lock`, read in memory without unpacking it, holds 101 packages: cargo-fuzz and 100 dependencies, each from crates.io with a checksum. So the installer's check of the lock passes.
+
+**What changed:**
+- **`.github/ci/install-cargo-fuzz.sh`** follows `install-cargo-deny.sh` line for line:
+  - it stops at the first failure;
+  - it downloads the crate from `static.crates.io`, checks its SHA-256, and only then unpacks it;
+  - it checks that every package of the crate's lock but cargo-fuzz itself comes from crates.io with a checksum;
+  - it builds the crate with `cargo install --locked --path`;
+  - it checks that `cargo fuzz --version` prints `cargo-fuzz 0.13.2`.
+- **The fuzz job's step "Install cargo-fuzz 0.13.2"** runs `bash .github/ci/install-cargo-fuzz.sh` in place of `cargo install --locked cargo-fuzz --version 0.13.2`. It is the same step, second of five, under the same name. `cargo install` fetched the crate from `static.crates.io` and the index from `index.crates.io`; the installer fetches the crate from `static.crates.io`, and `cargo install --path` fetches the dependencies from the same two hosts. So the job reaches no new host.
+- **`fuzz.rs`:** `FUZZ_JOB_RUNS`' second command becomes the installer's line. The module's doc says how CI installs cargo-fuzz and why the installer is CI's alone.
+- **The tests:**
+  - `ci_installs_cargo_fuzz_by_its_crate_s_digest`: the committed installer and provenance file give no problem. The job back on `cargo install --locked cargo-fuzz --version 0.13.2` is refused by its allow-list, by that line alone;
+  - `another_cargo_fuzz_is_named`: the digest replaced by 64 zeros, the ruling's planted wrong hash; `version=0.13.3`; and the provenance file without the digest. Each is named by one problem;
+  - `an_installer_that_checks_less_is_named`: the installer with no check of the digest, with the check after the unpacking, without `set -euo pipefail`, and building without `--locked`. Each is named by one problem.
+
+**The allow-list.** The job's text holds no sender: its lines name `bash .github/ci/install-cargo-fuzz.sh`, and the allow-list reads the job's own lines. The installer itself runs `curl`, one of the programs the allow-list refuses in the job's lines. It runs in the install step, before any target is built, to download one file, which it deletes on exit. That is how `install-cargo-deny.sh` fetches its crate in the `supply-chain` job.
+
+**Limits.**
+- The installer is not run by any test. CI runs it once for each of the fuzz job's targets, on every pull request that changes code.
+- The development Mac's cargo-fuzz was built from the same crate, the one whose digest is pinned, by `cargo install --locked`. A new install on the Mac trusts crates.io's index, as before.
+- The release stays 0.13.2. A newer one is a toolchain task (CLAUDE.md §15), under the 14-day ruling.
