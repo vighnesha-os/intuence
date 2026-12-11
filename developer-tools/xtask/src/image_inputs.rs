@@ -72,7 +72,7 @@ fn host_units(metadata: &str) -> Result<Vec<HostUnit>> {
 }
 
 /// The directory of each of the workspace's packages, from the same JSON.
-fn package_directories(metadata: &str) -> Result<Vec<PathBuf>> {
+pub(crate) fn package_directories(metadata: &str) -> Result<Vec<PathBuf>> {
     let manifests = json_strings(metadata, "manifest_path")
         .ok_or("cargo metadata: an escape in a manifest_path value")?;
     Ok(manifests
@@ -83,7 +83,7 @@ fn package_directories(metadata: &str) -> Result<Vec<PathBuf>> {
 
 /// The package a source file belongs to: the deepest package directory that holds it. One
 /// package's directory can be inside another's, as the framework's is inside the kernel's.
-fn owner<'a>(source: &Path, packages: &'a [PathBuf]) -> Option<&'a PathBuf> {
+pub(crate) fn owner<'a>(source: &Path, packages: &'a [PathBuf]) -> Option<&'a PathBuf> {
     packages
         .iter()
         .filter(|directory| source.starts_with(directory))
@@ -94,7 +94,7 @@ fn owner<'a>(source: &Path, packages: &'a [PathBuf]) -> Option<&'a PathBuf> {
 /// `cargo tree --prefix none`, which reads `name v0.0.0 (/its/directory)` with `(proc-macro)`
 /// before the directory or `(*)` after it at times. A line with no directory is a package
 /// from outside the workspace, and is an error here: this gate could not look at it.
-fn tree_package(line: &str) -> Result<(String, PathBuf)> {
+pub(crate) fn tree_package(line: &str) -> Result<(String, PathBuf)> {
     let unreadable = || format!("cargo tree: a line that names no directory: `{line}`");
     let name = line.split_whitespace().next().ok_or_else(unreadable)?;
     let start = line.find(" (/").ok_or_else(unreadable)? + 2;
@@ -135,7 +135,7 @@ fn graph_problems(
 }
 
 /// Every image, by what to call it, its package and the triple it is built for.
-fn images() -> Vec<(String, &'static str, &'static str)> {
+pub(crate) fn images() -> Vec<(String, &'static str, &'static str)> {
     let mut images = vec![
         ("the loader".to_string(), LOADER_PACKAGE, UEFI_TARGET),
         ("the kernel".to_string(), KERNEL_PACKAGE, KERNEL_TARGET),
@@ -164,35 +164,49 @@ fn output_of(command: &mut std::process::Command, what: &str) -> Result<String> 
     String::from_utf8(output.stdout).map_err(|_| format!("{what}: output that is not UTF-8"))
 }
 
+/// The workspace's own packages, by `cargo metadata --no-deps`, as compact JSON.
+pub(crate) fn workspace_metadata() -> Result<String> {
+    output_of(
+        cargo().args(["metadata", "--format-version", "1", "--no-deps"]),
+        "cargo metadata",
+    )
+}
+
+/// What `package` is built from, by Cargo's own account: `cargo tree` of it for `target`, or for
+/// the host with none, with normal and build edges and every feature on. Its lines read as
+/// [`tree_package`] reads them. The image-graph gate asks this for each image, and the test of
+/// the package's path lists asks the same (TASKS item 306).
+pub(crate) fn tree_of(package: &str, target: Option<&str>) -> Result<String> {
+    let mut tree = cargo();
+    tree.args([
+        "tree",
+        "--locked",
+        "--package",
+        package,
+        "--prefix",
+        "none",
+        "--edges",
+        "normal,build",
+        "--all-features",
+    ]);
+    if let Some(target) = target {
+        tree.args(["--target", target]);
+    }
+    output_of(&mut tree, "cargo tree")
+}
+
 /// `cargo xtask check`'s gate: no package an image is built from has a build script or is a
 /// procedural macro, with every feature of each on. Normal and build dependencies both count;
 /// what only a package's own tests use does not reach an image.
 pub(crate) fn graph_gate() -> Result {
-    let metadata = output_of(
-        cargo().args(["metadata", "--format-version", "1", "--no-deps"]),
-        "cargo metadata",
-    )?;
+    let metadata = workspace_metadata()?;
     let units = host_units(&metadata)?;
     let packages = package_directories(&metadata)?;
     let mut problems = Vec::new();
     let mut seen = BTreeSet::new();
     let images = images();
     for (image, package, target) in &images {
-        let tree = output_of(
-            cargo().args([
-                "tree",
-                "--package",
-                package,
-                "--prefix",
-                "none",
-                "--edges",
-                "normal,build",
-                "--target",
-                target,
-                "--all-features",
-            ]),
-            "cargo tree",
-        )?;
+        let tree = tree_of(package, Some(target))?;
         let (found, names) = graph_problems(image, &tree, &units, &packages)?;
         if !names.contains(*package) {
             return Err(format!(
