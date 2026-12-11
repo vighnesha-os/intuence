@@ -1337,6 +1337,11 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **Decided by the Founder session on 2026-12-04, under owner item 440, after its own start of the same file:** it is ready for the owner's own start. Its reasons: a start as the texts describe it meets none of the four failed tests, and Linux and Windows are shown by GitHub's runs, which are named as GitHub's. This is not a decision to publish.
     - **The owner tried that file on 2026-12-04, as the first person to do so.** Both starts came to the result that the texts describe, and what the owner met is item 472. Of the eight steps "For a person", the Mac's sleep and the report form were left out for then.
     - **Next:** item 472 changes the package, so the whole list runs again on the new file. The file that `main` makes of batch 17 is therefore not tested by itself.
+    - **The fourth and fifth runs,** on 2026-12-05 and 2026-12-07, the whole list on macOS each time ([`QA_REPORT_ALPHA_4.md`](QA_REPORT_ALPHA_4.md), [`QA_REPORT_ALPHA_5.md`](QA_REPORT_ALPHA_5.md)): no pass. E2, E5, E11 and D9 on a large screen failed as before, and the fifth found no regression from batches 19 and 20.
+    - **Ruled on 2026-12-11** by the Founder session under owner item 440 (a dated note under that item in [`OWNER_DECISIONS.md`](OWNER_DECISIONS.md)):
+      - QA runs its whole list on macOS. On Linux and Windows, CI's package jobs count, as `QA.md`'s rule 3 now says, and the report and the tester's page say plainly that no person has run it there. No rental and no VirtualBox.
+      - Items 261 and 264 land first, and QA's driver becomes a tool in the repository (item 302).
+      - Then the sixth report, on the package `main` builds after them, named by its SHA-256 under the new names; then the Founder session's start from the tester's page alone; then the owner's.
 
 259. **The HCI Architect: how people and Arnava work together (item 456; CLAUDE.md §1, §22, §23, §50 to §53). Numbered by the coordinating session on 2026-12-03; a session of its own, documents only.**
     - **First, the alpha's screens,** on one page, before lane B builds item 255: the first page, the progress while it starts, the last page, and what is shown when something fails. In words, at a given size in characters. They must be possible with what exists: one font of 8 by 16 pixels with the printable ASCII characters, in text rows on the kernel's screen. **Written on 2026-12-03** (`docs/design/ALPHA_SCREENS.md`), and accepted the same day by the coordinating session and, for what it claims in public, by the Founder session. Nobody has tried it with people, and it is not built (item 255).
@@ -1368,6 +1373,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **What to do:** expect the card's two entries when its driver programmed them, and none when there is no such card. A card that is there and whose entries are missing must still fail. The line says which of the two it was.
     - **Tests:** a boot without a network card and one with a card of another kind, both with a whole verdict for this check; and a control that takes one of the card's entries away, which must fail.
     - **Why now:** the first real machine will have no virtio card. The alpha's virtual machine always has one, so no tester meets this.
+    - **Moved before the alpha** on 2026-12-11 by the Founder session under owner item 440: QA cannot pass while its test E2 fails. Lane A builds it first, then item 264.
 
 262. **A short form for the alpha's testers (`docs/ALPHA_PLAN.md`; TASKS item 257). Numbered by the coordinating session on 2026-12-04; the CTO session, after QA's report (item 258).**
     - **Why:** the bug form asks for what a tester cannot know: a clean checkout, the compiler's version and the commit by `git rev-parse`. Its field for output takes no attached file.
@@ -1400,6 +1406,8 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **Tests:** a check that never ends is the last one that the record names; the order of the lines is checked by the boot test; a boot with 96 MiB names the memory.
     - **What it must not change:** the figures that a check measures. A line is written before its clock starts.
     - **It does not hold up the alpha:** its start file always gives 512 MiB, and the testers' page says to close the window after 2 minutes without a new dot and to send the record.
+    - **Moved before the alpha** on 2026-12-11 by the Founder session under owner item 440: a tester's report of a fault is useful only if the record names what was running when the start stopped. Lane A builds it after item 261. Its plan comes to the coordinating session first, with any new words for page 2, since the screens' page is final.
+    - **Added to it the same day (the Founder session's ruling on QA's test D9):** on a screen larger than 1280 by 800 the alpha shows the kernel's lines instead of its pages, a limit the screens' page now publishes. There the result asks for a report without naming why. The record and the last page name the reason. The size limit itself stays: no larger picture of the log, and no change to the kernel for it.
 
 265. **A quick gate compiles the Kani proofs. Numbered by the coordinating session on 2026-12-04; lane C, after item 246's turns and on a word of its own.**
     - **Why:** the quick gates do not compile the proof harnesses. A change that breaks one, or that brings a warning into a proof file, is seen only by CI's jobs for Kani, after the batch is pushed.
@@ -1576,6 +1584,19 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **What.** The verification primitives the loader and the kernel use (SHA-256, SHA-512, Ed25519, ML-DSA-65 and ML-DSA-87) timed in their integer code on the processors CI's KVM hosts give, with the loader's whole check of the kernel; and SHA-256 with the SHA extensions in ring 3, for comparison only. QEMU's software processor's figures do not count.
     - **How.** On the R&D Lead's own branch, `rnd/verify-speed-2` at `574709eb`, through draft PR 338, never merged: the hypothesis written before any figure was read, then p50, p95 and p99 with the processor and the environment named. The figures reach CL3, CL66 and CL68 through the coordinating session's records pull request.
     - **Done** (the R&D Lead's report of 2026-12-11, accepted by the Founder session that day after it checked job 149724429834's log; the coordinating session recomputed the rows' figures from both jobs' logs): every figure is `virt`, and no person reviewed it. On an EPYC 7763 and an EPYC 9V74 guest (family 19h, outside the declared scope), the loader's whole check of the kernel took 13.81 and 11.95 ms, about 96% of it hashing. SHA-256 with the SHA extensions ran 7.2 and 7.1 times faster than the integer code. Item 123's no-SIMD rule stands. Two follow-ups are not numbered: the kernel's cost of keeping a program's vector state, held until a program launches cold so that CL1 can be measured, and the SHA extensions in the loader, a candidate after the alpha.
+302. **QA's driver as a tool in the repository, so that a wiped scratch folder can no longer lose it (the Founder session's ruling of 2026-12-11 under owner item 440; TASKS item 258; CLAUDE.md §70, §72). Numbered by the coordinating session on 2026-12-11; lane D.**
+    - **Why.** QA's runs were driven by scripts in lane D's scratch folder, and that folder was wiped on 2026-12-10 with all of them. The sixth report must start from a commit.
+    - **What.** `developer-tools/alpha-qa`, a host crate of the workspace: a library first, with a thin `alpha-qa` command (§70). It uses the standard library alone and no first-party crate: not `alpha-package`, so that QA never judges the package with the package's own code, and no crate of the native format, so that lane D's clean room holds.
+      - It takes files already built, starts the package's own start file and QEMU as a tester would, reads the screen through QEMU's monitor and the record from `intuence-log.txt`, and writes each test's result.
+      - It builds nothing. `xtask` never calls it, and it never calls `xtask`.
+      - A file with a planted fault is made only in a scratch copy, named by its SHA-256 and never given to anyone (`QA.md`, part E).
+    - **Tests.** Host tests on small committed fixtures, with no QEMU. Then one real run on `main`'s current package, whose results go in the hand-over and not in a report.
+    - **Order.** Lane D's plan comes to the coordinating session first, then the code. The sixth report runs with it once items 261 and 264 have landed.
+303. **The issue mirror forgets its marker from before the rename (the Founder session's word of 2026-12-11; TASKS items 150, 263 and 300). Numbered by the coordinating session on 2026-12-11; lane C, once lane D hands over item 302 or the R&D Lead finishes its item 5.**
+    - **Why.** Item 300 read the earlier marker so that the bot's issues could move to the new one. The last 9 moved on `046ee9d6`'s push, so nothing needs it now.
+    - **What.** The earlier marker's constant in `issues.rs` goes, with its one entry in the product-name table. A bot's issue with a TASKS title and no marker still refuses the plan, as it did before item 300.
+    - **First, a check that writes nothing:** no issue on GitHub, open or closed, a person's included, still begins with the earlier marker. If one does, lane C stops and tells the coordinating session.
+    - **Tests.** Item 300's host tests that read the earlier marker go, or are turned round: a body that begins with it is now a body with no marker.
 
 ## Waiting on the owner
 
