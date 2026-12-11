@@ -222,6 +222,8 @@ Every answered item of `docs/engineering/OWNER_DECISIONS.md` is named in the "De
 | 536 | none | The MIT licence's copyright line becomes "Copyright (c) 2026 Intuence Operating System contributors": the owner's words. A decision on a licence notice, which no row carries. |
 | 537 | none | The owner sets `INTUENCE_ISSUES_APPLY`, the issue mirror's switch, after the rename: the owner's words. Carried out by the owner. A repository setting, which no row carries. |
 | 538 | none | The coordinating session renames the repository's description, its topic and the project board to Intuence Operating System: the owner's words. Carried out on 2026-12-11. Settings of names, which no row carries. |
+| 539 | none | The cloud threads read the units their first passes of TASKS item 287 left unread in areas A, C and E: the owner's words, given in the Founder session. Done the same day. A review's reading, which no row carries. |
+| 540 | none | TASKS item 287's review goes to threads in the owner's Claude Project: the owner's words, given in the Founder session. Done on 2026-12-11. How a review is staffed, which no row carries. |
 
 ## Scope changes
 
