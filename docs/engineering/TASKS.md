@@ -1418,6 +1418,11 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **Its words** (the begin line, the two memory lines, the start files' sentences, page 2's row and the record's failure rows) were lane A's first draft, accepted by the Founder session under owner item 440 the same day, with two changes:
       - the start files end "start it again from the start file, unchanged";
       - the threshold is the least free memory at which every check passed, rounded **up** to a whole MiB (104 MiB as first measured), so that the figure the lines give was seen to pass.
+    - **2026-12-11: built** by lane A on `claude/lane-a-t264`, cut from item 261's head `2ee40b2b`, with `main` at `4f1fe3c3` and then at `b1f53402` merged in: the code at `1c6d1b91` and `a7c68a65`, its controls and the gates. The entry under "Task contracts" holds them, with every boot of the measurement. Not on `main`. **No person has reviewed it.** On the threshold, the Founder session narrowed its words the same day, on the coordinating session's ruling:
+      - **the threshold** is the least free memory at which every check that is held on the machine passed, at the largest processor count, set with a margin: 106,496 KiB, exactly 104 MiB, from `boot-sparse`'s 67-processor machine, with `boot-little-memory`'s pair at 112 and 136 MiB there. It rests on the memory objects' check, which passed in every boot from 130 MiB. Scheduler fairness is not held on that machine under the software processor, which ADR-0013 Amendment 2 names as oversubscribed, so a fair share whose workers both ran is let through;
+      - **136 MiB's fairness failure is kept as a limit, not a pass:** 106,624 KiB free, CPU 43's workers counting 89,558,000 and 44,518,000 in 62 switches. At 134 and 136 MiB fairness failed with the same free memory as boots where it passed;
+      - **elsewhere,** a fairness failure on a machine where it is not let through is a failure, and this threshold does not cover it;
+      - **limits:** measured on the sparse machine only, which is held out of CI and never runs under KVM, so in CI and under KVM the pair runs on the plain machine at 96 and 136 MiB. A measured bound, not a guarantee.
 
 265. **A quick gate compiles the Kani proofs. Numbered by the coordinating session on 2026-12-04; lane C, after item 246's turns and on a word of its own.**
     - **Why:** the quick gates do not compile the proof harnesses. A change that breaks one, or that brings a warning into a proof file, is seen only by CI's jobs for Kani, after the batch is pushed.
@@ -17043,3 +17048,100 @@ The plant was in the clone only, as the check that the alpha's boot runs expects
 - **Only QEMU's machines.** No physical machine has been booted without a virtio card; the first will have none (`CLAUDE.md` §74).
 - **The e1000 is one other kind.** The kernel tells a virtio card from any other by its vendor and device IDs, so any card it has no driver for reads as none. A card of another kind is not tested at all, and its interrupts are not asked for.
 - **A virtio card whose proof never ran** (no PCI Express enumeration) leaves this check unrun too, as before.
+
+### 264. The record says what a start was doing when it stopped, and when it had too little memory; a large screen's record says why its result is what it is (QA's finding 7 and tests E5 and D9, `QA_REPORT_ALPHA_1.md`; ADR-0013 R5, R6; CLAUDE.md §72)
+
+Numbered by the coordinating session on 2026-12-04, and given to lane A on 2026-12-11. Its plan was accepted that day with conditions M1 to M7. **The words** were lane A's first draft, in its plan; the Founder session decided them under owner item 440 on 2026-12-11, with two changes: the start files' third sentence ends "start it again from the start file, unchanged." in place of the draft's "start it as it came.", and the need is printed rounded up to a whole MiB, not down. The coordinating session then ruled the rest the same day: the kernel compares in KiB, exactly, with a threshold measured at the largest processor count, the least size at which every boot there and above passed every check, set with a margin (below); the last line comes only where the boot stopped or a check failed that is not expected here, so the software processor's X alone never brings it; and the passing boot of the pair never prints the early line. `docs/design/ALPHA_SCREENS.md` has them in its section "(TASKS item 264)". Built by lane A on `claude/lane-a-t264`, cut from item 261's hand-over head `2ee40b2b` with `main` at `4f1fe3c3` and then at `b1f53402` merged in; the code is `1c6d1b91`, and `a7c68a65` corrects two of its comments, on what the threshold rests on. Not on `main`. **No person has reviewed it.**
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 264 |
+| Objective | One line as each check begins, so a check that never ends is the record's last; a line where the checks will have too little memory, and the same fact as the boot's last word where it stopped or a check failed, which the start files tell; on a screen above 1280 by 800, the result's expected failure called expected, and every failure's row in the record |
+| Source ownership | In `framekernel/src/`: `bootproof.rs` (`begins`, the memory lines), `quota.rs` (`CHECKS_NEED`, `Shortfall`), `kernel.rs`, `sched.rs` and `wait.rs` (the begin lines; the memory lines), `alpha.rs` (`HOST` on every screen), `alpha_page.rs` and its tests (the record's failure rows; page 2's memory row). In `developer-tools/xtask/src/`: `begins.rs` (new), `main.rs` (`boot-little-memory`), `alpha.rs` (the 1920 by 1080 boot), `settings.rs`, `package.rs`, `package_test.rs`. In `developer-tools/alpha-package/`: `launcher.rs`, `machine.rs`, `start.sh` and `start.cmd` (lane B's files, the memory branch only, M5), and their tests |
+| Architecture contract | ADR-0013 R5 and R6, with this task's sentence after R5; `docs/design/ALPHA_SCREENS.md` for the words |
+| Relevant specifications | None |
+| Required dependencies | Item 261 (`claude/lane-a-t261` at `2ee40b2b`), and `main` at `b1f53402` |
+| Security invariants | No new `unsafe`. No check's figure changes: every begin line is written before its run's work and clock. The memory lines read one figure the root's sizing already has. The record's rows are written by the function that writes the page's |
+| Performance constraints | None after boot. At boot, the begin lines' UART time (M4, below) |
+| Required tests | The order check in every boot's check; a boot with too little memory and one with the least that passes; a boot at 1920 by 1080; host tests for each piece; controls C264-1 to C264-5 and M3's plant |
+| Actual deliverables | The code above, `cargo xtask boot-little-memory` in `boot-matrix`, the large screen's boot in `boot-alpha`, the host tests and the records |
+| Acceptance | The host tests, the controls, Clippy, the 31 quick gates and the product-name gate, `check`, `boot-test` under VT-d and AMD-Vi, `boot-matrix` with the three new boots, and `package-test` |
+
+**What it does.**
+- **Begin lines** (`bootproof::begins`). Before each run of checks: `intuence-kernel: begins: <name>`, with the name the verdict and page 2 use. A run that decides several checks names them all in the table's order, joined by "; ": `begins: NMI delivery; NMI stack`, `begins: preemption; scheduler fairness`, `begins: wait queues; wait timing`. So 84 lines name the 87 checks. They are in every build. A begun check can go unrecorded where its run fails early: the NMI stack where no NMI arrives, and wait timing where its threads cannot start.
+- **The order check** (`xtask`'s `begins::check`, in `check_kernel_lines`, so in every boot of `boot-test`, `boot-matrix` and `package-test`). It reads the names from the proof table: each name a check's, each once and after every check before it in the table, and every line before the verdict or the refusal. With a verdict, no fewer names than the checks it counts as run, and every check it names as failed, not measured or not checked among them. **What it cannot see:** a line written after its own check's work and before the next check's line looks the same in the record. Only a check that never ends shows that, which is control C264-1.
+- **Too little memory.** `quota::CHECKS_NEED` is the free memory, at the root's sizing and in KiB as the kernel printed it, where every check held on that machine passed, with a margin: 106,496 KiB, exactly 104 MiB (the threshold, below; scheduler fairness is not held on the 67-processor machine, ADR-0013 Amendment 2). M1: measured at 2 processors and at 67, the largest count any boot of `boot-matrix` uses; the need at 67 was the larger, so `boot-little-memory`'s two boots run at 67, on `boot-sparse`'s machine, where it runs. Free is printed rounded down and the need rounded up. Below it, as the root is sized: `intuence-kernel: memory: too little for the checks: 79 MiB free as they begin, and they need 104 MiB`. Where the boot is refused, or a check fails that is not expected here, the boot's last line, after the refusal, or after the verdict (the alpha's: after its record): `intuence-kernel: too little memory: 79 MiB free as the checks began, and they need 104 MiB`. M2: with every check passed, or only expected ones failed, the early line alone, held by host tests and by a planted boot. Outside the alpha's build nothing is marked expected, so there any failure brings it.
+- **The start files.** `unfinished` has a branch beside the timer's: "It ended before Intuence Operating System had finished. Its record, intuence-log.txt, / says it had too little memory: 79 MiB free as its checks began, where they need 104 MiB." and, only where the start's `-m` is not the 512 MiB the package gives, "It was started with 96 MiB. The start file gives it 512 MiB: start it again from the start file, unchanged."
+- **Page 2,** where a start with too little memory reaches it and a check failed: `  Memory     Too little: 79 MiB free as the checks began, and they need 104 MiB.`
+- **D9.** `alpha::begin` sets `HOST` before the size test, so above 1280 by 800 the software processor's failed "speculation controls" is expected, as it is on the pages. Every failure's row goes into the record, `intuence-kernel: alpha: FAILED: <row>. <text>`, written by the function that writes the page's row. Above 1280 by 800 the kernel's lines are the screen, so this is the reason on the last screen too.
+
+**The boots.**
+
+| Boot | Machine | Result | Time |
+|---|---|---|---|
+| `boot-little-memory`, first | `boot-sparse`'s 67-processor machine, 112 MiB | refused, both lines, the last after the refusal | in the gates, below |
+| `boot-little-memory`, second | the same, 136 MiB | passed whole | in the gates, below |
+| `boot-alpha`, third | the package's machine at 1920 by 1080 | "86 of 87 checks passed. 1 FAILED, as expected here.", and the record's row | in the gates, below |
+
+**The threshold (M1).** Measured on 2026-12-11 with this task's code, in a scratch clone with three plants taken out after (a person's floor of 512 MiB lowered, the little-memory scenario off, and the need set to 1 byte), each boot the kernel boot alone under QEMU's software processor on the development Mac, on AC power. QEMU's sizes are even (two NUMA nodes), so the search went in steps of 2 MiB. "Every check" means the verdict's 86 of 87, with only the software processor's expected "speculation controls" failed.
+
+Each boot's record is kept in the session's scratch, outside the repository. "Stopped" is a boot that xtask stopped at its first failure marker, before the verdict. "Let through" is a fairness line that failed and that xtask's rule for the named oversubscribed machines (ADR-0013 Amendment 2; `oversubscribed_fair_share`) lets pass: both workers counted and switched at least 15 times. No fairness line failed outright in any boot.
+
+| Machine | Size | Free at the root's sizing, KiB | Verdict | Scheduler fairness |
+|---|---|---|---|---|
+| 2 processors, the plain machine | 104 MiB | 93,824 | stopped: "memory objects" failed | passed |
+| | 108 MiB | 97,884 | stopped: the same | passed |
+| | 110 MiB | 99,968 | 86 of 87, "speculation controls" failed | passed |
+| | 112 MiB | 102,016 | the same | passed |
+| 67 processors, `boot-sparse`'s machine | 96 MiB (`boot-little-memory`, a first size) | 65,688 | stopped: "IPC and handles" failed | passed |
+| | 108 MiB (the same, a second size) | 77,952 | stopped: "memory objects" and the display's check failed | passed |
+| | 112 MiB, the search | 82,048 | stopped: "memory objects" failed | passed |
+| | 112 MiB, `boot-little-memory`'s first | 82,048 | refused: "memory objects" failed, then the last memory line | passed |
+| | 120 MiB | 90,192 | stopped: "memory objects" failed | passed |
+| | 128 MiB | 98,408 | stopped: the same | passed |
+| | 130 MiB, 1 | 100,432 | 85 of 87, "speculation controls" and "scheduler fairness" failed | 2 lines failed, both let through: CPU 9, 31,169,000 and 71,059,000, 59 switches; CPU 51, 61,057,000 and 22,986,000, 52 |
+| | 130 MiB, 2 | 100,480 | the same | 1 line failed, let through: CPU 0, 35,268,000 and 70,582,000, 51 switches |
+| | 130 MiB, 3 | 100,456 | the same | 1 line failed, let through: CPU 11, 46,376,000 and 97,910,000, 64 switches |
+| | 132 MiB | 102,480 | the same | 1 line failed, let through: CPU 7, 47,558,000 and 96,057,000, 52 switches |
+| | 134 MiB, 1 | 104,528 | 86 of 87, "speculation controls" failed | passed |
+| | 134 MiB, 2 | 104,552 | the same | passed |
+| | 134 MiB, 3 | 104,528 | 85 of 87, as at 130 MiB | 3 lines failed, all let through: CPU 5, 29,258,000 and 68,380,000, 61 switches; CPU 32, 107,064,000 and 42,247,000, 65; CPU 40, 26,645,000 and 53,338,000, 55 |
+| | 136 MiB, 1 | 106,624 | 86 of 87 | passed |
+| | 136 MiB, 2 | 106,624 | 86 of 87 | passed |
+| | 136 MiB, 3: `boot-little-memory`'s second, with this code | 106,624 | 85 of 87, as at 130 MiB | **1 line failed, let through: CPU 43, 89,558,000 and 44,518,000, 62 switches. A limit, not a pass** |
+| | 152 MiB | 122,956 | 86 of 87 | passed |
+
+`boot-little-memory`'s first boot was run twice at 112 MiB: the second run's record was not kept, as the 136 MiB boot after it wrote over it; xtask's check passed it. The gate turn's boots on this machine are recorded with the gates, below.
+
+- **The boot test passed** every boot at 130 MiB and above: on that machine under the software processor, TASKS item 58's rule (2026-11-14; ADR-0013 Amendment 2) lets the fairness shares through, as they measure how the host schedules QEMU's threads.
+- **Fairness is not a memory measure here.** It is checked before the memory objects, so the stopped boots reached it too. It passed in every boot from 96 to 128 MiB, failed in each of the 4 at 130 and 132 MiB, in 1 of 3 at 134 MiB and in 1 of 3 at 136 MiB, and passed at 152 MiB and in item 261's gate turn at 512 MiB. At 134 and 136 MiB it failed with the same free figure as a boot where it passed.
+- **Free memory at one size varies** between boots, by up to 48 KiB in these.
+- **Each sparse boot took 82 to 112 s** (137 s with the clone's build), under the 3 minutes the coordinating session set.
+- **The little machine:** at 96 MiB on the sparse machine the root holds 152 KiB, and "IPC and handles" fails; at 108 MiB the display's check fails as well; at 112 MiB (a root of 16,512 KiB, where E5's 96 MiB on two processors had 16,044) the memory objects alone fail, the boot is refused, and the last line follows. So `boot-little-memory`'s first machine is 112 MiB there, and E5's 96 MiB on the plain machine.
+- **Only where the sparse machine runs.** It is held out of CI (ADR-0008 Amendment 1, D7) and never runs under KVM. There `boot-little-memory` boots the plain machine with the person's processors at 96 MiB and at 136 MiB: that shows both lines and a passing boot that says nothing of memory, but not that the least size is the least.
+- **The plan's figure, 106,156 KiB at 120 MiB on two processors,** came before `main`'s later commits. The same 112 MiB machine now has 102,016 KiB free (97,964 then) and passes.
+
+**The ruling.** The threshold is the least free memory at which every check that is held on that machine passed, rounded up to a whole MiB: the Founder session's words "every check passed", narrowed by it on 2026-12-11 on the coordinating session's ruling. Scheduler fairness is not held there: under the software processor the 67-processor machine is one of the oversubscribed machines ADR-0013 Amendment 2 names, whose fair shares measure how the host schedules QEMU's threads, so a failed share whose workers both ran is let through. **136 MiB's fairness failure is kept as a limit, not a pass**: 106,624 KiB free, CPU 43's workers counting 89,558,000 and 44,518,000 in 62 switches. **Elsewhere**, a fairness failure on a machine where it is not let through is a failure, and this threshold does not cover it. How it came to that: the coordinating session first counted a size only where every boot there and above passed every check, which left 130 to 134 MiB out, and took 136 MiB. When fairness failed at 136 MiB too, it ruled the same day that this had measured the wrong thing. At their normal memory the 65- and 67-processor machines fail scheduler fairness under the software processor, let through by name (ADR-0013 Amendment 2), and ruling 4 under item 66 says fairness is not shown on them. The check that needs the memory is "memory objects", which passed in every boot at 130 MiB and above; 136 MiB stays as the conservative choice above that. The threshold is set with a margin: 106,496 KiB, exactly 104 MiB. That is 128 KiB below the least figure seen at 136 MiB (106,624) and 1,944 KiB above the most seen at 134 (104,552), so every boot measured at 134 MiB or less is below it and every boot at 136 or more above it, even with the 48 KiB spread. **It is a measured bound, not a guarantee,** and it was measured on the sparse machine only.
+
+**The controls,** at `1c6d1b91` on 2026-12-11, 12:31 to 12:48 UTC (C264-5 again at 12:54 to 12:59 UTC, its first plant having failed the pair's first boot), Rust 1.100.0, QEMU 11.1.3's software processor on the development Mac, on AC power, in one throwaway clone. Each plant compiled and passed Clippy, and was taken out after its run:
+
+| Control | Plant | Result |
+|---|---|---|
+| C264-1 | A check made never to end | `boot-test`'s kernel boot timed out at 150 s ("no complete loader output within 150s"), the record's last kernel line `intuence-kernel: begins: clock sources` |
+| C264-2 | A begin line taken out; another moved after its check | (a) Failed: "the begin lines name 86 checks, and the verdict counts 87 as run: a check ran without its line". (b) Failed: "the begin lines name "NUMA affinities" after "NUMA distances", which comes after it in the proof table" |
+| C264-3 | `HOST` set inside the size branch again | `boot-alpha` failed on its 1920 by 1080 boot: "the record lacks … RESULT: 86 of 87 checks passed. 1 FAILED, as expected here.", the record's row for the speculation controls without "(expected here)" |
+| C264-4 | The memory line taken out | `boot-little-memory` failed on its first boot: "first missing marker "intuence-kernel: memory: too little for the checks: "". The last line was still there, after the refusal |
+| C264-5 | One check asks for 16 MiB more, where the root holds more than 32 MiB (so the pair's first machine, about 16 MiB, is as without it) | `boot-little-memory`'s first boot passed; its second, at 136 MiB, failed: "the serial output contains ": memory failed"". The first plant, without the 32 MiB condition, failed the pair's first boot instead (": events and ports failed", at 112 MiB) |
+| M2 | The need above the package machine's 512 MiB, and the two memory lines taken out of QEMU's failure markers | `boot-alpha`'s first boot passed: the early line "495 MiB free as they begin, and they need 600 MiB", the result "86 of 87 checks passed. 1 FAILED, as expected here.", no last line and no Memory row. Its second, under a hypervisor that does not say who it is, where the software processor's X is not expected, wrote the last line and page 2's Memory row, which that boot's check does not expect, and failed on them |
+| M3 | A second check fails beside the expected one ("NUMA distances" recorded as failed) | `boot-alpha` failed, as the plant makes it: the record and the last page both said "85 of 87 checks passed. 2 FAILED (1 of them expected here). Please report it.", and the record had one FAILED row for each of the two. `package-test` refused the planted tree before building ("these files differ from the commit that the package would name"), so its reading of such a record is shown by the host test `package_test.rs`'s `the_record_s_failure_rows_are_counted_once` alone |
+
+**The gates** are recorded below, after their turn.
+
+**Review.** AI review: none so far. No person has reviewed this change.
+
+**Performance cost (ADR-0018 V3):** none after boot. At boot, the begin lines add about 3 to 4 KB to the serial record; at 115200 baud that is about 0.3 s. **That figure is arithmetic, not measured** (M4). The console's drawing of a line was measured unchanged in the plan's runs (366 to 374 us). `boot-matrix` boots three machines more; their times are in the gates, below.
+
+**Known limits.**
+- **The threshold is QEMU's.** It is measured on QEMU's machines and is a constant: a machine whose firmware keeps more or less, or a check that asks for more, moves it. The boot at the least size that passes catches the second.
+- **The start files' third sentence** is reached only if `MANIFEST.txt` is edited with the start file, since the package refuses a start file whose hash has changed. The start files' tests reach it so, editing both, as a tester would have to.
+- **Only QEMU's machines.** No physical machine has been booted with these lines (`CLAUDE.md` §74).

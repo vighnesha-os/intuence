@@ -56,6 +56,8 @@ The kernel prints `intuence-kernel: boot refused: <proofs> failed; the kernel st
 
 It does not reset. Nothing yet records a boot attempt (§20), so a reset would only erase the one diagnostic on the screen. When the boot manager exists, a refusal becomes how the kernel tells it this deployment failed, and it can fall back to the previous one (§64, §65).
 
+Where the checks had too little memory, the kernel says so twice (TASKS item 264). As the root is sized, before the first check: `intuence-kernel: memory: too little for the checks: <free> MiB free as they begin, and they need <need> MiB`. Where the boot is then refused, or a check fails that is not expected on that machine (only the alpha's build marks any as expected), the same fact is its last line, after the refusal line above or after the verdict (R6): `intuence-kernel: too little memory: <free> MiB free as the checks began, and they need <need> MiB`. The refusal line is unchanged. The need is a measured constant (`quota::CHECKS_NEED`), not derived: the least free memory at which every check held on QEMU's 67-processor machine passed, set with a margin (TASKS item 264). Scheduler fairness is not held there under the software processor (Amendment 2), and a fairness failure on a machine where it is held is a failure this threshold does not cover. It is a measured bound, not a guarantee. The kernel compares the two in KiB, exactly, and prints free rounded down and the need rounded up to a whole MiB. Before each run of checks the kernel also writes `intuence-kernel: begins: <names>`, so a check that never ends is the record's last. These lines add about 0.3 s of the UART at 115200 baud: that figure is arithmetic, not measured.
+
 ### R6. Every boot ends with a verdict
 
 Before the halt line the kernel prints what its proofs found, on every console, because a real machine's operator has no `xtask` and the individual lines scroll away:
@@ -1597,6 +1599,18 @@ C276-5 to C276-7 came with the second round (TASKS item 276's entry): C276-5 wit
 | C261-2 | One of the two taken away from what the check reads | Failed: "virtio-net 1 of the 2 that the virtio network card there must have … consistent false" |
 | C261-3 | The rule before TASKS item 261: two asked for on every machine | `boot-other-card` failed without a card: "virtio-net none, as there is no virtio network card … consistent false: IOMMU failed" |
 | E2 (QA) | The package's machine without its card, with the alpha's check expecting page 2's row for no card | Passed: "Not tested. No network card of a kind it knows was found.", the verdict failing speculation controls alone, the result asking for a report, and the record naming "network" |
+
+**The controls of TASKS item 264 (begin lines, too little memory and the large screen's record; R5, R6).** 2026-12-11, 12:31 to 12:48 UTC (C264-5 again at 12:54 to 12:59 UTC), Rust 1.100.0, QEMU 11.1.3 TCG on the development Mac, on AC power, at `1c6d1b91`, in one throwaway clone. Without a plant the clone built and passed Clippy. Each plant compiled and passed Clippy, and was taken out after its run. The results are those of TASKS item 264's entry, shortened:
+
+| Control | Planted | Result |
+|---|---|---|
+| C264-1 | A check made never to end | The kernel boot timed out, its record's last kernel line `intuence-kernel: begins: clock sources` |
+| C264-2 | (a) A begin line taken out; (b) another moved after its check | (a) Failed: "the begin lines name 86 checks, and the verdict counts 87 as run"; (b) failed: "NUMA affinities" named after "NUMA distances" |
+| C264-3 | `HOST` set inside the size branch again | `boot-alpha` failed on its 1920 by 1080 boot, the record's row without "(expected here)" |
+| C264-4 | The early memory line taken out | `boot-little-memory` failed on its first boot, the early line missing |
+| C264-5 | One check asks for 16 MiB more where the root holds more than 32 MiB | `boot-little-memory`'s second boot, at 136 MiB, failed: ": memory failed" |
+| M2 | The need above the package machine's 512 MiB | `boot-alpha`'s first boot passed with the early line, no last line and no Memory row |
+| M3 | A second check fails beside the expected one | The record and the last page each counted two failures, one row each; `package-test` refused the planted tree, and its reading is shown by a host test |
 
 ## Alternatives
 
