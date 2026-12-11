@@ -1,5 +1,7 @@
 # TASKS item 287, area C: the SDK, services, `xtask`'s gates, VIDL, the alpha package, tests and CI
 
+> 2026-12-09: the product's name became Intuence Operating System (owner items 519 to 522), and its formats took new names (owner items 523 and 526 to 529). Entries written before the rename keep the earlier names; [EARLIER_NAMES.md](EARLIER_NAMES.md) gives each one's new form.
+
 | | |
 |---|---|
 | Pinned commit | `4f1fe3c3bc41417dea75574a061a3c8d0f1ffa82` (`main`, 2026-12-11) |

@@ -1,5 +1,7 @@
 # The whole repository read by the project's own AI sessions (TASKS item 287)
 
+> 2026-12-09: the product's name became Intuence Operating System (owner items 519 to 522), and its formats took new names (owner items 523 and 526 to 529). Entries written before the rename keep the earlier names; [EARLIER_NAMES.md](EARLIER_NAMES.md) gives each one's new form.
+
 Owner item 487 gave the one ultrareview run to the root of trust and the rest of the repository to the project's own sessions. TASKS item 287 is the contract. **Every finding here is AI sessions' work. No person has reviewed any of it.**
 
 | Area | What | State | Record |
