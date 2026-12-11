@@ -43,6 +43,16 @@
 //! `cargo run --manifest-path tests/fuzz/Cargo.toml -p intuence-fuzz-harness --example <name>
 //! -- tests/fuzz/seeds`. They are committed.
 //!
+//! **How CI installs cargo-fuzz** (TASKS item 315; the security register's SF-18 and SF-30).
+//! `.github/ci/install-cargo-fuzz.sh` downloads the recorded release's crate from crates.io and
+//! checks it against a pinned SHA-256 before it unpacks anything. It then builds the crate with
+//! `--locked`, from the lock the crate carries, as `install-cargo-deny.sh` does: cargo-fuzz runs
+//! before a finding is sealed and sees its input in the clear. The installer runs in CI alone. It
+//! needs `sha256sum`, which macOS does not have, and fuzzing runs in CI (the ruling above). So on
+//! the development Mac, `check_version`'s message still names `cargo install --locked`, which
+//! takes the same release on crates.io's own checksum. This module's tests hold the installer to
+//! the release, the digest and the order of its steps, and the provenance file to the digest.
+//!
 //! **What it cannot show:** fuzzing finds bugs and proves nothing (matrix row S73-12); a run
 //! that finds nothing says only that the inputs it reached did not fail. Without a sanitizer,
 //! memory errors inside `std` and `alloc` go unseen; every fuzzed crate forbids `unsafe`.
@@ -2062,7 +2072,7 @@ mod tests {
     /// The fuzz job's commands, in order, and no others (R3).
     const FUZZ_JOB_RUNS: [&str; 5] = [
         "bash .github/ci/install-rust.sh",
-        "cargo install --locked cargo-fuzz --version 0.13.2",
+        "bash .github/ci/install-cargo-fuzz.sh",
         "set -o pipefail\ncargo --locked xtask fuzz \"$TARGET\" --seconds 180 2>&1 | tee \
          \"$RUNNER_TEMP/fuzz-job-output.txt\"",
         "cargo --locked xtask fuzz audit \"$RUNNER_TEMP/fuzz-job-output.txt\"",
@@ -2483,6 +2493,156 @@ mod tests {
                 "plant {n} was not seen"
             );
         }
+    }
+
+    /// CI's installer of cargo-fuzz (TASKS item 315).
+    const INSTALLER: &str = ".github/ci/install-cargo-fuzz.sh";
+    /// The SHA-256 of cargo-fuzz 0.13.2's crate, which the installer checks before it unpacks
+    /// anything. Three records agree (TASKS item 315): the crate Cargo fetched for TASKS item 144
+    /// on 2026-11-26, hashed; the checksum crates.io's index gives that version, as Cargo keeps
+    /// it; and crates.io's own record of the version, read on 2026-12-11.
+    const DIGEST: &str = "5acfd01930e49823e58c30dd8012d3338a620377d7c7d4cc140ca4b2169400e2";
+    /// Where the digest is recorded.
+    const PROVENANCE: &str = "docs/engineering/SOURCE_PROVENANCE.md";
+    /// The installer's lines that must stand as they are: nothing of the crate is unpacked before
+    /// its digest is checked, and nothing but its own lock is built.
+    const INSTALLER_LINES: [(&str, &str); 3] = [
+        (
+            "\nset -euo pipefail\n",
+            "the line that stops it at the first failure",
+        ),
+        (
+            "\ncurl -sSf --proto '=https' --tlsv1.2 --retry 3 -o \"$crate\" \\\n  \"https://static.crates.io/crates/cargo-fuzz/cargo-fuzz-$version.crate\"\necho \"$digest  $crate\" | sha256sum --check --strict\ntar -xzf \"$crate\" -C \"$work\"\n",
+            "the download, the check of its digest, and then the unpacking",
+        ),
+        (
+            "\ncargo install --locked --path \"$source\"\n",
+            "the build from the crate's own lock",
+        ),
+    ];
+
+    /// What is wrong with `installer` and `provenance` against this module's release and
+    /// [`DIGEST`]: nothing, if they agree.
+    fn installer_problems(installer: &str, provenance: &str) -> Vec<String> {
+        let version = CARGO_FUZZ.strip_prefix("cargo-fuzz ").unwrap_or(CARGO_FUZZ);
+        let mut problems = Vec::new();
+        for (what, line) in [
+            ("version", format!("\nversion={version}\n")),
+            ("digest", format!("\ndigest={DIGEST}\n")),
+        ] {
+            if installer.matches(&line).count() != 1 {
+                problems.push(format!(
+                    "{INSTALLER} does not install fuzz.rs's {what}, `{}`",
+                    line.trim()
+                ));
+            }
+        }
+        for needed in [CARGO_FUZZ, DIGEST] {
+            if !provenance.contains(needed) {
+                problems.push(format!("{PROVENANCE} does not record `{needed}`"));
+            }
+        }
+        for (lines, what) in INSTALLER_LINES {
+            if installer.matches(lines).count() != 1 {
+                problems.push(format!("{INSTALLER} no longer holds, once, {what}"));
+            }
+        }
+        problems
+    }
+
+    /// `plant`, made in the committed installer and provenance file, must be named by one
+    /// problem, holding `expected`.
+    fn installer_named(plant: impl Fn(&mut String, &mut String), expected: &str) {
+        let root = repo_root();
+        let mut installer = fs::read_to_string(root.join(INSTALLER)).unwrap();
+        let mut provenance = fs::read_to_string(root.join(PROVENANCE)).unwrap();
+        let was = (installer.clone(), provenance.clone());
+        plant(&mut installer, &mut provenance);
+        assert_ne!(
+            (&installer, &provenance),
+            (&was.0, &was.1),
+            "nothing was planted for {expected:?}"
+        );
+        let problems = installer_problems(&installer, &provenance);
+        assert!(
+            problems.len() == 1 && problems[0].contains(expected),
+            "{expected:?}: {problems:?}"
+        );
+    }
+
+    /// TASKS item 315 (finding C287-C4; SF-30): CI installs cargo-fuzz by its crate's SHA-256, as
+    /// cargo-deny is installed, and the fuzz job runs that installer as its second command. The
+    /// control: the tree as committed gives no problem, and the job back on `cargo install` by
+    /// version alone is refused by its allow-list, by that one line.
+    #[test]
+    fn ci_installs_cargo_fuzz_by_its_crate_s_digest() {
+        let root = repo_root();
+        let installer = fs::read_to_string(root.join(INSTALLER)).unwrap();
+        let provenance = fs::read_to_string(root.join(PROVENANCE)).unwrap();
+        assert_eq!(
+            installer_problems(&installer, &provenance),
+            Vec::<String>::new()
+        );
+        assert_eq!(FUZZ_JOB_RUNS[1], format!("bash {INSTALLER}"));
+        let ci = fs::read_to_string(root.join(".github/workflows/ci.yml")).unwrap();
+        let by_version = ci.replace(
+            &format!("run: bash {INSTALLER}\n"),
+            "run: cargo install --locked cargo-fuzz --version 0.13.2\n",
+        );
+        assert_ne!(by_version, ci);
+        let problems = fuzz_job_problems(&by_version);
+        assert!(
+            problems.len() == 1 && problems[0].starts_with("its commands are "),
+            "{problems:?}"
+        );
+    }
+
+    /// The ruling's test (SF-30): a planted wrong hash is named, as for cargo-deny
+    /// (`supply_chain`'s `another_cargo_deny_is_named`); so are another release, and a
+    /// provenance file that no longer records the digest.
+    #[test]
+    fn another_cargo_fuzz_is_named() {
+        installer_named(
+            |installer, _| *installer = installer.replace(DIGEST, &"0".repeat(64)),
+            "does not install fuzz.rs's digest",
+        );
+        installer_named(
+            |installer, _| *installer = installer.replace("version=0.13.2", "version=0.13.3"),
+            "does not install fuzz.rs's version",
+        );
+        installer_named(
+            |_, provenance| *provenance = provenance.replace(DIGEST, ""),
+            "does not record",
+        );
+    }
+
+    /// An installer that checks less: with no check of the digest, with the check after the
+    /// unpacking, without the stop at the first failure, or with a build that does not hold the
+    /// crate's own lock.
+    #[test]
+    fn an_installer_that_checks_less_is_named() {
+        let check = "echo \"$digest  $crate\" | sha256sum --check --strict\n";
+        let unpack = "tar -xzf \"$crate\" -C \"$work\"\n";
+        let order = "the download, the check of its digest, and then the unpacking";
+        installer_named(
+            |installer, _| *installer = installer.replace(check, ""),
+            order,
+        );
+        installer_named(
+            |installer, _| {
+                *installer =
+                    installer.replace(&format!("{check}{unpack}"), &format!("{unpack}{check}"));
+            },
+            order,
+        );
+        installer_named(
+            |installer, _| *installer = installer.replace("set -euo pipefail\n", ""),
+            "stops it at the first failure",
+        );
+        installer_named(
+            |installer, _| *installer = installer.replace("install --locked", "install"),
+            "the build from the crate's own lock",
+        );
     }
 
     #[test]
