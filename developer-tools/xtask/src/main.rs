@@ -89,7 +89,7 @@ use std::time::{Duration, Instant};
 
 use alpha_package::emulator::{Argument, Place, path_value};
 use process_tree::Running;
-use settings::{Memory, Settings, Shape, Topology};
+use settings::{Memory, NetworkCard, Settings, Shape, Topology};
 
 const USAGE: &str = "\
 usage: cargo xtask <command>
@@ -115,7 +115,7 @@ commands:
               typed boot (boot-typed-keys's, with its own kernel and Clippy)
   boot-matrix boot-test with each IOMMU (Intel VT-d, AMD-Vi) and 1, 2 and 4 processors,
               one after another, then boot-x2apic, boot-bridge, boot-other-network,
-              boot-disk, boot-legacy-free,
+              boot-other-card, boot-disk, boot-legacy-free,
               boot-random, boot-identity, boot-console, boot-large, boot-rented,
               boot-bench, boot-stack-overflow, boot-panic, boot-late-ap and boot-alpha
   boot-bridge boot-test with the NIC behind a PCIe root port (both IOMMUs): bus mastering is
@@ -123,6 +123,8 @@ commands:
   boot-other-network  boot-test on QEMU's user network moved to 192.0.2.0/24 (TASKS item
               288): the card sends nothing after the DISCOVER, is stopped, and its proof is
               not checked, never passed or failed
+  boot-other-card  boot-test with no network card, and with Intel's e1000, which the kernel
+              has no driver for (TASKS item 261): nothing to test, so the verdict is whole
   boot-reserved  the kernel boot with firmware-reserved memory (RMRRs, IVMDs) a TEST ONLY UEFI
               application plants in QEMU's tables (both IOMMUs): the NVMe controller's domain
               identity-maps what the kernel may trust, and the rest is refused by name
@@ -1901,6 +1903,10 @@ fn boot_scenario(settings: &Settings) -> Scenario {
     if settings.package {
         package_test::machine_markers(&mut scenario);
     }
+    // After the package's, as it counts the functions from the markers as they then are.
+    if settings.network_card != NetworkCard::Virtio {
+        other_card_markers(&mut scenario, settings.network_card);
+    }
     if settings.machine_lacks("pit") {
         no_pit_markers(&mut scenario);
     }
@@ -2226,6 +2232,158 @@ fn other_network_verdict(serial: &str) -> Result {
         ));
     }
     Ok(())
+}
+
+/// The virtio card's first line, its bus mastering turned on, which [`other_card_markers`] replaces with
+/// [`NETWORK_LAST`]'s and every line between.
+const NETWORK_BUS_MASTERING: &str = "intuence-kernel: virtio-net: bus mastering on after the device got its DMA path: command register 0x0007";
+
+/// How the interrupt-remapping line of "IOMMU proofs through NVMe" begins, and what it says of the virtio card's
+/// entries where it has its two (TASKS item 261).
+const REMAPPING_LINE: &str = "intuence-kernel: IOMMU: interrupt remapping: ";
+const VIRTIO_ROUTES: &str = ", virtio-net 2)";
+/// What that line says where there is no virtio card (the kernel's `storage::NetRoutes`).
+const NO_VIRTIO_ROUTES: &str = ", virtio-net none, as there is no virtio network card)";
+
+/// The markers of `boot-other-card`'s machines (TASKS item 261; ADR-0013 R6): no network card, or Intel's e1000,
+/// which the kernel has no driver for. The card's proof prints one line, that it has nothing to test, in place of
+/// all the virtio card's lines; the interrupt-remapping line counts none of the virtio card's entries and says why;
+/// the domains and the functions with bus mastering name only the NVMe controller; every count of the functions is
+/// one fewer without a card; and the verdict's count and its failure list stay the plain machine's.
+fn other_card_markers(scenario: &mut Scenario, card: NetworkCard) {
+    let found = match card {
+        NetworkCard::Virtio => return,
+        NetworkCard::Absent => "intuence-kernel: virtio-net: no network device (none to bring up)",
+        NetworkCard::E1000 => "intuence-kernel: virtio-net: network device 8086:100e is not virtio",
+    };
+    let first = scenario
+        .markers
+        .iter()
+        .position(|m| m == NETWORK_BUS_MASTERING);
+    let last = scenario
+        .markers
+        .iter()
+        .position(|m| m.starts_with(NETWORK_LAST));
+    match (first, last) {
+        (Some(first), Some(last)) if first <= last => {
+            scenario.markers.splice(first..=last, [found.into()]);
+        }
+        _ => scenario
+            .markers
+            .push("xtask: the network card's markers are missing".into()),
+    }
+    let mut remapping = 0;
+    for marker in &mut scenario.markers {
+        if let Some(rest) = marker.strip_prefix(REMAPPING_LINE)
+            && rest.contains(VIRTIO_ROUTES)
+        {
+            *marker = no_virtio_routes(rest).unwrap_or_else(|| {
+                format!("xtask: the interrupt-remapping marker is not as this scenario reads it: {marker:?}")
+            });
+            remapping += 1;
+        }
+    }
+    if remapping == 0 {
+        scenario
+            .markers
+            .push("xtask: the interrupt-remapping marker is missing".into());
+    }
+    scenario.markers.retain(|m| m != " 00:03.0 domain 2 (");
+    // Without a card the machine has one function fewer, and every count of them says so; Intel's e1000 takes the
+    // virtio card's place, a PCI function with no PCI Express capability as the virtio card has none.
+    if card == NetworkCard::Absent {
+        for marker in &mut scenario.markers {
+            for (has, before, after) in FUNCTION_COUNTS {
+                if marker.contains(has)
+                    && let Some(fewer) = one_fewer(marker, before, after)
+                {
+                    *marker = fewer;
+                }
+            }
+        }
+    }
+    // With every driver bound, bus mastering is on for the NVMe controller alone: the virtio card's function is
+    // gone, or off as every function no driver attached.
+    for marker in &mut scenario.markers {
+        if let Some(rest) = marker.strip_prefix(ATTACHED_TWO)
+            && let Some((_, rest)) = rest.split_once(" and the ")
+            && let Some((bridges, rest)) =
+                rest.split_once(" bridge(s) above them, off on the other ")
+            && let Some((others, tail)) = rest.split_once(';')
+            && let Ok(others) = others.parse::<u32>()
+        {
+            let others = match card {
+                NetworkCard::E1000 => others + 1,
+                _ => others,
+            };
+            *marker = format!(
+                "intuence-kernel: PCIe: bus mastering: on for exactly the 1 attached function(s) (00:02.0 domain 1) and the {bridges} bridge(s) above them, off on the other {others};{tail}"
+            );
+        }
+    }
+}
+
+/// How the line of the functions with bus mastering on begins where the NVMe controller and the virtio card are
+/// attached.
+const ATTACHED_TWO: &str = "intuence-kernel: PCIe: bus mastering: on for exactly the 2 attached function(s) (00:02.0 domain 1, 00:03.0 domain 2)";
+
+/// Where a marker counts the machine's PCI functions: a text the marker holds, and the texts before and after the
+/// count. One fewer without a network card ([`other_card_markers`]).
+const FUNCTION_COUNTS: [(&str, &str, &str); 8] = [
+    (
+        "the firmware left it on for ",
+        "the firmware left it on for ",
+        " of ",
+    ),
+    ("the firmware left it on for ", " of ", " functions ("),
+    (
+        " functions have a PCI Express capability",
+        " of ",
+        " functions have a PCI Express capability",
+    ),
+    (
+        "off on all ",
+        "off on all ",
+        " functions before any driver attached",
+    ),
+    // VT-d's DMAR has a device scope for each function, and AMD-Vi's IVRS an entry, and two more.
+    (" PCI scope(s), ", "): ", " PCI scope(s), "),
+    (
+        " device entries up to DeviceID ",
+        "): ",
+        " device entries up to DeviceID ",
+    ),
+    // The facts in /sys count the functions, AMD-Vi's IOMMU among them where it is there.
+    ("bus/pci/count=", "bus/pci/count=", ", "),
+    ("bus/pci/count=", "pci count Some(", ")"),
+];
+
+/// `marker` with the number that comes first after `before`, and right before `after`, made one less; `None` where
+/// no number sits between them, or it is 0.
+fn one_fewer(marker: &str, before: &str, after: &str) -> Option<String> {
+    let (head, rest) = marker.split_once(before)?;
+    let digits = rest
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(rest.len());
+    let (count, tail) = rest.split_at(digits);
+    let tail = tail.strip_prefix(after)?;
+    let fewer = count.parse::<u32>().ok()?.checked_sub(1)?;
+    Some(format!("{head}{before}{fewer}{after}{tail}"))
+}
+
+/// The interrupt-remapping marker `rest`, after [`REMAPPING_LINE`], with the virtio card's two entries taken out of
+/// its counts and [`NO_VIRTIO_ROUTES`] for what it says of them; `None` if it is not "<n> of <n> MSI-X entries
+/// (NVMe <k>, virtio-net 2)...".
+fn no_virtio_routes(rest: &str) -> Option<String> {
+    let (through, rest) = rest.split_once(" of ")?;
+    let (all, rest) = rest.split_once(" MSI-X entries (NVMe ")?;
+    let (nvme, rest) = rest.split_once(VIRTIO_ROUTES)?;
+    let less = |n: &str| n.parse::<usize>().ok()?.checked_sub(2);
+    Some(format!(
+        "{REMAPPING_LINE}{} of {} MSI-X entries (NVMe {nvme}{NO_VIRTIO_ROUTES}{rest}",
+        less(through)?,
+        less(all)?
+    ))
 }
 
 /// The markers of a boot under KVM: what the VT-d pin proof can show there, and two things less. The
@@ -5963,6 +6121,7 @@ fn main() -> ExitCode {
         ["stack-depth"] => in_turn_with_settings("stack-depth", stack_depth::run),
         ["boot-bridge"] => in_turn_with_settings("boot-bridge", boot_bridge),
         ["boot-other-network"] => in_turn_with_settings("boot-other-network", boot_other_network),
+        ["boot-other-card"] => in_turn_with_settings("boot-other-card", boot_other_card),
         ["boot-reserved"] => in_turn_with_settings("boot-reserved", boot_reserved),
         ["boot-disk"] => in_turn_with_settings("boot-disk", boot_disk),
         ["boot-large"] => in_turn_with_settings("boot-large", boot_large),
@@ -6037,17 +6196,19 @@ fn entry_settings(command: &str, settings: Settings) -> Result<Settings> {
     Ok(settings)
 }
 
-/// `boot-matrix` and its eighteen scenario commands: each sets every machine's topology, bridge,
+/// `boot-matrix` and its nineteen scenario commands: each sets every machine's topology, bridge,
 /// reserved memory, ACPI tables, RAM and table shapes itself (the coordinating session's ruling R5
 /// of 2026-11-19; TASKS item 83). The list is of names, so a new scenario command of
 /// `boot-matrix`'s belongs here, by hand; the host test
-/// `each_kind_of_command_takes_or_refuses_the_person_s_machine_at_entry` holds these nineteen.
-const SETS_ITS_MACHINES: [&str; 19] = [
+/// `each_kind_of_command_takes_or_refuses_the_person_s_machine_at_entry` holds these twenty.
+const SETS_ITS_MACHINES: [&str; 20] = [
     "boot-matrix",
     "boot-x2apic",
     "boot-bridge",
     // TASKS item 288: QEMU's network moved to 192.0.2.0/24.
     "boot-other-network",
+    // TASKS item 261: no network card, and one of another kind.
+    "boot-other-card",
     "boot-reserved",
     "boot-disk",
     "boot-legacy-free",
@@ -6143,6 +6304,8 @@ fn boot_matrix(base: &Settings) -> Result {
     boot_bridge(base)?;
     // TASKS item 288, R5 (a): a network that is not QEMU's own.
     boot_other_network(base)?;
+    // TASKS item 261: no network card, and one of another kind.
+    boot_other_card(base)?;
     boot_reserved(base)?;
     // TASKS item 171: ADR-0013's controls D1 and D2, disks other than the marked one.
     boot_disk(base)?;
@@ -7348,6 +7511,36 @@ fn boot_other_network(base: &Settings) -> Result {
         "xtask: boot-other-network passed (QEMU's network at 192.0.2.0/24: nothing sent after the DISCOVER, the card stopped, the network card not checked)"
     );
     Ok(())
+}
+
+/// Runs `boot-test` in this process with no network card, and with Intel's e1000, which the kernel has no driver for
+/// (TASKS item 261; ADR-0013 R6): the card's proof has nothing to test, "IOMMU proofs through NVMe" asks for none of
+/// the virtio card's interrupt entries, and the verdict is the plain machine's.
+fn boot_other_card(base: &Settings) -> Result {
+    boot_machines(other_card_runs(base))?;
+    println!(
+        "xtask: boot-other-card passed (no network card, and Intel's e1000: nothing to test, none of the virtio card's interrupt entries asked for, the verdict the plain machine's)"
+    );
+    Ok(())
+}
+
+/// [`boot_other_card`]'s machines: the plain one, with the person's IOMMU, without a network card and with Intel's
+/// e1000.
+fn other_card_runs(base: &Settings) -> Vec<MachineRun> {
+    [
+        (NetworkCard::Absent, "no network card"),
+        (NetworkCard::E1000, "Intel's e1000 network card"),
+    ]
+    .into_iter()
+    .map(|(card, name)| MachineRun {
+        said: format!("xtask: boot-other-card: {name}"),
+        settings: Settings {
+            network_card: card,
+            ..base.clone()
+        },
+        failed: format!("boot-test with {name}"),
+    })
+    .collect()
 }
 
 /// [`boot_other_network`]'s machine: the plain one, with the person's IOMMU.
@@ -11532,6 +11725,153 @@ mod pit_routed_tests {
                     );
                 }
             }
+        }
+    }
+
+    /// TASKS item 261: `boot-other-card`'s two machines, without a card and with Intel's e1000, keep none of the
+    /// virtio card's markers, take the kernel's line that there is nothing to test, and ask the interrupt-remapping
+    /// line for none of the virtio card's entries, saying why; under each IOMMU, and with every count of the functions
+    /// changed where a function fewer changes it. Every other marker of the plain machine stays, and the verdict's.
+    #[test]
+    fn the_other_card_markers_ask_for_none_of_the_virtio_card_s_entries() {
+        use super::{
+            Iommu, NETWORK_BUS_MASTERING, NETWORK_LAST, NO_VIRTIO_ROUTES, NetworkCard,
+            REMAPPING_LINE, Settings, VIRTIO_ROUTES,
+        };
+        for iommu in [Iommu::Intel, Iommu::Amd] {
+            let base = Settings {
+                iommu,
+                ..Settings::default()
+            };
+            let plain: Vec<String> = super::boot_scenario(&base).markers;
+            let runs = super::other_card_runs(&base);
+            assert_eq!(
+                runs.iter()
+                    .map(|r| r.settings.network_card)
+                    .collect::<Vec<_>>(),
+                [NetworkCard::Absent, NetworkCard::E1000]
+            );
+            for run in &runs {
+                let markers = super::boot_scenario(&run.settings).markers;
+                assert!(
+                    !markers.iter().any(|m| m.contains("xtask: ")),
+                    "{markers:?}"
+                );
+                assert!(!markers.iter().any(|m| m == NETWORK_BUS_MASTERING
+                    || m.starts_with(NETWORK_LAST)
+                    || m.contains("virtio-net TX")));
+                let found = match run.settings.network_card {
+                    NetworkCard::Absent => {
+                        "intuence-kernel: virtio-net: no network device (none to bring up)"
+                    }
+                    _ => "intuence-kernel: virtio-net: network device 8086:100e is not virtio",
+                };
+                assert_eq!(markers.iter().filter(|m| *m == found).count(), 1);
+                let remapping: Vec<&String> = markers
+                    .iter()
+                    .filter(|m| m.starts_with(REMAPPING_LINE))
+                    .collect();
+                assert!(!remapping.is_empty());
+                for line in remapping {
+                    assert!(
+                        line.contains(NO_VIRTIO_ROUTES) && !line.contains(VIRTIO_ROUTES),
+                        "{line}"
+                    );
+                }
+                assert!(!markers.iter().any(|m| m.contains("00:03.0 domain 2")));
+                // The machine without a card has one function fewer, and every count of them says so.
+                let sevens = |list: &[String]| {
+                    list.iter()
+                        .filter(|m| m.contains(" 7 ") || m.contains("=7") || m.contains("(7)"))
+                        .count()
+                };
+                let count = |list: &[String]| -> Option<u32> {
+                    let fact = list.iter().find(|m| m.starts_with("bus/pci/count="))?;
+                    let (n, rest) = fact["bus/pci/count=".len()..].split_once(", ")?;
+                    assert!(rest.ends_with(&format!("pci count Some({n})")), "{fact}");
+                    n.parse().ok()
+                };
+                if run.settings.network_card == NetworkCard::Absent {
+                    assert!(sevens(&markers) < sevens(&plain), "{markers:?}");
+                    assert_eq!(count(&markers).map(|n| n + 1), count(&plain));
+                } else {
+                    assert_eq!(count(&markers), count(&plain));
+                }
+                // The verdict's markers are the plain machine's.
+                let verdict = |list: &[String]| -> Vec<String> {
+                    list.iter()
+                        .filter(|m| m.ends_with(" proofs passed"))
+                        .cloned()
+                        .collect()
+                };
+                assert_eq!(verdict(&markers), verdict(&plain));
+            }
+        }
+    }
+
+    /// A count of the functions is made one less where it sits between its two texts, and only there.
+    #[test]
+    fn one_fewer_takes_one_from_the_count_between_its_texts() {
+        use super::one_fewer;
+        assert_eq!(
+            one_fewer(
+                "the firmware left it on for 7 of 7 functions (00:00.0",
+                " of ",
+                " functions ("
+            )
+            .as_deref(),
+            Some("the firmware left it on for 7 of 6 functions (00:00.0")
+        );
+        assert_eq!(
+            one_fewer(
+                "bus/pci/count=8, block; read back pci count Some(8)",
+                "pci count Some(",
+                ")"
+            )
+            .as_deref(),
+            Some("bus/pci/count=8, block; read back pci count Some(7)")
+        );
+        assert_eq!(
+            one_fewer(
+                "off on all 0 functions before",
+                "off on all ",
+                " functions before"
+            ),
+            None
+        );
+        assert_eq!(
+            one_fewer(
+                "off on all seven functions before",
+                "off on all ",
+                " functions before"
+            ),
+            None
+        );
+        assert_eq!(
+            one_fewer(
+                "off on all 7 functions after",
+                "off on all ",
+                " functions before"
+            ),
+            None
+        );
+    }
+
+    /// The interrupt-remapping marker with the virtio card's two entries goes to one with none, and one that does not
+    /// read as that marker is refused.
+    #[test]
+    fn no_virtio_routes_takes_two_entries_out_of_both_counts() {
+        use super::{NO_VIRTIO_ROUTES, no_virtio_routes};
+        assert_eq!(
+            no_virtio_routes("5 of 5 MSI-X entries (NVMe 3, virtio-net 2) hold only").as_deref(),
+            Some(format!("intuence-kernel: IOMMU: interrupt remapping: 3 of 3 MSI-X entries (NVMe 3{NO_VIRTIO_ROUTES} hold only").as_str())
+        );
+        for refused in [
+            "1 of 1 MSI-X entries (NVMe 1, virtio-net 2) hold",
+            "five of 5 MSI-X entries (NVMe 3, virtio-net 2) hold",
+            "5 of 5 MSI-X entries (NVMe 3, virtio-net 1) hold",
+        ] {
+            assert_eq!(no_virtio_routes(refused), None, "{refused}");
         }
     }
 

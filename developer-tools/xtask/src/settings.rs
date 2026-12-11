@@ -195,6 +195,9 @@ pub(crate) struct Settings {
     /// the network card's proof holds it (TASKS item 288, R5 (a); `boot-other-network`). Only that
     /// command sets it: no variable does.
     pub(crate) other_network: bool,
+    /// The machine's network card: QEMU's virtio card, none, or Intel's e1000 (TASKS item 261;
+    /// `boot-other-card`). Only that command changes it: no variable does.
+    pub(crate) network_card: NetworkCard,
     /// Firmware-reserved memory planted before the loader starts ([`RESERVED`],
     /// `boot-reserved`).
     pub(crate) reserved: bool,
@@ -235,6 +238,7 @@ impl Default for Settings {
             nvme_pairs: QEMU_NVME_PAIRS,
             bridge: false,
             other_network: false,
+            network_card: NetworkCard::Virtio,
             reserved: false,
             acpi: false,
             memory: Memory::default(),
@@ -290,6 +294,7 @@ impl Settings {
             },
             bridge: switch(BRIDGE, set(BRIDGE))?,
             other_network: false,
+            network_card: NetworkCard::Virtio,
             reserved: switch(RESERVED, set(RESERVED))?,
             acpi: switch(ACPI, set(ACPI))?,
             memory: match set(MEMORY) {
@@ -561,6 +566,17 @@ fn memory(value: &str) -> Result<Memory> {
     Err(format!(
         "{MEMORY} must be 512M or more MiB, even (1024M), or 1G to 64G, not {value:?}"
     ))
+}
+
+/// The machine's network card (TASKS item 261).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum NetworkCard {
+    /// QEMU's virtio card on its user network: every machine but `boot-other-card`'s.
+    Virtio,
+    /// No network card at all.
+    Absent,
+    /// Intel's e1000, a card of a kind the kernel has no driver for.
+    E1000,
 }
 
 /// The firmware tables' shape on the rented board's machines ([`SHAPE`]).

@@ -5,6 +5,7 @@
 
 use alpha_package::emulator::{Argument, Place};
 
+use crate::settings::NetworkCard;
 use crate::{Machine, QEMU_NVME_PAIRS, RTC_BASE, Settings};
 
 /// Which processors share each cache, pinned on every machine (TASKS item 97; the coordinating
@@ -191,13 +192,25 @@ pub(crate) fn description(settings: &Settings, machine: &Machine) -> Vec<Argumen
     } else {
         "user,id=net0,tftp="
     };
-    args.path("-netdev", netdev, Place::NetworkFiles);
-    args.option(
-        "-device",
-        format!(
-            "virtio-net-pci,netdev=net0,mac=52:54:00:aa:bb:cc,disable-legacy=on,iommu_platform=on{nic_bus}"
-        ),
-    );
+    // `boot-other-card` gives the machine no card, or Intel's e1000, which the kernel has no
+    // driver for (TASKS item 261). Without `-nic none` QEMU's q35 adds a card of its own, an
+    // e1000e, at the NVMe controller's slot.
+    match settings.network_card {
+        NetworkCard::Virtio => {
+            args.path("-netdev", netdev, Place::NetworkFiles);
+            args.option(
+                "-device",
+                format!(
+                    "virtio-net-pci,netdev=net0,mac=52:54:00:aa:bb:cc,disable-legacy=on,iommu_platform=on{nic_bus}"
+                ),
+            );
+        }
+        NetworkCard::Absent => args.option("-nic", "none"),
+        NetworkCard::E1000 => {
+            args.option("-netdev", "user,id=net0");
+            args.option("-device", format!("e1000,netdev=net0{nic_bus}"));
+        }
+    }
     args.option("-display", "none");
     args.texts(["-no-reboot".to_string()]);
     args.option("-rtc", format!("base={RTC_BASE}"));

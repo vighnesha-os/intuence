@@ -565,7 +565,8 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(intuence_bench)] crumbs: 
             }
             // The IOMMU's own proofs, through the bound NVMe controller: translated DMA, a
             // blocked and recorded DMA, remapped and blocked interrupts.
-            let devices = storage::prove_iommu(flow, &mut com1, online.cpus(), tsc_hz);
+            let devices =
+                storage::prove_iommu(flow, &mut com1, online.cpus(), tsc_hz, network.card());
             proofs.record(Proof::IommuDevices, devices);
             // The last proof through the controller is done: what the guard let the proofs
             // write, and what it refused (TASKS item 171).
