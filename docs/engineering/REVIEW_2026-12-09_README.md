@@ -6,9 +6,9 @@ Owner item 487 gave the one ultrareview run to the root of trust and the rest of
 
 | Area | What | State | Record |
 |---|---|---|---|
-| A | The privileged core: `framekernel/frame`, `paging`, `syscalls` and the scheduler | First pass read on 2026-12-11 at `4f1fe3c3`, except about 30,000 lines the record names. A second pass was still running when this was written | [A.md](A.md) |
-| E | The kernel's drivers and parsers in `framekernel/src` | Two passes read on 2026-12-11 at `4f1fe3c3`, except what the record names | [E.md](E.md) |
-| C | The SDK, services, `xtask`'s gates, VIDL, the alpha package, tests and CI | Two passes read on 2026-12-11 at `4f1fe3c3`; what is still unread is named in the record | [C.md](C.md) |
+| A | The privileged core: `framekernel/frame`, `paging`, `syscalls` and the scheduler | First pass read on 2026-12-11 at `4f1fe3c3`, except about 30,000 lines the record names. A second pass was still running when this was written | [REVIEW_2026-12-09_A.md](REVIEW_2026-12-09_A.md) |
+| E | The kernel's drivers and parsers in `framekernel/src` | Two passes read on 2026-12-11 at `4f1fe3c3`, except what the record names | [REVIEW_2026-12-09_E.md](REVIEW_2026-12-09_E.md) |
+| C | The SDK, services, `xtask`'s gates, VIDL, the alpha package, tests and CI | Two passes read on 2026-12-11 at `4f1fe3c3`; what is still unread is named in the record | [REVIEW_2026-12-09_C.md](REVIEW_2026-12-09_C.md) |
 | B | Boot and the formats | Not started. Its findings on either native-format parser or the N-version corpus stay outside the repository until every clean-room task has ended (condition C1). The ultrareview run on the root of trust (draft PR 287, 2026-12-07) found one nit, kept the same way | — |
 | D | Designs and documents against the code | Not started | — |
 
