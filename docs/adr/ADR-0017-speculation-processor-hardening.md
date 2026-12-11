@@ -140,6 +140,8 @@ On stable Rust 1.99.1, checked on the day (ledger §3.12):
 
 No nightly compiler is used (§12).
 
+*A dated note, 2026-12-11 (TASKS item 287, finding C287-C27; the Founder session under owner item 440).* The row on frame pointers and overflow checks over-claims its second half. Frame pointers are on, through `.cargo/config.toml`. Overflow checks are not: the root `Cargo.toml`'s release profile does not turn them on, so the kernel and the loader are released without them. CLAUDE.md §14 requires them; TASKS item 22 builds it, in lane A's queue right after TASKS item 305, with its cost measured under ADR-0018 before it lands. No person has reviewed this note.
+
 ### Z11. What the kernel does not build
 
 - **No page-table isolation, no buffer clearing on exit, no L1D flush.** Intel's 2026 generations are not affected by what those answer, and AMD says it has built no processor with the Meltdown behaviour. ADR-0004 H5 stands. The kernel reads the bits that say so, and reports a processor on which one is missing (Z1).
