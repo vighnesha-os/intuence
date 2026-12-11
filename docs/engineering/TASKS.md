@@ -16924,7 +16924,19 @@ The counts are made relative to the machine (`one_fewer`), so the same markers h
 
 The plant was in the clone only, as the check that the alpha's boot runs expects every part of the package's machine to be there. No start file makes a machine without the card, so a tester meets this only by changing the start.
 
-**The gates** are recorded below, after their turn.
+**The gates,** on `2c985fe9`, in two turns of the lock on 2026-12-11, Rust 1.100.0, QEMU 11.1.3's software processor on the development Mac, on AC power:
+- **The first turn, 09:10 to 10:36 UTC, passed these:**
+  - the 31 quick gates, and the product-name gate;
+  - the build, and the host tests: the kernel's 806 and its 3 doc tests, `intuence-frame`'s 487 and xtask's 1070;
+  - `check`, with 4053 tests and none failed;
+  - `boot-other-card` under AMD-Vi, in 105 s;
+  - `boot-matrix`, in 3341 s, with `boot-other-card` under VT-d in it;
+  - `package-test`, in 64 s.
+- **`boot-test` stopped in that turn before it booted,** under both IOMMUs.
+  - Seven of this worktree's build folders, `target/typed-keys/xtask/ring3/carried` and six like it, still held program descriptions written before the rename (TASKS item 263). `vnbf-pack` refuses to overwrite a description it did not write.
+  - They were removed at 09:41:30 UTC, during the turn, while `boot-matrix` booted machines that use none of them. Its first pack into any of them came after 10:12 UTC, and each folder was written anew.
+  - The coordinating session's rule since then: clean the target before a turn, never during one.
+- **The second turn, 10:45 to 10:50 UTC, passed** `boot-test`, 20 of 20 scenarios, under VT-d in 159 s and under AMD-Vi in 129 s. It rebuilt `target/typed-keys`'s folder.
 
 **Review.** AI review: none so far. No person has reviewed this change.
 
