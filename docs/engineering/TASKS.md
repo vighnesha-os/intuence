@@ -1725,6 +1725,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - **Then SMCA.** Bank reading from APM Vol. 2 r3.46 §9.3.3, up to 64 banks through the MCAX range where CPUID says it exists, before the first real AMD machine.
       - **HWP_STATUS.** The acknowledgement writes 1 to bits 4 and 5 only when CPUID.06H:EAX[16] is set; otherwise 0. Every write still goes through `probe_wrmsr`, with a fault reported. The record says the two volumes disagree, and that a processor's own answer needs hardware or Intel's word.
     - **Tests.** Host tests: a bank count above what the kernel reads is fatal; the acknowledgement's value with and without EAX[16]. The SMCA reading's own tests come with it.
+    - **2026-12-11: the first piece built** by lane A on `claude/lane-a-t327`, cut from item 305's merged head `1947184e`, on the coordinating session's ruling on its plan that day; the code is `91457c32`, with a note corrected in `e1449914`. It lands with item 305, as one pull request. Not on `main`. Its section is under "Task contracts", as "327, first piece.". The SMCA and HWP_STATUS pieces come after the alpha. **No person has reviewed it.**
 328. **UMIP is proven on the boot processor only (TASKS item 287, finding A-23, low). Numbered by the coordinating session on 2026-12-11 from TASKS item 287's review (`docs/engineering/REVIEW_2026-12-09_A.md`'s second pass), under the Founder session's rulings of that day (owner item 440); lane A, after the alpha.**
     - **What.** UMIP is held to on every processor, not only on the boot processor: the application processors' checks and the control-state check cover it. A low fix (the Founder session's ruling 7). It is SF-36 in the security register.
 329. **The rest of area A's second pass, as one batch (TASKS item 287: A-21, A-24 to A-33, A-35, A-36, A-38 and A-39). Numbered by the coordinating session on 2026-12-11 from TASKS item 287's review (`docs/engineering/REVIEW_2026-12-09_A.md`'s second pass), under the Founder session's rulings of that day (owner item 440); normal priority, after the alpha, given to lanes in units by the coordinating session.**
@@ -17532,3 +17533,68 @@ Numbered by the coordinating session on 2026-12-11 from TASKS item 287's review.
 - **Only QEMU.** Under TCG the resume is never reached; under KVM it is reached only if the runner's processor raises the trap in ring 0, which is the inference this task rests on. No physical machine has run it (`CLAUDE.md` §74).
 - **The window for an NMI, a machine check or a double fault** at the same instruction was read, not changed: on those paths nothing that runs for a ring-0 CS reads through GS (item 5's answer, in item 305's entry in the list of tasks). A ring-0 #PF at `syscall_entry` would read through GS in `dispatch`'s branch for an armed #PF probe; no way for one to arise there was found, and none was tested.
 - **FRED** is not used. Where the kernel turns it on, this trap is not pending after SYSCALL (Vol. 3A §8.3.3), and this path would be dead code.
+
+### 327, first piece. A machine check with banks the kernel does not read is never resumed (TASKS item 287, finding A-20; CLAUDE.md §69)
+
+Item 327's first piece, "fail closed" (the Founder session's rulings 2 and 3 of 2026-12-11). Its plan was accepted by the coordinating session on 2026-12-11, with the answers Q1 to Q4. Built by lane A on `claude/lane-a-t327`, cut from item 305's merged head `1947184e` (item 305 with `land/batch-30` at `1b919dc2`, which holds `main` at `3e63367a`). The code is `91457c32`, with a note corrected in `e1449914`. Items 305 and 327 land together, as one pull request from this branch (the coordinating session, 2026-12-11). Not on `main`. **No person has reviewed it.**
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 327, its first piece |
+| Objective | A machine check on a processor whose IA32_MCG_CAP reports more banks than the kernel reads (32) is never resumed, since a bank the kernel does not read may hold an uncorrected error. The report says so, with the count |
+| Source ownership | `framekernel/frame/src/mca.rs`, new: `assess`, `FatalMachineCheck` and its `Display`, `MC_BANKS`, `MCG_MCIP`, and the host tests. `cpu.rs`: `machine_check`, which keeps the register reads and writes and calls `assess`; the bits it no longer reads itself left it. `lib.rs`: `pub mod mca;` |
+| Architecture contract | ADR-0011 N6: `mca.rs` forbids `unsafe`, and `machine_check` keeps its five `unsafe` sites in `cpu.rs`, a file the gate lists. ADR-0018 V1: nothing on a hot path, and `dispatch`'s instructions unchanged, by the static counts. ADR-0013: a fatal machine check stops the processor, as before |
+| Relevant specifications | Intel SDM Vol. 3B §16.3, as `cpu.rs` cites it: IA32_MCG_CAP's count (bits 7:0), IA32_MCG_STATUS's RIPV and MCIP, and IA32_MCi_STATUS's VAL, UC and PCC. These are the bits the code read before; the SDM was not read again for this piece. Why a count above 32 can come: the Chief Researcher's reading for item 327 (`docs/research/2026-12-11-loom-skip-branch-smca-hwp-status.md` §2) |
+| Required dependencies | Item 305's merged head `1947184e` |
+| Security invariants | No machine check is resumed unless every bank MCG_CAP reports was read. No bank past 31 is read, as before. A bank with an uncorrected error or a corrupt context is still fatal, and named first. RIPV and MCIP are still both required. `machine_check` still reads no CPU-local data. The report's type keeps its size, so `dispatch` keeps its instructions |
+| Performance constraints | None on any path but a machine check |
+| Required tests | Host tests of `assess`; the static counts of `dispatch`, `exception_saved` and `machine_check`, base `1947184e` against the tip; the control C327-1, in a scratch copy only, at most 4 late-ap boots (the coordinating session's Q2) |
+| Actual deliverables | The code above, its host tests, and the records |
+| Acceptance | One gate turn on the tip for items 305 and 327 together: the build, the kernel's and the frame's Clippy on their target and the host, rustfmt's check, the host tests, the 31 quick gates and the product-name gate, `check`, `boot-test` under VT-d and AMD-Vi, `boot-matrix` with item 305's N from every boot that reaches its case, and `package-test` |
+
+**What it does.**
+- **The decision** (`mca::assess`, host-compiled, `#![forbid(unsafe_code)]`): from IA32_MCG_STATUS, IA32_MCG_CAP, and a function that reads bank `i`'s IA32_MCi_STATUS. It asks for each bank from 0 below the lesser of MCG_CAP's count and `MC_BANKS` (32), once and in order, and for no other.
+  - It resumes only if no bank read holds an error (VAL) that is uncorrected (UC) or left the context corrupt (PCC), the count is at most 32, and MCG_STATUS has both RIPV and MCIP.
+  - It answers with the mask of the banks holding an error, for the caller to clear.
+  - Otherwise it is fatal, and the report names the first of those three that failed, in that order. A bad bank is the error itself, so it comes before the count.
+- **The report** (`FatalMachineCheck`): IA32_MCG_STATUS, then the bad bank and its status, or the count, then "not recoverable". The new case reads "IA32_MCG_STATUS 0x…, MCG_CAP reports N banks, more than the 32 the kernel reads, not recoverable", after the unchanged marker "intuence-kernel: machine check:". The other cases print as before. The cause is an enum rather than more fields (the coordinating session's Q3), so the type stays 32 bytes, and `dispatch`, which holds one, keeps its instructions: only the value that marks a resumed machine check differs (the static counts). The commit's message and its note in `mca.rs` first said `dispatch` was not changed at all; the note was corrected in `e1449914`, on the same line.
+- **`cpu::machine_check`** keeps CPUID.MCA's check and the register reads and writes. It reads MCG_STATUS and MCG_CAP, calls `assess` with `rdmsr` for the banks, then clears the banks in the mask and MCIP, as before.
+
+**Host tests** (`mca.rs`, 8):
+- `more_banks_than_the_kernel_reads_is_never_resumed_and_none_past_31_is_read`: counts of 33, 64 and 255, every bank clean but one corrected, and RIPV and MCIP set. Each is fatal with the count's report, and banks 0 to 31 are asked for, once each.
+- `thirty_two_banks_resume_with_the_ones_holding_an_error_to_clear`.
+- `a_bad_bank_is_named_before_the_count`.
+- `an_uncorrected_error_or_a_corrupt_context_is_fatal_and_the_first_is_named`, with a bank whose UC and PCC are set without VAL, which holds no error.
+- `without_restart_ip_or_machine_check_in_progress_it_is_fatal`.
+- `no_banks_resume_with_none_read`.
+- `mcg_caps_bits_above_the_count_are_not_banks`.
+- `a_processor_without_machine_check_registers_says_so_as_before`.
+
+**The control C327-1,** in a scratch copy only (the coordinating session's Q2 (a)): QEMU 11.1.3, the release kernel of `91457c32` built in a `git archive` copy with its own target, three of the four allowed `boot-late-ap` boots (a plain machine of 9 processors), 23:14 to 23:24 UTC on 2026-12-11. Nothing of it is committed, and QEMU's source was not opened: its behaviour was learned only by running it.
+- **Plant A,** in xtask's `late_ap.rs`, after the boot's first read of the records: one machine check on CPU 0, an online processor, through QEMU's monitor, as `mce 0 0 0x9000000000000000 0x5 0 0`. That is bank 0, IA32_MCi_STATUS with VAL and EN only (a corrected error), and IA32_MCG_STATUS with RIPV and MCIP. Then the console for 8 s. The monitor took the command and printed no error.
+- **Boot A,** the tip's kernel: no report, and the boot went on to its verdict.
+- **Boot B,** with plant B (`MC_BANKS = 1` in `mca.rs`): no report either, and the boot went on to its verdict.
+- **Boot C,** boot B again with plant C, which prints IA32_MCG_CAP once at boot, since the kernel prints its count nowhere: `IA32_MCG_CAP 0x100010a`, 10 banks, as the kernel reads it at run time. With the kernel reading 1 of 10 banks, a machine check delivered to CPU 0 would have stopped it with the `Unread` report. None came, and the boot went on.
+- **So QEMU did not deliver that corrected machine check through `machine_check`, and the control cannot reach its path: not run, not counted** (the coordinating session's Q2). It is not a pass, and boot A shows nothing either way.
+- Each plant compiled and passed Clippy before its boot: xtask's with `--all-targets` for plant A, and the frame's on its target for plants B and C, with rustfmt's check of plant C.
+
+**The static counts** (ADR-0018 V1): by `llvm-objdump` of the release kernels that the gate turn's `cargo xtask build` made, the base `1947184e` in item 305's worktree against the tip `91457c32`, with item 305's tool, as (instructions, calls, locked):
+- **`dispatch`:** (446, 23, 4) at both, 0x794 bytes at both, the same instructions in the same order. Three immediates differ, at the same offsets in both (0x44b, 0x489 and 0x6dd): the value that marks a resumed machine check in `machine_check`'s result, which `dispatch` stores and compares. It is 2 at the base and -1 at the tip, chosen by the type's layout. The instructions and their lengths are unchanged.
+- **`exception_saved`** (75, 1, 0): identical.
+- **`machine_check`:** (115, 0, 0) and 0x17c bytes at the base; (119, 0, 0) and 0x179 bytes at the tip; no calls and no locked instructions in either. It reads the same registers in the same order. The banks that hold an error are kept in a 32-bit mask in a register, where the base kept a 32-byte array on the stack, and the count is compared once more.
+
+**The gates:** one turn of the lock on this code at `91457c32`, which holds item 305 as merged, from 21:38 to 23:15 UTC on 2026-12-11, on the development Mac (QEMU 11.1.3's software processor, AC power, rustc 1.100.0), with the target removed first and the tree clean throughout. Every step passed, and item 305's entry gives each figure. For this piece:
+- the build, the kernel's and the frame's Clippy on their target and the host, and rustfmt's check ran first, and would have ended the turn on a failure;
+- `intuence-frame`'s host tests: 496 passed and 1 ignored, the 8 of `mca.rs` among them;
+- then the kernel's host and doc tests, xtask's, the alpha package's, the quick gates and the product-name gate, `check`, `boot-test` under VT-d and AMD-Vi, `boot-matrix` (311 boots) and `package-test`;
+- no boot printed the marker "intuence-kernel: machine check:". None raises a machine check on an online processor.
+
+**Review.** AI review: none so far. No person has reviewed this change.
+
+**Performance cost (ADR-0018 V3):** none on any path but a machine check. There, the decision is the same reads and compares as before, plus one compare of the count.
+
+**Known limits.**
+- **No boot raises a machine check on an online processor.** The held processors of `boot-late-ap` take theirs in their own handler (`intuence_held_machine_check`, in `smp.rs`), so no committed test runs `machine_check` in a kernel. The decision is held by the host tests alone: C327-1 could not reach the path under QEMU, which did not deliver a corrected machine check to CPU 0 through it. The path in a kernel waits for a machine or emulator that does.
+- **No machine the project boots today reports more than 32 banks** (item 327's entry). The first that does stops at its first machine check, even a corrected one, until item 327's SMCA piece reads its banks.
+- **SMCA's banks and HWP_STATUS's bits 4 and 5** are item 327's other pieces, after the alpha.
+- **The SDM's sections were not read again** for this piece: the bits are those `machine_check` already read.
