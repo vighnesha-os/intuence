@@ -426,6 +426,18 @@ pub(super) const KEPT: &[Keep] = &[
             end: End::Any,
         },
     },
+    // The issue mirror's marker from before the rename. The bot's issues on GitHub carried it
+    // when the rename landed, so the mirror reads it as its own and its plan edits each body to
+    // the marker that names no product. It is read and never written, and only its constant names
+    // it (TASKS item 300; owner item 528 (5)).
+    Keep {
+        name: "the issue mirror's marker from before the rename, read and never written (TASKS 300)",
+        scope: Scope::Form {
+            text: "origin-tasks-issue v1 item=",
+            files: &["developer-tools/xtask/src/issues.rs"],
+            end: End::Any,
+        },
+    },
     // Item 424 part 4: the directive says once what the product was called, and the
     // requirements matrix quotes that statement. 7.11 says it on its Product line and at the head
     // of its Revision line, with each earlier name (the coordinating session's hand parts,

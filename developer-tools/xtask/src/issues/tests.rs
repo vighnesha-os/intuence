@@ -195,7 +195,7 @@ fn a_body_holds_the_marker_the_entries_and_the_text() {
     let items = items();
     let body = body(2, &items[&2]);
     assert!(
-        body.starts_with("<!-- intuence-tasks-issue v1 item=2 -->\n"),
+        body.starts_with("<!-- tasks-issue v1 item=2 -->\n"),
         "{body}"
     );
     assert_eq!(marker_item(&body), Some(2));
@@ -636,6 +636,7 @@ fn have(number: u64, of: &Desired, open: bool) -> Existing {
         body: of.body.clone(),
         open,
         labels: of.labels.clone(),
+        earlier: false,
     }
 }
 
@@ -1739,4 +1740,203 @@ fn a_number_too_high_to_read_past_is_refused() {
     let refused = run(&mut github, BACKLOG_TEXT).unwrap_err();
     assert!(refused.contains("too high to read past"), "{refused}");
     assert_eq!((github.writes, github.finds.len()), (0, 0));
+}
+
+// ------------------------------------------------------------------ the earlier marker (TASKS item 300)
+
+/// `body`, as this tool wrote it, with the marker it carried before the product's rename.
+fn with_earlier_marker(body: &str) -> String {
+    let rest = body.strip_prefix(MARKER).expect("a body this tool wrote");
+    format!("{EARLIER_MARKER}{rest}")
+}
+
+/// The bodies this tool wrote in `github`, as they stood before the rename.
+fn as_before_the_rename(github: &mut FakeGithub) {
+    for issue in &mut github.issues {
+        if let Json::Object(fields) = issue {
+            for (key, value) in fields.iter_mut() {
+                if key == "body"
+                    && let Json::String(body) = value
+                    && body.starts_with(MARKER)
+                {
+                    *body = with_earlier_marker(body);
+                }
+            }
+        }
+    }
+}
+
+/// The marker the earlier one became, without its `<!-- `: what a request names when it names it.
+fn earlier_name() -> &'static str {
+    EARLIER_MARKER.strip_prefix("<!-- ").unwrap()
+}
+
+#[test]
+fn the_earlier_marker_is_read_only_where_it_opens_the_body() {
+    let earlier = with_earlier_marker(&marker(17));
+    assert_eq!(earlier_marker_item(&earlier), Some(17));
+    assert_eq!(marker_item(&earlier), None);
+    assert_eq!(earlier_marker_item(&marker(17)), None);
+    assert_eq!(earlier_marker_item(&format!("text\n{earlier}")), None);
+    assert_eq!(
+        earlier_marker_item(&format!("{EARLIER_MARKER}017{MARKER_END}")),
+        None
+    );
+    assert_eq!(earlier_marker_item(&format!("{EARLIER_MARKER}17")), None);
+    // The generator never writes it.
+    for (number, item) in &items() {
+        let body = body(*number, item);
+        assert!(body.starts_with(MARKER), "{body}");
+        assert!(!body.contains(earlier_name()), "{body}");
+    }
+}
+
+#[test]
+fn the_bots_issue_with_the_earlier_marker_is_its_own_and_a_persons_is_not() {
+    let page = Json::Array(vec![
+        issue_json(
+            1,
+            BOT,
+            &with_earlier_marker(&(marker(1) + "text")),
+            "open",
+            &["task"],
+        ),
+        issue_json(2, "a-person", &with_earlier_marker(&marker(1)), "open", &[]),
+        with(
+            issue_json(3, BOT, "a body with neither marker", "open", &[]),
+            "title",
+            Json::String("TASKS 3: a title".into()),
+        ),
+        issue_json(4, BOT, &marker(4), "closed", &["task"]),
+    ])
+    .to_text();
+    let mut listing = Listing::default();
+    assert_eq!(read_issues(&page, &mut listing).unwrap(), 4);
+    let ours: Vec<(u64, u32, bool)> = listing
+        .ours
+        .iter()
+        .map(|i| (i.number, i.item, i.earlier))
+        .collect();
+    assert_eq!(ours, [(1, 1, true), (4, 4, false)]);
+    assert_eq!(listing.people_with_marker, 1);
+    assert_eq!(listing.unmarked, [3]);
+}
+
+#[test]
+fn the_plan_edits_an_earlier_marker_to_the_new_one_and_says_why() {
+    let wanted = [
+        want(1, State::Open),
+        want(2, State::Closed(Reason::Completed)),
+    ];
+    let mut marker_only = have(10, &wanted[0], true);
+    marker_only.body = with_earlier_marker(&marker_only.body);
+    marker_only.earlier = true;
+    let mut and_text = have(11, &wanted[1], false);
+    and_text.body = with_earlier_marker(&format!("{}an older text\n", marker(2)));
+    and_text.earlier = true;
+    let changes = plan(&wanted, &[marker_only, and_text]).unwrap();
+    // Two edits: no create, no label and no change of state.
+    assert_eq!(changes.len(), 2, "{changes:?}");
+    let edits = edits(&changes);
+    assert_eq!(edits.len(), 2);
+    assert_eq!(edits[0].number, 10);
+    assert_eq!(edits[0].body.as_deref(), Some(wanted[0].body.as_str()));
+    assert_eq!(
+        edits[0].why,
+        ["its marker is the one from before the rename (TASKS item 300)"]
+    );
+    assert_eq!(edits[0].title, None);
+    assert_eq!(edits[0].state, None);
+    assert_eq!(edits[1].number, 11);
+    assert_eq!(
+        edits[1].why,
+        [
+            "its marker is the one from before the rename (TASKS item 300)",
+            "its text changed in TASKS.md"
+        ]
+    );
+    assert_eq!(edits[1].state, None);
+    for change in &changes {
+        let (method, _, patch) = request(change);
+        assert_eq!(method, "PATCH");
+        assert!(!patch.contains(earlier_name()), "{patch}");
+        assert!(patch.contains("tasks-issue v1 item="), "{patch}");
+    }
+}
+
+#[test]
+fn the_first_apply_moves_every_earlier_marker_and_the_next_plans_nothing() {
+    let mut github = FakeGithub::with_labels(&["task"]);
+    assert_eq!(run(&mut github, BACKLOG_TEXT).unwrap(), (5, 5));
+    as_before_the_rename(&mut github);
+    // A person's issue with the earlier marker: never touched.
+    let persons = with_earlier_marker(&marker(1));
+    let number = github.issues.len() as u64 + 1;
+    github
+        .issues
+        .push(issue_json(number, "a-person", &persons, "open", &["task"]));
+    let report = live_with(&mut github, REPOSITORY, BACKLOG_TEXT, None).unwrap();
+    assert_eq!(edits(&report.changes).len(), 5);
+    assert_eq!(report.changes.len(), 5, "{:?}", report.changes);
+    assert!(
+        report.line.starts_with("5 generated issues on GitHub (5 with the marker from before the rename); left alone: 0 pull requests, 1 issues a person opened with the marker,"),
+        "{}",
+        report.line
+    );
+    assert_eq!(github.writes, 5);
+    assert_eq!(run(&mut github, BACKLOG_TEXT).unwrap(), (5, 5));
+    assert_eq!(run(&mut github, BACKLOG_TEXT).unwrap(), (0, 0));
+    for issue in &github.issues {
+        let body = issue.get("body").and_then(Json::as_str).unwrap();
+        if issue.get("number").and_then(Json::as_u64) == Some(number) {
+            assert_eq!(body, persons);
+        } else {
+            assert!(body.starts_with(MARKER), "{body}");
+        }
+    }
+}
+
+#[test]
+fn a_bots_body_with_neither_marker_still_refuses() {
+    let mut github = FakeGithub::with_labels(&["task"]);
+    assert_eq!(run(&mut github, BACKLOG_TEXT).unwrap(), (5, 5));
+    as_before_the_rename(&mut github);
+    let number = github.issues.len() as u64 + 1;
+    github.issues.push(with(
+        issue_json(number, BOT, "a body with neither marker", "open", &["task"]),
+        "title",
+        Json::String("TASKS 7: a title".into()),
+    ));
+    let refused = run(&mut github, BACKLOG_TEXT).unwrap_err();
+    assert!(
+        refused.contains("have a TASKS title and no marker"),
+        "{refused}"
+    );
+    assert_eq!(github.writes, 5);
+}
+
+#[test]
+fn a_hundred_and_fifty_eight_marker_edits_take_two_paced_runs() {
+    let mut text = String::from("## Next, in order\n\n");
+    for n in 1..=158 {
+        let _ = writeln!(text, "{n}. **Item {n}.**");
+    }
+    text.push_str("\n## Closed items\n\n| Item | Closed | Where |\n|---|---|---|\n");
+    let mut github = FakeGithub::with_labels(&["task"]);
+    assert_eq!(run(&mut github, &text).unwrap(), (158, CAP));
+    assert_eq!(run(&mut github, &text).unwrap(), (8, 8));
+    as_before_the_rename(&mut github);
+    github.pauses.clear();
+    // One pause between two writes, and one before GitHub is read back: 150 writes take 447 s
+    // at least, 20 a minute.
+    assert_eq!(run(&mut github, &text).unwrap(), (158, CAP));
+    assert_eq!(github.pauses.len(), CAP);
+    assert!(github.pauses.iter().all(|p| *p == PACE));
+    assert_eq!(run(&mut github, &text).unwrap(), (8, 8));
+    assert_eq!(run(&mut github, &text).unwrap(), (0, 0));
+    assert!(github.issues.iter().all(|i| {
+        i.get("body")
+            .and_then(Json::as_str)
+            .is_some_and(|b| b.starts_with(MARKER))
+    }));
 }
