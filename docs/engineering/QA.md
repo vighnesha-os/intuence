@@ -82,7 +82,7 @@ Times are taken with a clock, from the command or double-click, three runs on ma
 | D6 | Leave page 2 for ten minutes | It is still there, unchanged, as its first lines say | It goes away, or the window closes |
 | D7 | Read every page at the window's first size, and after making the window larger and smaller | Every word can be read, and none is cut off | A cut or unreadable word |
 | D8 | Click into the window and come out again | The pointer is never caught: the screens' page asks the launcher for that (its question 3). If it can be caught, both pages and the tester's page say how to free it, and that works | The pointer stays caught, and nothing says how to free it |
-| D9 | Start it on a screen smaller than 640 by 400 pixels, and on the largest that the computer has | Small: today's screen of lines, whole. Large: the two pages from the top left corner, at the largest whole size that fits | A page that is cut off, or no text |
+| D9 | Start it on a screen smaller than 640 by 400 pixels, and on the largest that the computer has | Small: today's screen of lines, whole. Up to 1280 by 800, the start file's own size: the two pages from the top left corner, at the largest whole size that fits. Larger: today's screen of lines, whole, and a result that names its reason (a published limit, the screens' page; TASKS item 264) | A page that is cut off, or no text |
 
 ### E. When something fails
 

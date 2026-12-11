@@ -2338,6 +2338,7 @@ The coordinating session read those words as the first message of that session's
   - QA's report and the tester's page say plainly that no person has run it on Linux or on Windows.
   - No rental and no VirtualBox.
   - The same day it moved TASKS items 261 and 264 before the alpha, made QA's driver a tool in the repository (TASKS item 302), and set the order: QA's sixth report on the package `main` builds once 261 and 264 have landed, then the Founder session's start from the tester's page alone, then yours.
+  - **QA's test D9 on a large screen** became a published limit: above 1280 by 800 the alpha shows the kernel's lines instead of its pages, and the start file never gives more. The screens' page and `QA.md` now say so. Why the result asks for a report there goes to TASKS item 264.
   - `QA.md`'s rule 3 and `ALPHA_PLAN.md` carry it. Decided by the Founder session under item 440. You may overturn it. No person has reviewed this note.
 - **Where it is written:** this sheet, and the requirements README's list of items without rows.
 
