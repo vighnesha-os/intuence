@@ -84,7 +84,7 @@ Two parties are not attackers here because nothing defends against them: the pla
 | | Code it makes executable | The Code Integrity Table, built once at boot from the images the loader verified, with no call that adds to it (ADR-0002 Amendment 8, F4 and F5; `framekernel/src/cit.rs:1-13`). Only the listed pages of a sealed image can be mapped executable, and each is checked against its page hash the first time it is filled (`THREAT_MODEL_SYSCALLS.md` M1 and E13; TASKS items 244 and 245) | **Proven** under QEMU, by the component rows. Open: T44, a kernel bug writing such a frame through the direct map (`THREAT_MODEL_ADDRESS_SPACES.md:72`) |
 | | Devices, through the SDK | Rights for dangerous operations (ADR-0015 D3) | **Designed** |
 | | Using everything up | Quotas (ADR-0005 P11) | **Boot-tested** for channels and queued messages (O1). Open: O2 |
-| A hostile device | DMA and interrupts | `THREAT_MODEL_IOMMU.md` | **Proven** for confinement and for remapped interrupts. Open: T5, T6, T8, T9, T11, T15, T19, T23. Where interrupt remapping is off, by the firmware's flag or a unit without it, T16 has no cover, and on a machine with both kinds of unit the devices behind a remapping unit lose their interrupts: SF-20, Medium, a policy proposed by role 16 on 2026-12-11 |
+| A hostile device | DMA and interrupts | `THREAT_MODEL_IOMMU.md` | **Proven** for confinement and for remapped interrupts. Open: T5, T6, T8, T9, T11, T15, T19, T23. Where interrupt remapping is off, by the firmware's flag or a unit without it, T16 has no cover, and on a machine with both kinds of unit the devices behind a remapping unit lose their interrupts: SF-20, Medium. Its policy was decided by the Founder session on 2026-12-11 (item 440), on role 16's proposal: the boot names such a machine outside the declared scope, and while remapping is off, external and hot-plugged devices are refused bus mastering. It is built after the alpha |
 | | What it tells its driver | Each driver's checks; mutation runs over the parsers (TASKS item 3); third-party drivers in user mode only (ADR-0001 Decision 2) | **Built** for NVMe, virtio-net and PCI. No user-mode driver exists |
 | | Being plugged in | External-device authorization (§32; decision item 9) | **Nothing**. No hot-plug exists |
 | A thief, machine off | The storage devices | Storage encryption with keys that are not on the disk (§21, §40; TASKS item 27) | **Nothing** |
@@ -165,7 +165,7 @@ Decided by the Founder session under item 440 on 2026-12-07, as the Chief Securi
 | Any page tells a person to press Control+Alt+Delete | How each host the alpha's launcher supports sends it into QEMU's window, shown by QA on each, or the page says to close QEMU's window instead (ADR-0022, condition KB7) |
 | The compositor is designed (M8) | A threat model for §52's four rules |
 | Intuence Operating System can be installed (M9) | Storage encryption designed and built (EX1), and AC2 decided again with it; accounts and credentials (§57); the Secure Boot keys |
-| Any claim about real hardware | The IOMMU model's list; ADR-0017's proofs on a processor in scope; a decision on SF-20, built; SF-21 fixed |
+| Any claim about real hardware | The IOMMU model's list; ADR-0017's proofs on a processor in scope; SF-20's decision built; SF-21 fixed |
 | Intuence Server ships | The remote administration and remote desktop ADRs, each with a threat model; the audit record AC7 rests on; an answer to EX16 |
 | The first public release | The update path (M12) with its threat model; the key ceremony (§60) |
 
