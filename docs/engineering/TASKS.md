@@ -17448,3 +17448,56 @@ The provenance file had recorded its first eight digits since TASKS item 144. Th
 - The installer is not run by any test. CI runs it once for each of the fuzz job's targets, on every pull request that changes code.
 - The development Mac's cargo-fuzz was built from the same crate, the one whose digest is pinned, by `cargo install --locked`. A new install on the Mac trusts crates.io's index, as before.
 - The release stays 0.13.2. A newer one is a toolchain task (CLAUDE.md §15), under the 14-day ruling.
+
+### 333. The coverage step reaches its 50-minute limit in about half the runs (owner item 377; TASKS item 161; low)
+
+Numbered by the coordinating session on 2026-12-11; lane C, under that session's word of the same day. Its line in the list is in that session's records branch. No person has reviewed this entry.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 333 |
+| Objective | The coverage job writes its report in every run, so the coverage owner item 377 asked for is measured each time. The step's limit is set against its real duration, with a margin |
+| Source ownership | In `.github/workflows/ci.yml`, the `coverage` job's two `timeout-minutes`, the comment on its step, and its new first step after the checkout, "Which processor is this?" |
+| Architecture contract | TASKS item 161's job: the step has a limit of its own inside the job's, and `continue-on-error`, so a run too long for its limit fails the step and not the job, and the steps after it still run |
+| Relevant specifications | GitHub's documentation, read on 2026-12-11 at about 20:03Z: a job on a GitHub-hosted runner may run for 6 hours; the free plan runs 20 jobs at once on standard runners; standard runners are free in public repositories; `ubuntu-24.04` there has 4 processors and 16 GB |
+| Required dependencies | None |
+| Security invariants | One new step, which runs `processor-report.sh` as the boot jobs do. No new action, permission or secret. The clean room of TASKS item 164 holds: nothing of the coverage step's output was read, and no session read `coverage.rs` for this item |
+| Performance constraints | The limits below. The job stays off the run's critical path |
+| Required tests | xtask's tests, which read `ci.yml`, `merge_rule`'s among them, and Clippy. Of their output only the summary and the names of failing tests are read: a failing test under `coverage` stops the work, and only its name goes to the coordinating session |
+| Actual deliverables | The two limits, the processor step, the comments, and this record. The second change, the limits set from the measuring, comes under this item later |
+| Acceptance | xtask's tests and Clippy, the product-name gate both ways, the 31 quick gates on a clean tree, both scans, and CI on the pull request |
+
+**The coordinating session's word** (2026-12-11):
+- **Q1, (a): measure, then set.** The step's limit goes from 50 to 100 minutes now, and the job's from 60 to 110. After the next 10 runs that run coverage, a second change under this item sets the step's limit to 1.25 times the longest duration seen, rounded up to 5 minutes, and the job's limit 10 minutes above that. A longest run over 80 minutes means cutting the time, not raising the limit.
+- **The five ways to cut the time** stay in lane C's plan. None is built. If the measuring crosses 80 minutes, the first three, which need `coverage.rs`, go to the keeper in words, and the last two, which take away part of owner item 377's figures, go to the Founder session, which will not take them without the owner.
+
+**The Founder session's word** (2026-12-11, under owner item 440): Q1 (a) stands, and Q2, the coverage job's processor line, is yes, within four limits:
+1. The processor is read only from `processor-report.sh`'s own notice annotation. The script writes it as a `::notice title=Processor (coverage)::…` line, and one call reads it for each completed run: `GET /repos/{owner}/{repo}/check-runs/{job id}/annotations`, where a job's id is its check run's. Nothing reads the job's summary for it, since the summary also holds the coverage step's figures, nor any log or artifact.
+2. Completed runs only, one read each, with no polling.
+3. If the processor could be had only from the coverage step's log, Q2 would be dropped.
+4. The report step runs before the coverage step. It is held by whatever tests already hold this job's steps and their order. It takes no path argument, since the processors job collects only the boot jobs' lines (`processor-*` artifacts), and the coverage job uploads none.
+
+**`coverage.rs` was not read for this item.** The coordinating session first asked the keeper whether `coverage.rs`'s tests hold the job's limits or its steps, then withdrew the request: its own tooling had refused a read of that file that day, and asking another session to read it would have worked around that refusal. So the change was built without that answer. xtask's tests were run, and only their summary and the names of any failing tests were read.
+
+**What the timings showed.** Lane C read GitHub's API on 2026-12-11 from 19:56Z, after the hour's limit reset, with no polling: two lists of `ci.yml`'s last 60 runs, and one jobs list for each of the 52 that had finished and were not cancelled, and for attempt 1 of `f1bee7d7`'s run. Only the coverage job's step names and their start and end times were kept. No log, summary, artifact or lcov file was opened.
+- **The runs:** from 2026-12-09 09:30Z to 2026-12-11 19:14Z. Of the 52 read, 21 changed documents only and skipped the job; 31 ran it.
+
+| | Runs | The step, in minutes |
+|---|---|---|
+| Finished within the limit | 15 | median 33.1, longest 48.3, shortest 23.8 |
+| Stopped at the 50-minute limit | 16 | 50.2 each, with no report |
+
+- **The two runs the coordinating session named** are among the 16: `main`'s push at `8804a3ec` (run 48790713643) and attempt 1 of pull request 382's at `f1bee7d7` (run 48848501846).
+- **A timeout reads as success.** The jobs API reports a step with `continue-on-error` that reached its limit as `success`. Only its duration, the limit plus the seconds the runner takes to stop it, shows the timeout.
+- **The finished runs group** at about 24, 29 to 36, and 45 to 48 minutes, and the groups interleave across the three days. So the duration follows the runner, not the tree. The job does not record its runner's processor.
+- **The job is off the merge path.** A run took 82 to 157 minutes, and the coverage job ended 25 to 60 minutes after its run began. The merge rule waits for it, but other jobs end later.
+
+**What the new limits cost,** at the count of 2026-12-11: 15 runs that day ran coverage, 105 a week.
+- **Today:** the job averages 42.1 minutes, about 4,400 runner minutes a week.
+- **Added,** only on the runs that reach 50 minutes now, about half: at most 50 minutes each, about 2,650 minutes a week. If the slowest runs take 55 to 65 minutes, as the groups suggest, it is 270 to 800 minutes a week.
+- **In money: nothing.** Standard runners are free in a public repository.
+- **A runner slot:** a slow coverage job holds one of the free plan's 20 for up to 110 minutes, where it held one for up to 60.
+
+**Limits.**
+- The 16 runs at the limit say only "more than 50 minutes". The second change rests on the next 10 runs, and if none of them is slow, on fewer than the slowest runner gives.
+- GitHub chooses each job's processor. The processor line records which one ran, and requires none.
