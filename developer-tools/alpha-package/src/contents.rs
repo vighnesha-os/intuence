@@ -131,6 +131,7 @@ mod tests {
                 last_line: "the end".into(),
                 late: "came late".into(),
                 timer_wrong: ": the timer is wrong".into(),
+                too_little: "too little memory: ".into(),
                 unmeasured: "not measured: ".into(),
                 unmeasured_text: vec!["It was not measured.".into()],
             },

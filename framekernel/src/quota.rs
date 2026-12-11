@@ -587,6 +587,52 @@ pub const fn reserve_for(free: u64) -> u64 {
     if eighth > FLOOR { eighth } else { FLOOR }
 }
 
+/// The free memory, when the root is sized, that the boot checks need (TASKS item 264): measured, not derived. It is
+/// 104 MiB: the least free memory at which every check held on the machine passed, at the processor count where that
+/// was most, `boot-sparse`'s 67-processor machine, set with a margin (the coordinating and Founder sessions' rulings of
+/// 2026-12-11). Scheduler fairness is not held there under the software processor (ADR-0013 Amendment 2). The memory
+/// objects' check passed in every boot from 130 MiB; 136 MiB, with 106,624 KiB free, is the conservative size above
+/// that, and 134 MiB's boots had 104,528 to 104,552 KiB. The figure lies 128 KiB below the least seen at 136 MiB and
+/// 1,944 KiB above the most seen at 134, as free memory at one size moved by up to 48 KiB between boots. It is a
+/// measured bound, not a guarantee (2 processors passed every check from 110 MiB, with 99,968 KiB). Less can leave the
+/// root too little for the programs the checks start, and one of them fails for it, as QA's test E5 found at 64 and 96
+/// MiB. It holds the reserve ([`reserve_for`]) and what the checks take from the root at once, which "the kernel-wide
+/// bound" hides, as it drains the root on purpose. `cargo xtask boot-little-memory` holds it: its boot at the least
+/// memory that passes must still pass whole, and say nothing of memory.
+pub const CHECKS_NEED: u64 = 104 << 20;
+
+/// A boot that had less free memory than its checks need ([`CHECKS_NEED`]) when its root was sized (TASKS item 264).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Shortfall {
+    /// The bytes free when the root was sized.
+    free: u64,
+}
+
+impl Shortfall {
+    /// The shortfall of a boot with `free` bytes free when its root is sized, if it has one.
+    #[must_use]
+    pub const fn of(free: u64) -> Option<Self> {
+        if free < CHECKS_NEED {
+            Some(Self { free })
+        } else {
+            None
+        }
+    }
+
+    /// The whole MiB free when the root was sized, rounded down, so never as many as the checks need.
+    #[must_use]
+    pub const fn free_mib(self) -> u64 {
+        self.free >> 20
+    }
+
+    /// The MiB the checks need, rounded up (the Founder session's rule under owner item 440, 2026-12-11): a figure a boot
+    /// was seen to pass with, which overstates the need by under 1 MiB and never understates it.
+    #[must_use]
+    pub const fn need_mib() -> u64 {
+        CHECKS_NEED.div_ceil(1 << 20)
+    }
+}
+
 /// Bytes that payments are taken from: the kernel's root (G5).
 ///
 /// It holds nothing until it is sized, once, so a payment asked for before then is refused. A
@@ -714,6 +760,20 @@ impl Drop for Payment {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_shortfall_is_below_the_need_alone_and_its_figures_round_apart() {
+        assert_eq!(Shortfall::of(CHECKS_NEED), None);
+        assert_eq!(Shortfall::of(CHECKS_NEED + 1), None);
+        let short = Shortfall::of(CHECKS_NEED - 1).expect("one byte short");
+        // Free rounds down and the need up, so a shortfall never reads as enough.
+        assert!(short.free_mib() < Shortfall::need_mib());
+        assert!(Shortfall::need_mib() << 20 >= CHECKS_NEED);
+        assert!((Shortfall::need_mib() - 1) << 20 < CHECKS_NEED);
+        assert_eq!(Shortfall::of(0).map(Shortfall::free_mib), Some(0));
+        // Today's figures: a byte short of 104 MiB free, printed as 103 MiB, and the need as 104 MiB.
+        assert_eq!((short.free_mib(), Shortfall::need_mib()), (103, 104));
+    }
 
     /// Charges `count` until it refuses, and returns how many it took.
     fn fill(count: &Count) -> usize {

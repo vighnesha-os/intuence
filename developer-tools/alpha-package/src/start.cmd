@@ -223,6 +223,7 @@ set "status=0"
 exit /b
 :early
 "%system%\findstr.exe" /l /c:"@TIMER_WRONG@" @LOG@ >nul 2>nul && goto refused_timer
+"%system%\findstr.exe" /b /l /c:"@TOO_LITTLE@" @LOG@ >nul 2>nul && goto too_little
 echo(
 echo It ended before @NAME@ had finished.
 echo Did it end by itself, had no new dot come for 2 minutes, or had its page given way to small
@@ -237,6 +238,24 @@ echo It ended before @NAME@ had finished. Its record, @LOG@, says "@TIMER_WORDS@
 echo That can happen when your computer is slow or has too much else to do.
 echo Close other programs and try again: each start is a new one.
 echo If it happens again, please keep @LOG@ and report it. START-HERE.txt says how.
+if "%window%"=="yes" set "status=0"
+exit /b
+rem The system had too little memory for its checks, and said so last (TASKS item 264). The figures are the record's,
+rem and the memory this file gives the machine is its own line that begins with -m.
+:too_little
+set "short="
+for /f "delims=" %%r in ('^""%system%\findstr.exe" /b /l /c:"@TOO_LITTLE@" @LOG@^"') do if not defined short set "short=%%r"
+set "short=%short:~@TOO_LITTLE_LENGTH@%"
+for /f "tokens=1" %%f in ("%short%") do set "free=%%f"
+set "need=%short:*they need =%"
+for /f "tokens=1" %%n in ("%need%") do set "need=%%n"
+set "given="
+for /f "tokens=2" %%m in ('^""%system%\findstr.exe" /b /l /c:" -m " "%~f0"^"') do if not defined given set "given=%%m"
+if defined given set "given=%given:M=%"
+echo(
+echo It ended before @NAME@ had finished. Its record, @LOG@,
+echo says it had too little memory: %free% MiB free as its checks began, where they need %need% MiB.
+if not "%given%"=="@GIVEN_MIB@" echo It was started with %given% MiB. The start file gives it @GIVEN_MIB@ MiB: start it again from the start file, unchanged.
 if "%window%"=="yes" set "status=0"
 exit /b
 
