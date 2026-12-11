@@ -39,7 +39,8 @@ use crate::trap::Switch;
 /// Size of each interrupt stack (#DF, NMI, #MC, #DB).
 pub const IST_STACK_SIZE: usize = 16 * 1024;
 /// IST slot used for #DB: a debug exception can be taken with no usable kernel stack (a pending
-/// one is delivered on the first instruction of `syscall_entry`, still on the user's).
+/// one is delivered on the first instruction of `syscall_entry`, still on the user's, and
+/// [`dispatch`] resumes it there: [`resume_entry_step`]).
 const DEBUG_IST: u8 = 4;
 /// The word of the TSS image where IST4 begins: byte 60 (`descriptors::tss_image` fills
 /// IST1-IST3 from byte 36).
@@ -1259,6 +1260,17 @@ pub fn last_debug_frame() -> u64 {
     DEBUG_FRAME.load(Ordering::SeqCst)
 }
 
+/// Single-step traps taken at `syscall_entry` and resumed there ([`resume_entry_step`]), on every
+/// processor since boot. Read RIP-relative, never through GS.
+static ENTRY_STEPS: AtomicU64 = AtomicU64::new(0);
+
+/// How many single-step traps were taken at `syscall_entry` and resumed there, for the boot proof
+/// (TASKS item 305): one for each SYSCALL a program ran with RFLAGS.TF set, where the processor
+/// raises the trap in ring 0; none where it does not.
+pub fn entry_steps() -> u64 {
+    ENTRY_STEPS.load(Ordering::SeqCst)
+}
+
 /// The boot processor's #DB stack, as `[low, high)`.
 pub fn bsp_debug_stack() -> (u64, u64) {
     let low = bsp_stacks_at(core::mem::offset_of!(BspStacks, debug.stack));
@@ -1636,6 +1648,12 @@ extern "sysv64" fn dispatch(frame: &mut ExceptionFrame) -> u64 {
     // once in a thread's life (ADR-0018 V1; the coordinating session's ruling of 2026-11-22; TASKS
     // item 106's entry).
     if recover_msr_probe(frame, Switch::new().here()) {
+        return here;
+    }
+    // The single-step trap a SYSCALL run with RFLAGS.TF set leaves pending, taken at
+    // `syscall_entry`'s first instruction with the program's GS (TASKS item 305): resumed there by
+    // `resume_entry_step`, cold and out of line on the same tail, which reads nothing through GS.
+    if resume_entry_step(frame) {
         return here;
     }
     // A report must get out even if this processor faulted inside the console (the hook,
@@ -2510,6 +2528,45 @@ fn recover_msr_probe(frame: &mut ExceptionFrame, here: crate::trap::Here<'_>) ->
     }
     frame.rax = frame.error_code;
     frame.rip = (probe_recover as *const ()).addr() as u64;
+    true
+}
+
+/// DR6.BS: the debug exception was a single-step trap.
+const DR6_BS: u64 = 1 << 14;
+
+/// `dispatch`'s #DB branch (TASKS item 305; finding A-1 of TASKS item 287's review). A program
+/// that sets RFLAGS.TF with `popfq` and runs `syscall` next runs SYSCALL with TF set: FMASK
+/// clears TF only as part of SYSCALL, so a single-step trap follows it. Without FRED, which the
+/// kernel does not use, the processor takes that trap in ring 0 before `syscall_entry`'s first
+/// instruction: on IST4, with the kernel's CS and the program's GS base, as `syscall_entry` has
+/// not yet run its `swapgs`. That is an inference from the Intel SDM, order 325384-093US
+/// (September 2026): Vol. 3B §20.3.1.4's rule for single-step traps, read with Vol. 3A §8.3.3 on
+/// what FRED does instead. Neither Intel nor AMD states the case.
+///
+/// Such a frame ([`crate::trap::is_entry_step`]) is resumed: the frame's RFLAGS is SYSCALL's,
+/// with TF and IF already cleared, so IRETQ returns to `syscall_entry` in ring 0, without `swapgs`
+/// (the saved CS is ring 0), and the system call runs as if no trap had come. DR6's single-step
+/// bit is cleared, so no later #DB reads this step as its own; DR6 is not tested, as it is sticky
+/// and the frame alone decides. Any other ring-0 #DB still stops the processor. This reads only
+/// the frame, DR6 and statics addressed RIP-relative: nothing through GS, which is the program's.
+/// Cold and out of line, on `dispatch`'s fatal and #BP tail, as [`recover_msr_probe`].
+#[cold]
+#[inline(never)]
+fn resume_entry_step(frame: &ExceptionFrame) -> bool {
+    let entry = (syscall_entry as *const ()).addr() as u64;
+    if !crate::trap::is_entry_step(frame.vector, frame.cs, frame.rip, entry) {
+        return false;
+    }
+    let dr6: u64;
+    // SAFETY: CPL 0, in the trap entry with interrupts off. Reading DR6 has no side effect but on
+    // the flags, which Intel leaves undefined after a move from a debug register and which this
+    // block does not claim to preserve.
+    unsafe { asm!("mov {}, dr6", out(reg) dr6, options(nomem, nostack)) };
+    // SAFETY: as above. The value written is the one read with BS cleared: every other bit,
+    // reserved ones included, is written back as the processor gave it, and BS only tells a #DB's
+    // handler that a single step raised it. The flags are not preserved, as above.
+    unsafe { asm!("mov dr6, {}", in(reg) dr6 & !DR6_BS, options(nostack)) };
+    ENTRY_STEPS.fetch_add(1, Ordering::SeqCst);
     true
 }
 
