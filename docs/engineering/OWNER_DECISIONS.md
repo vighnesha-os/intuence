@@ -46,6 +46,15 @@ IOMMU overhead has never been measured (rule 21). QEMU's numbers would mean litt
 | 12, answered | Refuse devices that an IVMD names, as for RMRRs? | **Accept** | Same reasoning and deadline as item 8. |
 | 25, answered | Rev 5.20 lets firmware ask the OS not to use DMA remapping (`DMA_REMAP_OPT_OUT`) or x2APIC (`X2APIC_OPT_OUT`). Honour them? | **No: report them and carry on** (what the kernel does today) | §58 requires DMA protection, and the kernel depends on x2APIC. A platform that truly needs either is outside the declared hardware scope (§76). |
 
+**A dated note under item 9, 2026-12-11: a machine whose VT-d translates but does not remap interrupts (TASKS items 287 and 311; finding A-3; `SECURITY_FINDINGS.md` SF-20).** The Founder session decided it under item 440, accepting the Chief Security Architect's proposal: options (a2) and (b2), the IRREQ requirement and conditions RM1 to RM7.
+- **Remapping off is handled as this item handles a machine with no IOMMU.** Internal devices bind, and their DMA stays confined. External and hot-plugged devices are refused bus mastering. That is built with M10's external-device authorization (RM5), and until then the records say that no external device binds. The boot names the machine as outside the declared hardware scope and gives the reason, as ADR-0009 Amendment 1's report does. It still boots.
+- **One mode per machine.** Remapping is on in every unit or in none, so a machine with a unit that cannot remap no longer loses interrupts silently.
+- **IRREQ is read.** A unit that reports it but cannot remap fails the IOMMU, loudly.
+- **The residual is accepted by name (RM7).** On such a machine, an internal device with hostile firmware can raise any vector, NMI or INIT on any processor. No support claim rests on such a machine.
+- **Why it was the Founder session's to decide.** It does not narrow CLAUDE.md §32: remapping is used wherever the firmware and the hardware give it, and a machine without it is outside the declared scope, as item 25 treats the firmware's opt-outs. Options (a1), (a3), (a4) and (b3) were rejected; refusing MSI alone protects nothing, since without remapping a device's write to the interrupt range is an interrupt (VT-d §3.15).
+- **Where it goes.** Lane A builds RM1 to RM4 and RM6's code side after the alpha, after TASKS items 305 and 308. CI and the alpha boot with `intremap=on`, so AC-11 and the alpha are unchanged.
+- You may overturn it. No person has reviewed this note.
+
 ## CPU indexes (ADR-0008): built and boot-proven
 
 | # | Question | Recommendation | Why |
@@ -2332,6 +2341,14 @@ The coordinating session read those words as the first message of that session's
     - **The tree clause, 2026-12-10.** A push to `main` whose tree equals the head of a pull request whose run passed is not run again after a failure of infrastructure. The newest push to `main` is the one that counts. It was used on `c9d52a6c` and `b51a4c8f` (no runner) on 2026-12-10, and again on 2026-12-11 for `dc90a72e`'s 403, whose tree `f3b4a39d` equals that of `14fe5d11`.
     - **A citation corrected:** the Founder session first gave this rule on 2026-12-10 under "item 527 (6)". That was a mistake, since 527 (6) says where the formats' set is written. The rule belongs to item 441.
     - Decided by the Founder session under item 441. You may overturn it. No person has reviewed this note.
+- **A dated note, 2026-12-11: where QA's pass is run (TASKS item 258).** The rule that QA passes the alpha's package on a Mac, on Linux and on Windows was the Founder session's own, of 2026-12-03 under this item, and not the words of item 456. It narrowed that rule, with no new number:
+  - QA runs its whole list on macOS.
+  - On Linux and on Windows, CI's package jobs count: each starts the file as a tester would and comes to the verdict, and QA keeps its record. Linux's jobs count for the file under test only where their SHA-256 is its own. Windows's job builds a file of other bytes (item 517), and counts for that system and its start file.
+  - QA's report and the tester's page say plainly that no person has run it on Linux or on Windows.
+  - No rental and no VirtualBox.
+  - The same day it moved TASKS items 261 and 264 before the alpha, made QA's driver a tool in the repository (TASKS item 302), and set the order: QA's sixth report on the package `main` builds once 261 and 264 have landed, then the Founder session's start from the tester's page alone, then yours.
+  - **QA's test D9 on a large screen** became a published limit: above 1280 by 800 the alpha shows the kernel's lines instead of its pages, and the start file never gives more. The screens' page and `QA.md` now say so. Why the result asks for a report there goes to TASKS item 264.
+  - `QA.md`'s rule 3 and `ALPHA_PLAN.md` carry it. Decided by the Founder session under item 440. You may overturn it. No person has reviewed this note.
 - **Where it is written:** this sheet, and the requirements README's list of items without rows.
 
 ### How the sessions work together (item 438), and branch protection on `main` (item 439): decided by the Founder session under item 440, 2026-12-01
@@ -3678,4 +3695,57 @@ Its reply box asked "Will you update the repo description, topic and project boa
 - **What it does not change:** no other setting, key or account.
 - **Performance cost** (ADR-0018 V3): none, by construction. These are settings of names.
 - **Checked against:** `CLAUDE.md` 7.11 §1 ("Reserve the owner's decisions"); items 440, 522 and 524; the board's rename of 2026-11-30, on your words "Yes, rename them". The coordinating session asked you, and read your answer where you gave it. The words are yours, quoted word for word; no person has reviewed this entry.
+- **Where it is written:** this sheet; the list of items without rows in `docs/requirements/README.md`.
+
+### The cloud threads read the rest of areas A, C and E (item 539): your words, 2026-12-11
+
+On 2026-12-11 the Founder session asked you, in its own chat, whether the cloud threads in your Claude Project should read the units that their first-pass files of TASKS item 287 listed as unread in areas A, C and E, under item 287's same contract and pinned at `4f1fe3c3` (its ruling 8 of that day). You typed there:
+
+> "Yes, keep reading"
+
+| # | Question | Answer |
+|---|---|---|
+| 539, answered | Should the cloud threads read the units their first passes left unread in areas A, C and E, under TASKS item 287's contract, pinned at `4f1fe3c3`? | **"Yes, keep reading"** |
+
+- **What it records:** the second passes of areas A, C and E. All three were read the same day, by AI sessions only, and numbered as TASKS items 317 to 321 (areas E and C) and 322 to 329 (area A). Item 330 came from the same Project's build-check thread.
+- **What it does not change:** areas B and D are not started. Item 287's contract, its exclusions and its condition C1 stand.
+- **Performance cost** (ADR-0018 V3): none, by construction. Reading changes no code.
+- **Checked against:** `CLAUDE.md` 7.11 §1 ("Reserve the owner's decisions"); items 440 and 487. Given in the Founder session's chat and relayed by it to the coordinating session, which did not see it typed. The words are yours, quoted word for word as relayed; no person has reviewed this entry.
+- **Where it is written:** this sheet; the "What is left" line of `docs/engineering/REVIEW_2026-12-09_README.md`; the list of items without rows in `docs/requirements/README.md`.
+
+### TASKS item 287's review goes to threads in your Claude Project (item 540): your words, 2026-12-11
+
+Earlier on 2026-12-11, in the Founder session's chat, you typed:
+
+> "We have projects option in Claude code, check with them and assign work"
+
+| # | Question | Answer |
+|---|---|---|
+| 540, your text | — (your instruction) | **"We have projects option in Claude code, check with them and assign work"** |
+
+- **What it records:** your instruction to give TASKS item 287's review to threads in your Claude Project. The Founder session did so. Areas A, E and C were read there on 2026-12-11, a first pass and then a second, and copied into the repository from the threads' previews.
+- **What it does not change:** item 287's contract, its exclusions and the clean room. The Project's settings stay yours: its network settings deny QEMU's download site, so its threads could not boot QEMU, and the Founder session changes none of them.
+- **Performance cost** (ADR-0018 V3): none, by construction.
+- **Checked against:** `CLAUDE.md` 7.11 §1; items 440 and 487 (the one ultrareview run, and the rest of the repository to the project's own sessions). Given in the Founder session's chat and relayed by it to the coordinating session, which did not see it typed. The words are yours, quoted word for word as relayed; no person has reviewed this entry.
+- **Where it is written:** this sheet; the "Who read A, E and C" paragraph of `docs/engineering/REVIEW_2026-12-09_README.md`; the list of items without rows in `docs/requirements/README.md`.
+
+### QEMU's download site in your Claude Project (item 541): your words, 2026-12-11
+
+The Project's build-check thread reported that the Project's network settings deny `download.qemu.org`, so its threads could not boot QEMU. Asked "Allow download.qemu.org in the cloud Project, so its QEMU boots can run?", you typed, on 2026-12-11 in the Founder session's chat:
+
+> "I'll allow it"
+
+and then, in the same chat:
+
+> "check cloud task status and add download.qemu.org to allow list, if it is not"
+
+| # | Question | Answer |
+|---|---|---|
+| 541, answered | Allow `download.qemu.org` in the cloud Project, so its QEMU boots can run? | **"I'll allow it"** |
+
+- **What it records:** you asked for the setting in the Founder session's chat, and the Founder session carried it out at your request on 2026-12-11. The cloud environment the Project uses keeps its network access limited. `download.qemu.org` is its one allowed domain, and package managers stay allowed. Nothing else was changed. Any other cloud session on that environment gets the same allowance.
+- **What it changes:** once the host is allowed, the Project's threads may run QEMU boots. Their results are evidence under emulation, like CI's, and never evidence of hardware (CLAUDE.md §74).
+- **What it does not change:** TASKS item 287's contract and exclusions, area B's, and the clean room's apply to the Project's threads as to every session.
+- **Performance cost** (ADR-0018 V3): none, by construction. It changes no code.
+- **Checked against:** `CLAUDE.md` 7.11 §1 ("Reserve the owner's decisions") and §74; items 440 and 540. An account's setting is yours (item 440); this one was changed at your own request. Given in the Founder session's chat and relayed by it to the coordinating session, which did not see it typed. The words are yours, quoted word for word as relayed; no person has reviewed this entry.
 - **Where it is written:** this sheet; the list of items without rows in `docs/requirements/README.md`.

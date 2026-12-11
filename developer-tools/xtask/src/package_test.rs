@@ -1164,6 +1164,9 @@ pub(crate) fn machine_markers(scenario: &mut Scenario) {
 }
 
 #[cfg(test)]
+mod paths;
+
+#[cfg(test)]
 mod tests {
     use framekernel::alpha_page::Picture;
     use framekernel::bootproof::{Proof, Tally};
@@ -2181,14 +2184,7 @@ mod tests {
     fn the_package_is_started_for_the_same_files_on_main() {
         let root = crate::repo_root();
         let text = fs::read_to_string(root.join(".github/workflows/package.yml")).unwrap();
-        let lists: Vec<Vec<&str>> = text
-            .split("    paths:\n")
-            .skip(1)
-            .map(|list| {
-                let lines = list.lines();
-                lines.map_while(|l| l.strip_prefix("      - ")).collect()
-            })
-            .collect();
+        let lists = super::paths::lists(&text);
         let [asked, merged] = lists.as_slice() else {
             panic!("{} lists", lists.len());
         };
