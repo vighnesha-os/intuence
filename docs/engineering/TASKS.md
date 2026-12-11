@@ -1679,6 +1679,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **C5.** `boot_failures` in `developer-tools/xtask/src/main.rs` (4485-4603, outside the clean room's excluded ranges; lane C keeps the usual rule for `main.rs`) gains ": scheduling domains failed", so a KVM boot whose scheduling domains fail no longer passes. With it, a check that every Report and Withdraw proof's failure phrase is listed.
     - **C14.** The `check` job's checkout gets `fetch-depth: 0`, or the document gate fails on a shallow clone, so its history half reads the whole pull request.
     - **Tests.** A control for each: a planted domains failure the judge must refuse, and a planted shallow clone the gate must refuse or the job must not have.
+    - **2026-12-11: built** by lane C on `claude/lane-c-t317`, from `main` at `b1f53402`, under the coordinating session's rulings of that day: every phrase the kernel prints on such a failure is added, the table stays in `main.rs`, and C14 takes both changes. The entry under "Task contracts" holds them. Not on `main`. **No person has reviewed it.**
 318. **A server with more than four I/O APICs gets no keyboard, and the boot still passes (TASKS item 287, finding E-18, medium for the Server edition; ADR-0014; TASKS item 296). Numbered by the coordinating session on 2026-12-11 from TASKS item 287's second pass (`docs/engineering/REVIEW_2026-12-09_*.md`), under the Founder session's rulings of that day (owner item 440); lane A, after the alpha, after item 311.**
     - **What.** The MADT's I/O APIC and override lists in `framekernel/src/irq.rs` are sized as `pcie.rs:606` already sizes the same list, every I/O APIC is used, and the record says whether "IRQ 1 is not routed" should still count as a pass.
     - **Tests.** Host tests with a planted MADT of 5 and more I/O APICs, and one with IRQ 1's GSI on the second.
@@ -17303,3 +17304,53 @@ Each boot's record is kept in the session's scratch, outside the repository. "St
 - **The threshold is QEMU's.** It is measured on QEMU's machines and is a constant: a machine whose firmware keeps more or less, or a check that asks for more, moves it. The boot at the least size that passes catches the second.
 - **The start files' third sentence** is reached only if `MANIFEST.txt` is edited with the start file, since the package refuses a start file whose hash has changed. The start files' tests reach it so, editing both, as a tester would have to.
 - **Only QEMU's machines.** No physical machine has been booted with these lines (`CLAUDE.md` §74).
+
+### 317. Two gaps that could let a bad change through CI (TASKS item 287, findings C287-C5 and C287-C14, low; CLAUDE.md §72)
+
+Numbered by the coordinating session on 2026-12-11; lane C, under that session's rulings of the same day. No person has reviewed this entry.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 317 |
+| Objective | A boot whose proof failed, where the proof lets the boot go on, fails our boot tests by that proof's own words. The document gate reads a pull request's whole history in CI, and refuses a clone that does not hold it |
+| Source ownership | `boot_failures`, the table `PROOF_FAILURES` and its check `unlisted` in `developer-tools/xtask/src/main.rs`, with a test module at its end; the history half of `developer-tools/xtask/src/documents.rs` and its tests; the checkouts of the `check` and `coverage` jobs in `.github/workflows/ci.yml` |
+| Architecture contract | ADR-0013: a Report or Withdraw proof's failure lets the boot go on, and the verdict names it. Our boots fail on what `boot_failures` lists, and every scenario's verdict marker, " of N proofs passed", matches any verdict |
+| Relevant specifications | Git's `rev-parse --is-shallow-repository`; GitHub's `actions/checkout` `fetch-depth` |
+| Required dependencies | The kernel's table of proofs, `framekernel::bootproof::Proof::ALL` and its consequences, which xtask links on the host |
+| Security invariants | The document gate's: a document added and deleted inside a branch is still refused. A shallow clone is now refused instead of passing |
+| Performance constraints | The `check` and `coverage` jobs fetch the whole history, as the `changes` and `merge-rule` jobs already do |
+| Required tests | The check over every proof that lets the boot go on, and its control without the domains' phrase; the check's refusals on fixed rows; a planted boot whose domains failed, under KVM and under QEMU's software processor, refused, and under KVM passing without the phrase; a planted shallow clone, refused, with the control that its history half misses an added and deleted PDF; and every job that runs xtask's tests holding `fetch-depth: 0`, with its controls |
+| Actual deliverables | Five phrases in `boot_failures`, the table and its check, the gate's refusal, the two checkouts' lines, the tests, and this record |
+| Acceptance | xtask's tests and Clippy, the product-name gate both ways, the 31 quick gates on a clean tree, one boot test under QEMU's software processor on the Mac, and CI on the pull request |
+
+**The rulings** (the coordinating session, 2026-12-11, on lane C's plan):
+1. **Every phrase the kernel prints on such a failure goes in,** on one condition: none appears in the logs of `main`'s last boots in CI. The coordinating session read run 48697536369, at `89dd6fe2`: the two real-processor jobs (ubuntu-24.04 and 26.04, under KVM) and the software-processor job. Before the hand-over each added phrase was searched for in all three logs, with 0 hits each. The proofs those logs show failing get rows that say why the judge treats them as it does:
+   - **speculation controls:** decision item 154;
+   - **remapped I/O APIC:** KVM's forgiven lines;
+   - **NVMe** and **application processors:** the scenarios that expect them.
+
+   A proof with a way to fail that prints no distinctive phrase gets a row saying so.
+2. **The table stays in xtask's `main.rs`,** next to `boot_failures`. The kernel is not changed.
+3. **Both C14 changes:** `fetch-depth: 0` on the `check` job, and the gate refusing a shallow clone.
+
+**What the kernel prints on a failure.** Three read-only readers traced each of the 57 proofs that let the boot go on, through the kernel's code, path by path; lane C checked the gaps they found. Every other way to fail prints a phrase the list already held.
+- **Added to `boot_failures`:**
+  - ": scheduling domains failed": the domains proof, the finding;
+  - ": FPU format failed": a processor whose FPU state differs;
+  - ": per-CPU sizing failed": per-processor tables sized twice;
+  - "with the broadcast APIC ID refused": an enabled processor with the broadcast ID;
+  - "stay in firmware": processors held back for want of memory or room. Every kernel boot's markers already require "held back: none".
+- **Ways to fail that print nothing distinctive,** recorded in their rows. Each needs a kernel line, which is not lane C's:
+  - **first frame** and **keyboard:** their launcher process cannot be made;
+  - **NVMe:** the driver's DMA page cannot be had after it bound;
+  - **IOMMU bring-up:** hardware that drops the translation-enable bit between two reads.
+- **Not a new phrase:** "thread migration: delivery failed" appears only inside the pinned-mode line, which the list holds. The delivery proof's own failure prints ": scheduler failed".
+
+**What the check holds.** Every proof whose consequence is not Refuse has exactly one row. Every row names such a proof, and has a phrase or says why it has none. Every phrase is in `boot_failures`, and still in the kernel's source. One, "kernel stacks' region: WRONG", is printed from two literals, so it is found by those two pieces (`PRINTED_IN_PIECES`).
+
+**C14.** `git log -m --diff-filter=A HEAD` in a one-commit clone reads its only commit as adding every file it holds, so a file added and deleted inside a pull request was never seen. The gate now refuses unless git answers `false` to `rev-parse --is-shallow-repository`. In CI, `check` runs the gate, and xtask's tests run it on the real tree (`the_real_tree_passes`).
+
+**After the first CI run** (2026-12-11). The coordinating session found, from the run's annotations, that the `coverage` job's tests failed: it checks out one commit deep and runs xtask's tests, and `continue-on-error` kept the job green. Lane C reproduced it from the branch at `8472e530`: in a one-commit clone, `the_real_tree_passes` failed on the shallow refusal, and in a full clone it passed. The gate stays fail-closed, and no test skips a shallow clone:
+- **`ci.yml`:** the `coverage` job's checkout gains `fetch-depth: 0`, as `check`'s has.
+- **Every workflow was read for jobs that run xtask's tests:** only `check` and `coverage`, both in `ci.yml`. `package.yml`'s jobs run `package-test`, which does not run them, and no other workflow does.
+- **The test** `every_job_that_runs_xtask_s_tests_fetches_the_whole_history` replaces the one for `check` alone. It names the two jobs by their ids in `ci.yml` and their commands, and requires `fetch-depth: 0` once in each. It also reads every workflow and names any other job that runs `xtask check`, `xtask coverage` or `cargo test` until it is listed. The controls: each listed job without its line is named, and a planted job that runs `cargo test --package xtask` under another id is named. `what_runs_xtask_s_tests` holds what counts, on fixed lines.
