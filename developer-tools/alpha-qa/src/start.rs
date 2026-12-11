@@ -4,7 +4,10 @@
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
-use std::time::{Duration, Instant};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime};
 
 use crate::letters::{Letters, Screen};
 use crate::monitor::Monitor;
@@ -12,8 +15,8 @@ use crate::ppm::Image;
 use crate::record::Record;
 use crate::screens::{self, Kind};
 use crate::shim::{self, Change, Settings};
-use crate::system::{self, Started};
-use crate::{Error, Result};
+use crate::system::{self, Group, Started};
+use crate::{Error, Result, error};
 
 /// How often the screen is read.
 const EVERY: Duration = Duration::from_millis(250);
@@ -23,6 +26,73 @@ const QUICKLY: Duration = Duration::from_millis(50);
 /// How long a start that stays is watched once its record has its last line, if no last page
 /// comes: the last page is up within a moment of that line.
 const AFTER_LAST: Duration = Duration::from_secs(10);
+/// The last of the three lines that a start filling a Mac's screen shows before it waits for
+/// Enter (`docs/design/ALPHA_SCREENS.md`, "A start that fills a Mac's screen").
+pub const QUESTION: &str = "Press Enter, and it fills your screen. To stop now, press Control+C.";
+/// The three lines that such a start shows before it waits for Enter, the question last.
+pub const BEFORE_ENTER: [&str; 3] = [
+    "In full screen, a Mac hides the window's buttons.",
+    "To leave, press Command+Tab to come back to this window, and then Control+C.",
+    QUESTION,
+];
+/// The record's line once the kernel has measured its timer's rate.
+const RATE: &str = "APIC timer calibrated";
+/// The timer's verdict in the record: its 50 interrupts came, or it refused the timer. The
+/// holder lets QEMU go at either, as report 5's driver did.
+const VERDICT: [&str; 2] = ["interrupts at 100 Hz", "timer is wrong"];
+/// From the start's beginning, how long QEMU may be held back at most, as in report 5.
+const HOLD_AT_MOST: Duration = Duration::from_secs(60);
+
+/// QEMU held back again and again, as a computer with too much else to do holds it: the start's
+/// process group, QEMU in it, sent STOP and left stopped for `stopped`, then sent CONT and let
+/// run for `running` (the timer group). QEMU's clocks all go on while it is stopped, as on a
+/// busy computer; the monitor's `stop` would halt its processor's clock and not its real-time
+/// clock, which no computer does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Hold {
+    /// How long it is stopped each time.
+    pub stopped: Duration,
+    /// How long it runs between.
+    pub running: Duration,
+    /// From when.
+    pub from: HoldFrom,
+}
+
+/// The moment from which QEMU is held back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HoldFrom {
+    /// QEMU's first moment: as soon as the stand-in has written its process number.
+    Qemu,
+    /// The kernel's first line in the record.
+    FirstLine,
+    /// The record's line that the kernel has measured its timer's rate.
+    Rate,
+}
+
+impl HoldFrom {
+    /// The moment, in words.
+    #[must_use]
+    pub fn words(self) -> &'static str {
+        match self {
+            Self::Qemu => "QEMU's first moment",
+            Self::FirstLine => "the kernel's first line",
+            Self::Rate => "once the kernel had measured its timer's rate",
+        }
+    }
+}
+
+/// What a person types in the terminal once a start that fills the screen asks for Enter.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Answer {
+    /// Enter.
+    Enter,
+    /// A word and Enter, such as "no".
+    Word(String),
+    /// Nothing: the input ends.
+    End,
+    /// Control+C.
+    Interrupt,
+}
 
 /// How a start is made.
 #[derive(Debug, Clone)]
@@ -54,6 +124,14 @@ pub struct Plan {
     /// Whether QEMU's window is kept off the screen (`-display none`), whatever the start
     /// file asked for.
     pub hidden: bool,
+    /// QEMU held back again and again (the timer group).
+    pub hold: Option<Hold>,
+    /// Whether the start file runs in a terminal of its own (a pseudo-terminal, made by the
+    /// system's `script`), and what is typed once it asks for Enter. Control+C is then typed
+    /// there too, as a person does, and never sent as a signal.
+    pub answer: Option<Answer>,
+    /// How a start that stays on its last page is ended once it has been watched for `stay`.
+    pub leave: Ending,
 }
 
 impl Plan {
@@ -73,6 +151,9 @@ impl Plan {
             stall: None,
             firmware: true,
             hidden: false,
+            hold: None,
+            answer: None,
+            leave: Ending::Quit,
         }
     }
 
@@ -173,6 +254,10 @@ pub struct Seen {
     pub trouble: Vec<String>,
     /// The longest time between two readings of the screen: every time above is as fine as this.
     pub slowest: Duration,
+    /// How QEMU was held back, in words, if it was to be.
+    pub held: Option<String>,
+    /// From the start until the answer was typed, if one was.
+    pub answered: Option<Duration>,
 }
 
 /// The package, unpacked once for the starts that share a folder.
@@ -256,13 +341,25 @@ fn watched(
     } else {
         base
     };
-    let mut command = match &plan.sandbox {
-        Some(profile) => {
+    if plan.hold.is_some() && plan.answer.is_some() {
+        // `script` puts QEMU in a session of its own, where no signal of this tool goes.
+        return error("a start held back has no terminal of its own");
+    }
+    let mut command = match (&plan.sandbox, &plan.answer) {
+        (Some(_), Some(_)) => return error("a start in a terminal of its own has no sandbox"),
+        (Some(profile), None) => {
             let mut c = Command::new("/usr/bin/sandbox-exec");
             c.arg("-p").arg(profile).arg("/bin/sh");
             c
         }
-        None => Command::new("/bin/sh"),
+        // macOS's `script`: a terminal of its own, whose typescript goes nowhere.
+        (None, Some(_)) if cfg!(target_os = "macos") => {
+            let mut c = Command::new("/usr/bin/script");
+            c.args(["-q", "/dev/null", "/bin/sh"]);
+            c
+        }
+        (None, Some(_)) => return error("a start in a terminal of its own runs on macOS only"),
+        (None, None) => Command::new("/bin/sh"),
     };
     let out = File::create(terminal)?;
     let err = out.try_clone()?;
@@ -271,15 +368,34 @@ fn watched(
         .args(&plan.options)
         .current_dir(folder)
         .env("PATH", path)
-        .stdin(Stdio::null())
+        .stdin(if plan.answer.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stdout(out)
         .stderr(err);
     let mut seen = Seen {
         folder: folder.to_path_buf(),
         ..Seen::default()
     };
+    // The start before left its record in the same folder, and start.sh moves it aside only once
+    // it runs: a record older than this moment is not this start's.
+    let wall = SystemTime::now();
     let mut started = Started::spawn(&mut command)?;
     let since = started.since;
+    let done = Arc::new(AtomicBool::new(false));
+    let holder = plan.hold.map(|hold| {
+        let (group, folder, pid, done) = (
+            started.handle(),
+            folder.to_path_buf(),
+            settings.pid.clone(),
+            Arc::clone(&done),
+        );
+        let when = When { since, wall };
+        thread::spawn(move || holder(group, &folder, &pid, hold, when, &done))
+    });
+    let mut pending = plan.answer.clone();
     let mut monitor: Option<Monitor> = None;
     let mut watch = Watch::default();
     let mut ending: Option<Ending> = None;
@@ -294,11 +410,25 @@ fn watched(
             seen.timed_out = true;
             break;
         }
+        // The answer, once the start file has asked for Enter in its terminal.
+        if let Some(answer) = pending.take() {
+            if std::fs::read_to_string(terminal).is_ok_and(|t| t.contains(QUESTION)) {
+                match answer {
+                    Answer::Enter => started.input(b"\n")?,
+                    Answer::Word(word) => started.input(format!("{word}\n").as_bytes())?,
+                    Answer::End => started.close_input(),
+                    Answer::Interrupt => started.input(&[3])?,
+                }
+                seen.answered = Some(now - since);
+            } else {
+                pending = Some(answer);
+            }
+        }
         // Only once QEMU runs: until then the record in the folder may be the start before's,
         // which the start file moves aside just before it starts QEMU.
         if seen.last_page.is_none() && seen.qemu.is_some() {
             match finished_at {
-                None if record_finished(folder) => finished_at = Some(now),
+                None if record_has(folder, wall, crate::record::LAST) => finished_at = Some(now),
                 Some(at) if now - at > AFTER_LAST => {
                     seen.trouble.push(format!(
                         "the record had its last line, and no last page came within {} s: the start was ended",
@@ -323,7 +453,9 @@ fn watched(
             continue;
         };
         // Before the picture: a record that ends first means a screen that is drawn.
-        let after_record = !seen.last_settled && seen.qemu.is_some() && record_finished(folder);
+        let after_record = !seen.last_settled
+            && seen.qemu.is_some()
+            && record_has(folder, wall, crate::record::LAST);
         let image = match m.screen(&temp.join("screen.ppm")) {
             Ok(image) => image,
             Err(e) => {
@@ -357,6 +489,16 @@ fn watched(
         };
         std::thread::sleep(every.saturating_sub(now.elapsed()));
     }
+    // QEMU is no longer held back from here, however the start ends: the holder sends its last
+    // CONT before the start is ended, so QEMU can answer its monitor.
+    done.store(true, Ordering::Relaxed);
+    if let Some(holder) = holder {
+        seen.held = Some(
+            holder
+                .join()
+                .unwrap_or_else(|_| "the holder of QEMU ended in a panic".to_owned()),
+        );
+    }
     // Ending from outside, as asked, or else at the limit.
     if started.ended()?.is_none() {
         match ending {
@@ -364,6 +506,10 @@ fn watched(
                 if let Some(m) = monitor.as_mut() {
                     let _ = m.ask("quit", Duration::from_secs(2));
                 }
+            }
+            // In a terminal of its own, Control+C is typed there, as a person does.
+            Some(Ending::Interrupt) if plan.answer.is_some() => {
+                let _ = started.input(&[3]);
             }
             Some(Ending::Interrupt) => {
                 let _ = started.signal("INT");
@@ -379,14 +525,22 @@ fn watched(
     } else {
         seen.status = started.ended()?;
     }
+    started.close_input();
     // A moment for QEMU to be gone, then whether it is.
     std::thread::sleep(Duration::from_millis(500));
     seen.qemu_left = seen.qemu.is_some_and(system::alive);
     if seen.qemu_left {
-        // Its group is this tool's: end what is left of it, so nothing runs on.
+        // Its group is this tool's: end what is left of it, so nothing runs on. A start in a
+        // terminal of its own has QEMU in that terminal's group, which `script` made: QEMU is
+        // then asked to quit through its own monitor, and no signal goes to that group.
+        if let Ok(mut m) = Monitor::connect(&settings.socket) {
+            let _ = m.ask("quit", Duration::from_secs(2));
+        }
         let _ = started.end();
     }
-    seen.terminal = std::fs::read_to_string(terminal).unwrap_or_default();
+    seen.terminal = std::fs::read_to_string(terminal)
+        .unwrap_or_default()
+        .replace("\r\n", "\n");
     seen.record =
         Record::parse(&std::fs::read(folder.join("intuence-log.txt")).unwrap_or_default());
     seen.command_line = std::fs::read_to_string(&settings.command_line)
@@ -517,7 +671,7 @@ fn look(
                         on_it.as_secs_f64()
                     ));
                 }
-                return Some(Ending::Quit);
+                return Some(plan.leave);
             }
         }
         Kind::Other => {
@@ -590,11 +744,109 @@ fn last_line(folder: &Path) -> String {
     line.chars().take(60).collect()
 }
 
-/// Whether the record in `folder` has the last line of a boot that finished.
-fn record_finished(folder: &Path) -> bool {
-    let last = crate::record::LAST.as_bytes();
-    std::fs::read(folder.join("intuence-log.txt"))
-        .is_ok_and(|bytes| bytes.windows(last.len()).any(|w| w == last))
+/// When a start began: by the clock that measures, and by the clock that dates files.
+#[derive(Debug, Clone, Copy)]
+struct When {
+    since: Instant,
+    wall: SystemTime,
+}
+
+/// Holds QEMU back as `hold` says, by STOP and CONT to the start's own process group, from its
+/// moment until the record has the timer's verdict, 60 s have passed since the start began, the
+/// start ends (`done`), or the group is gone: report 5's driver let QEMU go at the verdict or at
+/// 60 s, and holding it to the last line was the eighth fault of the tool. Sends CONT at the end
+/// whatever happened, and says in words how it held it, with the share of the time it was
+/// stopped as measured.
+///
+/// Each wait is counted from the moment its own signal was sent, as report 5's driver did, so
+/// the cycle runs a little longer than asked by the system's own delays and drifts against the
+/// kernel's clock. A cycle kept exactly to the clock lined up with the kernel's 50 ms measuring
+/// window, 2.5 cycles long: every window began while QEMU ran and ended while it stood, and the
+/// kernel never had a clean one, which no busy computer does to it (the seventh fault of the tool).
+fn holder(
+    group: Group,
+    folder: &Path,
+    pid: &Path,
+    hold: Hold,
+    when: When,
+    done: &AtomicBool,
+) -> String {
+    let wait = Duration::from_millis(5);
+    loop {
+        if done.load(Ordering::Relaxed) {
+            return format!("never held back: {} did not come", hold.from.words());
+        }
+        let reached = match hold.from {
+            HoldFrom::Qemu => pid.exists(),
+            HoldFrom::FirstLine => record_has(folder, when.wall, crate::record::KERNEL),
+            HoldFrom::Rate => record_has(folder, when.wall, RATE),
+        };
+        if reached {
+            break;
+        }
+        thread::sleep(wait);
+    }
+    let began = when.since.elapsed();
+    let first = Instant::now();
+    let cycle = hold.stopped + hold.running;
+    let until_then = |at: Instant| thread::sleep(at.saturating_duration_since(Instant::now()));
+    let mut times = 0u32;
+    let mut stopped = Duration::ZERO;
+    let until = loop {
+        if done.load(Ordering::Relaxed) {
+            break "the start ended".to_owned();
+        }
+        if when.since.elapsed() >= HOLD_AT_MOST {
+            break format!("{} s from the start", HOLD_AT_MOST.as_secs());
+        }
+        let stop_sent = Instant::now();
+        if let Err(e) = group.signal("STOP") {
+            break format!("its group could no longer be stopped ({e})");
+        }
+        until_then(stop_sent + hold.stopped);
+        let cont_sent = Instant::now();
+        let cont = group.signal("CONT");
+        // Each signal takes about as long to arrive, so from sending to sending is the time stopped.
+        stopped += cont_sent - stop_sent;
+        times += 1;
+        if let Err(e) = cont {
+            break format!("its group could no longer be let go ({e})");
+        }
+        until_then(cont_sent + hold.running);
+        if times.is_multiple_of(20)
+            && let Some(verdict) = VERDICT
+                .iter()
+                .find(|words| record_has(folder, when.wall, words))
+        {
+            break format!("the timer's verdict (\"{verdict}\")");
+        }
+    };
+    let _ = group.signal("CONT");
+    let all = first.elapsed();
+    format!(
+        "held back {times} times, {} ms of every {}, from {:.1} s ({}), until {until}; stopped {:.0}% of those {:.1} s, in cycles of {:.1} ms on average, where {:.0}% was asked",
+        hold.stopped.as_millis(),
+        cycle.as_millis(),
+        began.as_secs_f64(),
+        hold.from.words(),
+        100.0 * stopped.as_secs_f64() / all.as_secs_f64().max(f64::EPSILON),
+        all.as_secs_f64(),
+        1000.0 * all.as_secs_f64() / f64::from(times.max(1)),
+        100.0 * hold.stopped.as_secs_f64() / cycle.as_secs_f64()
+    )
+}
+
+/// Whether the record in `folder` holds `words`, counting only a record written since `wall`:
+/// the start before's record stays in the folder until start.sh moves it aside (the sixth fault
+/// of the tool was to hold back from that record's lines).
+fn record_has(folder: &Path, wall: SystemTime, words: &str) -> bool {
+    let record = folder.join("intuence-log.txt");
+    let this_starts = std::fs::metadata(&record)
+        .and_then(|m| m.modified())
+        .is_ok_and(|modified| modified >= wall);
+    this_starts
+        && std::fs::read(&record)
+            .is_ok_and(|bytes| bytes.windows(words.len()).any(|w| w == words.as_bytes()))
 }
 
 /// The marks on page 1's progress rows.
@@ -639,6 +891,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_lines_before_enter_are_the_screens_pages() {
+        // Read when the test runs: nothing compiles a document in (TASKS item 229).
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let document = std::fs::read_to_string(root.join(screens::DOCUMENT)).unwrap();
+        for line in BEFORE_ENTER {
+            assert!(document.contains(&format!("`{line}`")), "{line}");
+        }
+    }
+
+    #[test]
     fn marks_are_counted_on_the_progress_rows_alone() {
         let rows = [
             "  Intuence Operating System 0.1.0-dev, build 0",
@@ -653,5 +915,28 @@ mod tests {
             unknown: Vec::new(),
         };
         assert_eq!(count_marks(&screen), 20);
+    }
+
+    #[test]
+    fn the_start_befores_record_is_never_this_starts() {
+        let folder =
+            std::env::temp_dir().join(format!("alpha-qa-start-{}-record", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let record = folder.join("intuence-log.txt");
+        std::fs::write(&record, format!("{RATE} 62500 kHz\n")).unwrap();
+        let wall = SystemTime::now();
+        // The start before's record: written before this start began.
+        File::options()
+            .write(true)
+            .open(&record)
+            .unwrap()
+            .set_modified(wall - Duration::from_secs(60))
+            .unwrap();
+        assert!(!record_has(&folder, wall, RATE));
+        // This start's: written since.
+        std::fs::write(&record, format!("{RATE} 62500 kHz\n")).unwrap();
+        assert!(record_has(&folder, wall, RATE));
+        assert!(!record_has(&folder, wall, crate::record::LAST));
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 }

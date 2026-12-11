@@ -8,6 +8,8 @@
 //!   none`, never a TCP port (H1);
 //! - makes the one change its group asks for: a device taken away, another processor, less
 //!   memory, another screen, a disk of the tool's, no window, or a made-up version;
+//! - never lets QEMU fill the screen: a command line that asks for `full-screen=on` gets
+//!   `-display none`, whatever its settings say, so no start of this tool fills the screen;
 //! - and becomes the real QEMU, keeping its process number, so the number it recorded is QEMU's.
 //!
 //! The real QEMU's path is resolved by the tool before the stand-in is put in `PATH`, and the
@@ -282,6 +284,25 @@ pub fn rewrite(args: &[String], socket: &Path, change: &Change) -> Result<Vec<St
     Ok(out)
 }
 
+/// Whether QEMU's command line asks it to fill the screen: a `-display` with `full-screen=on`.
+#[must_use]
+pub fn full_screen(args: &[String]) -> bool {
+    args.windows(2).any(|pair| {
+        pair[0] == "-display" && pair[1].split(',').any(|part| part == "full-screen=on")
+    })
+}
+
+/// QEMU's command line as the stand-in gives it to the real QEMU: the monitor on its socket, the
+/// change made, and no window if the settings say so or if the start file asked for a full
+/// screen. A full screen never passes.
+pub fn final_args(args: &[String], settings: &Settings) -> Result<Vec<String>> {
+    let mut out = rewrite(args, &settings.socket, &settings.change)?;
+    if settings.hidden || full_screen(&out) {
+        out = hidden(out)?;
+    }
+    Ok(out)
+}
+
 /// QEMU's command line with no window: `-display none`, whatever it had.
 pub fn hidden(mut args: Vec<String>) -> Result<Vec<String>> {
     let at = args
@@ -381,12 +402,7 @@ fn stand_in(name: &Path, args: &[String]) -> Result<u8> {
     if args.iter().any(|a| a == "-serial") {
         std::fs::write(&settings.command_line, args.join("\n") + "\n")?;
         std::fs::write(&settings.pid, format!("{}\n", std::process::id()))?;
-        let rewritten = rewrite(args, &settings.socket, &settings.change)?;
-        command.args(if settings.hidden {
-            hidden(rewritten)?
-        } else {
-            rewritten
-        });
+        command.args(final_args(args, &settings)?);
     } else {
         command.args(args);
     }
@@ -419,6 +435,31 @@ mod tests {
         assert_eq!(out.len(), line(QEMU).len());
         let without = line(&QEMU.replace("-monitor none ", ""));
         assert!(rewrite(&without, Path::new("/t/m.sock"), &Change::Nothing).is_err());
+    }
+
+    #[test]
+    fn never_lets_a_full_screen_through() {
+        let filled = QEMU.replace(
+            "-display cocoa,show-cursor=on",
+            "-display cocoa,show-cursor=on,zoom-to-fit=on,full-screen=on",
+        );
+        assert!(full_screen(&line(&filled)));
+        assert!(!full_screen(&line(QEMU)));
+        let settings = Settings {
+            real: PathBuf::from("/q/qemu"),
+            socket: PathBuf::from("/t/m.sock"),
+            command_line: PathBuf::from("/t/c.txt"),
+            pid: PathBuf::from("/t/p.txt"),
+            change: Change::Nothing,
+            hidden: false,
+        };
+        let out = final_args(&line(&filled), &settings).unwrap();
+        let at = out.iter().position(|a| a == "-display").unwrap();
+        assert_eq!(out[at + 1], "none");
+        assert!(!out.join(" ").contains("full-screen"));
+        // Without a full screen and not hidden, its window stays as asked.
+        let out = final_args(&line(QEMU), &settings).unwrap();
+        assert!(out.contains(&"cocoa,show-cursor=on".to_owned()));
     }
 
     #[test]

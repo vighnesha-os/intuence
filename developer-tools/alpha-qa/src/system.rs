@@ -60,22 +60,46 @@ impl Started {
         })
     }
 
+    /// Writes `bytes` to its input, which must have been given as a pipe.
+    pub fn input(&mut self, bytes: &[u8]) -> Result<()> {
+        use std::io::Write;
+        let stdin =
+            self.child.stdin.as_mut().ok_or_else(|| {
+                Error("its input is not a pipe of this tool's, or is closed".into())
+            })?;
+        stdin.write_all(bytes)?;
+        stdin.flush()?;
+        Ok(())
+    }
+
+    /// Closes its input, as the end of a person's typing does.
+    pub fn close_input(&mut self) {
+        drop(self.child.stdin.take());
+    }
+
     /// Its exit status if it has ended.
     pub fn ended(&mut self) -> Result<Option<ExitStatus>> {
         Ok(self.child.try_wait()?)
     }
 
-    /// Waits up to `limit` for it to end.
+    /// Waits up to `limit` for it to end: often in its first 50 ms, since most programs here
+    /// end within a few (`kill` among them, which the timer group sends a hundred times a
+    /// second), and then every 25 ms.
     pub fn wait(&mut self, limit: Duration) -> Result<Option<ExitStatus>> {
-        let until = Instant::now() + limit;
+        let began = Instant::now();
         loop {
             if let Some(status) = self.child.try_wait()? {
                 return Ok(Some(status));
             }
-            if Instant::now() >= until {
+            let waited = began.elapsed();
+            if waited >= limit {
                 return Ok(None);
             }
-            thread::sleep(Duration::from_millis(25));
+            thread::sleep(if waited < Duration::from_millis(50) {
+                Duration::from_micros(250)
+            } else {
+                Duration::from_millis(25)
+            });
         }
     }
 
@@ -83,6 +107,12 @@ impl Started {
     /// ever to a group this tool started (C4).
     pub fn signal(&self, signal: &str) -> Result<()> {
         signal_group(self.group, signal)
+    }
+
+    /// Its process group, to signal from another thread.
+    #[must_use]
+    pub fn handle(&self) -> Group {
+        Group(self.group)
     }
 
     /// Ends its group: TERM, then KILL after two seconds if anything is left, and waits for it.
@@ -98,6 +128,18 @@ impl Started {
         }
         let _ = self.signal("KILL");
         self.wait(Duration::from_secs(5))
+    }
+}
+
+/// The process group of a program this tool started, to signal from another thread. It is made
+/// only from a [`Started`], so a signal still goes only to a group this tool started (C4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Group(u32);
+
+impl Group {
+    /// Sends `signal` to the group.
+    pub fn signal(self, signal: &str) -> Result<()> {
+        signal_group(self.0, signal)
     }
 }
 

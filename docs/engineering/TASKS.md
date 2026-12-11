@@ -16886,7 +16886,7 @@ Numbered and assigned to lane D by the coordinating session on 2026-12-11, under
 | Required dependencies | TASKS item 258's reports; the package of TASKS item 253 |
 | Security invariants | C1 to C9 below. It opens no network port and uses no network. It writes outside `--out`, `--into` and the system's temporary folder nothing at all |
 | Performance constraints | None: a host tool. A real run takes the machine through `cargo xtask exclusive` |
-| Required tests | Host tests with no QEMU (a picture read into letters, both pages against `ALPHA_SCREENS.md` with one that differs and fails, a record read into its checks, a plant applied to a copy and refused on a dirty tree or a worktree, options refused when a path is missing); one real run of the start and window groups on `main`'s package inside `cargo xtask exclusive` |
+| Required tests | Host tests with no QEMU (a picture read into letters, both pages against `ALPHA_SCREENS.md` with one that differs and fails, a record read into its checks, a plant applied to a copy and refused on a dirty tree or a worktree, options refused when a path is missing); one real run of the start and window groups on `main`'s package inside `cargo xtask exclusive`, and one of the timer and full-screen groups (the second commit) |
 | Actual deliverables | The crate, its README, its provenance row and entry, and this entry |
 | Acceptance | The host tests and Clippy, as `cargo xtask check` runs them for this crate; the 31 quick gates; the product-name gate; the real run, held against report 5 |
 
@@ -16904,19 +16904,21 @@ Numbered and assigned to lane D by the coordinating session on 2026-12-11, under
 **What it is.** `developer-tools/alpha-qa`: a library with a thin `main.rs`, binary `alpha-qa`, `std` only, `publish = false`, `#![forbid(unsafe_code)]`.
 - `alpha-qa list` names the groups, their tests and the plants. `alpha-qa run --package <file>.zip --out <folder> <groups>` unpacks the file with the system's own tool, starts the package's own `start.sh` with a stand-in for QEMU first in `PATH`, reads the screen four times a second through QEMU's monitor on a Unix socket (`screendump`), reads `intuence-log.txt`, and writes `results.txt`: each test of `QA.md` passed, FAILED, not run, or for a person, with what was seen.
 - **The stand-in** is the same binary under QEMU's name. It records QEMU's command line and process number, puts the monitor on the socket in place of `-monitor none`, makes at most one change a test asks for, and becomes the real QEMU, which keeps the process number. With `hidden`, it gives QEMU `-display none`, so a start in a window is made as `sh start.sh` makes it with no window on the screen.
-- **Groups:** `file`, `start`, `window`, `machine`, `long`, `faults` and `compare`. The README lists their tests. The paste lines of item 472 are not run: the tool opens no port to fetch from (answer 1).
+  - **Never a full screen.** Whenever QEMU's `-display` asks for `full-screen=on`, the stand-in gives it `-display none`, whatever the settings say (`shim::final_args`; tested).
+- **Groups:** `file`, `start`, `window`, `machine`, `long`, `timer`, `fullscreen`, `faults` and `compare`. The README lists their tests. The paste lines of item 472 are not run: the tool opens no port to fetch from (answer 1).
 - **Plants:** `alpha-qa plant --source <clean checkout> --into <new folder> <names>` and `plant --check <checkout>`: nine plants for E6, E7, E11 and the KVM page, each at anchors that must stand exactly once. No plant touches VNBF's code, `xtask`'s signing or any file of the clean room.
 - **The pages** are read into letters with the glyphs of `framekernel`'s font that the pages use (`tests/fixtures/letters.txt`, answer 3), and held against `docs/design/ALPHA_SCREENS.md` letter by letter, where only the numbers and the words the page gives as cases may differ. The tool reads that document when it runs, from the folder it runs in or as `--screens` gives it, and its tests read it when they run. The merge-rule gate refused the first form, which compiled the document in (TASKS item 229): a change to a document alone runs only `check`. `check` runs this crate's tests, so such a change is still tested there. The gate cannot see a document read at run time, so this rests on that reasoning, not on the gate.
 - **A last page counts once it stands still:** two readings in a row the same, or one taken after the record had its last line. The kernel writes that line only after it has drawn the last page (`framekernel/src/kernel.rs`, after `alpha::finished`), and draws nothing after it.
 - **The picture is timed as the longest one picture stood unchanged** between page 1 and the last page. Before it, the screen can stand in one colour for a time while the test program holds the display. C2 lists each screen between page 1 and the last page, with the record's last line at that moment.
 
-**Host tests** (`cargo test --package alpha-qa`, no QEMU): 42 unit tests and 4 on real fixtures, all passing; Clippy with `-D warnings` and `rustfmt --check` clean. The contract's required tests:
+**Host tests** (`cargo test --package alpha-qa`, no QEMU): 45 unit tests and 4 on real fixtures, all passing; Clippy with `-D warnings` and `rustfmt --check` clean. The contract's required tests:
 - **A crop read into letters:** `a_piece_of_a_real_picture_reads_as_its_letters` (a row of a real page 1 at scale 2, against its text); `reads_what_it_draws_at_both_sizes`, `reads_a_coloured_letter_as_any_other`, `names_a_cell_it_does_not_know`, `picks_the_page_scale_where_the_page_is`, `refuses_a_broken_table`.
 - **Both pages against `ALPHA_SCREENS.md`, with one that differs:** `both_real_pages_read_as_the_screens_page_has_them`; `a_real_page_with_one_letter_changed_fails` (one letter of the last page changed: it fails, naming the line); `a_letter_changed_or_a_row_moved_fails`, `other_words_pass_where_the_screens_page_gives_them`, `the_screens_own_blocks_pass`, `refuses_a_screens_page_without_its_blocks`.
 - **A record read into its checks:** `the_real_record_reads_into_its_checks`, `reads_a_verdict_in_each_form`, `an_example_s_result_is_read_from_what_its_program_wrote`, `finds_the_last_check_that_began_and_a_panic`.
 - **A plant applied to a copy, and refused on a dirty tree or a worktree:** `copies_a_clean_checkout_and_refuses_a_dirty_one_or_a_worktree`, `an_anchor_must_stand_once`, `plants_at_one_anchor_go_together_and_nothing_is_written_on_a_refusal`.
 - **Options refused when a path is missing:** `refuses_a_missing_path`, `refuses_what_is_not_given_or_not_known`, `refuses_results_inside_a_worktree` (C7).
 - **The conditions:** `never_runs_itself` (C1), `the_script_reads_no_window_name` (C3), `refuses_to_signal_a_group_it_cannot_have_started` and `a_program_past_its_limit_is_stopped_with_its_group` (C4), `names_kinds_and_never_values` and `a_value_inside_the_projects_address_is_the_projects` (C6), `not_run_is_never_a_pass`.
+- **The second commit:** `never_lets_a_full_screen_through`; `the_lines_before_enter_are_the_screens_pages` (the three lines a start with `--full-screen` shows before Enter, found in `ALPHA_SCREENS.md` when the test runs); `the_start_befores_record_is_never_this_starts` (a record dated before the start began is not read for it).
 
 **The real run** (C9), 2026-12-11 11:46:04 to 11:50:34Z, inside `cargo xtask exclusive`, each step under `perl -e 'alarm shift; exec @ARGV' N`, with the release build. The file: `main` `2d89ec5afc1ce140d09629f1aeb94a17098ce5f7`'s package, `intuence-operating-system-0.1.0-dev-2d89ec5afc1c-not-for-publication.zip`, SHA-256 `aba75d75dbcb3edf44d7a795177ff867e2dedfa28fb4b804e1ee7c68856eecab`. The host: macOS 27.0.1, Apple M1 Max, QEMU 11.1.3 from Homebrew, the screen locked. `alpha-qa plant --check .` found every anchor once. Groups `start` and `window`: **45 passed, 0 FAILED, 5 not run, 8 for a person.** No temporary folder of the tool was left. Held against report 5 (`main` `2643bb5a`, 85 checks then, 87 now):
 
@@ -16945,7 +16947,53 @@ Numbered and assigned to lane D by the coordinating session on 2026-12-11, under
 
 **The `file` group** (A1, A3, A5), run after on the same file, 2026-12-11 12:25:56 to 12:26:33Z inside `cargo xtask exclusive`: **3 passed, 0 FAILED.** Its first run found a fourth fault of the tool. A3 took the project's public address in `START-HERE.txt` for the person's value, since the name of the GitHub organisation holds the user name. The values are no longer looked for inside that address, which the tool reads from the package's source of `START-HERE.txt` in the folder it runs in. Report 5's A3 judged it the same way: "outside the project's own public address".
 
+
+**The second commit's real run** (C9), 2026-12-11 18:51:53 to 19:07:07Z, inside `cargo xtask exclusive`, each step under a time limit, with the release build, on the same file (SHA-256 `aba75d75dbcb3edf44d7a795177ff867e2dedfa28fb4b804e1ee7c68856eecab`) and computer as above. Groups `timer` and `fullscreen`: **15 passed, 0 FAILED, 1 not run, 9 for a person.** The command's status is 1, for the test not run. No temporary folder of the tool was left. The run before it, 18:31:14 to 18:46:28Z on the same code but for the ninth fault's rule below, gave the same results.
+
+**The timer group,** held against report 5 (`main` `2643bb5a`):
+
+| Held back | From | Starts | Report 5 | This run |
+|---|---|---|---|---|
+| 15 ms of every 20 | once the kernel had measured its timer's rate | 3, the last without the test disk | started each time: the last line at 37.2 to 37.3 s, four late measurements with the rate right, the busy sentence under the good results, and a report asked for without the disk | **passed in all three.** Held 4.4 s, until the timer's verdict. The rate was 62,548 to 62,604 kHz, from a clean 10 ms window, with seven runs of the timer's check. The last page came at 38.6 s in each and read right. The results were "1 FAILED, as expected here" with the busy sentence, and without the disk "1 FAILED. Please report it." without it. Each failed only the speculation controls |
+| 15 ms of every 20 | QEMU's first moment | 5, the last without the test disk | started all five times: 8 to 413 disturbed windows thrown away, then a clean one of 50 ms, 62,501 to 62,508 kHz, the last page at 44.4 to 58.6 s | **passed in all five.** Held 15.2 to 22.7 s, until the timer's verdict. The kernel threw away 9 to 261 windows, then kept a clean one of 50 ms: 62,498 to 62,502 kHz. The last page came at 48.0 to 54.8 s and read right, with the results as in the row above |
+| 55 ms of every 60 | once the kernel had measured its timer's rate | 1, a note | refused: "APIC timer is wrong" | **Refused the same way:** "21 ticks in 2011332 us, not 50 in 500000 … APIC timer is wrong", then "boot refused: APIC timer failed; the kernel stops rather than run without it (ADR-0013)". QEMU ran on with the kernel stopped, and the tool ended it at its limit of 360 s. Its stall rule watches page 1, which had not come |
+| 55 ms of every 60 | the kernel's first line | 1, a note | refused: one disturbed window kept after 710, 76,960 kHz, then "APIC timer is wrong" | **Started.** The kernel threw away 340 windows, then kept a clean one of 10 ms at 62,535 kHz. QEMU was held until 60 s after the start, and no verdict had come by then. The last page came at 92.7 s and read right, with "1 FAILED, as expected here" |
+
+**How it was held, as measured:**
+- **The rows of 15 ms in every 20:** stopped 76% to 77% of the time held, in cycles of 27.0 to 27.4 ms, where 75% was asked. That is about 21 ms stopped and 6.5 ms running on average.
+- **The rows of 55 ms in every 60:** stopped 91%, in cycles of 69.6 to 70.2 ms, where 92% was asked.
+- **Why the cycles are longer:** each signal is sent by the system's `kill`, a program of its own, and the waits end late. Why the stopped part grows more was not looked into.
+- **Report 5's driver** sent its signals itself, and its cycles were not measured.
+
+**The full-screen group:** 7 passed, 1 not run and 1 for a person.
+- **Refusals:** with `--headless`, and without a terminal, each refusal's two sentences were there, and QEMU never started.
+- **Stopped before Enter:** answering "no", ending the input, and Control+C each stopped the start before Enter. In each, the three lines before Enter were there, then "Stopped. Intuence Operating System was not started.", and QEMU never started.
+- **Enter, then Control+C on page 1:** QEMU was asked for `full-screen=on` and `zoom-to-fit=on`, and the stand-in gave it no window. Page 1 read right. After Control+C came "Stopped." and the three lines on what to keep.
+- **Enter, then to the last page:** the last page came at 34.9 s and read right. After Control+C, the terminal gave the result.
+- Nothing ran on after any of them.
+
+**The runs before it found five faults of the tool,** each fixed before the run above:
+- **Fifth: the monitor's `stop`.** The first holder stopped QEMU through a second monitor. That halts QEMU's processor clock and not its real-time clock, which no computer does. All eight counted starts failed the kernel's clock check ("FAILED: clock sources, speculation controls"; a kept record has "one RTC second lasted 113679 us on the calibrated TSC"). Now STOP and CONT go to the start's process group.
+- **Sixth: the start before's record.** A group's starts share one unpacked folder, and `start.sh` moves the start before's record aside only once it runs. The holder read that old record and began at once: two of three starts were held from 0.0 s, for half a second. Now the holder and the watch count only a record dated since the start began (`record_has`; tested).
+- **Seventh: a cycle kept to the clock.** With every phase timed from the first signal, the cycle was exactly 20 ms. The kernel's 50 ms measuring window is 2.5 cycles, so every window began while QEMU ran and ended while it stood. All five starts from QEMU's first moment threw away more than 632 windows and kept one the kernel calls disturbed, at 66,082 to 70,541 kHz (6% to 13% high). None reached a last page within 360 s. Now each wait counts from its own signal, as report 5's driver did.
+- **Eighth: held to the last line.** The holder held QEMU until the record's last line. Report 5's driver, read again in this session's own log, let it go at the timer's verdict ("interrupts at 100 Hz" or "timer is wrong"), or 60 s after the start began. Held to the end, a start from the rate took 93.5 s with signals and 128 to 143 s through the monitor, where report 5 had 37 s. Now the holder lets go as report 5's did.
+- **Ninth: "2 FAILED" read as right.** In the fifth fault's run the tool counted only six of those eight starts as FAILED. The two without the test disk passed: their last page asks for a report in any case, and the page's numbers may differ, so "2 FAILED" read as "1 FAILED". Now a counted start may fail only the speculation controls, as E2 already holds, and its words name every failed check.
+
+**Seen in the seventh fault's run, for TASKS item 267, and not counted:** with no clean window in more than 632, the kernel kept a disturbed one 6% to 13% high, and no last page or result came within 360 s. Those records were not kept. No computer holds QEMU back in step with the kernel's window like that, so this is not counted. It is report 5's question to lane A again: is keeping a disturbed window meant?
+
 **Faults of the package:** none found.
+
+**Clean room: one exposure.** Lane D's clean-room list named coverage artifacts and lcov files, but not `developer-tools/xtask/src/coverage.rs` itself, so this item opened that file to give the crate its place. The coordinating session's list names the file. On 2026-12-11 there were three reads:
+- 08:06:59Z: its lines 1 to 50;
+- 08:07:05Z: a 17-line `git grep` of it;
+- 08:36:08Z: its lines 50 to 60 and 100 to 115.
+
+They showed names only:
+- the package constants of `vnbf-pack`, `vnbf-sign` and the N-version first side (`PACK_PACKAGE`, `SIGN_PACKAGE`, `NVERSION_FIRST_PACKAGE`), with their rows in the table of places;
+- the coverage folder and lcov paths;
+- the name `vnbf-format`, once.
+
+No format code or API was seen, and no function or file list, lcov data or coverage figure. No command printed coverage output. This account was taken from the session's own log by a script that printed line numbers and names, never the file's text. The coordinating session accepted the exposure on 2026-12-11. It judged the exposure lighter than TASKS item 163's, telling nothing of the first implementation's shape. It ruled that the change stays as committed: `QA_PACKAGE` in the `use` list, and one row `(QA_PACKAGE, Place::Covered(Tests::All))` after `alpha-package`'s. `coverage.rs` is not opened again, and a merge conflict in it goes to the keeper.
 
 **Review:** AI review: none so far. No person has reviewed this change.
 
@@ -16955,4 +17003,6 @@ Numbered and assigned to lane D by the coordinating session on 2026-12-11, under
 - **The host-tools gate:** its G1 knows `alpha-qa` as a first-party program, so `xtask` can start it nowhere. Its G2 does not read the library, which starts the host's programs by design, as `xtask` does.
 - **Timing:** each time is the reading's, at least every 0.26 s here. Page 1's last marks can come less than a reading apart before it leaves, so its marks are held against the record only as far as they were seen.
 - **One computer:** each result is one start on one computer. A run in QEMU qualifies no hardware (CLAUDE.md §74), and nothing like a person's run was made on Linux or Windows.
-- **The timer and full-screen groups** come in a later commit of this item (answer 2). No real full screen is ever made.
+- **No real full screen** is ever made. The stand-in gives QEMU no window, so how the page fills a Mac's screen, and Command+Tab and then Control+C, stay a person's. "In another window than the Mac's" is not run: CI's package jobs on Linux and Windows refuse `--full-screen` (report 5).
+- **The timer's hold** goes to the start's whole process group, `start.sh` with QEMU, where report 5's driver stopped QEMU's process alone (C4). `start.sh` only waits for QEMU meanwhile. Each signal is sent by the system's `kill`, a few milliseconds each, and the share stopped is measured from sending to sending, so it is an estimate. A start held back in a terminal of its own is refused: `script` puts QEMU in a session of its own.
+- **The two rows of 55 ms in every 60** are notes, not counted, as in report 5: far slower than anything the texts promise.

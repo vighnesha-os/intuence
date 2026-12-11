@@ -13,8 +13,8 @@ use crate::ppm;
 use crate::record::{self, Record};
 use crate::report::{Outcome, Report};
 use crate::screens::{self, Last, Screens};
-use crate::shim::Change;
-use crate::start::{self, Ending, Plan, Seen, Unpacked};
+use crate::shim::{self, Change};
+use crate::start::{self, Answer, Ending, Hold, HoldFrom, Plan, Seen, Unpacked};
 use crate::system;
 use crate::{Error, PRODUCT, Result, error};
 
@@ -138,6 +138,12 @@ fn list(out: &mut dyn Write) -> Result<()> {
                 "B2, B3 with made-up versions, B4 as user 0, B5, B6, B7, D9, E1 to E5"
             }
             Group::Long => "D6",
+            Group::Timer => {
+                "the timer (TASKS item 267): QEMU held back from three moments, report 5's rows"
+            }
+            Group::FullScreen => {
+                "a start that fills a Mac's screen (item 473), with QEMU's window replaced by none"
+            }
             Group::Faults => {
                 "E6, E7, E11, and the last page's other cases, on a package built with a plant"
             }
@@ -280,10 +286,22 @@ fn describe_plan(plan: &Plan) -> String {
     } else {
         plan.options.join(" ")
     };
-    match &plan.change {
+    let mut words = match &plan.change {
         Change::Nothing => format!("sh start.sh {options}"),
         change => format!("sh start.sh {options}, with QEMU's {}", change.to_line()),
+    };
+    if let Some(hold) = plan.hold {
+        words += &format!(
+            ", QEMU held back {} ms of every {} from {}",
+            hold.stopped.as_millis(),
+            (hold.stopped + hold.running).as_millis(),
+            hold.from.words()
+        );
     }
+    if let Some(answer) = &plan.answer {
+        words += &format!(", in a terminal of its own, answering {answer:?}");
+    }
+    words
 }
 
 fn run_groups(run: &Run, terminal: &mut dyn Write) -> Result<u8> {
@@ -346,6 +364,8 @@ fn run_groups(run: &Run, terminal: &mut dyn Write) -> Result<u8> {
             Group::Window => window_group(&mut cx)?,
             Group::Machine => machine_group(&mut cx)?,
             Group::Long => long_group(&mut cx)?,
+            Group::Timer => timer_group(&mut cx)?,
+            Group::FullScreen => full_screen_group(&mut cx)?,
             Group::Faults => faults_group(&mut cx)?,
             Group::Compare => compare_group(&mut cx)?,
         }
@@ -1923,6 +1943,328 @@ fn checksums(folder: &Path) -> Result<(usize, usize)> {
     let lines: Vec<&str> = said.out.lines().collect();
     let good = lines.iter().filter(|l| l.ends_with(": OK")).count();
     Ok((lines.len(), lines.len() - good))
+}
+
+/// The timer (TASKS item 267): QEMU held back again and again, as a computer with too much
+/// else to do holds it, from three moments: report 5's rows. The two rows of 55 ms in every
+/// 60 are far slower than anything the texts promise, so they are written as notes and not
+/// counted, as report 5 did.
+fn timer_group(cx: &mut Context<'_>) -> Result<()> {
+    let at = cx.unpacked("timer")?;
+    let rows = [
+        (15, 5, HoldFrom::Rate, 3, true),
+        (15, 5, HoldFrom::Qemu, 5, true),
+        (55, 5, HoldFrom::Rate, 1, false),
+        (55, 5, HoldFrom::FirstLine, 1, false),
+    ];
+    for (stopped, running, from, starts, counted) in rows {
+        for n in 1..=starts {
+            // The last of several starts has no test disk, as in report 5.
+            let without_disk = starts > 1 && n == starts;
+            let mut plan = Plan::off_screen();
+            plan.limit = Duration::from_secs(360);
+            plan.stall = Some((Duration::from_secs(120), Ending::Quit));
+            plan.hold = Some(Hold {
+                stopped: Duration::from_millis(stopped),
+                running: Duration::from_millis(running),
+                from,
+            });
+            if without_disk {
+                plan.change = Change::Without("nvme,".to_owned());
+            }
+            let moment = match from {
+                HoldFrom::Qemu => "qemu",
+                HoldFrom::FirstLine => "first-line",
+                HoldFrom::Rate => "rate",
+            };
+            let seen = cx.start(&at, &plan, &format!("timer-{stopped}-{moment}-{n}"))?;
+            let test = format!(
+                "timer, {stopped} ms held of every {}, from {}, start {n} of {starts}{}",
+                stopped + running,
+                from.words(),
+                if without_disk {
+                    ", without the test disk"
+                } else {
+                    ""
+                }
+            );
+            let reads = seen
+                .last
+                .as_ref()
+                .is_some_and(|s| cx.screens.check_last(&s.rows).is_ok());
+            // As unheld, only the speculation controls may fail on QEMU's software processor
+            // (as E2 holds): the last page alone does not tell "1 FAILED" from "2 FAILED" where
+            // the result asks for a report.
+            let failed = seen.record.verdict().map(|v| v.failed).unwrap_or_default();
+            let only_expected = failed.iter().all(|f| f.starts_with("speculation controls"));
+            let words = format!(
+                "{}; failed: {}",
+                timer_words(&seen, reads),
+                if failed.is_empty() {
+                    "none".to_owned()
+                } else {
+                    failed.join(", ")
+                }
+            );
+            let held = seen
+                .held
+                .as_deref()
+                .is_some_and(|h| h.starts_with("held back"));
+            if !counted {
+                cx.note(&format!(
+                    "{test}: not counted, far slower than anything the texts promise: {words}"
+                ))?;
+            } else if !held {
+                cx.add(&test, Outcome::NotRun, words)?;
+            } else {
+                cx.check(
+                    &test,
+                    seen.record.finished() && reads && only_expected && !seen.qemu_left,
+                    words,
+                )?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// What a held-back start showed: how it was held, the rate the kernel measured, its first
+/// calibration line, the last page and the result.
+fn timer_words(seen: &Seen, reads: bool) -> String {
+    let kernel: Vec<&str> = seen.record.kernel().collect();
+    let rate = kernel
+        .iter()
+        .find_map(|l| l.strip_prefix("APIC timer calibrated against the PIT: "))
+        .and_then(|r| r.split_whitespace().next())
+        .map_or("no rate in the record".to_owned(), |k| {
+            format!("the rate measured {k} kHz")
+        });
+    let calibration = kernel
+        .iter()
+        .find(|l| l.starts_with("calibration:"))
+        .map_or(String::new(), |l| {
+            format!("; {:?}", l.chars().take(110).collect::<String>())
+        });
+    let runs = kernel
+        .iter()
+        .filter(|l| l.starts_with("APIC timer: run "))
+        .count();
+    format!(
+        "{}; {rate}{calibration}; {runs} runs of the timer's check; the last page after {}{}; {}{}",
+        seen.held.as_deref().unwrap_or("not held back"),
+        secs(seen.last_page),
+        if seen.last.is_some() {
+            format!(", which {}", ok_words(reads))
+        } else {
+            String::new()
+        },
+        ended_words(seen),
+        if seen.terminal.contains("busy or slow") {
+            "; the terminal says the computer was probably busy or slow"
+        } else {
+            ""
+        }
+    )
+}
+
+/// The tests of the full-screen group.
+const FULL_SCREEN_TESTS: [&str; 9] = [
+    "full screen, with --headless",
+    "full screen, without a terminal",
+    "full screen, \"no\" before Enter",
+    "full screen, the input ended before Enter",
+    "full screen, Control+C before Enter",
+    "full screen, Enter, then Control+C on page 1",
+    "full screen, Enter, to the last page, then Control+C",
+    "full screen, in another window than the Mac's",
+    "full screen, as a person sees it",
+];
+
+/// A start that fills a Mac's screen (item 473; `ALPHA_SCREENS.md`, "A start that fills a
+/// Mac's screen"). This tool never fills the screen: the stand-in gives QEMU `-display none`
+/// whenever the start file asks for `full-screen=on`, so what is tested is the start file's
+/// words, its question, its refusals and how it ends, and that it asks QEMU for the full
+/// screen. The start runs in a terminal of its own, made by the system's `script`, where the
+/// answers and Control+C are typed.
+fn full_screen_group(cx: &mut Context<'_>) -> Result<()> {
+    if !cfg!(target_os = "macos") {
+        for test in FULL_SCREEN_TESTS {
+            cx.add(
+                test,
+                Outcome::NotRun,
+                "a start that fills the screen is a Mac's alone, and this is not a Mac",
+            )?;
+        }
+        return Ok(());
+    }
+    let at = cx.unpacked("fullscreen")?;
+    let label = |test: &str| {
+        test.replace([' ', ',', '+', '"', '-'], "")
+            .to_ascii_lowercase()
+            .chars()
+            .take(40)
+            .collect::<String>()
+    };
+    let not_started = format!("{PRODUCT} was not started.");
+    let qemu_words = |seen: &Seen| {
+        if seen.qemu.is_none() {
+            "QEMU never started"
+        } else {
+            "QEMU started"
+        }
+    };
+    // Where no screen can be filled: one sentence each, then that it was not started.
+    for (test, options, sentence) in [
+        (
+            FULL_SCREEN_TESTS[0],
+            &["--full-screen", "--headless"][..],
+            "Please leave one out: --full-screen fills the screen, and --headless has no window.",
+        ),
+        (
+            FULL_SCREEN_TESTS[1],
+            &["--full-screen"][..],
+            "Please start this in Terminal: --full-screen waits until you press Enter there.",
+        ),
+    ] {
+        let mut plan = Plan::off_screen();
+        plan.options = options.iter().map(|o| (*o).to_owned()).collect();
+        let seen = cx.start(&at, &plan, &label(test))?;
+        let said = seen.terminal.contains(sentence) && seen.terminal.contains(&not_started);
+        cx.check(
+            test,
+            said && seen.qemu.is_none(),
+            format!(
+                "the terminal {} {sentence:?} and \"{not_started}\"; {}",
+                if said { "says" } else { "does not say" },
+                qemu_words(&seen)
+            ),
+        )?;
+    }
+    // Before Enter, in its terminal: a "no", the end of the input, and Control+C.
+    let stopped_line = format!("Stopped. {not_started}");
+    for (test, answer) in [
+        (FULL_SCREEN_TESTS[2], Answer::Word("no".to_owned())),
+        (FULL_SCREEN_TESTS[3], Answer::End),
+        (FULL_SCREEN_TESTS[4], Answer::Interrupt),
+    ] {
+        let mut plan = Plan::off_screen();
+        plan.options = vec!["--full-screen".to_owned()];
+        plan.answer = Some(answer);
+        let seen = cx.start(&at, &plan, &label(test))?;
+        let lines = start::BEFORE_ENTER
+            .iter()
+            .all(|l| seen.terminal.contains(l));
+        let stopped = seen.terminal.contains(&stopped_line);
+        cx.check(
+            test,
+            seen.answered.is_some() && lines && stopped && seen.qemu.is_none(),
+            format!(
+                "{}; the three lines before it {}; then {}; {}",
+                if seen.answered.is_some() {
+                    "it asked for Enter, and was answered"
+                } else {
+                    "it never asked for Enter"
+                },
+                if lines {
+                    "were there"
+                } else {
+                    "were not all there"
+                },
+                if stopped {
+                    format!("\"{stopped_line}\"")
+                } else {
+                    format!(
+                        "not \"{stopped_line}\" but {:?}",
+                        last_words(&seen.terminal)
+                    )
+                },
+                qemu_words(&seen)
+            ),
+        )?;
+    }
+    // Enter, then Control+C while page 1 is up, and then on the last page.
+    for (test, on_page_one) in [(FULL_SCREEN_TESTS[5], true), (FULL_SCREEN_TESTS[6], false)] {
+        let mut plan = Plan::off_screen();
+        plan.options = vec!["--full-screen".to_owned()];
+        plan.answer = Some(Answer::Enter);
+        plan.leave = Ending::Interrupt;
+        plan.stay = Duration::from_secs(3);
+        if on_page_one {
+            plan.end_on_page_one = Some((5, Ending::Interrupt));
+        }
+        let name = label(test);
+        let seen = cx.start(&at, &plan, &name)?;
+        cx.keep(&seen, &name)?;
+        let asked = shim::full_screen(&seen.command_line)
+            && seen
+                .command_line
+                .iter()
+                .any(|a| a.split(',').any(|p| p == "zoom-to-fit=on"));
+        let first_ok = seen
+            .first
+            .as_ref()
+            .is_some_and(|s| cx.screens.check_first(&s.rows).is_ok());
+        let asked_words = if asked {
+            "QEMU was asked for full-screen=on and zoom-to-fit=on, and the stand-in gave it no window"
+        } else {
+            "QEMU was not asked for full-screen=on and zoom-to-fit=on"
+        };
+        let left = if seen.qemu_left {
+            "QEMU was still there"
+        } else {
+            "nothing runs on"
+        };
+        if on_page_one {
+            let stopped = seen.terminal.lines().any(|l| l.trim() == "Stopped.")
+                && seen.terminal.contains("Did it end by itself")
+                && !seen.terminal.contains(&not_started);
+            cx.check(
+                test,
+                asked && first_ok && stopped && !seen.qemu_left,
+                format!(
+                    "{asked_words}; page 1 {}; Control+C typed in its terminal: {}; {left}",
+                    if seen.first.is_some() { ok_words(first_ok) } else { "never came" },
+                    if stopped {
+                        "\"Stopped.\" and the three lines on what to keep, and not that it was not started"
+                            .to_owned()
+                    } else {
+                        format!("{:?}", last_words(&seen.terminal))
+                    }
+                ),
+            )?;
+        } else {
+            let last_ok = seen
+                .last
+                .as_ref()
+                .is_some_and(|s| cx.screens.check_last(&s.rows).is_ok());
+            let result = seen
+                .record
+                .result()
+                .is_some_and(|r| seen.terminal.contains(r));
+            cx.check(
+                test,
+                asked && first_ok && last_ok && result && !seen.qemu_left,
+                format!(
+                    "{asked_words}; page 1 {}; the last page after {}, {}; Control+C typed in its terminal: the terminal {} the result; {left}",
+                    if seen.first.is_some() { ok_words(first_ok) } else { "never came" },
+                    secs(seen.last_page),
+                    if seen.last.is_some() { ok_words(last_ok) } else { "never came" },
+                    if result { "then gave" } else { "did not give" }
+                ),
+            )?;
+        }
+    }
+    cx.add(
+        FULL_SCREEN_TESTS[7],
+        Outcome::NotRun,
+        "on this Mac QEMU has its own window, which the start file takes; CI's package jobs on Linux and Windows refuse --full-screen (report 5)",
+    )?;
+    cx.add(
+        FULL_SCREEN_TESTS[8],
+        Outcome::ForAPerson,
+        "this tool never fills the screen. Whether the page fills a Mac's screen, and Command+Tab and then Control+C, are a person's to see",
+    )?;
+    Ok(())
 }
 
 fn start_here_names(folder: &Path, name: &str) -> bool {

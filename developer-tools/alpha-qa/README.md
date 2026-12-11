@@ -35,6 +35,23 @@ on Linux. Elsewhere it compiles, says so, and exits non-zero.
   the stand-in keeping QEMU's window off the screen (`-display none`). A headless start ends
   within a second of its last page; this one stays on it until the tool ends it through the
   monitor.
+- **It never fills the screen.** Whenever the start file asks QEMU for `full-screen=on`, the
+  stand-in gives QEMU `-display none` instead, whatever its group asked for. The `fullscreen`
+  group runs the start file in a terminal of its own, made by the system's `script`, and
+  types its answers and Control+C there, as a person does. It never sends a signal to the
+  group that `script` makes. A QEMU left there is asked to quit through its own monitor.
+- **The timer group holds QEMU back** as a busy computer does. It sends STOP and then CONT,
+  again and again, to the start's own process group, which QEMU is in (C4). It begins from
+  QEMU's first moment, from the kernel's first line, or once the kernel has measured its
+  timer's rate. As report 5's driver did, it lets QEMU go once the record has the timer's
+  verdict ("interrupts at 100 Hz" or "timer is wrong"), or 60 s after the start began.
+  Whatever happens, it sends CONT at the end, before the start is ended. It
+  does not use the monitor's `stop`: that halts QEMU's processor clock but not its real-time
+  clock, which no computer does, and the kernel's clock check then fails. Each wait counts
+  from its own signal, as report 5's driver did, so the cycle drifts a little: one kept
+  exactly to the clock lines up with the kernel's 50 ms measuring window and spoils every
+  one. Its moment counts only a record written since the start began, never the start
+  before's.
 
 ## What it never does
 
@@ -96,6 +113,8 @@ A real run belongs inside `cargo xtask exclusive`, with each step given a time l
 | `window` | B1 in a window, D7 at the window's first size, F1 ended from outside, F2 both ways, G3, G4 |
 | `machine` | B2, B3 with made-up versions, B4 as user 0, B5, B6, B7, D9, E1 to E5 |
 | `long` | D6: the last page watched for ten minutes, with QEMU's window kept off the screen |
+| `timer` | The timer (TASKS item 267), report 5's rows. QEMU is held back 15 ms of every 20 from the kernel's measured rate (three starts) and from QEMU's first moment (five starts), the last of each without the test disk. Each must reach a last page that reads right. Two starts held back 55 ms of every 60 are written as notes and not counted: that is far slower than anything the texts promise |
+| `fullscreen` | A start that fills a Mac's screen (item 473), with QEMU's window replaced by none. Refused with `--headless` and without a terminal. Stopped before Enter by a "no", by the input's end and by Control+C. After Enter, Control+C on page 1 and on the last page. On macOS only |
 | `faults` | E6, E7, E11 and the last page's other cases, on a package built from a planted copy |
 | `compare` | A4: the SHA-256 of two files built from one commit |
 
@@ -128,10 +147,10 @@ The tool does not run these. Each result says so:
 - **E10**: reporting a fault as the page says.
 - **F1**: closing the window by its button and answering QEMU's question. The tool ends it from
   outside, through QEMU's monitor.
+- **A filled screen**, as a person sees it. Whether the page fills a Mac's screen, and
+  Command+Tab and then Control+C, are a person's to see. The tool never fills the screen.
 - **F4**: letting the computer sleep. The tool never does this.
 - **The paste lines (item 472)**: the tool opens no port to fetch from, so these are "not run".
-
-The timer and full-screen groups come in a later commit. No real full screen is ever made.
 
 ## What its results are not
 
