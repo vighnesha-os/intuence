@@ -33,6 +33,7 @@ use intuence_sync::contexts::{
     BOOT_FLOW, Contexts, MoveRefused, MoveWitness, Moves, Quiet, Refused, Switched,
 };
 
+use crate::mca::{self, FatalMachineCheck};
 use crate::percpu::PerCpu;
 use crate::trap::Switch;
 
@@ -1682,81 +1683,44 @@ extern "sysv64" fn dispatch(frame: &mut ExceptionFrame) -> u64 {
     halt()
 }
 
-/// The machine-check MSRs and bits (Intel SDM Vol. 3B §16.3): CPUID.1:EDX.MCA, the number of
-/// banks in IA32_MCG_CAP, restart IP valid and machine check in progress in IA32_MCG_STATUS,
-/// and valid, uncorrected and processor context corrupt in each bank's IA32_MCi_STATUS.
+/// The machine-check registers (Intel SDM Vol. 3B §16.3): CPUID.1:EDX.MCA, IA32_MCG_CAP,
+/// IA32_MCG_STATUS and bank 0's IA32_MCi_STATUS (bank `i`'s is 4 × `i` after it). Their bits,
+/// and the decision, are [`mca`]'s (TASKS item 327).
 const CPUID_MCA: u32 = 1 << 14;
 const MCG_CAP: u32 = 0x179;
 const MCG_STATUS: u32 = 0x17A;
-const MCG_RIPV: u64 = 1 << 0;
-const MCG_MCIP: u64 = 1 << 2;
 const MC0_STATUS: u32 = 0x401;
-const MC_VAL: u64 = 1 << 63;
-const MC_UC: u64 = 1 << 61;
-const MC_PCC: u64 = 1 << 57;
-/// The most banks read (MCG_CAP's count, whatever it says, indexes at most this many).
-const MC_BANKS: u64 = 32;
 
-/// Why a machine check cannot be recovered from.
-struct FatalMachineCheck {
-    /// IA32_MCG_STATUS (0 if the processor has no machine-check MSRs).
-    status: u64,
-    /// The first bank reporting an uncorrected error or a corrupt processor context.
-    bank: Option<(u64, u64)>,
-}
-
-impl core::fmt::Display for FatalMachineCheck {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        write!(f, "IA32_MCG_STATUS {:#x}", self.status)?;
-        if let Some((bank, status)) = self.bank {
-            write!(f, ", bank {bank} IA32_MCi_STATUS {status:#x}")?;
-        }
-        write!(f, ", not recoverable")
-    }
-}
-
-/// Reads the machine-check state and decides: recoverable means the processor can restart the
-/// interrupted instruction (RIPV) and no bank holds an uncorrected error or says the
-/// processor's context is corrupt (the kernel has no way to contain one yet, and would be
-/// guessing if it went on). Then the valid banks and MCIP are cleared and the interrupted
-/// context goes on (MCIP left set makes the next machine check a shutdown). Anything else
-/// is fatal. Reads no CPU-local data: it may interrupt anything, even `swapgs` in progress.
+/// Reads the machine-check state, and resumes only what [`mca::assess`] finds resumable: the
+/// processor can restart the interrupted instruction (RIPV), no bank holds an uncorrected error
+/// or says the processor's context is corrupt (the kernel has no way to contain one yet, and
+/// would be guessing if it went on), and no bank went unread. Then the banks holding an error,
+/// and MCIP, are cleared and the interrupted context goes on (MCIP left set makes the next
+/// machine check a shutdown). Anything else is fatal. Reads no CPU-local data: it may interrupt
+/// anything, even `swapgs` in progress.
 fn machine_check() -> Result<(), FatalMachineCheck> {
     if cpuid(1)[3] & CPUID_MCA == 0 {
-        return Err(FatalMachineCheck {
-            status: 0,
-            bank: None,
-        });
+        return Err(FatalMachineCheck::without_mca());
     }
     // SAFETY: CPL 0; MCA says these MSRs exist, and reading them has no side effect.
     let status = unsafe { rdmsr(MCG_STATUS) };
     // SAFETY: as above.
-    let banks = (unsafe { rdmsr(MCG_CAP) } & 0xFF).min(MC_BANKS) as u32;
-    let mut bad_bank = None;
-    let mut valid = [false; MC_BANKS as usize];
-    for (bank, valid) in (0..banks).zip(valid.iter_mut()) {
-        // SAFETY: CPL 0; `bank` is one of the banks MCG_CAP says exist.
-        let bank_status = unsafe { rdmsr(MC0_STATUS + 4 * bank) };
-        *valid = bank_status & MC_VAL != 0;
-        if *valid && bank_status & (MC_UC | MC_PCC) != 0 && bad_bank.is_none() {
-            bad_bank = Some((u64::from(bank), bank_status));
-        }
-    }
-    if bad_bank.is_some() || status & (MCG_RIPV | MCG_MCIP) != MCG_RIPV | MCG_MCIP {
-        return Err(FatalMachineCheck {
-            status,
-            bank: bad_bank,
-        });
-    }
-    for (bank, valid) in (0..banks).zip(valid.iter()) {
-        if *valid {
-            // SAFETY: CPL 0; a bank MCG_CAP says exists. Zero clears its record.
+    let cap = unsafe { rdmsr(MCG_CAP) };
+    let valid = mca::assess(status, cap, |bank| {
+        // SAFETY: CPL 0; `assess` asks only for banks below MCG_CAP's count, which exist, and
+        // reading a bank's status has no side effect.
+        unsafe { rdmsr(MC0_STATUS + 4 * bank) }
+    })?;
+    for bank in 0..mca::MC_BANKS {
+        if valid & (1 << bank) != 0 {
+            // SAFETY: CPL 0; a bank `assess` read, so one MCG_CAP says exists. Zero clears its
+            // record.
             unsafe { wrmsr(MC0_STATUS + 4 * bank, 0) };
         }
     }
     // SAFETY: CPL 0; clearing MCIP is what the handler of a machine check must do before it
     // resumes, and only affects how the next machine check is delivered.
-    unsafe { wrmsr(MCG_STATUS, status & !MCG_MCIP) };
+    unsafe { wrmsr(MCG_STATUS, status & !mca::MCG_MCIP) };
     Ok(())
 }
 
