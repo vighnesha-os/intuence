@@ -38,6 +38,9 @@ Owner item 487 gave the one ultrareview run to the root of trust and the rest of
 | 321 | The rest of the second pass: E-19, E-20, E-22 to E-27, E-29 to E-32; C287-C7, C8, C11 to C13, C15 to C26, C28 to C30; their info items | Info to low | The coordinating session gives units to free lanes | Normal priority, after the alpha |
 | — | A-8: a nested NMI or #MC overwrites its IST frame | Low | Already SF-4 in `SECURITY_FINDINGS.md` (ADR-0017 Z12) | With SF-4 |
 
-**The security register.** The Chief Security Architect added SF-19 (A-1), SF-20 (A-3), SF-21 (A-4), SF-22 (E-1) and SF-23 (E-3) to `docs/engineering/SECURITY_FINDINGS.md`, and A-8's two paths to SF-4. The coordinating session named their owners and TASKS numbers.
+**The security register** (`docs/engineering/SECURITY_FINDINGS.md`, kept by the Chief Security Architect, which read each code premise again at `4f1fe3c3`):
+- SF-19 (A-1, TASKS 305), SF-20 (A-3, 311), SF-21 (A-4, 308), SF-22 (E-1, 313) and SF-23 (E-3, 313), with A-8's two paths under SF-4.
+- SF-24 (A-5, 310), SF-25 (A-12 with A-13, 316), SF-26 (the keyboard lend's order, from area E's info items, 316), SF-27 (E-8, 316), SF-28 (C287-C2, 307), SF-29 (C287-C3, 314) and SF-30 (C287-C4, 315).
+- Its Rulings row says why the other findings are not entered.
 
 **Records fixes the review asked for:** ADR-0007 A2 cites 48882 §2.2.2 (A-6); ADR-0007 I8 cites the A-3 decision; ADR-0017 Z10 is corrected on overflow checks (C287-C27); TASKS item 289's Landed line is corrected and item 285's added (C287-C2). Each is a dated note.
