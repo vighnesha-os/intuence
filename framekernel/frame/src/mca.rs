@@ -31,7 +31,7 @@ pub struct FatalMachineCheck {
     /// IA32_MCG_STATUS (0 if the processor has no machine-check MSRs).
     status: u64,
     /// What else the report says. An enum, not more fields: the type stays the size it was, so
-    /// `cpu::dispatch`, which holds one, is not changed by it (TASKS item 327).
+    /// `cpu::dispatch`, which holds one, keeps its instructions (TASKS item 327).
     cause: Cause,
 }
 
