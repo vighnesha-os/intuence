@@ -220,6 +220,8 @@ Every answered item of `docs/engineering/OWNER_DECISIONS.md` is named in the "De
 | 531 | none | The public site says Intuence Operating System now, before the rename runs: the owner's words. Carried out by pull request 328. A decision about the public site, which no row carries. |
 | 532 | none | Until the weekly reset on 2026-12-16, no session checks usage before a step: the owner's words. A rule of working for one week, which no row carries. |
 | 536 | none | The MIT licence's copyright line becomes "Copyright (c) 2026 Intuence Operating System contributors": the owner's words. A decision on a licence notice, which no row carries. |
+| 537 | none | The owner sets `INTUENCE_ISSUES_APPLY`, the issue mirror's switch, after the rename: the owner's words. Carried out by the owner. A repository setting, which no row carries. |
+| 538 | none | The coordinating session renames the repository's description, its topic and the project board to Intuence Operating System: the owner's words. Carried out on 2026-12-11. Settings of names, which no row carries. |
 
 ## Scope changes
 
