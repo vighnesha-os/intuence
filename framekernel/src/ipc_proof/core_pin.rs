@@ -1,17 +1,17 @@
-//! The boot proofs "origin.core and the call pin" and "the flags at a thread's entry" (task S4-2;
+//! The boot proofs "system.core and the call pin" and "the flags at a thread's entry" (task S4-2;
 //! ADR-0005 B2 and Amendments 8 and 9, G1 and H1; ADR-0011 Amendments 2 and 3, L2, L3, L6 to L8
 //! and L13; ADR-0013's rows of those names).
 //!
 //! Both run the second program the kernel carries, `tests/kernel/pin-program`: a script
 //! interpreter in Rust, launched pinned per call like any program that is not one of the
 //! kernel's assembly proof programs. It runs the scripts those proofs already write, and makes
-//! each call through the import of its number, which the launch path bound to `origin.core`.
+//! each call through the import of its number, which the launch path bound to `system.core`.
 //!
-//! "origin.core and the call pin" shows, each clause printed and judged:
+//! "system.core and the call pin" shows, each clause printed and judged:
 //!
 //! - **the binding**: before a program's thread starts, every one of its import slots holds the
-//!   address of its export in that process's `origin.core`, on a page it cannot write;
-//! - **every call**: a script that makes each of `origin.kernel`'s calls through `origin.core`
+//!   address of its export in that process's `system.core`, on a page it cannot write;
+//! - **every call**: a script that makes each of `system.kernel`'s calls through `system.core`
 //!   gets the status each must give;
 //! - **the hostile calls**: the hostile scripts of "IPC and handles", the IPC one and the memory
 //!   calls' one, run again through the stubs, give call for call the statuses they give when
@@ -20,7 +20,7 @@
 //!   `syscall` with another call's number in RAX, a number no stub has, and a call's own number
 //!   with bit 32 set, each stop the thread, and its ending records the number and the address
 //!   (G1): for the first, exactly the address the program reported for that instruction;
-//! - **the image**: a write to a page of `origin.core` faults there; `memory_unmap` and
+//! - **the image**: a write to a page of `system.core` faults there; `memory_unmap` and
 //!   `memory_protect` of its range, a fixed `memory_map` over it and one of two pages from a
 //!   page below it answer `invalid_args`, and its pages are still mapped read-execute on the
 //!   same frames afterwards; three processes hold it, each at a base of its own, on one set of
@@ -31,10 +31,10 @@
 //!   call are `invalid_args`;
 //! - **the proof processes** keep their range (L8): a call from outside it is refused with a
 //!   status, and a number no method has answers `not_supported`;
-//! - everything it made is gone afterwards, and `origin.core`'s frames still hold the image
+//! - everything it made is gone afterwards, and `system.core`'s frames still hold the image
 //!   word for word.
 //!
-//! It also prints what one call through `origin.core` costs, which nothing judges.
+//! It also prints what one call through `system.core` costs, which nothing judges.
 //!
 //! "The flags at a thread's entry" (H1): the program's own entry pushes RFLAGS as its first
 //! instruction, and the proof finds the direction flag and the six status flags clear and the
@@ -45,10 +45,10 @@ use alloc::vec::Vec;
 use core::fmt::Write;
 use core::sync::atomic::Ordering;
 
-use origin_abi::limits::DEADLINE_INFINITE;
-use origin_abi::{Error, OK, map_access, map_flags, rights, signals, syscall as sys};
-use origin_frame::objref::ObjectRef;
-use origin_syscalls::origin_kernel::kernel::server;
+use intuence_abi::limits::DEADLINE_INFINITE;
+use intuence_abi::{Error, OK, map_access, map_flags, rights, signals, syscall as sys};
+use intuence_frame::objref::ObjectRef;
+use intuence_syscalls::system_kernel::kernel::server;
 
 use super::{
     Arg, CODE, DATA, DATA_PAGES, Hd, Image, Imm, LIMITS, MSG, OBS, RBUF, Scripted, Step, Via, Want,
@@ -66,7 +66,7 @@ use crate::program::{self, Carried, CoreAt, FIRST_PROGRAM, FIRST_PROGRAM_RUN, PI
 use crate::{memory, sched};
 
 /// What marks a failed line of the first proof, and of the second.
-const FAILED: &str = ": origin.core failed";
+const FAILED: &str = ": system.core failed";
 const FLAGS_FAILED: &str = ": entry flags failed";
 
 /// Pages of the pin program's stack.
@@ -90,12 +90,15 @@ const REQ_OBJECT: u64 = DATA + 0x800;
 const REQ_MAP: u64 = DATA + 0x840;
 const REQ_FIXED: u64 = DATA + 0x880;
 const MAPPED: u64 = DATA + 0x8C0;
-/// A fixed map of two pages that starts one page below `origin.core`'s base.
+/// A fixed map of two pages that starts one page below `system.core`'s base.
 const REQ_FIXED_BELOW: u64 = DATA + 0xA00;
 const PACKET: u64 = DATA + 0x900;
 const CLOCK: u64 = DATA + 0x980;
 /// What `display_info` would write.
 const INFO: u64 = DATA + 0x9C0;
+/// What `keyboard_read` would write: one event, and its sizes.
+const KEYS: u64 = DATA + 0xA80;
+const KEY_SIZES: u64 = DATA + 0xAC0;
 
 /// RFLAGS bits (Intel SDM Volume 1, the EFLAGS register; AMD APM Volume 1, rFLAGS): carry,
 /// parity, auxiliary carry, zero, sign, interrupt enable, direction, overflow.
@@ -122,13 +125,14 @@ const CREATOR: Limits = Limits {
     channels: 8,
     message_bytes: 4096,
     debug_calls: false,
+    keyboard: false,
     memory: MemoryLimits::NONE,
     objects: ObjectLimits::NONE,
     // It never runs (ADR-0005 G5, G6).
     threads: 0,
 };
 
-/// Where the launch path put a pinned process's `origin.core`, program and stack.
+/// Where the launch path put a pinned process's `system.core`, program and stack.
 #[derive(Clone, Copy)]
 pub(super) struct Placed {
     core: u64,
@@ -142,7 +146,7 @@ pub(super) struct Placed {
 /// on either side: `[HOSTILE_FIXED - PAGE, HOSTILE_FIXED + 3 * PAGE)`.
 const HOSTILE_PAGES: (u64, u64) = (super::HOSTILE_FIXED - PAGE, super::HOSTILE_FIXED + 3 * PAGE);
 
-/// Whether a launch placed `origin.core`, the program or the stack, with its two unmapped
+/// Whether a launch placed `system.core`, the program or the stack, with its two unmapped
 /// neighbours, on [`HOSTILE_PAGES`]. All three are random pages of the programs' region, where
 /// that fixed address lies too.
 fn on_hostile_pages(loaded: &LoadedProgram, program: &Carried) -> bool {
@@ -229,6 +233,7 @@ pub(super) fn start(
         bootstrap: None,
         directory: None,
         display: None,
+        keyboard: None,
         args: &args,
         env: &[],
     };
@@ -237,9 +242,9 @@ pub(super) fn start(
         .map(|launched| launched.process)
 }
 
-/// What one scripted run through `origin.core` showed.
+/// What one scripted run through `system.core` showed.
 struct Ran {
-    /// Where `origin.core` and the program were in it.
+    /// Where `system.core` and the program were in it.
     core: u64,
     base: u64,
     reports: Vec<u64>,
@@ -308,10 +313,10 @@ fn every_call_limits() -> Limits {
     }
 }
 
-/// A script that makes every call of `origin.kernel` once or more, each with arguments that
-/// must succeed, but for `display_info`: only the display proof's programs have a handle to the
-/// display, so here it is asked of a memory object and answers `wrong_type`. `thread_exit` is the
-/// script's end, and `debug_report` carries every status.
+/// A script that makes every call of `system.kernel` once or more, each with arguments that
+/// must succeed, but for `display_info` and `keyboard_read`: only the display and keyboard proofs'
+/// programs have a handle to either, so here each is asked of a memory object and answers
+/// `wrong_type`. `thread_exit` is the script's end, and `debug_report` carries every status.
 fn every_call() -> Vec<Step> {
     let sig = u64::from(signals::SIGNALED);
     let (event, object, port) = (h(3), h(4), h(5));
@@ -387,14 +392,21 @@ fn every_call() -> Vec<Step> {
             &[object, Imm(INFO)],
             Error::WrongType.raw()
         ),
+        step(
+            "keyboard_read",
+            sys::KEYBOARD_READ,
+            &[object, Imm(KEYS), Imm(1), Imm(KEY_SIZES)],
+            Error::WrongType.raw()
+        ),
     ]
 }
 
 /// Writes the two requests [`every_call`] and the image clause use: one page of object, and a
-/// read-write map of all of it wherever the kernel chooses; and the size of what `display_info`
-/// writes.
+/// read-write map of all of it wherever the kernel chooses; and the sizes of what `display_info`
+/// and `keyboard_read` write.
 fn write_requests(image: &Image) -> Option<()> {
-    image.write(INFO, &origin_abi::display_info::SIZE.to_le_bytes())?;
+    image.write(INFO, &intuence_abi::display_info::SIZE.to_le_bytes())?;
+    image.write(KEY_SIZES, &8u32.to_le_bytes())?;
     image.write(REQ_OBJECT, &object_request(16, PAGE))?;
     image.write(
         REQ_MAP,
@@ -402,7 +414,7 @@ fn write_requests(image: &Image) -> Option<()> {
     )
 }
 
-/// Whether every method of `origin.kernel` is among `steps`' calls, `thread_exit` and
+/// Whether every method of `system.kernel` is among `steps`' calls, `thread_exit` and
 /// `debug_report` apart, which every script makes by ending and by reporting.
 fn makes_every_call(steps: &[Step]) -> bool {
     server::CALLS.iter().all(|call| {
@@ -416,7 +428,7 @@ fn script_right(steps: &[Step], ran: &Ran) -> bool {
     super::statuses_right(steps, &ran.reports) && ran.ending == Some(Ending::Exited(0))
 }
 
-/// Whether `translation` is a page of `origin.core`'s: present to ring 3, never writable,
+/// Whether `translation` is a page of `system.core`'s: present to ring 3, never writable,
 /// executable, and on `frame`.
 fn core_page(translation: Option<Translation>, page: usize) -> bool {
     let frame = core_image::frame(page).map(|phys| phys.raw());
@@ -425,13 +437,13 @@ fn core_page(translation: Option<Translation>, page: usize) -> bool {
     })
 }
 
-/// Whether every page of `origin.core` is mapped at `core` in `process` as [`core_page`] says.
+/// Whether every page of `system.core` is mapped at `core` in `process` as [`core_page`] says.
 fn core_mapped(process: &Process, core: u64) -> bool {
     let pages = (core_image::image().span / PAGE) as usize;
     pages != 0 && (0..pages).all(|k| core_page(process.translate(core + k as u64 * PAGE), k))
 }
 
-/// Whether every import slot of `program`, at `base` in `process` beside an `origin.core` at
+/// Whether every import slot of `program`, at `base` in `process` beside a `system.core` at
 /// `core`, holds the address of its export there, on a page the program cannot write: read back
 /// through the child's own tables.
 fn imports_bound(process: &Process, program: &Carried, base: u64, core: u64) -> bool {
@@ -464,7 +476,7 @@ fn stopped(ran: Option<&Ran>, number: u64, at: impl FnOnce(&Ran, u64) -> bool) -
     })
 }
 
-/// Runs the proof "origin.core and the call pin". Called from the thread proofs with randomness
+/// Runs the proof "system.core and the call pin". Called from the thread proofs with randomness
 /// available.
 pub(crate) fn prove_core_pin(
     com1: &mut Console,
@@ -511,7 +523,7 @@ pub(crate) fn prove_core_pin(
     let (heap_before, frames_before) = before.map_or((0, 0), |(h, f)| (h.bytes_in_use, f));
     let _ = writeln!(
         com1,
-        "origin-kernel: core: every process it launched and all they held are gone: heap {heap_now} bytes (was {heap_before}), {frames_now} free frames (was {frames_before}); origin.core's own frames stay, mapped by no process: {unmapped}, and still hold the image word for word as it was written at boot: {intact}{unsettled}{}",
+        "intuence-kernel: core: every process it launched and all they held are gone: heap {heap_now} bytes (was {heap_before}), {frames_now} free frames (was {frames_before}); system.core's own frames stay, mapped by no process: {unmapped}, and still hold the image word for word as it was written at boot: {intact}{unsettled}{}",
         if back && unmapped && intact {
             ""
         } else {
@@ -521,7 +533,7 @@ pub(crate) fn prove_core_pin(
     ok && back && unmapped && intact
 }
 
-/// Every call, and the hostile calls, through `origin.core`.
+/// Every call, and the hostile calls, through `system.core`.
 fn prove_calls(
     com1: &mut Console,
     creator: &Process,
@@ -539,7 +551,7 @@ fn prove_calls(
     let made = ran.as_ref().map_or(0, |ran| ran.reports.len());
     let _ = writeln!(
         com1,
-        "origin-kernel: core: a Rust program made every one of origin.kernel's {} calls through origin.core: {made} calls of its script, each reported through debug_report, each with the status it must give, then thread_exit: {every}{}",
+        "intuence-kernel: core: a Rust program made every one of system.kernel's {} calls through system.core: {made} calls of its script, each reported through debug_report, each with the status it must give, then thread_exit: {every}{}",
         server::CALLS.len(),
         if every { "" } else { FAILED }
     );
@@ -564,14 +576,14 @@ fn prove_calls(
         {
             let _ = writeln!(
                 com1,
-                "origin-kernel: core: the hostile {what} script through the stubs: `{title}`, `{name}` gave {got:x?}{FAILED}"
+                "intuence-kernel: core: the hostile {what} script through the stubs: `{title}`, `{name}` gave {got:x?}{FAILED}"
             );
         }
     }
     let hostile = ipc_ok && memory_ok;
     let _ = writeln!(
         com1,
-        "origin-kernel: core: the hostile scripts of \"IPC and handles\", made through the stubs, gave call for call the statuses they give directly, and each process exited by itself: {ipc_calls} IPC calls (the one call number no method has is left out: no stub can ask it): {ipc_ok}; {memory_calls} memory calls: {memory_ok}{}",
+        "intuence-kernel: core: the hostile scripts of \"IPC and handles\", made through the stubs, gave call for call the statuses they give directly, and each process exited by itself: {ipc_calls} IPC calls (the one call number no method has is left out: no stub can ask it): {ipc_ok}; {memory_calls} memory calls: {memory_ok}{}",
         if hostile { "" } else { FAILED }
     );
     every && hostile
@@ -651,7 +663,7 @@ fn prove_pin(com1: &mut Console, creator: &Process, bsp: CpuIndex, tsc_hz: u64) 
     let pinned = own_stopped && other_stopped && unknown_stopped && high_stopped;
     let _ = writeln!(
         com1,
-        "origin-kernel: core: the per-call pin: a syscall in the program's own code stopped the thread, its ending naming call {} and the address the program reported for that instruction: {own_stopped}; a jump to debug_report's syscall with channel_create's number stopped it, naming call {} and the stub's address: {other_stopped}; a number no stub has, 9999, stopped it there too: {unknown_stopped}; and debug_report's own number with bit 32 set, {high:#x}, there too: {high_stopped}{}",
+        "intuence-kernel: core: the per-call pin: a syscall in the program's own code stopped the thread, its ending naming call {} and the address the program reported for that instruction: {own_stopped}; a jump to debug_report's syscall with channel_create's number stopped it, naming call {} and the stub's address: {other_stopped}; a number no stub has, 9999, stopped it there too: {unknown_stopped}; and debug_report's own number with bit 32 set, {high:#x}, there too: {high_stopped}{}",
         sys::DEBUG_REPORT,
         sys::CHANNEL_CREATE,
         if pinned { "" } else { FAILED }
@@ -662,7 +674,7 @@ fn prove_pin(com1: &mut Console, creator: &Process, bsp: CpuIndex, tsc_hz: u64) 
     // `not_supported`.
     let outside = Image::with_origin(
         LIMITS,
-        origin_frame::proof_programs::script(),
+        intuence_frame::proof_programs::script(),
         (CODE - PAGE, CODE),
     )
     .and_then(|mut image| {
@@ -674,8 +686,8 @@ fn prove_pin(com1: &mut Console, creator: &Process, bsp: CpuIndex, tsc_hz: u64) 
             &process,
             bsp,
             CODE,
-            origin_frame::proof_programs::STACK + PAGE,
-            origin_frame::proof_programs::SCRIPT,
+            intuence_frame::proof_programs::STACK + PAGE,
+            intuence_frame::proof_programs::SCRIPT,
         )
         .ok()?;
         await_end(&process, tsc_hz, 5);
@@ -701,7 +713,7 @@ fn prove_pin(com1: &mut Console, creator: &Process, bsp: CpuIndex, tsc_hz: u64) 
     let kept = outside && asked;
     let _ = writeln!(
         com1,
-        "origin-kernel: core: the kernel's proof processes keep their range: a call from outside it was refused with a status and the process went on to its own fault: {outside}; a call number no method has answered NOT_SUPPORTED: {asked}{}",
+        "intuence-kernel: core: the kernel's proof processes keep their range: a call from outside it was refused with a status and the process went on to its own fault: {outside}; a call number no method has answered NOT_SUPPORTED: {asked}{}",
         if kept { "" } else { FAILED }
     );
     pinned && kept
@@ -709,7 +721,7 @@ fn prove_pin(com1: &mut Console, creator: &Process, bsp: CpuIndex, tsc_hz: u64) 
 
 /// The binding (ADR-0011 L3): in two processes loaded with the pin program and one with the
 /// first program, none of them started, every import slot holds its export's address in that
-/// process's own `origin.core`, on a page the program cannot write.
+/// process's own `system.core`, on a page the program cannot write.
 fn prove_binding(com1: &mut Console, creator: &Process) -> bool {
     let (mut bound, mut first_bound) = (false, false);
     if let (Some(a), Some(b)) = (
@@ -726,7 +738,7 @@ fn prove_binding(com1: &mut Console, creator: &Process) -> bool {
     let binding = bound && first_bound;
     let _ = writeln!(
         com1,
-        "origin-kernel: core: the binding: before its thread starts, each of {}'s {} import slots holds the address of its export in its own origin.core, on a page it cannot write: {bound}; and each of {}'s {}: {first_bound}{}",
+        "intuence-kernel: core: the binding: before its thread starts, each of {}'s {} import slots holds the address of its export in its own system.core, on a page it cannot write: {bound}; and each of {}'s {}: {first_bound}{}",
         PIN_PROGRAM.name,
         PIN_PROGRAM.imports.len(),
         FIRST_PROGRAM.name,
@@ -894,7 +906,7 @@ fn prove_image(com1: &mut Console, creator: &Process, bsp: CpuIndex, tsc_hz: u64
         executors = counts.map_or(0, |(_, executable)| executable);
         shared &= counts.is_some_and(|(writable, executable)| writable == 0 && executable >= 3);
         // The kernel's own way of writing into a process's page, asked to write the byte that is
-        // already there, at `origin.core`'s first page in that process: it must refuse
+        // already there, at `system.core`'s first page in that process: it must refuse
         // (finding K1). The same byte, so that a kernel that wrongly let it through still
         // leaves the image as it was, and the clause alone fails.
         let byte = core_image::image().code.first().copied().unwrap_or(0xCC);
@@ -907,7 +919,7 @@ fn prove_image(com1: &mut Console, creator: &Process, bsp: CpuIndex, tsc_hz: u64
     let image_ok = write_faulted && refused && kept && shared && apart && write_refused;
     let _ = writeln!(
         com1,
-        "origin-kernel: core: origin.core in a process: a write to its page faulted there: {write_faulted}; memory_unmap and memory_protect of its range, a fixed memory_map over it, and a fixed memory_map of two pages from one page below it each answered INVALID_ARGS, and calls through it went on: {refused}; its {} pages were still mapped read-execute on the same frames afterwards: {kept}; three processes, two of the pin program and one of the first, hold it on one set of frames, executable in {executors} spaces and writable in none: {shared}, each at a base of its own: {apart}; the kernel's own write path into a process's pages refused a page of it: {write_refused}{}",
+        "intuence-kernel: core: system.core in a process: a write to its page faulted there: {write_faulted}; memory_unmap and memory_protect of its range, a fixed memory_map over it, and a fixed memory_map of two pages from one page below it each answered INVALID_ARGS, and calls through it went on: {refused}; its {} pages were still mapped read-execute on the same frames afterwards: {kept}; three processes, two of the pin program and one of the first, hold it on one set of frames, executable in {executors} spaces and writable in none: {shared}, each at a base of its own: {apart}; the kernel's own write path into a process's pages refused a page of it: {write_refused}{}",
         span / PAGE,
         if image_ok { "" } else { FAILED }
     );
@@ -995,13 +1007,13 @@ fn prove_narrow(com1: &mut Console, creator: &Process, bsp: CpuIndex, tsc_hz: u6
     let narrow = through_ok && direct_ok;
     let _ = writeln!(
         com1,
-        "origin-kernel: core: narrow parameters: through its stub, a call whose 32-bit parameter has bits set above it, in the second, third and fourth registers, is the same call with them clear, 4 calls: {through_ok}; the same registers in a direct call by a proof process are each INVALID_ARGS: {direct_ok}{}",
+        "intuence-kernel: core: narrow parameters: through its stub, a call whose 32-bit parameter has bits set above it, in the second, third and fourth registers, is the same call with them clear, 4 calls: {through_ok}; the same registers in a direct call by a proof process are each INVALID_ARGS: {direct_ok}{}",
         if narrow { "" } else { FAILED }
     );
     narrow
 }
 
-/// What one call through `origin.core` costs: figures under whatever runs this boot, judged by
+/// What one call through `system.core` costs: figures under whatever runs this boot, judged by
 /// nothing (CLAUDE.md §53; ADR-0018 V3).
 fn costs(com1: &mut Console, creator: &Process, bsp: CpuIndex, tsc_hz: u64) {
     const TIMES: u64 = 2000;
@@ -1027,7 +1039,7 @@ fn costs(com1: &mut Console, creator: &Process, bsp: CpuIndex, tsc_hz: u64) {
     };
     let _ = writeln!(
         com1,
-        "origin-kernel: core: one call through origin.core, as it is pinned: {} ns (handle_close of nothing, {TIMES} calls); {} ns with a stub that extends one parameter (handle_duplicate of nothing)",
+        "intuence-kernel: core: one call through system.core, as it is pinned: {} ns (handle_close of nothing, {TIMES} calls); {} ns with a stub that extends one parameter (handle_duplicate of nothing)",
         each(0),
         each(1)
     );
@@ -1061,6 +1073,7 @@ pub(crate) fn prove_entry_flags(
             bootstrap: None,
             directory: None,
             display: None,
+            keyboard: None,
             args: &[b"flags"],
             env: &[],
         };
@@ -1090,7 +1103,7 @@ pub(crate) fn prove_entry_flags(
     };
     let _ = writeln!(
         com1,
-        "origin-kernel: entry flags: a program's first instruction pushed RFLAGS, {where_read}, and found {:#x} and {:#x}: the direction flag and the six status flags clear and interrupts on: {right}{}",
+        "intuence-kernel: entry flags: a program's first instruction pushed RFLAGS, {where_read}, and found {:#x} and {:#x}: the direction flag and the six status flags clear and interrupts on: {right}{}",
         here.unwrap_or(u64::MAX),
         there.unwrap_or(u64::MAX),
         if right { "" } else { FLAGS_FAILED }

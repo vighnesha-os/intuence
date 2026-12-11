@@ -14,8 +14,8 @@
 use alloc::collections::VecDeque;
 use alloc::vec::Vec;
 
-use origin_abi::limits::{MAX_MESSAGE_BYTES, MAX_MESSAGE_HANDLES};
-use origin_abi::{Error, signals};
+use intuence_abi::limits::{MAX_MESSAGE_BYTES, MAX_MESSAGE_HANDLES};
+use intuence_abi::{Error, signals};
 
 /// Messages one queue holds.
 pub const QUEUE_DEPTH: usize = 16;

@@ -6,7 +6,7 @@
 //! ([`Memory`]), and are checked as they come: signature, length and checksum. A table that fails
 //! refuses the whole run, with its signature and its address.
 //!
-//! Everything after the RSDP is read by `origin-acpi-tables`, the kernel's own parser, through its
+//! Everything after the RSDP is read by `intuence-acpi-tables`, the kernel's own parser, through its
 //! public interface. It has no reader of the RSDP, which has no system description table header,
 //! so [`root`] reads it here, from §5.2.5.3 alone.
 //!
@@ -40,16 +40,14 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use origin_acpi_tables::fadt::Fadt;
-use origin_acpi_tables::header::{self, HEADER_LEN, Header};
-use origin_acpi_tables::root::Root;
-use origin_acpi_tables::{Signature, sums_to_zero};
+use intuence_acpi_tables::fadt::Fadt;
+use intuence_acpi_tables::header::{self, HEADER_LEN, Header};
+use intuence_acpi_tables::root::Root;
+use intuence_acpi_tables::{Signature, sums_to_zero};
 
-use origin_aml::{ErrorKind, Interpreter};
+use intuence_aml::{ErrorKind, Interpreter};
 
-use super::{
-    BATCH, Eval, Load, OracleHost, Results, batch_len, loaded, namespace, put, run_origin,
-};
+use super::{BATCH, Eval, Load, OracleHost, Results, batch_len, loaded, namespace, put, run_ours};
 use crate::reproducible::hex;
 use crate::settings::{Settings, Topology};
 use crate::{Capture, Result};
@@ -247,8 +245,8 @@ pub(super) fn walk(memory: &mut dyn Memory, rsdp: u64) -> Result<Tables> {
 
 /// What the kernel prints of the RSDP (TASKS item 62's census), and the start of the line after it,
 /// which shows the address to be whole.
-const RSDP_LINE: &str = "origin-kernel: ACPI RSDP at 0x";
-const AFTER_RSDP: &str = "origin-kernel: kernel segment 0: ";
+const RSDP_LINE: &str = "intuence-kernel: ACPI RSDP at 0x";
+const AFTER_RSDP: &str = "intuence-kernel: kernel segment 0: ";
 
 /// How long QEMU is given to write one table to its file.
 const SAVE_WAIT: Duration = Duration::from_secs(30);
@@ -394,7 +392,7 @@ fn base(asked: &Settings) -> Result<Settings> {
     } else {
         Err(
             "aml-oracle qemu sets its machines itself, as its results are of them alone: of the \
-             ORIGIN_* settings it takes only the boot's timeout, the firmware and the debug log"
+             INTUENCE_* settings it takes only the boot's timeout, the firmware and the debug log"
                 .into(),
         )
     }
@@ -436,7 +434,7 @@ fn boot(machine: &Machine, unsigned: &Path, base: &Settings) -> Result<Tables> {
 // --- The names to evaluate -----------------------------------------------------------------------
 
 /// Object type codes (ACPI 6.6 Table 19.36): the data objects, a device and a method. The table now
-/// reserves 12, which `origin-aml` gives a `Processor` object, a form ACPI 6.6 no longer defines and
+/// reserves 12, which `intuence-aml` gives a `Processor` object, a form ACPI 6.6 no longer defines and
 /// QEMU still makes.
 const DATA: std::ops::RangeInclusive<u64> = 1..=4;
 const DEVICE: u64 = 6;
@@ -476,7 +474,7 @@ fn takes_arguments(i: &mut Interpreter<OracleHost>, path: &str) -> bool {
 /// The names of the block `tables` make that are evaluated. Choosing them runs its methods, so it
 /// has an interpreter of its own.
 ///
-/// A block whose load ORIGINS does not finish is refused. One that is left out, as it touched a
+/// A block whose load our interpreter does not finish is refused. One that is left out, as it touched a
 /// region say, would otherwise be compared in nothing and pass.
 fn names(tables: &[&[u8]]) -> Result<Names> {
     let (mut i, load) = loaded(tables)?;
@@ -529,10 +527,10 @@ fn runs(names: &[String]) -> Vec<Vec<String>> {
     runs
 }
 
-/// The runs of `acpiexec` that evaluate `names` of the block `tables` make, and ORIGINS' results.
+/// The runs of `acpiexec` that evaluate `names` of the block `tables` make, and the system's results.
 /// Each run starts from the block as it loads, on both sides.
 ///
-/// `acpiexec` answers the region accesses ORIGINS' host refuses, so an evaluation that is left out
+/// `acpiexec` answers the region accesses the system's host refuses, so an evaluation that is left out
 /// can store into a name there and not here, for a later one to read. So the names are evaluated
 /// again without those left out until none is, and `acpiexec` is given only the names that stay.
 fn evaluated(tables: &[&[u8]], names: &[String]) -> Result<(Vec<Vec<String>>, Results)> {
@@ -540,9 +538,9 @@ fn evaluated(tables: &[&[u8]], names: &[String]) -> Result<(Vec<Vec<String>>, Re
     let mut left_out = Vec::new();
     loop {
         let runs = runs(&stay);
-        let mut results = run_origin(tables, &[])?;
+        let mut results = run_ours(tables, &[])?;
         for run in &runs {
-            results.evals.extend(run_origin(tables, run)?.evals);
+            results.evals.extend(run_ours(tables, run)?.evals);
         }
         let touched = |e: &Eval| matches!(e, Eval::LeftOut(_));
         if !results.evals.iter().any(|(_, e)| touched(e)) {
@@ -594,7 +592,7 @@ fn blocks_in(dir: &Path) -> Result<usize> {
                 dir.display()
             ));
         }
-        blocks += usize::from(name.ends_with(".origin"));
+        blocks += usize::from(name.ends_with(".ours"));
     }
     Ok(blocks)
 }
@@ -608,7 +606,7 @@ fn given_by<'a>(
 ) -> Option<&'a str> {
     let digests: Vec<u8> = block
         .iter()
-        .flat_map(|t| origin_crypto::Sha256::digest(t))
+        .flat_map(|t| intuence_crypto::Sha256::digest(t))
         .collect();
     if let Some((_, first)) = seen.iter().find(|(d, _)| *d == digests) {
         return Some(first);
@@ -618,7 +616,7 @@ fn given_by<'a>(
 }
 
 /// `qemu <dir>`: boots each of [`MACHINES`], and writes its definition blocks beside those `write`
-/// left in `dir`, with ORIGINS' results, in the same form. A block an earlier machine gave is not
+/// left in `dir`, with the system's results, in the same form. A block an earlier machine gave is not
 /// written again.
 pub(super) fn run(dir: &Path) -> Result {
     let base = base(&Settings::from_env()?)?;
@@ -639,7 +637,7 @@ pub(super) fn run(dir: &Path) -> Result {
                     machine.slug,
                     text(&t.signature.0),
                     t.bytes.len(),
-                    hex(&origin_crypto::Sha256::digest(&t.bytes), "")
+                    hex(&intuence_crypto::Sha256::digest(&t.bytes), "")
                 );
             }
             let block: Vec<&[u8]> = tables
@@ -660,7 +658,7 @@ pub(super) fn run(dir: &Path) -> Result {
     })
 }
 
-/// Writes one machine's definition blocks to `dir` with ORIGINS' results, and says what was and was
+/// Writes one machine's definition blocks to `dir` with the system's results, and says what was and was
 /// not evaluated.
 fn write_block(dir: &Path, stem: &str, block: &[&[u8]]) -> Result {
     let names = names(block).map_err(|e| format!("{stem}: {e}"))?;
@@ -1122,8 +1120,8 @@ mod tests {
         std::env::temp_dir().join(format!("xtask-t216-{}-{test}.bin", std::process::id()))
     }
 
-    const SERIAL: &str = "origin-kernel: before\norigin-kernel: ACPI RSDP at 0xe0000\n\
-                          origin-kernel: kernel segment 0: R\n";
+    const SERIAL: &str = "intuence-kernel: before\nintuence-kernel: ACPI RSDP at 0xe0000\n\
+                          intuence-kernel: kernel segment 0: R\n";
 
     #[test]
     fn the_tables_are_read_from_a_stopped_guest_which_then_quits() {
@@ -1213,9 +1211,9 @@ mod tests {
     #[test]
     fn the_rsdp_s_address_is_the_kernel_s_line_s() {
         assert_eq!(rsdp_address(SERIAL), Ok(0xE_0000));
-        assert!(rsdp_address("origin-boot: ACPI RSDP at 0xe0000\n").is_err());
-        assert!(rsdp_address("origin-kernel: ACPI RSDP at 0x\n").is_err());
-        assert!(rsdp_address("origin-kernel: ACPI RSDP at 0xe0000?\n").is_err());
+        assert!(rsdp_address("intuence-boot: ACPI RSDP at 0xe0000\n").is_err());
+        assert!(rsdp_address("intuence-kernel: ACPI RSDP at 0x\n").is_err());
+        assert!(rsdp_address("intuence-kernel: ACPI RSDP at 0xe0000?\n").is_err());
     }
 
     // --- The command ---
@@ -1265,14 +1263,14 @@ mod tests {
     }
 }
 
-/// A block's number, names and files, on blocks made with `origin-aml`'s test encoder.
+/// A block's number, names and files, on blocks made with `intuence-aml`'s test encoder.
 #[cfg(test)]
 mod block_tests {
     use std::fs;
     use std::path::Path;
 
     use super::super::encode::*;
-    use super::super::{BATCH, Eval, Touch, parse_origin, run_origin};
+    use super::super::{BATCH, Eval, Touch, parse_ours, run_ours};
     use super::{blocks_in, evaluated, given_by, names, runs, write_block};
 
     /// The four names the boot proof checks, as tables give them.
@@ -1329,7 +1327,7 @@ mod block_tests {
             ]
         );
         assert_eq!((n.with_arguments, n.of_other_processors), (2, 0));
-        let r = run_origin(&[&dsdt], &n.evaluated).unwrap();
+        let r = run_ours(&[&dsdt], &n.evaluated).unwrap();
         for failed in ["\\MT__", "\\MU__"] {
             assert!(
                 r.evals.contains(&(failed.into(), Eval::Failed)),
@@ -1471,7 +1469,7 @@ mod block_tests {
         let dir = std::env::temp_dir().join(format!("xtask-t216-{}-number", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         assert_eq!(blocks_in(&dir), Ok(0));
-        for file in ["01-a.aml", "01-a.names", "01-a.origin", "02-b.origin"] {
+        for file in ["01-a.aml", "01-a.names", "01-a.ours", "02-b.ours"] {
             fs::write(dir.join(file), "").unwrap();
         }
         assert_eq!(blocks_in(&dir), Ok(2));
@@ -1515,7 +1513,7 @@ mod block_tests {
                 bytes
             );
         }
-        let r = parse_origin(&fs::read_to_string(dir.join("07-qemu-x.origin")).unwrap()).unwrap();
+        let r = parse_ours(&fs::read_to_string(dir.join("07-qemu-x.ours")).unwrap()).unwrap();
         // The DSDT's revision gives the width of every block (§5.2.11.1).
         assert_eq!(r.width, 32);
         assert!(r.evals.contains(&(

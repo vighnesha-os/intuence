@@ -257,7 +257,7 @@ mod tests {
         b.entry("", "etc", typeflag::DIRECTORY, b"");
         // A file larger than one block, to exercise multi-block data and padding.
         let big: Vec<u8> = (0..1000).map(|i| (i % 256) as u8).collect();
-        b.entry("etc", "origin.conf", typeflag::REGULAR, &big);
+        b.entry("etc", "intuence.conf", typeflag::REGULAR, &big);
         let archive = b.finish();
 
         let entries = parse(&archive).unwrap();
@@ -268,7 +268,7 @@ mod tests {
         assert_eq!(entries[0].size, 12);
         assert!(entries[1].is_dir() && entries[1].name == "etc");
         assert_eq!(
-            entries[2].name, "etc/origin.conf",
+            entries[2].name, "etc/intuence.conf",
             "prefix joined with name"
         );
         assert_eq!(entries[2].size, 1000);

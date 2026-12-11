@@ -16,14 +16,14 @@ use core::fmt::Write;
 use core::ptr;
 
 use crate::paging::{Access, PAGE};
-use origin_abi::{Error, status_name};
+use intuence_abi::{Error, status_name};
 
 use crate::console::Console;
 use crate::cpu::CpuIndex;
 use crate::process::{BOOT_PROOF_PRINCIPAL, Ending, Limits, MemoryLimits, ObjectLimits, Process};
 use crate::sched;
 use crate::vm;
-use origin_frame::objref::ObjectRef;
+use intuence_frame::objref::ObjectRef;
 
 /// User virtual address of each program's code page.
 const CODE: u64 = 0x40_0000;
@@ -37,6 +37,7 @@ const LIMITS: Limits = Limits {
     channels: 4,
     message_bytes: 1 << 20,
     debug_calls: true,
+    keyboard: false,
     memory: MemoryLimits::NONE,
     objects: ObjectLimits::NONE,
     // Each process here runs one thread (ADR-0005 G5, G6).
@@ -138,7 +139,7 @@ fn no_interrupt_gate(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -> bool {
     };
     let _ = writeln!(
         com1,
-        "origin-kernel: user mode: int 0x80 is not a way in: reported {reported:?}, {outcome}; kernel carries on{}",
+        "intuence-kernel: user mode: int 0x80 is not a way in: reported {reported:?}, {outcome}; kernel carries on{}",
         if right { "" } else { ": user isolation failed" }
     );
     right
@@ -192,7 +193,7 @@ fn copies(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -> bool {
     }
     let _ = writeln!(
         com1,
-        "origin-kernel: user mode: copy from user: valid buffer -> {}, kernel address -> {}, unmapped user address -> {}; kernel carries on{}",
+        "intuence-kernel: user mode: copy from user: valid buffer -> {}, kernel address -> {}, unmapped user address -> {}; kernel carries on{}",
         status_name(results[0]),
         status_name(results[1]),
         status_name(results[2]),
@@ -233,7 +234,7 @@ fn concurrent(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -> bool {
         && checked > 0;
     let _ = writeln!(
         com1,
-        "origin-kernel: user mode: two compute-bound user processes at once finished in {ms} ms, reports {mask:#b}; kernel stack follows every switch, {checked} entries from ring 3 checked to land on their own{}",
+        "intuence-kernel: user mode: two compute-bound user processes at once finished in {ms} ms, reports {mask:#b}; kernel stack follows every switch, {checked} entries from ring 3 checked to land on their own{}",
         if right { "" } else { ": user isolation failed" }
     );
     right
@@ -300,7 +301,7 @@ pub(crate) fn prove(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -> bool {
         ok &= right;
         let _ = writeln!(
             com1,
-            "origin-kernel: user mode: {name}: reported {got_report:?}, {outcome}; kernel carries on{}",
+            "intuence-kernel: user mode: {name}: reported {got_report:?}, {outcome}; kernel carries on{}",
             if right { "" } else { ": user isolation failed" }
         );
     }
@@ -381,7 +382,7 @@ fn processes(com1: &mut Console, bsp: CpuIndex, tsc_hz: u64) -> bool {
         && roots[0] != roots[1];
     let _ = writeln!(
         com1,
-        "origin-kernel: processes: PML4 {:#x} and {:#x} ran the same program at {CODE:#x} at once and read back {mask:#x} from {DATA:#x} (own values only: 0x400800); not mapped in the kernel's tables: {}{}",
+        "intuence-kernel: processes: PML4 {:#x} and {:#x} ran the same program at {CODE:#x} at once and read back {mask:#x} from {DATA:#x} (own values only: 0x400800); not mapped in the kernel's tables: {}{}",
         roots[0],
         roots[1],
         !in_kernel_space,

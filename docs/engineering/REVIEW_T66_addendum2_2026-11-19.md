@@ -1,5 +1,7 @@
 # Second addendum review of TASKS item 66: the answers to REVIEW_T66_addendum_2026-11-19.md (T66-R11 to R16)
 
+> 2026-12-09: the product's name became Intuence Operating System (owner items 519 to 522), and its formats took new names (owner items 523 and 526 to 529). Entries written before the rename keep the earlier names; [EARLIER_NAMES.md](EARLIER_NAMES.md) gives each one's new form.
+
 - **Range:** `f700daa0..16e4fa13` on `claude/t66-timing-proofs`, unpushed. The code alone is `git diff 2364d3af 1bccb576`.
 - **The merges:** `2364d3af` and `16e4fa13` merge `land/batch-7`. In TASKS item 66's files they change only:
   - TASKS item 70's hooks in `sched.rs`;

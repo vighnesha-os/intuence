@@ -4,14 +4,14 @@
 Inputs are the NIST ACVP-Server `internalProjection.json` files and Wycheproof's
 `ed25519_test.json`, at the pinned revisions and SHA-256 hashes in the tables below (owner
 decision 19, 2026-11-08; the HMAC_DRBG set, owner decision 145, 2026-11-10). A file whose hash
-differs is refused. The tool keeps the vectors that apply to `origin-crypto`, counts the rest
+differs is refused. The tool keeps the vectors that apply to `intuence-crypto`, counts the rest
 with the reason, and writes one text file per input.
 
 Applicability (each exclusion is recorded in the output header and pinned by the Rust tests):
-- SHA-3 and SHAKE messages that are not a whole number of bytes: `origin-crypto` has no
-  bit-granular input, because everything Origin OS hashes is bytes.
+- SHA-3 and SHAKE messages that are not a whole number of bytes: `intuence-crypto` has no
+  bit-granular input, because everything Intuence Operating System hashes is bytes.
 - ML-DSA-44, HashML-DSA and the internal interface (Verify_internal, external mu): the crate has
-  none of them; Origin OS verifies pure ML-DSA-65 and ML-DSA-87 only (CLAUDE.md §59).
+  none of them; Intuence Operating System verifies pure ML-DSA-65 and ML-DSA-87 only (CLAUDE.md §59).
 - HMAC_DRBG over any hash but SHA-512: the crate's generator is over SHA-512 only (ADR-0016).
 
 SHAKE digests whose length is not a whole number of bytes ARE kept: squeezing whole bytes and
@@ -105,13 +105,13 @@ def acvp_header(name: str, acvp_set: str, sha256: str, size: int, doc: dict,
                 converted: str = CONVERTED) -> list[str]:
     return [
         f"# NIST ACVP vectors: {doc['algorithm']}{' ' + doc['mode'] if 'mode' in doc else ''}, "
-        f"revision {doc['revision']}, for origin-crypto's known-answer tests.",
+        f"revision {doc['revision']}, for intuence-crypto's known-answer tests.",
         f"# Source: {ACVP_URL} commit {ACVP_COMMIT} ({ACVP_RELEASE}),",
         f"#   gen-val/json-files/{acvp_set}/internalProjection.json",
         f"#   SHA-256 {sha256}, {size} bytes, vsId {doc['vsId']}, isSample {doc['isSample']}.",
-        f"# Changed by Origin OS on {converted}: converted from JSON to these lines by",
+        f"# Changed by Intuence Operating System on {converted}: converted from JSON to these lines by",
         "#   security/crypto/tools/convert_kat_vectors.py, keeping only the vectors that apply to",
-        "#   origin-crypto; hex is lower-case and the empty string is `-`. Acknowledgement to NIST",
+        "#   intuence-crypto; hex is lower-case and the empty string is `-`. Acknowledgement to NIST",
         "#   as the source, and NIST's notice: NOTICE.md beside this file.",
         "# Host-only test data; never part of the shipping runtime (CLAUDE.md §5).",
         "#",
@@ -316,12 +316,12 @@ def convert_wycheproof(raw, out):
             )
     assert len(lines) == doc["numberOfTests"]
     header = [
-        "# Wycheproof vectors: Ed25519 signature verification, for origin-crypto's known-answer",
+        "# Wycheproof vectors: Ed25519 signature verification, for intuence-crypto's known-answer",
         "# tests.",
         f"# Source: {WYCHEPROOF_URL} commit {WYCHEPROOF_COMMIT},",
         f"#   testvectors_v1/{file_name}",
         f"#   SHA-256 {sha256}, {size} bytes.",
-        f"# Modified by Origin OS on {CONVERTED}: converted from JSON to these lines by",
+        f"# Modified by Intuence Operating System on {CONVERTED}: converted from JSON to these lines by",
         "#   security/crypto/tools/convert_kat_vectors.py, dropping each test's comment and the",
         "#   DER, PEM and JWK forms of the keys; every test is kept. Apache License 2.0: see",
         "#   LICENSE beside this file.",

@@ -1,5 +1,7 @@
 # QA report 1: the alpha's package on macOS
 
+> 2026-12-09: the product's name became Intuence Operating System (owner items 519 to 522), and its formats took new names (owner items 523 and 526 to 529). Entries written before the rename keep the earlier names; [EARLIER_NAMES.md](EARLIER_NAMES.md) gives each one's new form.
+
 | | |
 |---|---|
 | **File** | `arnava-os-0.1.0-dev-6d59c44cb346-not-for-publication.zip`, 19,626,305 bytes. SHA-256 `41591908af3c3fd2911f94e1a82d2b7638dfe1dab2a594bfdd99f068ae04878c` |

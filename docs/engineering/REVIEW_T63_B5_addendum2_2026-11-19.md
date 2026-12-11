@@ -1,5 +1,7 @@
 # Second addendum to the review of TASKS item 63, step B5: the answers to the addendum
 
+> 2026-12-09: the product's name became Intuence Operating System (owner items 519 to 522), and its formats took new names (owner items 523 and 526 to 529). Entries written before the rename keep the earlier names; [EARLIER_NAMES.md](EARLIER_NAMES.md) gives each one's new form.
+
 | | |
 |---|---|
 | **Scope** | `claude/aml-tolerance`, `743b4c3e..41e6bf18`: `b83fe91a` (B5-R10, B5-R11), `f182d374` (R12), `c252b83a` (R13), `83c76eb8` (R14), `d852444a` (the nit), `41e6bf18` (records) |

@@ -641,7 +641,7 @@ impl core::fmt::Display for Fault {
 }
 
 /// The blocks of one namespace the boot proofs may change: those of the one partition that
-/// carries the mark of Origin's tests (TASKS item 171; `blockcache::test_disk::mark`). Inclusive
+/// carries the mark of the system's tests (TASKS item 171; `blockcache::test_disk::mark`). Inclusive
 /// at both ends, as a GPT entry's StartingLBA and EndingLBA are (UEFI 2.11 §5.3.3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Writable {
@@ -692,7 +692,7 @@ impl core::fmt::Display for Refusal {
         match *self {
             Self::NotMarked { opcode: op } => write!(
                 f,
-                "{} to a namespace no partition marked for Origin's tests lets the boot proofs change",
+                "{} to a namespace no partition marked for the system's tests lets the boot proofs change",
                 if op == opcode::FLUSH {
                     "a flush"
                 } else {
@@ -1671,10 +1671,15 @@ mod tests {
         assert!(!c.answers(3, 8), "another command");
     }
 
+    /// The serial number [`identify_data`] writes, padded with spaces to its 20-byte field: the
+    /// tests take it from here, so they hold whatever its length (TASKS item 215).
+    const SERIAL: &[u8] = b"TESTDISK0001";
+
     fn identify_data() -> [u8; 4096] {
         let mut d = [0u8; 4096];
         d[0..2].copy_from_slice(&0x1B36u16.to_le_bytes());
-        d[4..24].copy_from_slice(b"ORIGIN0001          ");
+        d[4..24].fill(b' ');
+        d[4..4 + SERIAL.len()].copy_from_slice(SERIAL);
         d[24..64].copy_from_slice(b"QEMU NVMe Ctrl                          ");
         d[64..72].copy_from_slice(b"11.1.3  ");
         d[77] = 7;
@@ -1687,7 +1692,7 @@ mod tests {
     fn identify_controller_fields() {
         let c = identify_controller(&identify_data());
         assert_eq!(c.vendor, 0x1B36);
-        assert_eq!(text(&c.serial), "ORIGIN0001");
+        assert_eq!(text(&c.serial).as_bytes(), SERIAL);
         assert_eq!(text(&c.model), "QEMU NVMe Ctrl");
         assert_eq!(text(&c.firmware), "11.1.3");
         assert_eq!((c.mdts, c.controller_type, c.namespaces), (7, 1, 256));
@@ -2525,13 +2530,13 @@ mod tests {
                 Refusal::NotMarked {
                     opcode: opcode::WRITE,
                 },
-                "refused: a write to a namespace no partition marked for Origin's tests lets the boot proofs change",
+                "refused: a write to a namespace no partition marked for the system's tests lets the boot proofs change",
             ),
             (
                 Refusal::NotMarked {
                     opcode: opcode::FLUSH,
                 },
-                "refused: a flush to a namespace no partition marked for Origin's tests lets the boot proofs change",
+                "refused: a flush to a namespace no partition marked for the system's tests lets the boot proofs change",
             ),
             (
                 Refusal::OtherNamespace {

@@ -7,7 +7,7 @@
 
 use alloc::vec::Vec;
 
-use origin_aml::Value;
+use intuence_aml::Value;
 
 /// Adds `x` to `v`, or answers `false` if the heap cannot give the room.
 pub(super) fn push<T>(v: &mut Vec<T>, x: T) -> bool {

@@ -26,19 +26,21 @@ TASKS item 252, 2026-12-03, by an AI session, from `main` at `1e653aa3` and batc
 
 **We test it ourselves first** (item 456), in this order:
 
-1. **QA passes the finished package** on a Mac, on Linux and on Windows, in writing, and names the file by its SHA-256 (258).
+1. **QA passes the finished package** in writing, and names the file by its SHA-256 (258). QA runs its whole list on a Mac. On Linux and on Windows, CI's package jobs count: each starts the file as a tester would and comes to the verdict, and QA keeps its record. Linux's jobs count for the file under test only where their SHA-256 is its own; Windows's job builds a file of other bytes (owner item 517) and counts for that system and its start file. QA's report and the tester's page say plainly that no person has run it on Linux or on Windows. No rental and no VirtualBox (`docs/engineering/QA.md`, rule 3).
 2. **The Founder session starts it** from the tester's page alone.
 3. **The owner starts it,** in under ten minutes, and can then say what it did and cannot do.
 
-CI can show only that it starts. A changed package begins again at 1.
+CI shows that it starts and what it concludes, never what a person sees. A changed package begins again at 1.
+
+**Before QA's next run** (the Founder session, 2026-12-11, under owner item 440, which also narrowed step 1 to what it says above): TASKS items 261 and 264 land first, since QA cannot pass while E2 fails and a tester's report needs the record to name what was running when a start stopped. QA then runs from its own tool in the repository (TASKS item 302), on the package `main` builds after them.
 
 **Three people outside who have never seen the project** are asked only before a public release.
 
 ## After the alpha: what needs an interface that does not exist
 
-Until then the examples use `origin.core` alone (§48), and print through `debug_write`, a call for developer builds.
+Until then the examples use `system.core` alone (§48), and print through `debug_write`, a call for developer builds.
 
-- **System information for a program:** `origin.diagnostics` (ADR-0011 L10), accepted, not started, and my next choice.
+- **System information for a program:** `intuence.diagnostics` (ADR-0011 L10), accepted, not started, and my next choice.
 - **A console to type into** needs that, and a keyboard interface, not decided. **Files, storage and networking** from a program: rows S49-06 to S49-08, not started.
 
 ## Before publishing
@@ -46,3 +48,4 @@ Until then the examples use `origin.core` alone (§48), and print through `debug
 - **The owner's word, and the name** (item 432; §76's trademark search).
 - **The key: the owner's decision, still open,** and asked for once the package exists. The plan is a development snapshot, build 0, not a release. The loader trusts a test key whose seed is in this repository and says that it "must never ship"; item 268 wants the project's own key before the first public release. So the first page says that anyone can make that signature, and the file's SHA-256 is published.
 - **The licences:** ours, and those of anything else in the package. I recommend that testers install QEMU themselves.
+- **Fuzz findings stay private** (TASKS item 290's FZ5). No build goes to anyone, a tester, another machine or a release, until TASKS item 290 is on `main`. Before it reports the alpha ready to the Founder session, the coordinating session checks that 290 has landed and that no finding of any fuzz target is open.

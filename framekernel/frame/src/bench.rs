@@ -2,13 +2,13 @@
 //! bench loader handed over after each step from `_start` to the kernel's first line, so a boot
 //! that stops before that line shows the step it stopped after: `1` to `8`, then CR LF.
 //!
-//! The bench entry stub hands the port over in RSI (`origin_boot_info::bench`), and `_start`
+//! The bench entry stub hands the port over in RSI (`intuence_boot_info::bench`), and `_start`
 //! leaves RSI for `kernel_main`, which passes it to [`start`] first. A register without the magic,
 //! which is what a normal loader leaves, means no breadcrumbs, and the boot goes on unchanged.
 //! Nothing here formats, calls through a trait object or reads a pointer stored in data, so the
 //! breadcrumbs work before the kernel has confirmed its relocations (step 4).
 //!
-//! This module exists only under `cfg(origin_bench)`; no image a normal build makes holds it
+//! This module exists only under `cfg(intuence_bench)`; no image a normal build makes holds it
 //! (`cargo xtask check`, F1 and F2).
 #![forbid(unsafe_code)]
 
@@ -21,7 +21,7 @@ static PORT: AtomicU16 = AtomicU16::new(0);
 /// Takes the register the bench entry stub handed over. A port is kept only if the register
 /// carries the magic and none of the UART's eight registers is a system port.
 pub fn start(register: u64) {
-    if let Some(port) = origin_boot_info::bench::port(register)
+    if let Some(port) = intuence_boot_info::bench::port(register)
         && port.checked_add(7).is_some()
         && !crate::port::reserved(port, 8)
     {

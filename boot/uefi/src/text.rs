@@ -110,9 +110,9 @@ mod tests {
 
     #[test]
     fn ascii_is_one_terminated_chunk() {
-        let mut want = units("Origin");
+        let mut want = units("Intuence Operating System");
         want.push(0);
-        assert_eq!(chunks("Origin"), vec![want]);
+        assert_eq!(chunks("Intuence Operating System"), vec![want]);
     }
 
     #[test]

@@ -176,8 +176,8 @@ const GIT: &str = "{the planted repository}";
 /// Loom's one named crate, as `loom.rs` adds it to the scratch copy's manifest.
 const LOOM_LINE: &str = "loom = \"=0.7.2\"\n";
 /// A manifest of the repository's workspace with one dependency, where K3 and K4 add another.
-const MEMBER: &str = "developer-tools/onbf-sign/Cargo.toml";
-const MEMBER_LINE: &str = "origin-crypto.workspace = true\n";
+const MEMBER: &str = "developer-tools/vnbf-sign/Cargo.toml";
+const MEMBER_LINE: &str = "intuence-crypto.workspace = true\n";
 
 /// The controls, K1 to K6 (TASKS item 212's contract). Each workspace has at least one, and each
 /// check, so a lock that is not read or a check that does not run leaves one uncaught. K2's is the
@@ -196,7 +196,7 @@ const CONTROLS: &[Control] = &[
         },
         check: Check::Licences,
         code: "rejected",
-        krate: "origin-fuzz-harness 0.0.0",
+        krate: "intuence-fuzz-harness 0.0.0",
         advisory: None,
     },
     Control {
@@ -219,7 +219,7 @@ const CONTROLS: &[Control] = &[
         plant: Plant::Tree {
             file: MEMBER,
             from: MEMBER_LINE,
-            to: "origin-crypto.workspace = true\nplanted-git-source = { git = \"{the planted repository}\" }\n",
+            to: "intuence-crypto.workspace = true\nplanted-git-source = { git = \"{the planted repository}\" }\n",
             relock: true,
         },
         check: Check::Sources,
@@ -234,7 +234,7 @@ const CONTROLS: &[Control] = &[
         plant: Plant::Tree {
             file: MEMBER,
             from: MEMBER_LINE,
-            to: "origin-crypto.workspace = true\narbitrary = \"=1.5.0\"\n",
+            to: "intuence-crypto.workspace = true\narbitrary = \"=1.5.0\"\n",
             relock: true,
         },
         check: Check::Bans,
@@ -1272,6 +1272,8 @@ pub(crate) fn gate() -> Result {
     );
     Ok(())
 }
+
+pub(crate) mod vet;
 
 #[cfg(test)]
 mod tests;

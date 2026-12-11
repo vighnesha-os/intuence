@@ -9,8 +9,8 @@
 #![forbid(unsafe_code)]
 
 use crate::pci::{self, Address, DmaPath};
-use origin_frame::addr::Iova;
-use origin_frame::dma::{DmaFrame, DmaPage};
+use intuence_frame::addr::Iova;
+use intuence_frame::dma::{DmaFrame, DmaPage};
 
 /// How one device reaches memory.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

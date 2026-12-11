@@ -1,7 +1,7 @@
 //! The count behind a shared object: how many references remain, and who was last (CLAUDE.md
 //! §13, §28, §72).
 //!
-//! A separate type so the Loom models run it (`models.rs`): `origin_frame::objref::ObjectRef`
+//! A separate type so the Loom models run it (`models.rs`): `intuence_frame::objref::ObjectRef`
 //! is built on it, and through that, every object a handle names and every frame shared between
 //! address spaces.
 //!

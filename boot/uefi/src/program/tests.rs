@@ -4,17 +4,17 @@
 
 use std::collections::BTreeMap;
 
-use onbf_format::signature::Role;
-use onbf_format::{
+use intuence_boot_info::CitRootKind;
+use intuence_crypto::{Sha256, Sha512};
+use vnbf_format::signature::Role;
+use vnbf_format::{
     Error as FormatError, ExecutableError, Flags, MAGIC, ManifestError, NO_MERKLE, Profile,
     SectionError,
 };
-use onbf_pack::ocbor::Value;
-use onbf_pack::sign::sign_to_be_refused;
-use onbf_pack::{HostKey, Random, RandomError, SignOptions, Signer};
-use onbf_verify::{BlockError, PublicKey, TrustedKey, VerifyError};
-use origin_boot_info::CitRootKind;
-use origin_crypto::{Sha256, Sha512};
+use vnbf_pack::sign::sign_to_be_refused;
+use vnbf_pack::vcbor::Value;
+use vnbf_pack::{HostKey, Random, RandomError, SignOptions, Signer};
+use vnbf_verify::{BlockError, PublicKey, TrustedKey, VerifyError};
 
 use super::{MAX_FILE, ProgramError, verify};
 use crate::file::FileError;
@@ -22,8 +22,8 @@ use crate::image::SectionFault;
 use crate::uefi::Status;
 
 /// The public texts of the two TEST-ONLY keys of `boot/uefi/trust`.
-const KERNEL_KEY: &str = "TEST-ONLY origin-kernel key 1: the test trust store holds it";
-const PROGRAM_KEY: &str = "TEST-ONLY origin-boot-program key 1: the test trust store holds it";
+const KERNEL_KEY: &str = "TEST-ONLY system-kernel key 1: the test trust store holds it";
+const PROGRAM_KEY: &str = "TEST-ONLY system-boot-program key 1: the test trust store holds it";
 
 const MANIFEST: u32 = 0x0001;
 const SEGMENT: u32 = 0x0010;
@@ -96,7 +96,7 @@ impl Section {
     fn digest(&self) -> [u8; 32] {
         self.digest.unwrap_or_else(|| match self.integrity {
             SHA256 => Sha256::digest(&self.content),
-            TREE => onbf_merkle::root(&self.content).unwrap(),
+            TREE => vnbf_merkle::root(&self.content).unwrap(),
             _ => [0; 32],
         })
     }
@@ -269,7 +269,7 @@ fn a_good_program_is_verified_and_described() {
         );
         let mut hashes = vec![[0; 32]; program.pages()];
         let entry = program.entry(0x10_0000, 0x20_0000, &mut hashes).unwrap();
-        assert_eq!(entry.root, onbf_merkle::root(&image).unwrap());
+        assert_eq!(entry.root, vnbf_merkle::root(&image).unwrap());
         assert_eq!(entry.kind, CitRootKind::Program as u32);
         assert_eq!((entry.reserved, entry.reserved_tail), (0, 0));
         assert_eq!(
@@ -349,7 +349,7 @@ fn a_program_without_a_good_signature_is_refused() {
     );
     assert_eq!(
         said(&as_kernel),
-        "wrong role: the signature's role (Kernel) is not origin-boot-program"
+        "wrong role: the signature's role (Kernel) is not system-boot-program"
     );
     // In the program's role, by that same key.
     let by_kernel = sign(&unsigned, Role::BootProgram, KERNEL_KEY);
@@ -479,7 +479,7 @@ fn an_image_newer_than_this_system_is_not_supported() {
     let mut program = good();
     program
         .sections
-        .push(Section::new(IMPORTS, b"origin.core".to_vec()));
+        .push(Section::new(IMPORTS, b"system.core".to_vec()));
     // The signer refuses it too, and the loader's parser comes before the signature.
     assert_eq!(
         refusal(&program.bytes()),

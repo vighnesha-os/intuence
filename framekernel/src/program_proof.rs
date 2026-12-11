@@ -38,8 +38,8 @@
 use alloc::vec::Vec;
 use core::fmt::Write;
 
-use origin_abi::start::role;
-use origin_abi::{Error, ObjectType, rights};
+use intuence_abi::start::role;
+use intuence_abi::{Error, ObjectType, rights};
 
 use crate::console::Console;
 use crate::cpu::{self, CpuIndex};
@@ -65,7 +65,7 @@ const ABOUT_TO_WRITE_RELRO: u64 = 0x2E10;
 const STEPS: u64 = 64;
 /// Its five `mem*` checks, one bit each.
 const MEM_CHECKS: u64 = 0b1_1111;
-/// The runtime's exit code for a panic (`origin_rt::PANIC_EXIT`).
+/// The runtime's exit code for a panic (`intuence_rt::PANIC_EXIT`).
 const PANIC_EXIT: u64 = u64::MAX;
 
 /// Where its reports start for each mode, after the record's: RDI, the entry, the ABI, the
@@ -74,7 +74,7 @@ const MODE_REPORTS: usize = 4 + 2 * 3 + 1;
 
 /// A stack this long cannot be mapped: each page table maps 512 pages (2 MiB), so its pages need
 /// at least 32 tables of their own, and a space may have 32 in all, its top-level table among
-/// them (`MAX_TABLES` in `origin_frame::userspace`). A launch with it is refused part-way through
+/// them (`MAX_TABLES` in `intuence_frame::userspace`). A launch with it is refused part-way through
 /// mapping: the image first, then the stack's pages until a table is refused. Well under
 /// [`program::MAX_STACK_PAGES`], so it gets that far.
 const PART_WAY_STACK: u64 = 32 * 512;
@@ -94,6 +94,7 @@ const CREATOR: Limits = Limits {
     channels: 8,
     message_bytes: 4096,
     debug_calls: false,
+    keyboard: false,
     memory: MemoryLimits::NONE,
     objects: ObjectLimits::NONE,
     // It never runs (ADR-0005 G5, G6).
@@ -204,6 +205,7 @@ fn launch(creator: &Process, mode: &[u8], cpu: CpuIndex, tsc_hz: u64) -> Option<
         bootstrap: Some(child_end),
         directory: None,
         display: None,
+        keyboard: None,
         args: &[mode],
         env: &[],
     };
@@ -225,9 +227,9 @@ fn launch(creator: &Process, mode: &[u8], cpu: CpuIndex, tsc_hz: u64) -> Option<
     sched::yield_until(|| launched.process.ending().is_some(), tsc_hz, 10);
     let reports = launched.process.reports();
     let record = reports.get(..MODE_REPORTS).unwrap_or(&[]);
-    let abi = u64::from(origin_abi::ABI_VERSION.0) << 32
-        | u64::from(origin_abi::ABI_VERSION.1) << 16
-        | u64::from(origin_abi::start::ABI_MIN_MINOR);
+    let abi = u64::from(intuence_abi::ABI_VERSION.0) << 32
+        | u64::from(intuence_abi::ABI_VERSION.1) << 16
+        | u64::from(intuence_abi::start::ABI_MIN_MINOR);
     let mut wanted = Vec::new();
     wanted.extend([launched.record, entry, abi, 3]);
     for (a, b) in expected_entries() {
@@ -338,7 +340,7 @@ pub(crate) fn prove(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz
         let ran_right = record && entry && tables && slots && relocated && mem && wrote && exited;
         let _ = writeln!(
             com1,
-            "origin-kernel: rust program: {} ran in ring 3 from the kernel's image at random bases, 6 times: each found its start record in RDI and read its header and 3 entries as written: {record}; ran at its base plus its entry: {entry}; its tables mapped each page of its span as described, and its stack writable and never executable between two unmapped pages: {tables}; every relocated slot held its value plus the base: {slots}; read its data through relocated pointers: {relocated}; the runtime's mem functions copy, move, fill and compare: {mem}; wrote on BOOTSTRAP, named as the writer: {wrote}; ended with its exit code: {exited}{}",
+            "intuence-kernel: rust program: {} ran in ring 3 from the kernel's image at random bases, 6 times: each found its start record in RDI and read its header and 3 entries as written: {record}; ran at its base plus its entry: {entry}; its tables mapped each page of its span as described, and its stack writable and never executable between two unmapped pages: {tables}; every relocated slot held its value plus the base: {slots}; read its data through relocated pointers: {relocated}; the runtime's mem functions copy, move, fill and compare: {mem}; wrote on BOOTSTRAP, named as the writer: {wrote}; ended with its exit code: {exited}{}",
             FIRST_PROGRAM.name,
             if ran_right {
                 ""
@@ -382,7 +384,7 @@ pub(crate) fn prove(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz
             apart && code_faulted && data_faulted && relro_faulted && panic_ended && early && late;
         let _ = writeln!(
             com1,
-            "origin-kernel: rust program: two launches differ in base and stack: {apart}; a write to its code faulted there: {code_faulted}; a jump into its data faulted there as a fetch: {data_faulted}; a write to its relocated read-only data faulted there: {relro_faulted}; a panic ended it with the runtime's exit code: {panic_ended}; a launch refused before anything was made took nothing: {early}; a launch refused part-way through mapping, at the bound on its page tables, gave back every frame, table and heap byte it took: {late}{}",
+            "intuence-kernel: rust program: two launches differ in base and stack: {apart}; a write to its code faulted there: {code_faulted}; a jump into its data faulted there as a fetch: {data_faulted}; a write to its relocated read-only data faulted there: {relro_faulted}; a panic ended it with the runtime's exit code: {panic_ended}; a launch refused before anything was made took nothing: {early}; a launch refused part-way through mapping, at the bound on its page tables, gave back every frame, table and heap byte it took: {late}{}",
             if refused_right {
                 ""
             } else {
@@ -392,7 +394,7 @@ pub(crate) fn prove(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz
         let took = |run: &Option<Run>| run.as_ref().map_or(0, |r| r.micros);
         let _ = writeln!(
             com1,
-            "origin-kernel: rust program: loading and starting it took {} us and {} us ({} pages of image, {} relocations)",
+            "intuence-kernel: rust program: loading and starting it took {} us and {} us ({} pages of image, {} relocations)",
             took(&first),
             took(&second),
             FIRST_PROGRAM.span / PAGE,
@@ -414,7 +416,7 @@ pub(crate) fn prove(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz
     let (heap_before, frames_before) = before.map_or((0, 0), |(h, f)| (h.bytes_in_use, f));
     let _ = writeln!(
         com1,
-        "origin-kernel: rust program: every launched process and all they held are gone: heap {heap_now} bytes (was {heap_before}), {frames_now} free frames (was {frames_before}){unsettled}{}",
+        "intuence-kernel: rust program: every launched process and all they held are gone: heap {heap_now} bytes (was {heap_before}), {frames_now} free frames (was {frames_before}){unsettled}{}",
         if back { "" } else { ": rust program failed" }
     );
     ok && back

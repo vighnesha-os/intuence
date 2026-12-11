@@ -1,6 +1,6 @@
 //! The service directory's lookup (ADR-0005 C12, ADR-0011 N9; task S3-4): what a directory does
-//! with each `connect` once `origin.directory`'s generated stub has checked the message, the hello
-//! and the server end's type and rights (`docs/spec/OIDL.md` §7.5, §7.8).
+//! with each `connect` once `system.directory`'s generated stub has checked the message, the hello
+//! and the server end's type and rights (`docs/spec/VIDL.md` §7.5, §7.8).
 //!
 //! A directory holds, for each interface ID and major its launcher gave it, a handle to the
 //! channel of the provider that serves it. `connect` passes the server end it was given to that
@@ -27,10 +27,10 @@
     )
 )]
 
-use origin_directory::oidl_rt::Handle;
-use origin_directory::origin_directory::directory::server::{
+use intuence_directory::system_directory::directory::server::{
     ConnectError, ConnectRequest, ConnectResponseArgs, DirectoryServer,
 };
+use intuence_directory::vidl_rt::Handle;
 
 #[cfg(test)]
 mod tests;

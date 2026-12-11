@@ -1,7 +1,7 @@
 # The fuzz harnesses' library (TASKS item 144): input writers, the AML host and the oracle.
 # Host-only, in the fuzz workspace (`tests/fuzz/Cargo.toml`); nothing that ships depends on it.
 [package]
-name = "origin-fuzz-harness"
+name = "intuence-fuzz-harness"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 publish = false
@@ -11,18 +11,19 @@ publish = false
 # procedural-macro crate is taken (the coordinating session's ruling Q3).
 arbitrary = { version = "=1.5.0", default-features = false }
 # The kernel library's host build, for its parsers of what a device hands it: `nvme`, `virtio`,
-# `virtqueue` and `pci` (TASKS item 153, the device parsers). It forbids `unsafe` at its root,
-# and depends on no ONBF crate.
+# `virtqueue` and `pci` (TASKS item 153, the device parsers), and `net`, `dhcp` and `tftp`
+# (TASKS item 285, the network proof's parsers). It forbids `unsafe` at its root, and depends
+# on no VNBF crate.
 framekernel = { path = "../../../framekernel" }
-onbf-format = { path = "../../../runtime/onbf/format" }
-onbf-merkle = { path = "../../../runtime/onbf/merkle" }
-onbf-verify = { path = "../../../runtime/onbf/verify" }
-origin-acpi-tables = { path = "../../../firmware/acpi/tables" }
-origin-aml = { path = "../../../firmware/acpi/aml" }
-origin-boot-info = { path = "../../../boot/info" }
+vnbf-format = { path = "../../../runtime/vnbf/format" }
+vnbf-merkle = { path = "../../../runtime/vnbf/merkle" }
+vnbf-verify = { path = "../../../runtime/vnbf/verify" }
+intuence-acpi-tables = { path = "../../../firmware/acpi/tables" }
+intuence-aml = { path = "../../../firmware/acpi/aml" }
+intuence-boot-info = { path = "../../../boot/info" }
 # The loader's library, with the test kernel key in its trust store, so the signature path
 # runs against a key a fuzzed block can name (`boot/uefi/src/trust.rs`).
-origin-boot-uefi = { path = "../../../boot/uefi", features = ["test-trust-store"] }
-origin-crypto = { path = "../../../security/crypto" }
+intuence-boot-uefi = { path = "../../../boot/uefi", features = ["test-trust-store"] }
+intuence-crypto = { path = "../../../security/crypto" }
 # The SPCR's parser, fed directly (TASKS item 153).
-origin-spcr = { path = "../../../firmware/acpi/spcr" }
+intuence-spcr = { path = "../../../firmware/acpi/spcr" }

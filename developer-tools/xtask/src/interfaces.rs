@@ -1,17 +1,17 @@
 //! `cargo xtask check`'s gates on the generated interface code (ADR-0011 N13,
-//! `docs/spec/OIDL.md` §13), for each crate in [`CRATES`]:
+//! `docs/spec/VIDL.md` §13), for each crate in [`CRATES`]:
 //!
 //! - **Fresh.** The crate's committed source is byte for byte what the generator writes from its
-//!   definitions and `origin-version.toml`: no file missing, none added, none changed.
+//!   definitions and `intuence-version.toml`: no file missing, none added, none changed.
 //! - **Recorded.** Its lock holds its library's fingerprints: re-recording it, in memory,
 //!   changes nothing. A definition's ABI therefore cannot change without the lock changing
-//!   in the same commit, where a reviewer sees it, even at major 0, where `oidl` itself only
+//!   in the same commit, where a reviewer sees it, even at major 0, where `vidl` itself only
 //!   warns (§9).
 //!
 //! `cargo xtask regenerate` rewrites every crate's source. It never touches a lock: re-recording an
 //! ABI is a decision, and the gate names the command for it.
 //!
-//! The generator runs in process, through the `oidl` library, as the ring-3 build's does
+//! The generator runs in process, through the `vidl` library, as the ring-3 build's does
 //! (ADR-0011 Amendment 4, T1): `xtask` starts no first-party program. Each definition is named
 //! by its path from the repository's root, as the command line was given it, so whatever the
 //! generator writes of its source's name is the same.
@@ -20,21 +20,21 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-use oidl::codegen::{self, Output};
-use oidl::model::Compilation;
+use vidl::codegen::{self, Output};
+use vidl::model::Compilation;
 
-use crate::{OIDL_PACKAGE, Result, collect_files, read_file, repo_root};
+use crate::{Result, VIDL_PACKAGE, collect_files, read_file, repo_root};
 
 /// Where `version compatibility "..."` is read from.
-const VERSIONS: &str = "origin-version.toml";
+const VERSIONS: &str = "intuence-version.toml";
 
-/// A crate generated from OIDL definitions, and the lock that records its library.
+/// A crate generated from VIDL definitions, and the lock that records its library.
 struct Generated {
     /// The library the crate is for and the lock records.
     library: &'static str,
     /// The definitions given to the generator: the library's, and every library it uses.
     definitions: &'static [&'static str],
-    /// What kind of crate (`docs/spec/OIDL.md` §11).
+    /// What kind of crate (`docs/spec/VIDL.md` §11).
     mode: Mode,
     /// Its source: nothing here is written by hand.
     committed: &'static str,
@@ -42,7 +42,7 @@ struct Generated {
     lock: &'static str,
 }
 
-/// What kind of crate the generator writes (`docs/spec/OIDL.md` §11): `oidl generate`'s
+/// What kind of crate the generator writes (`docs/spec/VIDL.md` §11): `vidl generate`'s
 /// `--server-only` or `--library <name>`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Mode {
@@ -65,22 +65,22 @@ impl Mode {
 const CRATES: &[Generated] = &[
     // The kernel's system calls: the server side alone, kernel-private.
     Generated {
-        library: "origin.kernel",
-        definitions: &["sdk/interfaces/origin.kernel.oidl"],
+        library: "system.kernel",
+        definitions: &["sdk/interfaces/system.kernel.iface"],
         mode: Mode::ServerOnly,
         committed: "framekernel/syscalls/src",
-        lock: "sdk/interfaces/origin.kernel.lock",
+        lock: "sdk/interfaces/system.kernel.lock",
     },
-    // The service directory (ADR-0005 C12): its server and client, and origin.kernel's types.
+    // The service directory (ADR-0005 C12): its server and client, and system.kernel's types.
     Generated {
-        library: "origin.directory",
+        library: "system.directory",
         definitions: &[
-            "sdk/interfaces/origin.kernel.oidl",
-            "sdk/interfaces/origin.directory.oidl",
+            "sdk/interfaces/system.kernel.iface",
+            "sdk/interfaces/system.directory.iface",
         ],
-        mode: Mode::Library("origin.directory"),
+        mode: Mode::Library("system.directory"),
         committed: "sdk/directory/src",
-        lock: "sdk/interfaces/origin.directory.lock",
+        lock: "sdk/interfaces/system.directory.lock",
     },
 ];
 
@@ -145,34 +145,34 @@ pub(crate) fn regenerate() -> Result {
 }
 
 /// The definitions, each read from the repository's root and named by the path given, compiled
-/// with the `oidl` library against `origin-version.toml`: what `oidl ... --versions
-/// origin-version.toml <definitions>` compiled, run from the root.
+/// with the `vidl` library against `intuence-version.toml`: what `vidl ... --versions
+/// intuence-version.toml <definitions>` compiled, run from the root.
 pub(crate) fn compile(definitions: &[&str]) -> Result<Compilation> {
     let root = repo_root();
     let mut inputs = Vec::new();
     for definition in definitions {
-        inputs.push(oidl::Input {
+        inputs.push(vidl::Input {
             file: (*definition).to_string(),
             text: read_file(&root.join(definition))?,
         });
     }
     let versions = String::from_utf8(read_file(&root.join(VERSIONS))?)
         .map_err(|_| format!("{VERSIONS}: not UTF-8"))?;
-    oidl::compile(&inputs, Some(&versions)).map_err(|e| format!("oidl: {e}"))
+    vidl::compile(&inputs, Some(&versions)).map_err(|e| format!("vidl: {e}"))
 }
 
-/// `krate` as the generator writes it: the `oidl` library in process, what `oidl generate
-/// <mode> --versions origin-version.toml <definitions>` wrote.
+/// `krate` as the generator writes it: the `vidl` library in process, what `vidl generate
+/// <mode> --versions intuence-version.toml <definitions>` wrote.
 fn generate(krate: &Generated) -> Result<Tree> {
     let compilation = compile(krate.definitions)?;
     let tree: Tree = codegen::generate_output(&compilation, &krate.mode.output())
-        .map_err(|e| format!("oidl generate: {e}"))?
+        .map_err(|e| format!("vidl generate: {e}"))?
         .into_iter()
         .map(|file| (file.path, file.text.into_bytes()))
         .collect();
     if tree.is_empty() {
         return Err(format!(
-            "oidl generated nothing for {}: nothing was checked",
+            "vidl generated nothing for {}: nothing was checked",
             krate.committed
         ));
     }
@@ -232,15 +232,15 @@ fn first_different_line(a: &[u8], b: &[u8]) -> usize {
 /// How a developer re-records `krate`'s lock.
 fn record_command(krate: &Generated) -> String {
     format!(
-        "cargo run --package {OIDL_PACKAGE} -- fingerprint --library {} --versions {VERSIONS} --lock {} --update {}",
+        "cargo run --package {VIDL_PACKAGE} -- fingerprint --library {} --versions {VERSIONS} --lock {} --update {}",
         krate.library,
         krate.lock,
         krate.definitions.join(" ")
     )
 }
 
-/// Fails unless re-recording `krate`'s lock leaves it as it is: the lock `oidl fingerprint
-/// --library <library> --update` would write (`oidl::fingerprint::updated_lock`) is its text,
+/// Fails unless re-recording `krate`'s lock leaves it as it is: the lock `vidl fingerprint
+/// --library <library> --update` would write (`vidl::fingerprint::updated_lock`) is its text,
 /// byte for byte.
 fn recorded(krate: &Generated) -> Result {
     let lock = repo_root().join(krate.lock);
@@ -255,7 +255,7 @@ fn recorded(krate: &Generated) -> Result {
             record_command(krate)
         )
     };
-    match oidl::fingerprint::updated_lock(&library, &recorded) {
+    match vidl::fingerprint::updated_lock(&library, &recorded) {
         Err(report) => Err(refused(
             report
                 .errors

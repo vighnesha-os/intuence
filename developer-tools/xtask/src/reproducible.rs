@@ -10,7 +10,7 @@
 //! ([`toolchain::host_paths`]). None may be there.
 //!
 //! The programs the kernel carries are images of their own here. Each is built in both
-//! directories, and its linker output and every file `onbf-pack carried` writes for it are
+//! directories, and its linker output and every file `vnbf-pack carried` writes for it are
 //! compared and searched like any other. Each directory's kernel carries that directory's
 //! programs, and the gate fails unless the kernel's image holds the bytes of every segment it
 //! read: what was checked is then what the kernel carries.
@@ -27,11 +27,11 @@
 //! hold the linker's own line.
 //!
 //! The loader starts neither the kernel's ELF nor a carried program's: it starts the image
-//! `onbf-pack krn` converts the kernel's ELF to. So each build's ELF is converted, by the
+//! `vnbf-pack krn` converts the kernel's ELF to. So each build's ELF is converted, by the
 //! command `cargo xtask build` and the boots use, and the converted image is compared, searched
 //! and kept like every other file. A signed image is not among them: signing is a separate
 //! step with a key, and its ML-DSA signature is hedged with fresh randomness by design, so no
-//! two signings of one image are the same bytes (`developer-tools/onbf-pack/src/sign.rs`).
+//! two signings of one image are the same bytes (`developer-tools/vnbf-pack/src/sign.rs`).
 //!
 //! [`compare`], `cargo xtask reproducible-compare <directory>`, compares another such
 //! directory with this checkout's, file by file: CI's kept artifact, unpacked, or another
@@ -68,9 +68,9 @@ enum Image {
     /// The loader with one of the boots' features, or with none: what a release builds.
     Loader(Option<Loader>),
     /// Every program the kernel carries: each one's linker output, and each file
-    /// `onbf-pack carried` writes for it.
+    /// `vnbf-pack carried` writes for it.
     Programs,
-    /// The Framekernel ELF, and the KRN image `onbf-pack` turns it into, which is what boots.
+    /// The Framekernel ELF, and the KRN image `vnbf-pack` turns it into, which is what boots.
     Kernel,
 }
 
@@ -96,7 +96,7 @@ struct Built {
     /// segment.
     in_kernel: bool,
     /// Whether a linker wrote this file as an ELF: the kernel, and a carried program before
-    /// `onbf-pack` takes it apart. Its `.comment` is then read.
+    /// `vnbf-pack` takes it apart. Its `.comment` is then read.
     elf: bool,
 }
 
@@ -193,7 +193,7 @@ fn kernel_files(elf: Vec<u8>, image: Vec<u8>) -> Vec<Built> {
             elf: true,
         },
         Built {
-            name: "the kernel image that boots (its ELF as `onbf-pack krn` converts it)".into(),
+            name: "the kernel image that boots (its ELF as `vnbf-pack krn` converts it)".into(),
             file_name: "kernel-image".into(),
             bytes: image,
             in_kernel: false,
@@ -415,7 +415,7 @@ fn compare_kept(ours: &Path, theirs: &Path) -> Result<Comparison> {
                 found.same.push(format!(
                     "{build}/{name}: {} bytes, the same (SHA-256 {})",
                     our_bytes.len(),
-                    hex(&origin_crypto::Sha256::digest(&our_bytes), "")
+                    hex(&intuence_crypto::Sha256::digest(&our_bytes), "")
                 ));
                 continue;
             }
@@ -560,6 +560,14 @@ fn check_pair(
             first.name
         ));
     }
+    // TASKS item 289, K3: nor the keyboard's typed boot's, whose lines all say "typed keys boot"
+    // (`typed_keys::build` requires the text in its image).
+    if crate::bench::holds(&first.bytes, crate::typed_keys::MARKER) {
+        return Err(format!(
+            "{} holds the text \"typed keys boot\": the keyboard's typed boot's code reached an image a normal build makes (TASKS item 289, F2)",
+            first.name
+        ));
+    }
     if let Some((path, at)) = toolchain::host_path_in(&first.bytes, host_paths) {
         return Err(format!(
             "{} holds a path of the machine that built it (CLAUDE.md §75, §60): {}, `{}`, at offset {at:#x}\n  the text there: `{}`\n  `xtask` remaps the toolchain's source directory in every image build (`toolchain::image_config`, `toolchain::userspace_config`). A path that still reaches an image needs a remap of its own, or must not be compiled in",
@@ -573,7 +581,7 @@ fn check_pair(
         "xtask: reproducible-build gate: {}: {} bytes, the same from two builds and free of this machine's paths (SHA-256 {})",
         first.name,
         first.bytes.len(),
-        hex(&origin_crypto::Sha256::digest(&first.bytes), "")
+        hex(&intuence_crypto::Sha256::digest(&first.bytes), "")
     );
     Ok(())
 }
@@ -692,6 +700,12 @@ fn pe_time_stamp(image: &[u8]) -> Option<Range<usize>> {
     let start = signature.checked_add(8)?;
     let end = start.checked_add(4)?;
     (end <= image.len()).then_some(start..end)
+}
+
+/// The SHA-256 of `bytes`, for a module that may not name the crypto crate: the rename tool's
+/// own files are kept whole while the crate's name changes (TASKS item 263).
+pub(crate) fn sha256(bytes: &[u8]) -> [u8; 32] {
+    intuence_crypto::Sha256::digest(bytes)
 }
 
 /// `bytes` in hexadecimal, two digits each, with `between` between them.
@@ -918,7 +932,7 @@ mod tests {
         assert!(files[1].name.starts_with("the kernel image that boots"));
         assert!(files.iter().all(|file| !file.in_kernel));
         // The converted image has the name the boots' own image has.
-        assert_eq!(KERNEL_IMAGE, "KERNEL.ONBF");
+        assert_eq!(KERNEL_IMAGE, "KERNEL.VNBF");
     }
 
     /// Two directories of kept files under a scratch directory of their own: `ours` and

@@ -1,0 +1,14 @@
+[package]
+name = "vnbf-sign"
+description = "Ed25519 and ML-DSA-87 signing for the build host (VNBF §7.2). Host only: never linked into the OS (CLAUDE.md §59)."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+# Std plus first-party crates only; no third-party dependencies (CLAUDE.md §5).
+[dependencies]
+intuence-crypto.workspace = true
+
+[lints]
+workspace = true

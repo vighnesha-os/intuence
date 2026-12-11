@@ -2,7 +2,7 @@
 //! panics, each of which passes only if the whole report is the last thing on the UART and on the screen,
 //! two seconds later.
 //!
-//! **The build.** This module is in the kernel only with `--cfg origin_panic_boot`, which `cargo xtask
+//! **The build.** This module is in the kernel only with `--cfg intuence_panic_boot`, which `cargo xtask
 //! boot-panic` gives into a target directory of its own. No other image holds it: the bench gate's F1
 //! keeps the flag's name to its listed files, and F2 refuses this module's text, "panic boot", in every
 //! image a normal build makes.
@@ -16,7 +16,7 @@
 //!   pause, which takes the console's lock again and again. The third panics at the moment the boot
 //!   processor does: one of the two reports is made, and the other's processor says nothing.
 //! - **Five:** two processors never answer: each is in the handler of an NMI for good, where it takes no
-//!   other (`origin_frame::stop::deaf`), and one of them got there inside a section of the console's, whose
+//!   other (`intuence_frame::stop::deaf`), and one of them got there inside a section of the console's, whose
 //!   lock it therefore keeps. A third is in such a handler too, and panics there once the boot processor
 //!   has the claim: only that stops it. The last waits for that lock to print. The boot processor panics,
 //!   waits for the two its tenth of a second and no longer, names them and the one that failed too, and
@@ -47,13 +47,13 @@ use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use crate::console::{self, Console};
 use crate::cpu::{self, CpuIndex};
-use origin_frame::stop::deaf;
+use intuence_frame::stop::deaf;
 
 use crate::ipc_proof::display::{draw_for_ever, unreached};
 use crate::{display, sched};
 
 /// The start of every line this build prints, which F2 looks for in every other image.
-const LINE: &str = "origin-kernel: panic boot";
+const LINE: &str = "intuence-kernel: panic boot";
 
 /// How long a thread of this module may take to run, and to do its part.
 const WAIT_SECONDS: u64 = 10;

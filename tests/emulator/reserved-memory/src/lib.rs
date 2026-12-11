@@ -8,7 +8,7 @@
 //!
 //! QEMU 11.1 builds its DMAR (VT-d) and IVRS (AMD-Vi) with no RMRR and no IVMD, and appends the
 //! tables `-acpitable` gives after its own, so the kernel, which reads the first valid table of
-//! a signature, never sees one with reserved memory. The application runs before Origin's
+//! a signature, never sees one with reserved memory. The application runs before the system's
 //! loader: it allocates each region in pages the firmware's memory map then reports as
 //! reserved, copies QEMU's table with the structures below appended into ACPI memory, points
 //! the XSDT's entry at the copy, and starts the unchanged loader. The kernel then meets the
@@ -23,7 +23,7 @@
 #![forbid(unsafe_code)]
 
 /// The configuration file's first four bytes.
-pub const MAGIC: [u8; 4] = *b"ORRV";
+pub const MAGIC: [u8; 4] = *b"RMCF";
 /// The configuration format's version (2: [`Placement::ReservedOther`] and [`Placement::Table`],
 /// and a fill bound to each page's address; 3: the [`Shape`] in the header, TASKS item 83; 4:
 /// [`Shape::rsdp_in_ram`] and [`Shape::spcr_in_ram`], TASKS item 84).
@@ -265,7 +265,7 @@ pub fn decode(b: &[u8], out: &mut [Region; MAX_REGIONS]) -> Result<(usize, Shape
 }
 
 /// The first 16 bytes of every page the application fills.
-pub const FILL_MAGIC: [u8; 16] = *b"ORIGIN TEST FILL";
+pub const FILL_MAGIC: [u8; 16] = *b"MEMORY TEST FILL";
 
 /// The byte the application puts at `offset` (below [`PAGE`]) of the reserved page at physical
 /// address `page`: [`FILL_MAGIC`], then the page's own address, then bytes that are never zero
@@ -519,10 +519,10 @@ pub fn fpdt(fbpt: u64, s3pt: u64) -> [u8; FPDT_LEN] {
     t[..4].copy_from_slice(b"FPDT");
     t[4..8].copy_from_slice(&(FPDT_LEN as u32).to_le_bytes());
     t[8] = 1;
-    t[10..16].copy_from_slice(b"ORIGIN");
+    t[10..16].copy_from_slice(b"TSTOEM");
     t[16..24].copy_from_slice(b"TESTFPDT");
     t[24..28].copy_from_slice(&1u32.to_le_bytes());
-    t[28..32].copy_from_slice(b"ORGN");
+    t[28..32].copy_from_slice(b"TEST");
     t[32..36].copy_from_slice(&1u32.to_le_bytes());
     for (at, kind, target) in [(36, 0u16, fbpt), (52, 1u16, s3pt)] {
         t[at..at + 2].copy_from_slice(&kind.to_le_bytes());
@@ -739,7 +739,7 @@ mod tests {
     /// range and its one device.
     #[test]
     fn the_kernel_reads_the_planted_rmrr() {
-        use origin_frame::dmar::{self, BridgeBuses, Requester};
+        use intuence_frame::dmar::{self, BridgeBuses, Requester};
         struct NoBridges;
         impl BridgeBuses for NoBridges {
             fn buses(&mut self, _: Requester) -> Option<(u8, u8)> {
@@ -788,7 +788,7 @@ mod tests {
     /// with the IOMMU before them.
     #[test]
     fn the_kernel_reads_the_planted_ivmds() {
-        use origin_frame::ivrs;
+        use intuence_frame::ivrs;
         let mut old = vec![0u8; 48];
         old[..4].copy_from_slice(b"IVRS");
         old[8] = 1;
@@ -858,7 +858,7 @@ mod tests {
         let mut t = vec![0u8; 36];
         t[..4].copy_from_slice(signature);
         t[8] = rev;
-        t[10..16].copy_from_slice(b"ORIGIN");
+        t[10..16].copy_from_slice(b"TSTOEM");
         t.extend_from_slice(body);
         let len = t.len() as u32;
         t[4..8].copy_from_slice(&len.to_le_bytes());
@@ -912,7 +912,7 @@ mod tests {
     fn the_rsdp_copy_names_the_new_xsdt_with_both_checksums() {
         let mut old = [0u8; RSDP_LEN];
         old[..8].copy_from_slice(b"RSD PTR ");
-        old[9..15].copy_from_slice(b"ORIGIN");
+        old[9..15].copy_from_slice(b"TSTOEM");
         old[15] = 2;
         old[16..20].copy_from_slice(&0x7FB7_E000u32.to_le_bytes());
         old[20..24].copy_from_slice(&36u32.to_le_bytes());
@@ -973,12 +973,12 @@ mod tests {
     }
 
     /// The shapes as the application leaves them, in a pretend physical memory, read by the
-    /// kernel's own locator and lookup (`origin_frame::acpi`), as `firmware::acpi_table` reads
+    /// kernel's own locator and lookup (`intuence_frame::acpi`), as `firmware::acpi_table` reads
     /// them at the console's move: the FACS (by the 32-bit field), the FBPT and the S3PT are
     /// located and recorded as never lent, and the SPCR the XSDT lists is found and lent.
     #[test]
     fn the_kernels_locator_reads_the_shaped_tables() {
-        use origin_frame::acpi::{self, Changing};
+        use intuence_frame::acpi::{self, Changing};
         // Addresses as the board's map has them, in their kinds' ranges: the RSDP, XSDT and FACS
         // in ACPI NVS, the FADT, FPDT, DSDT and SPCR in ACPI data, the FBPT and S3PT in
         // reserved memory.

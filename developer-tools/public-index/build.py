@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build Arnava OS's public site: a home page and a static, reviewed index of the public files.
+"""Build the public site of Intuence Operating System: a home page and a static, reviewed index of the public files.
 
 Python's standard library alone. Only regular blobs in HEAD and files.json are read. No source
 content is executed, no working-tree file is copied, and publication requires a live public-repo
@@ -19,17 +19,17 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 import xml.etree.ElementTree as ET
 
-REPOSITORY = "vighnesha-os/origins"
-BASE_URL = "https://vighnesha-os.github.io/origins/"
+REPOSITORY = "vighnesha-os/intuence"
+BASE_URL = "https://vighnesha-os.github.io/intuence/"
 MANIFEST = "developer-tools/public-index/files.json"
 GITHUB = "https://github.com/" + REPOSITORY
 SPONSORS = "https://github.com/sponsors/vighnesha-os"
 MAX_BYTES = 2 * 1024 * 1024
 # The two images of the site, by the name each is published under, and the bytes each must begin with.
 # files.json says which committed file each one is.
-IMAGES = {"arnava-wordmark.webp": b"RIFF", "arnava-icon.png": b"\x89PNG\r\n\x1a\n"}
+IMAGES = {"intuence-wordmark.png": b"\x89PNG\r\n\x1a\n", "intuence-icon.png": b"\x89PNG\r\n\x1a\n"}
 MAX_IMAGE_BYTES = 256 * 1024
-EXTENSIONS = {".rs", ".md", ".toml", ".txt", ".py", ".sh", ".yml", ".yaml", ".oidl", ".in", ".lock", ".json"}
+EXTENSIONS = {".rs", ".md", ".toml", ".txt", ".py", ".sh", ".yml", ".yaml", ".iface", ".in", ".lock", ".json"}
 NAMES = {"CODEOWNERS", "LICENSE-MIT", "LICENSE-APACHE", ".gitignore", "rustc-commit-hash"}
 BLOCKED_PARTS = {"private", "secrets", "credentials", ".git", ".ssh", ".aws", ".gnupg", "specifications", "node_modules", "target"}
 BLOCKED_PREFIXES = ("boot/uefi/trust/", "security/crypto/tests/vectors/", "security/random/src/testdata/", "docs/hardware/records/")
@@ -110,7 +110,7 @@ class PublicMetadata(HTMLParser):
 def check_public_page():
     """An independent anonymous endpoint, for rate-limited shared Actions runners."""
     url = "https://github.com/" + REPOSITORY
-    request = Request(url, headers={"User-Agent": "origin-public-file-index", "Cache-Control": "no-cache"})
+    request = Request(url, headers={"User-Agent": "intuence-public-file-index", "Cache-Control": "no-cache"})
     with urlopen(request, timeout=30) as response:
         if response.status != 200 or response.geturl() != url:
             raise ValueError("Publication refused: public repository page is unavailable")
@@ -129,7 +129,7 @@ def check_public_page():
 def check_public():
     """Never use authentication to establish public visibility."""
     request = Request("https://api.github.com/repos/" + REPOSITORY,
-                      headers={"Accept": "application/vnd.github+json", "User-Agent": "origin-public-file-index"})
+                      headers={"Accept": "application/vnd.github+json", "User-Agent": "intuence-public-file-index"})
     try:
         with urlopen(request, timeout=30) as response:
             metadata = json.load(response)
@@ -240,20 +240,20 @@ def page(title, description, url, body, revision, verification="", noindex=False
     esc = html.escape
     tag = f'<meta name="google-site-verification" content="{esc(verification, quote=True)}">' if verification else ""
     robots = '<meta name="robots" content="noindex">' if noindex else ""
-    card = f'''<meta property="og:type" content="website"><meta property="og:site_name" content="Arnava OS">
+    card = f'''<meta property="og:type" content="website"><meta property="og:site_name" content="Intuence Operating System">
 <meta property="og:title" content="{esc(title, quote=True)}"><meta property="og:description" content="{esc(description, quote=True)}">
-<meta property="og:url" content="{esc(url, quote=True)}"><meta property="og:image" content="{BASE_URL}arnava-wordmark.webp">
-<meta property="og:image:alt" content="The Arnava wordmark">''' if home else ""
-    named = title if home else title + " · Arnava OS"
+<meta property="og:url" content="{esc(url, quote=True)}"><meta property="og:image" content="{BASE_URL}intuence-wordmark.png">
+<meta property="og:image:alt" content="The Intuence wordmark">''' if home else ""
+    named = title if home else title + " · Intuence Operating System"
     return f'''<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{esc(named)}</title><meta name="description" content="{esc(description, quote=True)}">
 <link rel="canonical" href="{esc(url, quote=True)}"><link rel="sitemap" type="application/xml" href="{BASE_URL}sitemap.xml">
-<link rel="icon" type="image/png" href="{BASE_URL}arnava-icon.png">
+<link rel="icon" type="image/png" href="{BASE_URL}intuence-icon.png">
 {card}{tag}{robots}<style>{STYLE}</style></head><body><a class="skip" href="#main">Skip to content</a>
-<header><nav aria-label="Main navigation"><a href="{BASE_URL}">Arnava OS</a><a href="{BASE_URL}#files">Files</a>
+<header><nav aria-label="Main navigation"><a href="{BASE_URL}">Intuence Operating System</a><a href="{BASE_URL}#files">Files</a>
 <a href="{GITHUB}/blob/main/PROGRESS.md">Progress</a><a href="{GITHUB}">GitHub</a><a href="{SPONSORS}">Sponsor</a></nav></header>
-<main id="main"{' class="home"' if home else ""}>{body}</main><footer>Arnava OS is in early development. Its source and
+<main id="main"{' class="home"' if home else ""}>{body}</main><footer>Intuence Operating System is in early development. Its source and
 documents keep their own licences: MIT or Apache 2.0 for the project's own.<br>Built from the main branch at
 <a href="{GITHUB}/commit/{revision}">{revision[:12]}</a> · <a href="{BASE_URL}sitemap.xml">Sitemap</a></footer></body></html>\n'''
 
@@ -269,15 +269,15 @@ def home_page(figures, count, files):
         key = "".join(f'<li><i class="{kind}"></i>{state}: {number} ({share}%)</li>' for kind, (state, number, share) in zip(kinds, figures))
         counted = f'''<div class="bar" aria-hidden="true">{bar}</div><ul class="key">{key}</ul>'''
     return f'''<section class="hero"><div class="wrap">
-<img src="{BASE_URL}arnava-wordmark.webp" width="2000" height="500" alt="Arnava">
+<img src="{BASE_URL}intuence-wordmark.png" width="2000" height="500" alt="Intuence">
 <h1>An original operating system for desktops and servers</h1>
-<p>Arnava OS has its own boot loader, its own kernel and its own drivers. It is written in Rust, in the open.</p>
+<p>Intuence Operating System has its own boot loader, its own kernel and its own drivers. It is written in Rust, in the open.</p>
 <div class="actions"><a href="{GITHUB}">See the source</a><a href="{doc}PROGRESS.md">Follow the progress</a>
 <a href="{SPONSORS}">Sponsor the work</a></div></div></section>
 
 <section><div class="wrap"><h2>Where it stands</h2>
-<p>Arnava OS is in early development, and there is nothing to download yet. The next step is a
-<a href="{doc}docs/ALPHA_PLAN.md">developer alpha</a>: one file that starts Arnava in a virtual machine on a Mac, on Linux or on
+<p>Intuence Operating System is in early development, and there is nothing to download yet. The next step is a
+<a href="{doc}docs/ALPHA_PLAN.md">developer alpha</a>: one file that starts the system in a virtual machine on a Mac, on Linux or on
 Windows.</p>
 <p>What the finished system needs is written down as requirements, and the <a href="{doc}PROGRESS.md">progress page</a> counts
 them. "Done" means that a requirement has passed all of its tests. "Built" means that it is written and tested, but has not
@@ -317,8 +317,8 @@ prove.</p></div></div></section>
 <li><a href="{doc}SECURITY.md">Report a security problem privately</a>, never in a public issue.</li>
 <li><a href="{SPONSORS}">Sponsor the work</a> on GitHub.</li>
 </ul>
-<p class="muted">The project was first called Origin OS and then ORIGINS. The repository's address and many of its files still carry
-those names. They change in one later step.</p></div></section>
+<p class="muted">The project was first called Origin OS, then ORIGINS, and its public pages used Arnava OS. Records written
+before the rename keep those names, and the rest of the repository carries the new ones.</p></div></section>
 
 <section id="files"><div class="wrap"><h2>Browse the files</h2>
 <p>{count:,} public files of the project, as plain pages that need no JavaScript: source, design decisions, specifications and
@@ -386,7 +386,7 @@ def build(root, output):
             body += '<pre>' + esc(text) + '</pre>'
         target = output / "files" / (web_path(path) + ".html")
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(page(path, f"Read {path}, a public source or documentation file of Arnava OS.", url, body, revision), encoding="utf-8")
+        target.write_text(page(path, f"Read {path}, a public source or documentation file of Intuence Operating System.", url, body, revision), encoding="utf-8")
         urls.append(url)
 
     def listing(folder):
@@ -400,10 +400,10 @@ def build(root, output):
         target = output / "tree" / web_path(folder) / "index.html"
         target.parent.mkdir(parents=True, exist_ok=True)
         body = f'<h1>{esc(folder)}/</h1>' + listing(folder)
-        target.write_text(page(folder + "/", f"Browse the public files in {folder} of Arnava OS.", tree_url(folder), body, revision), encoding="utf-8")
+        target.write_text(page(folder + "/", f"Browse the public files in {folder} of Intuence Operating System.", tree_url(folder), body, revision), encoding="utf-8")
         urls.append(tree_url(folder))
     home = home_page(progress(texts.get("PROGRESS.md")), len(texts), listing(""))
-    (output / "index.html").write_text(page("Arnava OS: an original operating system in Rust", "Arnava OS is an original operating system for desktops and servers, with its own boot loader, kernel and drivers, written in Rust. It is in early development.", BASE_URL, home, revision, verification, home=True), encoding="utf-8")
+    (output / "index.html").write_text(page("Intuence Operating System: original, open and written in Rust", "Intuence Operating System is an original operating system for desktops and servers, with its own boot loader, kernel and drivers, written in Rust. It is in early development.", BASE_URL, home, revision, verification, home=True), encoding="utf-8")
     for name, raw in images.items():
         (output / name).write_bytes(raw)
     (output / "404.html").write_text(page("File not found", "This public file page does not exist.", BASE_URL + "404.html", '<h1>File not found</h1><p><a href="' + BASE_URL + '">Browse the current file index</a>.</p>', revision, noindex=True), encoding="utf-8")

@@ -20,7 +20,7 @@
 
 use core::sync::atomic::{AtomicU64, Ordering};
 
-use origin_paging::Access;
+use intuence_paging::Access;
 
 /// One page of a mapping of a sealed image `I`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

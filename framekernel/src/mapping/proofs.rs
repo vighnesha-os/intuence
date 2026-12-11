@@ -146,9 +146,9 @@ use super::{
 };
 use alloc::vec::Vec;
 use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering::Relaxed};
-use origin_abi::rights::{EXECUTE, MAP, READ, WRITE};
-use origin_abi::{Error, map_access, map_flags};
-use origin_frame::usercopy::{USER_END, USER_START};
+use intuence_abi::rights::{EXECUTE, MAP, READ, WRITE};
+use intuence_abi::{Error, map_access, map_flags};
+use intuence_frame::usercopy::{USER_END, USER_START};
 
 /// `from_bits` for every value: M1, from the definition's `map_access` bits.
 #[kani::proof]

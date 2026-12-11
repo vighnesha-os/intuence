@@ -5,9 +5,9 @@
 //! (`docs/engineering/REVIEW_T60_2026-11-14.md`, findings F1 to F5, F8, F11 and F12, and its
 //! addendum's N1 to N6).
 //!
-//! **G1: `xtask` starts no first-party program.** It calls `onbf-pack`'s and `oidl`'s libraries
-//! (and `onbf-sign`'s through `onbf_pack::sign`); the programs it starts are outside ones:
-//! Cargo, `rustc`, Git, `llvm-objdump`, `nm`, QEMU. Over every `.rs` file of
+//! **G1: `xtask` starts no first-party program.** It calls `vnbf-pack`'s and `vidl`'s libraries
+//! (and `vnbf-sign`'s through `vnbf_pack::sign`); the programs it starts are outside ones:
+//! Cargo, `rustc`, Git, `llvm-objdump`, `nm`, QEMU, OpenSSL. Over every `.rs` file of
 //! `developer-tools/xtask/`, its tests included, the gate refuses:
 //!
 //! - **Cargo's `run`, and the aliases of the repository root's Cargo configuration that run a
@@ -52,7 +52,7 @@
 //!   gives the pair is a stale allowance, refused. Two planted controls show it: `cargo fuzz run`
 //!   in `main.rs`, and a lone `run` inside a listed function of `fuzz.rs`.
 //! - **Ended by TASKS item 61** (2026-11-19): item 300's other case, `boot-matrix` re-running
-//!   `xtask boot-test` for each scenario with its `ORIGIN_QEMU_*` settings in the child's
+//!   `xtask boot-test` for each scenario with its `INTUENCE_QEMU_*` settings in the child's
 //!   environment, and items 310, 311 and 312's extension of it to the ten scenario commands
 //!   (`boot-x2apic`, `boot-bridge`, `boot-reserved`, `boot-legacy-free`, `boot-random`,
 //!   `boot-identity`, `boot-sparse`, `boot-many`, `boot-listed`, `boot-acpi`), each allowed
@@ -60,12 +60,12 @@
 //!   a typed value (`settings.rs`), so none is listed, and the planted control below shows that a
 //!   scenario command that re-ran `xtask` again would be refused.
 //! - **Outside G1, by decision item 310** (finding F12): Cargo's subcommands other than `run`
-//!   (`xtask check` runs `cargo test --package onbf-pack`, and `onbf-pack`'s and `oidl`'s
+//!   (`xtask check` runs `cargo test --package vnbf-pack`, and `vnbf-pack`'s and `vidl`'s
 //!   integration tests start the binary they test, which item 310 puts outside T1 too) and
 //!   first-party build scripts are outside programs here, as Cargo is.
 //!
 //! **G2: the four libraries reach nothing of the host, by the forms it reads.** Over the library
-//! sources of `alpha-package`, `onbf-pack`, `onbf-sign` and `oidl` (`src/**/*.rs`, but not
+//! sources of `alpha-package`, `vnbf-pack`, `vnbf-sign` and `vidl` (`src/**/*.rs`, but not
 //! `src/main.rs`, `src/tests.rs`, `src/tests/` or an item under `#[cfg(test)]`, which ends at
 //! its `;` or `,`, with its block, or before the bracket that closes its list: so a test-only
 //! field, variant or match arm hides nothing after it), the gate refuses:
@@ -85,27 +85,27 @@
 //!
 //! **The libraries' dependencies.** Each library's manifest may name, in its normal, build and
 //! target-specific dependencies, only the crates [`LIBRARY_DEPENDENCIES`] lists for it:
-//! first-party `no_std` crates that ship in the loader or the kernel, and `onbf-sign`, which G2
+//! first-party `no_std` crates that ship in the loader or the kernel, and `vnbf-sign`, which G2
 //! reads itself. G2 reads the libraries' own sources only, so this keeps what they depend on in
 //! view.
 //!
 //! **G3: each command line names no crate but its library's and the standard library's.** In
-//! `onbf-pack`'s and `oidl`'s `src/main.rs`, an identifier that names a first-party crate or one
+//! `vnbf-pack`'s and `vidl`'s `src/main.rs`, an identifier that names a first-party crate or one
 //! of the tool's dependencies, other than its own library, and an `extern crate` of anything but
 //! `std`, `core`, `alloc` and the library, is refused. That a command line holds no logic of its
 //! own, and reads, calls and writes only, is review's to see, not this gate's.
 //!
 //! **Negative controls.** Every run, before it reports, the gate checks planted copies of real
 //! files ([`controls`]), each of which must be refused or the gate fails: in `xtask`'s `main.rs`,
-//! the `cargo run --release --package onbf-pack` that `xtask` ran before T1, a `Command::new` of
-//! `oidl`'s binary, a `current_exe` outside the list, `cargo().args(["xtask", "boot-test"])`
+//! the `cargo run --release --package vnbf-pack` that `xtask` ran before T1, a `Command::new` of
+//! `vidl`'s binary, a `current_exe` outside the list, `cargo().args(["xtask", "boot-test"])`
 //! outside it, the same after a `--config` whose value is a variable, and `boot_x2apic` as it
 //! was before TASKS item 61 (a scenario command re-running `xtask boot-test` through
-//! `current_exe` with its machine's settings in the child's environment); in `onbf-sign`'s
+//! `current_exe` with its machine's settings in the child's environment); in `vnbf-sign`'s
 //! `lib.rs`, the `os_random` it had before T1, a test-only field with host access after it (which
 //! the scan before the fix for F1 would miss), a stream through `std::io` and a `Path::is_file`;
-//! in `onbf-pack`'s `main.rs`, the `onbf_verify::key_id` call it had before T1; in `onbf-sign`'s
-//! manifest, a dependency on `onbf-pack`. The host tests plant every refused form.
+//! in `vnbf-pack`'s `main.rs`, the `vnbf_verify::key_id` call it had before T1; in `vnbf-sign`'s
+//! manifest, a dependency on `vnbf-pack`. The host tests plant every refused form.
 //!
 //! **What it cannot see** (the review's findings F8 and F12, its addendum's N2, N5 and N6, and
 //! before them):
@@ -130,11 +130,11 @@
 //!   (the review's addendum, finding N2).
 //! - Controls that can fail with nothing broken, a false failure and never a false pass (finding
 //!   N5): the two alias controls need the root's configuration to keep `xtask` as an alias that
-//!   runs, and the manifest control needs `onbf-sign`'s manifest to hold the line `[dependencies]`
+//!   runs, and the manifest control needs `vnbf-sign`'s manifest to hold the line `[dependencies]`
 //!   exactly, with nothing after it and Unix line endings.
 //! - False refusals, each failing closed (finding N6): a comma inside `<…>` ends a test-only item
 //!   early, so the rest of it is read as library code; G3 refuses a local identifier equal to a
-//!   crate's name (`first_program`, `origin_core`, `xtask`); `.arg("-p").arg("xtask")` is refused,
+//!   crate's name (`first_program`, `intuence_core`, `xtask`); `.arg("-p").arg("xtask")` is refused,
 //!   since an option's value is read within one argument list only; and an editor's backup with an
 //!   owned name (`<name>.rs~`) that cannot be read stops `carried`.
 //! - A library that reaches the host through a crate it depends on: the dependencies are held
@@ -231,7 +231,7 @@ const FUZZ_WORDS: &[&str] = &["run", "tmin", "cmin"];
 /// stale allowance, refused too.
 pub(crate) const FUZZ_RUNS: &[(&str, &str, &str)] = &[
     ("src/fuzz.rs", "libfuzzer", ITEM_365_FUZZ),
-    ("src/fuzz.rs", "minimize", ITEM_365_FUZZ),
+    ("src/fuzz.rs", "tmin_command", ITEM_365_FUZZ),
 ];
 
 /// Whether `function` of `file` is a place [`FUZZ_RUNS`] lists.
@@ -262,30 +262,30 @@ fn fuzz_subcommands(
 /// The four host tools whose libraries G2 reads, by directory.
 const LIBRARIES: &[&str] = &[
     "developer-tools/alpha-package",
-    "developer-tools/onbf-pack",
-    "developer-tools/onbf-sign",
-    "developer-tools/oidl",
+    "developer-tools/vnbf-pack",
+    "developer-tools/vnbf-sign",
+    "developer-tools/vidl",
 ];
 
 /// Each library's dependencies, as its manifest may name them (the review of 2026-11-14, finding
 /// F11): first-party crates only, each a `no_std` library that ships in the loader or the kernel,
-/// or `onbf-sign`, which G2 reads itself. A library that gains any other, in its normal, build or
+/// or `vnbf-sign`, which G2 reads itself. A library that gains any other, in its normal, build or
 /// target-specific dependencies, is refused until this list says why it may.
 const LIBRARY_DEPENDENCIES: &[(&str, &[&str])] = &[
-    ("developer-tools/alpha-package", &["origin-crypto"]),
+    ("developer-tools/alpha-package", &["intuence-crypto"]),
     (
-        "developer-tools/onbf-pack",
+        "developer-tools/vnbf-pack",
         &[
-            "onbf-format",
-            "onbf-merkle",
-            "onbf-sign",
-            "onbf-verify",
-            "origin-crypto",
-            "origin-version",
+            "vnbf-format",
+            "vnbf-merkle",
+            "vnbf-sign",
+            "vnbf-verify",
+            "intuence-crypto",
+            "intuence-version",
         ],
     ),
-    ("developer-tools/onbf-sign", &["origin-crypto"]),
-    ("developer-tools/oidl", &["origin-crypto"]),
+    ("developer-tools/vnbf-sign", &["intuence-crypto"]),
+    ("developer-tools/vidl", &["intuence-crypto"]),
 ];
 
 /// The crates every command line may name besides its own library.
@@ -1254,8 +1254,8 @@ fn planted_control_pack(input: &str, output: &str) -> Result {
 
 /// A first-party program started from its path: planted by the controls.
 const PLANTED_PROGRAM_PATH: &str = r#"
-fn planted_control_oidl() -> Command {
-    Command::new(target_dir().join("release").join("oidl"))
+fn planted_control_vidl() -> Command {
+    Command::new(target_dir().join("release").join("vidl"))
 }
 "#;
 
@@ -1276,8 +1276,8 @@ fn boot_x2apic() -> Result {
     let exe = env::current_exe().map_err(|e| format!("cannot find this xtask: {e}"))?;
     for (model, leaf) in [("max,vendor=GenuineIntel", "leaf 1Fh"), ("max", "leaf 0Bh")] {
         let status = boot_test_child(&exe)
-            .env("ORIGIN_QEMU_TOPOLOGY", "x2apic")
-            .env("ORIGIN_QEMU_CPU", model)
+            .env("INTUENCE_QEMU_TOPOLOGY", "x2apic")
+            .env("INTUENCE_QEMU_CPU", model)
             .status()
             .map_err(|e| format!("cannot run boot-test: {e}"))?;
         if !status.success() {
@@ -1304,22 +1304,22 @@ fn planted_control_settings(settings: &str) -> Result {
 }
 "#;
 
-/// What `onbf-pack`'s command line called before T1 (the review of 2026-11-14, finding F5):
+/// What `vnbf-pack`'s command line called before T1 (the review of 2026-11-14, finding F5):
 /// planted by the controls.
 const PLANTED_KEY_ID: &str = r#"
-fn planted_control_key_id(keys: &onbf_pack::sign::PublicKeys) -> [u8; 32] {
-    onbf_verify::key_id(&onbf_verify::PublicKey {
+fn planted_control_key_id(keys: &vnbf_pack::sign::PublicKeys) -> [u8; 32] {
+    vnbf_verify::key_id(&vnbf_verify::PublicKey {
         ed25519: &keys.ed25519,
         mldsa: &keys.mldsa87,
     })
 }
 "#;
 
-/// A dependency planted in `onbf-sign`'s manifest, in place of its `[dependencies]` line (the
+/// A dependency planted in `vnbf-sign`'s manifest, in place of its `[dependencies]` line (the
 /// review of 2026-11-14, finding F11).
-const PLANTED_DEPENDENCY: &str = "[dependencies]\nonbf-pack = { path = \"../onbf-pack\" }\n";
+const PLANTED_DEPENDENCY: &str = "[dependencies]\nvnbf-pack = { path = \"../vnbf-pack\" }\n";
 
-/// What `onbf-sign` held before T1: planted by the controls.
+/// What `vnbf-sign` held before T1: planted by the controls.
 const PLANTED_OS_RANDOM: &str = r#"
 pub fn os_random(out: &mut [u8]) -> std::io::Result<()> {
     use std::io::Read;
@@ -1390,7 +1390,7 @@ fn controls(
     let mut missed = Vec::new();
     for (planted, needle, name) in [
         (PLANTED_CARGO_RUN, "`run` given to a command", "cargo run"),
-        (PLANTED_PROGRAM_PATH, "names `oidl`", "a program's path"),
+        (PLANTED_PROGRAM_PATH, "names `vidl`", "a program's path"),
         (
             PLANTED_SELF_RUN,
             "`current_exe` in `planted_control_again`",
@@ -1462,7 +1462,7 @@ fn controls(
             .iter()
             .all(|needle| hits.iter().any(|h| h.what.contains(needle)));
         if !caught || hits.len() != real + needles.len() {
-            missed.push(format!("{name} in developer-tools/onbf-sign/src/lib.rs"));
+            missed.push(format!("{name} in developer-tools/vnbf-sign/src/lib.rs"));
         }
     }
     // G3: the old command line's call of another crate (finding F5).
@@ -1471,17 +1471,17 @@ fn controls(
             let real = command_line_hits(&line.main, &line.own, &line.crates).len();
             let planted = format!("{}\n{PLANTED_KEY_ID}", line.main);
             let hits = command_line_hits(&planted, &line.own, &line.crates);
-            if hits.len() <= real || !hits.iter().any(|h| h.what.contains("`onbf_verify`")) {
-                missed.push("onbf_verify::key_id in developer-tools/onbf-pack/src/main.rs".into());
+            if hits.len() <= real || !hits.iter().any(|h| h.what.contains("`vnbf_verify`")) {
+                missed.push("vnbf_verify::key_id in developer-tools/vnbf-pack/src/main.rs".into());
             }
         }
-        None => missed.push("developer-tools/onbf-pack/src/main.rs is not read".into()),
+        None => missed.push("developer-tools/vnbf-pack/src/main.rs is not read".into()),
     }
     // The libraries' dependencies (finding F11).
     let planted = sign_manifest.replacen("[dependencies]\n", PLANTED_DEPENDENCY, 1);
-    let extra = extra_dependencies("developer-tools/onbf-sign", &planted);
-    if planted == sign_manifest || !extra.iter().any(|p| p.contains("`onbf-pack`")) {
-        missed.push("a dependency in developer-tools/onbf-sign/Cargo.toml".into());
+    let extra = extra_dependencies("developer-tools/vnbf-sign", &planted);
+    if planted == sign_manifest || !extra.iter().any(|p| p.contains("`vnbf-pack`")) {
+        missed.push("a dependency in developer-tools/vnbf-sign/Cargo.toml".into());
     }
     if missed.is_empty() {
         Ok(10 + library_controls.len())
@@ -1547,9 +1547,9 @@ pub(crate) fn gate() -> Result {
     }
     problems.extend(unknown_dependencies(&root)?);
     let sign_manifest = String::from_utf8(read_file(
-        &root.join("developer-tools/onbf-sign/Cargo.toml"),
+        &root.join("developer-tools/vnbf-sign/Cargo.toml"),
     )?)
-    .map_err(|_| "developer-tools/onbf-sign/Cargo.toml: not UTF-8".to_string())?;
+    .map_err(|_| "developer-tools/vnbf-sign/Cargo.toml: not UTF-8".to_string())?;
     let main = xtask
         .iter()
         .find(|(file, _)| file == "src/main.rs")
@@ -1557,9 +1557,9 @@ pub(crate) fn gate() -> Result {
         .ok_or("developer-tools/xtask/src/main.rs is missing")?;
     let sign_lib = libraries
         .iter()
-        .find(|(file, _)| file == "developer-tools/onbf-sign/src/lib.rs")
+        .find(|(file, _)| file == "developer-tools/vnbf-sign/src/lib.rs")
         .map(|(_, text)| text.as_str())
-        .ok_or("developer-tools/onbf-sign/src/lib.rs is missing")?;
+        .ok_or("developer-tools/vnbf-sign/src/lib.rs is missing")?;
     let fuzz = xtask
         .iter()
         .find(|(file, _)| file == "src/fuzz.rs")
@@ -1567,7 +1567,7 @@ pub(crate) fn gate() -> Result {
         .ok_or("developer-tools/xtask/src/fuzz.rs is missing")?;
     let pack_line = lines
         .iter()
-        .find(|line| line.directory == "developer-tools/onbf-pack");
+        .find(|line| line.directory == "developer-tools/vnbf-pack");
     let caught = match controls(
         main,
         fuzz,
@@ -1593,7 +1593,7 @@ pub(crate) fn gate() -> Result {
         ));
     }
     println!(
-        "xtask: host-tools gate: xtask ({} files) starts none of the {} first-party programs, by name or through `run` and the {} Cargo aliases that run one, and re-runs itself only in the {} place(s) host_tools::SELF_RUNS lists (the turn lock's tests' helper, by decision item 310; boot-matrix and its scenario commands boot in process since TASKS item 61); it starts a fuzz target only in the {} place(s) host_tools::FUZZ_RUNS lists (by decision item 365); the libraries of alpha-package, onbf-pack, onbf-sign and oidl ({} files) reach nothing of the host by the forms the gate reads, and depend on nothing but the crates it lists; their {} command lines name no crate but their own library and the standard library's; {caught} planted controls caught",
+        "xtask: host-tools gate: xtask ({} files) starts none of the {} first-party programs, by name or through `run` and the {} Cargo aliases that run one, and re-runs itself only in the {} place(s) host_tools::SELF_RUNS lists (the turn lock's tests' helper, by decision item 310; boot-matrix and its scenario commands boot in process since TASKS item 61); it starts a fuzz target only in the {} place(s) host_tools::FUZZ_RUNS lists (by decision item 365); the libraries of alpha-package, vnbf-pack, vnbf-sign and vidl ({} files) reach nothing of the host by the forms the gate reads, and depend on nothing but the crates it lists; their {} command lines name no crate but their own library and the standard library's; {caught} planted controls caught",
         xtask.len(),
         known.programs.len(),
         known.runs.len() - RUN_WORDS.len(),

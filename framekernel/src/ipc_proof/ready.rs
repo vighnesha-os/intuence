@@ -6,9 +6,9 @@ use alloc::vec::Vec;
 use core::fmt::Write;
 use core::ops::Range;
 
-use origin_abi::{Handle, OK, rights, syscall as sys};
-use origin_frame::objref::ObjectRef;
-use origin_frame::proof_programs;
+use intuence_abi::{Handle, OK, rights, syscall as sys};
+use intuence_frame::objref::ObjectRef;
+use intuence_frame::proof_programs;
 
 use super::memory_objects::{Program, out};
 use super::{CODE, Imm, LIMITS, STACK, Step, Want, step, write_slot};
@@ -99,7 +99,7 @@ impl Ready {
         if let Some((at, got)) = self.first_wrong() {
             let _ = writeln!(
                 com1,
-                "origin-kernel: {proof}: the {who} holder's report {at} is not what its script says: {got:x?}: {proof} failed"
+                "intuence-kernel: {proof}: the {who} holder's report {at} is not what its script says: {got:x?}: {proof} failed"
             );
         }
     }

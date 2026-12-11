@@ -6,13 +6,13 @@ server, <https://github.com/usnistgov/ACVP-Server>, commit `975de31eb83d87039ec8
 directory `gen-val/json-files/`. NIST is the source of these vectors.
 
 They are test data for the host-only tests in `security/crypto/tests/kat/`, and are not part of
-the Origin OS runtime.
+the system's runtime.
 
-## What Origin OS changed
+## What Intuence Operating System changed
 
 On 2026-11-08 `security/crypto/tools/convert_kat_vectors.py` converted each source file from JSON
 to the line format described in that file's header, keeping only the vectors that apply to
-`origin-crypto` and lower-casing the hexadecimal digits. No value in a kept vector was changed.
+`intuence-crypto` and lower-casing the hexadecimal digits. No value in a kept vector was changed.
 Each file's header names its source file and its SHA-256, and says what was left out.
 
 On 2026-11-10 the same tool converted one more source file, from the same commit, in the same

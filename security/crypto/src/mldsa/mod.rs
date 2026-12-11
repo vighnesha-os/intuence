@@ -1,10 +1,10 @@
 //! ML-DSA signature verification (FIPS 204, August 2024): ML-DSA.Verify (Algorithm 3) and
 //! ML-DSA.Verify_internal (Algorithm 8) for ML-DSA-65 and ML-DSA-87, the post-quantum half
-//! of the ONBF signature suites OSS-1 and OSS-1R (ONBF §7.1–§7.2). Pure ML-DSA only:
+//! of the VNBF signature suites VSUITE-1 and VSUITE-1R (VNBF §7.1–§7.2). Pure ML-DSA only:
 //! HashML-DSA (pre-hash, Algorithm 5) is not provided.
 //!
-//! The message representative is M′ = 0 ‖ |ctx| ‖ ctx ‖ M (Algorithm 3 step 2). ONBF passes
-//! the exact statement bytes as M and `origin/onbf/1/<role>` as ctx.
+//! The message representative is M′ = 0 ‖ |ctx| ‖ ctx ‖ M (Algorithm 3 step 2). VNBF passes
+//! the exact statement bytes as M and `vnbf/1/<role>` as ctx.
 //!
 //! Strict semantics, checked in this order; the first failure is the result:
 //! 1. The context string is at most 255 bytes (Algorithm 3 step 1): `ContextTooLong`.
@@ -35,7 +35,7 @@
 //! 15 KiB for ML-DSA-87 and 13 KiB for ML-DSA-65, against a 24 KiB budget
 //! (`verify_peak_stack_measured` in `src/tests_mldsa.rs`).
 //!
-//! Variable time: verification handles public data only (ONBF §7.2), so loop counts and
+//! Variable time: verification handles public data only (VNBF §7.2), so loop counts and
 //! early returns depend on the key, message and signature freely, as in Ed25519.
 
 mod encoding;

@@ -29,7 +29,7 @@
 //!   every item under a `cfg` that requires `test` (`#[cfg(test)]`, `#[cfg(all(test, …))]`), found
 //!   by the lexer ([`test_spans`]). A file one path reaches as code is code: xtask's
 //!   `image_inputs.rs` makes `runtime/version/manifest.rs` a module of its own, so that file counts,
-//!   in `origin-version`'s row, although the version crate's tests include it too. A file no `mod`
+//!   in `intuence-version`'s row, although the version crate's tests include it too. A file no `mod`
 //!   reaches is judged by its name: in a `tests` directory or named `tests.rs`. The table gives, for
 //!   each crate, how many instrumented lines its own test build left out so. Not handled: a
 //!   `#[path]` on an inline module, a `cfg_attr` that sets a path, and a `mod` of a file that one
@@ -41,7 +41,7 @@
 //! - **What it writes.** `target/xtask/coverage/summary.md`, the table, which CI adds to the run's
 //!   summary, and `target/xtask/coverage/lcov/`, each crate's lcov records, by its own tests and
 //!   by all. The lcov files name functions and lines; the table names neither (ruling Q9: the
-//!   session that writes `onbf-second` must not see `onbf-format`'s).
+//!   session that writes `vnbf-second` must not see `vnbf-format`'s).
 //! - **The gate** ([`gate`], in `check`): every workspace member is placed once, covered or not
 //!   with its reason, and the covered ones are exactly the packages `check`'s test steps name,
 //!   with the same tests.
@@ -55,8 +55,8 @@ use crate::json::Json;
 use crate::lex::{self, Kind, Token};
 use crate::{
     ALPHA_PACKAGE, FRAMEWORK_PACKAGE, FREESTANDING_LIBS, KERNEL_PACKAGE, LOADER_PACKAGE,
-    NVERSION_FIRST_PACKAGE, OIDL_PACKAGE, PACK_PACKAGE, RESERVED_PACKAGE, Result, SERVICE_LIBS,
-    SIGN_PACKAGE, VERSION_PACKAGE, cargo, host_tools, llvm_tool, repo_root, ring3, run_step,
+    NVERSION_FIRST_PACKAGE, PACK_PACKAGE, RESERVED_PACKAGE, Result, SERVICE_LIBS, SIGN_PACKAGE,
+    VERSION_PACKAGE, VIDL_PACKAGE, cargo, host_tools, llvm_tool, repo_root, ring3, run_step,
     target_dir, toolchain,
 };
 use host_tools::literal;
@@ -94,7 +94,7 @@ pub(crate) enum Place {
 const RING3: &str = "a ring-3 crate, built only for the userspace triple (CLAUDE.md §11)";
 
 /// Why the N-version check's other two crates are not covered.
-const NVERSION: &str = "run by `cargo xtask onbf-nversion`, not by `check` (TASKS item 164)";
+const NVERSION: &str = "run by `cargo xtask vnbf-nversion`, not by `check` (TASKS item 164)";
 
 /// Every workspace member and where it stands: the covered ones in the order `check` tests them,
 /// from the same constants, then the others.
@@ -107,7 +107,7 @@ pub(crate) fn places() -> Vec<(&'static str, Place)> {
         (PACK_PACKAGE, Place::Covered(Tests::All)),
         (SIGN_PACKAGE, Place::Covered(Tests::All)),
         (ALPHA_PACKAGE, Place::Covered(Tests::All)),
-        (OIDL_PACKAGE, Place::Covered(Tests::All)),
+        (VIDL_PACKAGE, Place::Covered(Tests::All)),
         (NVERSION_FIRST_PACKAGE, Place::Covered(Tests::All)),
     ];
     places.extend(
@@ -129,8 +129,8 @@ pub(crate) fn places() -> Vec<(&'static str, Place)> {
             .filter(|&&package| package != ring3::MEM_PACKAGE)
             .map(|&package| (package, Place::NotCovered(RING3))),
     );
-    places.push(("onbf-nversion", Place::NotCovered(NVERSION)));
-    places.push(("onbf-second", Place::NotCovered(NVERSION)));
+    places.push(("vnbf-nversion", Place::NotCovered(NVERSION)));
+    places.push(("vnbf-second", Place::NotCovered(NVERSION)));
     places
 }
 
@@ -813,7 +813,7 @@ pub(crate) fn is_test_file(relative: &Path) -> bool {
 /// Whether a `cfg` predicate, the tokens between `cfg(` and its `)`, holds only in a test build:
 /// `test`; `all(…)` with such a predicate among its arguments; or `any(…)` whose every argument is
 /// one. `not(…)` never is, and neither is anything else (the review of TASKS item 161, finding 1:
-/// `origin-sync`'s test modules are under `cfg(all(test, not(loom)))`).
+/// `intuence-sync`'s test modules are under `cfg(all(test, not(loom)))`).
 pub(crate) fn requires_test(predicate: &[Token<'_>]) -> bool {
     match predicate {
         [single] => single.is_ident("test"),

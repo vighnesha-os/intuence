@@ -250,7 +250,7 @@ mod tests {
         for address in [
             USER_START,
             0x40_0000,
-            USER_END - origin_paging::PAGE,
+            USER_END - intuence_paging::PAGE,
             USER_END - 1,
         ] {
             for form in FORMS {

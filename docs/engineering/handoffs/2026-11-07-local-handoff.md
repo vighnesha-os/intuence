@@ -16,7 +16,7 @@
 | T7 QEMU/OVMF | QEMU 11.1.3 and edk2-stable202408 installed through Homebrew (owner approved). Firmware hashes are in VERIFICATION.md. | ledger §2.1 |
 | T4 workspace | Virtual workspace, strict unsafe lints, `cargo xtask` (check / build / boot-test / run). | `Cargo.toml`, `developer-tools/xtask/` |
 | T8 step 1 | `boot/uefi` (`origin-boot-uefi`): validates the system table, prints to ConOut, returns `EFI_UNSUPPORTED`. `boot-test` passes in 1.8 s, and OVMF confirms it received `Unsupported`. | `SOURCE_PROVENANCE.md` |
-| T5 versioning | `origin-version.toml` plus the generated `origin-version` crate. The loader banner reads `Origin OS 0.1.0-dev UEFI loader (build 0)`. `xtask check` rejects a version in any Cargo manifest. | `SOURCE_PROVENANCE.md` |
+| T5 versioning | `origin-version.toml` plus the generated `origin-version` crate. The loader banner reads <!-- kept: verbatim, TASKS 215 -->`Origin OS 0.1.0-dev UEFI loader (build 0)`<!-- /kept -->. `xtask check` rejects a version in any Cargo manifest. | `SOURCE_PROVENANCE.md` |
 | T9 part 1 | `runtime/onbf/format` (`onbf-format`), the container layer: header, section table, layout, Merkle cross-references and the content-digest input. 74-case malicious corpus plus truncation, padding and bit-flip sweeps. The owner decided C1–C14: C12 (uncompressed manifests), C13 (reject every unknown kind) and C14 (empty sections only for SEGMENT) changed the parser. | `docs/spec/ONBF-errata.md` |
 | SHA-2 | `security/crypto` (`origin-crypto`): SHA-256 and SHA-512 from FIPS 180-4, with constants derived by script. Known-answer tests, 310 differential vectors (hashlib and shasum agree), streaming splits. Portable code runs at 285/462 MiB/s on the M1 host. The new `xtask check` no-panic step proves that neither freestanding library's release object references a panic routine. | `SOURCE_PROVENANCE.md` |
 | Merkle | `runtime/onbf/merkle` (`onbf-merkle`): `root`, `build`, and `verify_block` with a trust cache, using G2 and G3. No 4 KiB buffers, a few hundred bytes of stack. It agrees with an independent Python reference on 17 sizes up to 3 levels, and on every block-swap, tamper and padding attack. Its root runs at 279 MiB/s, about 2% over plain SHA-256. It is panic-free in the kernel target. | `SOURCE_PROVENANCE.md`, errata R1–R3 |
@@ -776,10 +776,12 @@ IOMMU: IVRS revision 1, IVinfo 0x2801 (...); 1 IOMMU(s) in 2 IVHD(s), 0 memory d
 IOMMU: unit 0 at 0xfed80000 (segment 0, IVHD type 0x11 of 2, IOMMU function 00:05.0, capability at 0x40): 9 device entries up to DeviceID 0x00fb, I/O APIC 0 (DeviceID 0x00a0)
 IOMMU: unit 0: device table of 256 entries at 0x…, every entry blocking DMA and fixed interrupts; …; interrupt remapping per device (128-bit entries, 32-bit x2APIC destinations); translation on (control 0x4000000021007, status 0x18): …
 IOMMU: translated DMA: the NVMe controller (00:02.0, source ID 0x0010) read LBA 2048 into IOVA 0x40012000, which its domain maps to physical 0x76000 (not the same address): 8 of 8 blocks landed in that physical page; consistent true
-IOMMU: blocked DMA: IOVA 0x40012000 unmapped (…), … the page kept its canary true; fault recorded: DeviceID 0x0010, access at 0x0, domain 0, event 0x2 (I/O page fault: page not present); consistent true
+IOMMU: blocked DMA: IOVA 0x40012000 unmapped (…), … the page kept its canary true; fault recorded: DeviceID 0x0010, access at 0x0, domain 0, event 0x2 (…: page not present); consistent true
 IOMMU: interrupt remapping: 5 of 5 MSI-X entries (NVMe 3, virtio-net 2) hold only an index into their device's own interrupt remapping table, …; APIC ID 300 accepted (its IRTE reads back destination 300), …; consistent true
 IOMMU: blocked interrupt: NVMe MSI-X vector 1 pointed at IRTE 3, left not present: … 0 interrupts arrived; fault recorded: none; vector 1 restored; consistent true
 ```
+
+*(2026-12-07, TASKS item 273: in the blocked DMA line the event's name, as the boot printed it then, is left out: it was the specification's own, and owner item 474 lets the repository quote none of it. The line now says "a device's page fault" in its place.)*
 
 Negative controls, each failing `ORIGIN_QEMU_IOMMU=amd cargo xtask boot-test`, then restored from
 git: N1 no page invalidation on unmap (the canary is overwritten, no fault); N2 IOVAs never

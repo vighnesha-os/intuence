@@ -1,6 +1,6 @@
-# Origin OS progress
+# Intuence Operating System progress
 
-**3.4% of 1,718 requirements are done.** Done is the only state that counts as complete.
+**3.3% of 1,739 requirements are done.** Done is the only state that counts as complete.
 
 A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of an accepted ADR.
 
@@ -8,11 +8,11 @@ A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of a
 
 | State | Requirements | Share |
 |---|--:|--:|
-| Done | 58 | 3.4% |
-| Built | 391 | 22.8% |
-| In progress | 284 | 16.5% |
-| Not started | 985 | 57.3% |
-| **Total** | **1,718** | **100.0%** |
+| Done | 58 | 3.3% |
+| Built | 409 | 23.5% |
+| In progress | 284 | 16.4% |
+| Not started | 988 | 56.8% |
+| **Total** | **1,739** | **100.0%** |
 
 ## What the states mean
 
@@ -27,11 +27,11 @@ A requirement is one statement of [`CLAUDE.md`](CLAUDE.md), or one decision of a
 
 | Environment | Requirements |
 |---|--:|
-| The development host | 239 |
-| An emulator (QEMU) | 171 |
-| A virtual machine on a real processor | 283 |
+| The development host | 241 |
+| An emulator (QEMU) | 186 |
+| A virtual machine on a real processor | 284 |
 | Physical hardware | 0 |
-| No evidence yet | 1,025 |
+| No evidence yet | 1,028 |
 
 ## By milestone
 
@@ -42,19 +42,19 @@ Each milestone counts the requirements that [`docs/ROADMAP.md`](docs/ROADMAP.md)
 | M0. Toolchain and engineering foundation | built | 107 | 38.3% | 33.7% | 11.2% | 16.8% |
 | M1. Bootable Framekernel | built | 55 | 1.8% | 92.7% | 3.7% | 1.8% |
 | M2. CPU and memory | built | 44 | 0.0% | 75.0% | 22.7% | 2.3% |
-| M3. SMP and scheduler | partial | 108 | 0.9% | 45.4% | 30.6% | 23.1% |
+| M3. SMP and scheduler | partial | 109 | 0.9% | 46.8% | 30.3% | 22.0% |
 | M4. Processes and IPC | partial | 141 | 0.7% | 69.5% | 17.0% | 12.8% |
-| M5. Storage | partial | 116 | 0.0% | 42.2% | 17.3% | 40.5% |
-| M6. Native runtime | partial | 141 | 0.0% | 14.2% | 29.8% | 56.0% |
-| M7. Native packaging | not started | 80 | 2.5% | 3.7% | 13.8% | 80.0% |
-| M8. Native graphics | not started | 96 | 0.0% | 6.2% | 2.1% | 91.7% |
+| M5. Storage | partial | 123 | 0.0% | 45.5% | 16.3% | 38.2% |
+| M6. Native runtime | partial | 143 | 0.0% | 14.0% | 29.4% | 56.6% |
+| M7. Native packaging | not started | 81 | 2.5% | 3.7% | 13.6% | 80.2% |
+| M8. Native graphics | not started | 105 | 0.0% | 14.3% | 1.9% | 83.8% |
 | M9. Installable operating system | not started | 85 | 0.0% | 0.0% | 1.2% | 98.8% |
 | M10. Connectivity and laptop support | partial | 131 | 0.8% | 0.0% | 8.4% | 90.8% |
 | M11. Graphics acceleration and compute | not started | 28 | 0.0% | 0.0% | 0.0% | 100.0% |
 | M12. System updates and recovery | not started | 75 | 0.0% | 8.0% | 1.3% | 90.7% |
 | M13. Production qualification | not started | 113 | 1.8% | 4.4% | 11.5% | 82.3% |
 
-In no milestone: 68 requirements that the roadmap lists as in none, with its reasons, and 330 standing rules, which belong to no milestone (decision item 256).
+In no milestone: 68 requirements that the roadmap lists as in none, with its reasons, and 331 standing rules, which belong to no milestone (decision item 256).
 
 ## By feature area
 
@@ -82,7 +82,7 @@ Outside these areas: 154 more of `CLAUDE.md` that ask for something to be built,
 
 ## By specification
 
-Each specification, standard and protocol the project relies on, with the requirements that rest on it. The list is [`docs/requirements/specifications.md`](docs/requirements/specifications.md). The figures count Origin's requirements, not how much of a specification is implemented: a specification has many parts that no requirement asks for. No figure claims conformance, which needs the specification's own tests (CLAUDE.md §46). A specification with no requirement yet shows "-".
+Each specification, standard and protocol the project relies on, with the requirements that rest on it. The list is [`docs/requirements/specifications.md`](docs/requirements/specifications.md). The figures count the system's requirements, not how much of a specification is implemented: a specification has many parts that no requirement asks for. No figure claims conformance, which needs the specification's own tests (CLAUDE.md §46). A specification with no requirement yet shows "-".
 
 | Specification | Requirements | Done | Built | In progress | Not started |
 |---|--:|--:|--:|--:|--:|
@@ -96,8 +96,8 @@ Each specification, standard and protocol the project relies on, with the requir
 | NVM Express Base 2.4 | 16 | 0.0% | 50.0% | 12.5% | 37.5% |
 | NVM Express NVM Command Set 1.3 | 3 | 0.0% | 66.7% | 33.3% | 0.0% |
 | NVM Express over PCIe Transport 1.4 | 7 | 0.0% | 85.7% | 0.0% | 14.3% |
-| Intel Virtualization Technology for Directed I/O (VT-d) 5.20 | 33 | 0.0% | 90.9% | 0.0% | 9.1% |
-| AMD I/O Virtualization Technology (IOMMU), document 48882 3.11 | 33 | 0.0% | 90.9% | 0.0% | 9.1% |
+| Intel Virtualization Technology for Directed I/O (VT-d) 5.20 | 40 | 0.0% | 92.5% | 0.0% | 7.5% |
+| AMD I/O Virtualization Technology (IOMMU), document 48882 3.11 | 40 | 0.0% | 92.5% | 0.0% | 7.5% |
 | USB4 v2.0, November 2025 edition | 11 | 0.0% | 0.0% | 0.0% | 100.0% |
 | USB Type-C and USB Power Delivery Power Delivery 3.3 version 1.0; Type-C: the relevant revisions | 3 | 0.0% | 0.0% | 0.0% | 100.0% |
 | Thunderbolt 4 and 5 (not public; Intel licence required) | 3 | 0.0% | 0.0% | 0.0% | 100.0% |
@@ -146,8 +146,8 @@ Each specification, standard and protocol the project relies on, with the requir
 | 8042 keyboard and mouse controller not pinned yet | 2 | 0.0% | 0.0% | 50.0% | 50.0% |
 | Virtual I/O devices (virtio) 1.1 | 1 | 0.0% | 100.0% | 0.0% | 0.0% |
 | Semantic Versioning 2.0.0 | 5 | 40.0% | 40.0% | 0.0% | 20.0% |
-| Origin Native Binary Format (ONBF) docs/spec/ONBF.md | 82 | 0.0% | 1.2% | 23.2% | 75.6% |
-| Origin Interface Definition Language (OIDL) docs/spec/OIDL.md | 39 | 0.0% | 25.6% | 18.0% | 56.4% |
+| Verified Native Binary Format (VNBF) docs/spec/VNBF.md | 86 | 0.0% | 1.2% | 22.1% | 76.7% |
+| Versioned Interface Definition Language (VIDL) docs/spec/VIDL.md | 39 | 0.0% | 25.6% | 18.0% | 56.4% |
 
 ## Details
 
@@ -173,7 +173,7 @@ Each specification, standard and protocol the project relies on, with the requir
 |---|--:|--:|--:|--:|--:|
 | §19. UEFI boot chain | 14 | 0.0% | 78.6% | 0.0% | 21.4% |
 | §20. Boot manager | 10 | 0.0% | 0.0% | 0.0% | 100.0% |
-| §21. Real ORIGINS OS installer | 18 | 0.0% | 0.0% | 0.0% | 100.0% |
+| §21. Real Intuence Operating System installer | 18 | 0.0% | 0.0% | 0.0% | 100.0% |
 | §22. Native graphical installer | 3 | 0.0% | 0.0% | 0.0% | 100.0% |
 | §23. First-run setup | 12 | 0.0% | 0.0% | 0.0% | 100.0% |
 
@@ -214,27 +214,27 @@ Each specification, standard and protocol the project relies on, with the requir
 
 | Section | Requirements | Done | Built | In progress | Not started |
 |---|--:|--:|--:|--:|--:|
-| §42. ORIGINS executable ABI | 14 | 0.0% | 0.0% | 57.1% | 42.9% |
-| §43. `.ose` | 14 | 0.0% | 0.0% | 78.6% | 21.4% |
-| §44. ORIGINS standard library | 15 | 0.0% | 0.0% | 0.0% | 100.0% |
-| §45. `.oapp` | 11 | 0.0% | 0.0% | 0.0% | 100.0% |
-| §46. `.osi` | 13 | 0.0% | 0.0% | 0.0% | 100.0% |
-| §47. `.od` | 12 | 0.0% | 0.0% | 0.0% | 100.0% |
+| §42. The system's executable ABI | 14 | 0.0% | 0.0% | 57.1% | 42.9% |
+| §43. `.program` | 14 | 0.0% | 0.0% | 78.6% | 21.4% |
+| §44. The system's standard library | 15 | 0.0% | 0.0% | 0.0% | 100.0% |
+| §45. `.sealedapp` | 11 | 0.0% | 0.0% | 0.0% | 100.0% |
+| §46. `.installer` | 13 | 0.0% | 0.0% | 0.0% | 100.0% |
+| §47. `.drvpkg` | 12 | 0.0% | 0.0% | 0.0% | 100.0% |
 
 **SDK and the SDK-only rule (§48 to §49)**
 
 | Section | Requirements | Done | Built | In progress | Not started |
 |---|--:|--:|--:|--:|--:|
 | §48. Absolute SDK-first requirement | 11 | 0.0% | 0.0% | 0.0% | 100.0% |
-| §49. ORIGINS SDK | 37 | 0.0% | 0.0% | 2.7% | 97.3% |
+| §49. Intuence SDK | 37 | 0.0% | 0.0% | 2.7% | 97.3% |
 
 **GUI (§50 to §53)**
 
 | Section | Requirements | Done | Built | In progress | Not started |
 |---|--:|--:|--:|--:|--:|
-| §50. ORIGINS UI | 17 | 0.0% | 0.0% | 0.0% | 100.0% |
+| §50. Intuence UI | 17 | 0.0% | 0.0% | 0.0% | 100.0% |
 | §51. Native text engine | 18 | 0.0% | 0.0% | 11.1% | 88.9% |
-| §52. ORIGINS Compositor | 20 | 0.0% | 0.0% | 0.0% | 100.0% |
+| §52. Intuence Compositor | 20 | 0.0% | 0.0% | 0.0% | 100.0% |
 | §53. Smoothness qualification | 12 | 0.0% | 0.0% | 8.3% | 91.7% |
 
 **Networking, audio and peripherals (§54 to §56)**
@@ -277,7 +277,7 @@ Each specification, standard and protocol the project relies on, with the requir
 
 | Section | Requirements | Done | Built | In progress | Not started |
 |---|--:|--:|--:|--:|--:|
-| §70. ORIGINS development tools | 16 | 0.0% | 6.2% | 18.8% | 75.0% |
+| §70. Intuence Operating System development tools | 16 | 0.0% | 6.2% | 18.8% | 75.0% |
 | §71. Native application development | 11 | 0.0% | 0.0% | 0.0% | 100.0% |
 
 **Testing, hardware qualification and release (§72 to §76)**
@@ -299,27 +299,28 @@ The requirements of each accepted ADR, one for each of its decisions.
 
 | ADR | Requirements | Done | Built | In progress | Not started |
 |---|--:|--:|--:|--:|--:|
-| ADR-0001: Origin Native Binary Format (ONBF) | 24 | 0.0% | 4.2% | 25.0% | 70.8% |
+| ADR-0001: Verified Native Binary Format (VNBF) | 28 | 0.0% | 3.6% | 21.4% | 75.0% |
 | ADR-0002: Boot path from UEFI to the Framekernel (M1) | 20 | 0.0% | 90.0% | 0.0% | 10.0% |
 | ADR-0003: Framekernel memory, interrupts, SMP start-up, first scheduler and first user mode (M2, M3, M4 groundwork) | 7 | 0.0% | 100.0% | 0.0% | 0.0% |
 | ADR-0004: Virtual address-space layout, higher-half kernel and KASLR | 11 | 0.0% | 81.8% | 18.2% | 0.0% |
-| ADR-0005: Process ABI, capability handles and IPC | 88 | 0.0% | 67.1% | 10.2% | 22.7% |
-| ADR-0006: OriginFS v0, the native filesystem on-disk format | 7 | 0.0% | 0.0% | 71.4% | 28.6% |
-| ADR-0007: DMA isolation and interrupt remapping with the IOMMU (Intel VT-d and AMD-Vi) | 28 | 0.0% | 96.4% | 0.0% | 3.6% |
+| ADR-0005: Process ABI, capability handles and IPC | 89 | 0.0% | 67.4% | 10.1% | 22.5% |
+| ADR-0006: IntuenceFS v0, the native filesystem on-disk format | 7 | 0.0% | 0.0% | 71.4% | 28.6% |
+| ADR-0007: DMA isolation and interrupt remapping with the IOMMU (Intel VT-d and AMD-Vi) | 35 | 0.0% | 97.1% | 0.0% | 2.9% |
 | ADR-0008: Dense CPU indexes for per-CPU state; APIC IDs only as addresses | 14 | 7.1% | 92.9% | 0.0% | 0.0% |
 | ADR-0009: Hardware target scope and the first test machines | 9 | 0.0% | 11.1% | 11.1% | 77.8% |
 | ADR-0010: An early console that does not need a 16550 at 0x3F8 | 10 | 0.0% | 100.0% | 0.0% | 0.0% |
 | ADR-0011: The native SDK is the only way to the operating system | 39 | 0.0% | 25.6% | 18.0% | 56.4% |
 | ADR-0012: The monotonic clock never goes backwards, whatever the processors' TSCs say | 6 | 0.0% | 83.3% | 16.7% | 0.0% |
-| ADR-0013: What a failed boot proof means on a real machine | 10 | 0.0% | 100.0% | 0.0% | 0.0% |
-| ADR-0014: Origin Server is an edition of the same release, with the same native desktop | 10 | 0.0% | 0.0% | 0.0% | 100.0% |
+| ADR-0013: What a failed boot proof means on a real machine | 11 | 0.0% | 100.0% | 0.0% | 0.0% |
+| ADR-0014: Intuence Server is an edition of the same release, with the same native desktop | 10 | 0.0% | 0.0% | 0.0% | 100.0% |
 | ADR-0015: Every device standard, completely, through the SDK | 9 | 11.1% | 0.0% | 0.0% | 88.9% |
 | ADR-0016: The kernel's random-number generator | 14 | 0.0% | 92.9% | 7.1% | 0.0% |
 | ADR-0017: Speculation and processor hardening | 14 | 0.0% | 64.3% | 0.0% | 35.7% |
 | ADR-0018: Performance cost policy | 9 | 44.4% | 0.0% | 11.1% | 44.5% |
 | ADR-0019: ACPI 6.6, everything it asks of the operating system on x86-64 | 9 | 0.0% | 44.4% | 11.1% | 44.5% |
-| ADR-0020: Scheduling across processors: moving threads, balancing, placement, classes, accounting and quotas (M3) | 24 | 0.0% | 12.5% | 58.3% | 29.2% |
+| ADR-0020: Scheduling across processors: moving threads, balancing, placement, classes, accounting and quotas (M3) | 24 | 0.0% | 16.7% | 58.3% | 25.0% |
 | ADR-0021: The graphics path to the first pixels | 7 | 0.0% | 85.7% | 0.0% | 14.3% |
+| ADR-0022: Typed input from the keyboard | 8 | 0.0% | 100.0% | 0.0% | 0.0% |
 
 </details>
 
@@ -330,26 +331,26 @@ Rules on how the work is done, of `CLAUDE.md` and of the ADRs. They hold at ever
 
 | | Requirements | Done | Built | In progress | Not started |
 |---|--:|--:|--:|--:|--:|
-| Standing rules | 395 | 3.5% | 10.6% | 20.3% | 65.6% |
+| Standing rules | 396 | 3.5% | 10.6% | 20.2% | 65.7% |
 
 </details>
 
 <details>
 <summary>SP-01. Unified Extensible Firmware Interface (UEFI) 2.11: 50 requirements</summary>
 
-Named in CLAUDE.md §17, §19; ADR-0002. §17 baseline: S17-01. Implemented in: `origin-boot-uefi`, `origin-boot-info`.
+Named in CLAUDE.md §17, §19; ADR-0002. §17 baseline: S17-01. Implemented in: `intuence-boot-uefi`, `intuence-boot-info`.
 
 | Requirement | State |
 |---|---|
 | A02-B1: Where the kernel comes from | built |
-| A02-B2: Verification order (ONBF-R1, §8.1) | built |
+| A02-B2: Verification order (VNBF-R1, §8.1) | built |
 | A02-B3: Placement | built |
 | A02-B4: The boot-info structure | built |
 | A02-B5: Leaving the firmware | built |
 | A02-B6: Entering the kernel | built |
 | A02-B7: Boot trust anchor (decided 2026-11-07; default order reversed by Amendment 1, 2026-11-10) | not started |
 | A02-B8: Developer mode | built |
-| A02-Am1: Origin-owned keys first | not started |
+| A02-Am1: the project's own keys first | not started |
 | A02-Am2: one line on the SPCR's UART before a halt after `ExitBootServices` | built |
 | A02-Am3: a bench build may call `ResetSystem` after `ExitBootServices` | built |
 | A02-Am4: a bench build may reset the machine with no firmware code | built |
@@ -374,8 +375,8 @@ Named in CLAUDE.md §17, §19; ADR-0002. §17 baseline: S17-01. Implemented in: 
 | S19-11: Required: Early diagnostics. | built |
 | S19-12: Required: Secure Boot integration. | not started |
 | S19-13: Required: Recovery boot support. | not started |
-| S19-14: The UEFI loader, kernel image and `.ose` user executable are distinct binary concepts. | not started |
-| S19-15: Secure Boot trust: by default, users and OEMs enroll ORIGINS' keys. A first stage signed by Microsoft follows once an organisation exists that can hold that signature (ADR-0002 B7, Amendment 1). | not started |
+| S19-14: The UEFI loader, kernel image and `.program` user executable are distinct binary concepts. | not started |
+| S19-15: Secure Boot trust: by default, users and OEMs enroll the project's keys. A first stage signed by Microsoft follows once an organisation exists that can hold that signature (ADR-0002 B7, Amendment 1). | not started |
 | S20-01: Implement: Boot entries. | not started |
 | S20-02: Implement: Default boot selection. | not started |
 | S20-03: Implement: Boot timeout policy. | not started |
@@ -397,7 +398,7 @@ Named in CLAUDE.md §17, §19; ADR-0002. §17 baseline: S17-01. Implemented in: 
 <details>
 <summary>SP-02. Advanced Configuration and Power Interface (ACPI) 6.6: 20 requirements</summary>
 
-Named in CLAUDE.md §17; ADR-0019. §17 baseline: S17-02. Implemented in: `origin-acpi-tables`, `origin-aml`, `framekernel`.
+Named in CLAUDE.md §17; ADR-0019. §17 baseline: S17-02. Implemented in: `intuence-acpi-tables`, `intuence-aml`, `framekernel`.
 
 | Requirement | State |
 |---|---|
@@ -453,20 +454,20 @@ Named in CLAUDE.md §8, §17. §17 baseline: S17-03. Implemented in: `xtask`.
 | S9-09: At environment initialization: Verify release-profile linking. | built |
 | S9-10: At environment initialization: Run toolchain smoke tests. | built |
 | S9-11: Record results in: `docs/toolchain/VERIFICATION.md` | done |
-| S10-01: Because Rust 1.99.1 specifically fixes regressions relevant to ORIGINS OS, create targeted regression tests for: UEFI linking and the `wcslen` symbol issue. | built |
-| S10-02: Because Rust 1.99.1 specifically fixes regressions relevant to ORIGINS OS, create targeted regression tests for: x86-64 C-compatible FFI boolean return behavior. | built |
-| S10-03: Because Rust 1.99.1 specifically fixes regressions relevant to ORIGINS OS, create targeted regression tests for: `rust-lld` operation on Apple Silicon/macOS. | built |
+| S10-01: Because Rust 1.99.1 specifically fixes regressions relevant to Intuence Operating System, create targeted regression tests for: UEFI linking and the `wcslen` symbol issue. | built |
+| S10-02: Because Rust 1.99.1 specifically fixes regressions relevant to Intuence Operating System, create targeted regression tests for: x86-64 C-compatible FFI boolean return behavior. | built |
+| S10-03: Because Rust 1.99.1 specifically fixes regressions relevant to Intuence Operating System, create targeted regression tests for: `rust-lld` operation on Apple Silicon/macOS. | built |
 | S10-04: The `wcslen` test must link a NUL-terminated 16-bit (`CHAR16`) length loop inside the `no_std` UEFI loader. That is the pattern LLVM rewrites into a `wcslen` call. | done |
 | S10-05: The FFI-bool lesson applies to every ABI and IPC boundary: a boolean crossing a boundary is a `u8` validated as 0 or 1. | in progress |
 | S10-06: Record observed linker and compiler behavior. | done |
 | S10-07: Do not assume release notes substitute for local verification. | built |
 | S11-01: Use: **UEFI bootloader** `x86_64-unknown-uefi` | done |
 | S11-02: **Freestanding Framekernel** `x86_64-unknown-none` | done |
-| S11-03: **ORIGINS userspace** Do not build userspace for `x86_64-unknown-none`: it uses the soft-float ABI and the kernel code model. | built |
-| S11-04: Initially, compile userspace as `no_std` for the `x86_64-unknown-linux-gnu` triple, used purely as a code generator (hard-float System V ABI, `-C target-cpu=x86-64-v3`). ORIGINS supplies `_start`, the `mem*` functions and the linker configuration, and `onbf-pack` converts the linker output to `.ose`. ORIGINS code must never use `cfg(target_os = "linux")` or any Linux API; a lint enforces this. | in progress |
-| S11-05: Pursue an upstream ORIGINS target in Rust as the stable route to `std` (§44). | not started |
-| S11-06: Develop a formal ORIGINS userspace target definition as the ABI stabilizes. | not started |
-| S11-07: Do not assume that a custom ORIGINS target automatically provides `std`, threading, dynamic linking or operating-system services. | not started |
+| S11-03: **Intuence Operating System userspace** Do not build userspace for `x86_64-unknown-none`: it uses the soft-float ABI and the kernel code model. | built |
+| S11-04: Initially, compile userspace as `no_std` for the `x86_64-unknown-linux-gnu` triple, used purely as a code generator (hard-float System V ABI, `-C target-cpu=x86-64-v3`). Intuence Operating System supplies `_start`, the `mem*` functions and the linker configuration, and `vnbf-pack` converts the linker output to `.program`. Intuence Operating System code must never use `cfg(target_os = "linux")` or any Linux API; a lint enforces this. | in progress |
+| S11-05: Pursue an upstream Intuence Operating System target in Rust as the stable route to `std` (§44). | not started |
+| S11-06: Develop a formal Intuence Operating System userspace target definition as the ABI stabilizes. | not started |
+| S11-07: Do not assume that a custom Intuence Operating System target automatically provides `std`, threading, dynamic linking or operating-system services. | not started |
 | S12-01: Stable Rust 1.100.0 is mandatory for the standard release build. | done |
 | S12-02: Avoid unstable features unless technically required. | built |
 | S12-04: If a feature cannot be implemented using stable 1.100.0: 1. Identify the exact limitation. | not started |
@@ -505,7 +506,7 @@ Named in CLAUDE.md §8, §17. §17 baseline: S17-03. Implemented in: `xtask`.
 | S14-10: Review: C-compatible ABI behavior. | not started |
 | S14-11: Review: Build reproducibility. | not started |
 | S14-13: Do not globally enable aggressive CPU features that are unavailable on some supported processors. | not started |
-| S14-14: The CPU baseline is `x86-64-v3`. Higher features (AVX-512/AVX10, APX) need runtime detection or a per-image declaration (ONBF §6.1.3). | in progress |
+| S14-14: The CPU baseline is `x86-64-v3`. Higher features (AVX-512/AVX10, APX) need runtime detection or a per-image declaration (VNBF §6.1.3). | in progress |
 | S14-15: On stable Rust 1.100.0, `-Z cf-protection` (IBT/ENDBR64) and `-Z stack-protector` are unavailable; re-verify per §9. Enforce CET shadow stacks (they need no code generation), guard pages, W^X, full RELRO and frame pointers (`-C force-frame-pointers=yes`). Enable IBT once a stable flag exists. | in progress |
 | S14-16: Build the kernel and the loader with integer overflow checks on in release builds. Build the kernel with x86-64-v3's integer instructions (POPCNT, LZCNT, BMI1, BMI2, MOVBE) once the loader refuses a processor below the baseline before it enters the kernel. The kernel stays without SIMD (decision item 123). | not started |
 | S15-01: Future Rust versions must be evaluated through a dedicated toolchain-upgrade task. | built |
@@ -516,7 +517,7 @@ Named in CLAUDE.md §8, §17. §17 baseline: S17-03. Implemented in: `xtask`.
 | S15-06: Require: Unsafe-code review where compiler behavior changes. | in progress |
 | S15-07: Require: Performance regression tests. | in progress |
 | S15-08: Require: Reproducible build comparison. | built |
-| S15-09: Require: ORIGINS SDK compatibility verification. | in progress |
+| S15-09: Require: Intuence SDK compatibility verification. | in progress |
 | S15-10: Require: Release engineering approval. | in progress |
 | S15-11: Do not upgrade the compiler merely because a newer version exists. | built |
 
@@ -525,7 +526,7 @@ Named in CLAUDE.md §8, §17. §17 baseline: S17-03. Implemented in: `xtask`.
 <details>
 <summary>SP-04. Intel 64 and IA-32 Architectures Software Developer's Manual current (version 093 read): 80 requirements</summary>
 
-Named in CLAUDE.md §17. §17 baseline: S17-04. Implemented in: `framekernel`, `origin-frame`, `origin-paging`.
+Named in CLAUDE.md §17. §17 baseline: S17-04. Implemented in: `framekernel`, `intuence-frame`, `intuence-paging`.
 
 | Requirement | State |
 |---|---|
@@ -615,7 +616,7 @@ Named in CLAUDE.md §17. §17 baseline: S17-04. Implemented in: `framekernel`, `
 <details>
 <summary>SP-05. AMD64 Architecture Programmer's Manual current: 80 requirements</summary>
 
-Named in CLAUDE.md §17. §17 baseline: S17-05. Implemented in: `framekernel`, `origin-frame`, `origin-paging`.
+Named in CLAUDE.md §17. §17 baseline: S17-05. Implemented in: `framekernel`, `intuence-frame`, `intuence-paging`.
 
 | Requirement | State |
 |---|---|
@@ -792,9 +793,9 @@ Named in CLAUDE.md §17. §17 baseline: S17-09. Implemented in: `framekernel`.
 </details>
 
 <details>
-<summary>SP-11. Intel Virtualization Technology for Directed I/O (VT-d) 5.20: 33 requirements</summary>
+<summary>SP-11. Intel Virtualization Technology for Directed I/O (VT-d) 5.20: 40 requirements</summary>
 
-Named in ADR-0007. §17 baseline: none. Implemented in: `framekernel`, `origin-frame`.
+Named in ADR-0007. §17 baseline: none. Implemented in: `framekernel`, `intuence-frame`.
 
 | Requirement | State |
 |---|---|
@@ -826,6 +827,13 @@ Named in ADR-0007. §17 baseline: none. Implemented in: `framekernel`, `origin-f
 | A07-R4: What an IVMD's flags give | built |
 | A07-R5: Which devices an IVMD covers | built |
 | A07-R6: A never-map type-20h IVMD applies to every device in the system | built |
+| A07-P1: The I/O APIC's DeviceID comes from its IVRS special device entry | built |
+| A07-P2: Its device table entry remaps through a table of its own | built |
+| A07-P3: The IRTE's index is the pin's vector, in the I/O APIC's own table | built |
+| A07-P4: The redirection entry stays in compatibility format | built |
+| A07-P5: Only edge-triggered pins are routed | built |
+| A07-P6: A PCI function that shares a special device's DeviceID is refused | built |
+| A07-P7: The boot proof's step 4 lends the I/O APIC's table to another DeviceID | built |
 | S32-06: Support: DMA. | built |
 | S32-07: Support: Intel VT-d. | built |
 | S32-09: Support: Interrupt remapping. | built |
@@ -835,9 +843,9 @@ Named in ADR-0007. §17 baseline: none. Implemented in: `framekernel`, `origin-f
 </details>
 
 <details>
-<summary>SP-12. AMD I/O Virtualization Technology (IOMMU), document 48882 3.11: 33 requirements</summary>
+<summary>SP-12. AMD I/O Virtualization Technology (IOMMU), document 48882 3.11: 40 requirements</summary>
 
-Named in ADR-0007. §17 baseline: none. Implemented in: `framekernel`, `origin-frame`.
+Named in ADR-0007. §17 baseline: none. Implemented in: `framekernel`, `intuence-frame`.
 
 | Requirement | State |
 |---|---|
@@ -869,6 +877,13 @@ Named in ADR-0007. §17 baseline: none. Implemented in: `framekernel`, `origin-f
 | A07-R4: What an IVMD's flags give | built |
 | A07-R5: Which devices an IVMD covers | built |
 | A07-R6: A never-map type-20h IVMD applies to every device in the system | built |
+| A07-P1: The I/O APIC's DeviceID comes from its IVRS special device entry | built |
+| A07-P2: Its device table entry remaps through a table of its own | built |
+| A07-P3: The IRTE's index is the pin's vector, in the I/O APIC's own table | built |
+| A07-P4: The redirection entry stays in compatibility format | built |
+| A07-P5: Only edge-triggered pins are routed | built |
+| A07-P6: A PCI function that shares a special device's DeviceID is refused | built |
+| A07-P7: The boot proof's step 4 lends the I/O APIC's table to another DeviceID | built |
 | S32-06: Support: DMA. | built |
 | S32-08: Support: AMD IOMMU. | built |
 | S32-09: Support: Interrupt remapping. | built |
@@ -1042,7 +1057,7 @@ Named in CLAUDE.md §51. §17 baseline: none. Implemented in: none yet.
 <details>
 <summary>SP-23. UTF-8 (RFC 3629) RFC 3629: 1 requirement</summary>
 
-Named in the provenance table. §17 baseline: none. Implemented in: `onbf-format`.
+Named in the provenance table. §17 baseline: none. Implemented in: `vnbf-format`.
 
 | Requirement | State |
 |---|---|
@@ -1085,35 +1100,35 @@ Named in CLAUDE.md §17, §64. §17 baseline: S17-16. Implemented in: none yet.
 <details>
 <summary>SP-26. System V x86-64 psABI 1.0, at commit e1ce0983 of 2025-03-12: 6 requirements</summary>
 
-Named in CLAUDE.md §17, §42. §17 baseline: S17-17. Implemented in: `origin-rt`, `origin-abi`, `origin-syscalls`.
+Named in CLAUDE.md §17, §42. §17 baseline: S17-17. Implemented in: `intuence-rt`, `intuence-abi`, `intuence-syscalls`.
 
 | Requirement | State |
 |---|---|
-| S10-02: Because Rust 1.99.1 specifically fixes regressions relevant to ORIGINS OS, create targeted regression tests for: x86-64 C-compatible FFI boolean return behavior. | built |
+| S10-02: Because Rust 1.99.1 specifically fixes regressions relevant to Intuence Operating System, create targeted regression tests for: x86-64 C-compatible FFI boolean return behavior. | built |
 | S10-05: The FFI-bool lesson applies to every ABI and IPC boundary: a boolean crossing a boundary is a `u8` validated as 0 or 1. | in progress |
 | S42-02: Specify: Calling convention. | in progress |
 | S42-03: Specify: Stack alignment. | not started |
 | S42-04: Specify: Register preservation. | in progress |
-| S42-16: ORIGINS userspace is 64-bit only (LP64 x86-64). There are no 32-bit or x32 processes, no 32-bit compatibility mode and no 32-bit system-call entry. | in progress |
+| S42-16: Intuence Operating System userspace is 64-bit only (LP64 x86-64). There are no 32-bit or x32 processes, no 32-bit compatibility mode and no 32-bit system-call entry. | in progress |
 
 </details>
 
 <details>
 <summary>SP-27. ELF generic ABI not pinned yet: 2 requirements</summary>
 
-Named in CLAUDE.md §43; the provenance table. §17 baseline: none. Implemented in: `onbf-pack`.
+Named in CLAUDE.md §43; the provenance table. §17 baseline: none. Implemented in: `vnbf-pack`.
 
 | Requirement | State |
 |---|---|
 | S14-06: Review: ELF segment permissions. | not started |
-| S43-05: Create a native executable container with: A native ONBF segment table. ELF64 PIE exists only as linker output and is converted by `onbf-pack`; the loader never parses ELF (ADR-0001). | in progress |
+| S43-05: Create a native executable container with: A native VNBF segment table. ELF64 PIE exists only as linker output and is converted by `vnbf-pack`; the loader never parses ELF (ADR-0001). | in progress |
 
 </details>
 
 <details>
 <summary>SP-28. Secure Hash Standard (FIPS 180-4) FIPS 180-4: 17 requirements</summary>
 
-Named in CLAUDE.md §17. §17 baseline: S17-18. Implemented in: `origin-crypto`, `origin-random`, `onbf-verify`.
+Named in CLAUDE.md §17. §17 baseline: S17-18. Implemented in: `intuence-crypto`, `intuence-random`, `vnbf-verify`.
 
 | Requirement | State |
 |---|---|
@@ -1133,14 +1148,14 @@ Named in CLAUDE.md §17. §17 baseline: S17-18. Implemented in: `origin-crypto`,
 | A16-Am1: the loader also hands over the value the kernel stacks' region is placed from | built |
 | S43-13: Create a native executable container with: Integrity checks. | in progress |
 | S59-14: The signature suite is Ed25519 + ML-DSA-65. Root, kernel and release keys use Ed25519 + ML-DSA-87. Both signatures must verify (ADR-0001). | in progress |
-| S59-15: The kernel has one random-number generator: an established deterministic generator (NIST SP 800-90A's HMAC_DRBG over SHA-512), seeded from more than one source and reseeded, with health tests on what each source returns. Those tests catch gross failure only, and ORIGINS claims no SP 800-90B conformance (ADR-0016, decision item 149). Nothing else draws from the processor's instructions directly (decision item 113). | built |
+| S59-15: The kernel has one random-number generator: an established deterministic generator (NIST SP 800-90A's HMAC_DRBG over SHA-512), seeded from more than one source and reseeded, with health tests on what each source returns. Those tests catch gross failure only, and Intuence Operating System claims no SP 800-90B conformance (ADR-0016, decision item 149). Nothing else draws from the processor's instructions directly (decision item 113). | built |
 
 </details>
 
 <details>
 <summary>SP-29. SHA-3 and SHAKE (FIPS 202) FIPS 202: 1 requirement</summary>
 
-Named in CLAUDE.md §17. §17 baseline: S17-18. Implemented in: `origin-crypto`.
+Named in CLAUDE.md §17. §17 baseline: S17-18. Implemented in: `intuence-crypto`.
 
 | Requirement | State |
 |---|---|
@@ -1151,7 +1166,7 @@ Named in CLAUDE.md §17. §17 baseline: S17-18. Implemented in: `origin-crypto`.
 <details>
 <summary>SP-30. ML-DSA (FIPS 204) FIPS 204 with NIST's errata: 1 requirement</summary>
 
-Named in CLAUDE.md §17, §59; ADR-0001. §17 baseline: S17-18. Implemented in: `origin-crypto`, `onbf-verify`.
+Named in CLAUDE.md §17, §59; ADR-0001. §17 baseline: S17-18. Implemented in: `intuence-crypto`, `vnbf-verify`.
 
 | Requirement | State |
 |---|---|
@@ -1180,7 +1195,7 @@ No requirement rests on it yet.
 <details>
 <summary>SP-33. Ed25519 (RFC 8032) RFC 8032: 1 requirement</summary>
 
-Named in CLAUDE.md §17, §59; ADR-0001. §17 baseline: S17-19. Implemented in: `origin-crypto`, `onbf-verify`.
+Named in CLAUDE.md §17, §59; ADR-0001. §17 baseline: S17-19. Implemented in: `intuence-crypto`, `vnbf-verify`.
 
 | Requirement | State |
 |---|---|
@@ -1191,11 +1206,11 @@ Named in CLAUDE.md §17, §59; ADR-0001. §17 baseline: S17-19. Implemented in: 
 <details>
 <summary>SP-34. CBOR (RFC 8949) RFC 8949: 1 requirement</summary>
 
-Named in CLAUDE.md §17; ADR-0001. §17 baseline: S17-19. Implemented in: `onbf-format`.
+Named in CLAUDE.md §17; ADR-0001. §17 baseline: S17-19. Implemented in: `vnbf-format`.
 
 | Requirement | State |
 |---|---|
-| A01-def3: OCBOR-1 manifests compiled from TOML | in progress |
+| A01-def3: VCBOR-1 manifests compiled from TOML | in progress |
 
 </details>
 
@@ -1235,7 +1250,7 @@ Named in CLAUDE.md §17, §54. §17 baseline: S17-21. Implemented in: none yet.
 <details>
 <summary>SP-38. Deterministic random bit generators (NIST SP 800-90A) Rev. 1, June 2015: 16 requirements</summary>
 
-Named in CLAUDE.md §17, §59; ADR-0016. §17 baseline: S17-22. Implemented in: `origin-random`, `origin-frame`.
+Named in CLAUDE.md §17, §59; ADR-0016. §17 baseline: S17-22. Implemented in: `intuence-random`, `intuence-frame`.
 
 | Requirement | State |
 |---|---|
@@ -1254,14 +1269,14 @@ Named in CLAUDE.md §17, §59; ADR-0016. §17 baseline: S17-22. Implemented in: 
 | A16-R13: What a boot says | built |
 | A16-Am1: the loader also hands over the value the kernel stacks' region is placed from | built |
 | S59-07: Require: Secure randomness. | built |
-| S59-15: The kernel has one random-number generator: an established deterministic generator (NIST SP 800-90A's HMAC_DRBG over SHA-512), seeded from more than one source and reseeded, with health tests on what each source returns. Those tests catch gross failure only, and ORIGINS claims no SP 800-90B conformance (ADR-0016, decision item 149). Nothing else draws from the processor's instructions directly (decision item 113). | built |
+| S59-15: The kernel has one random-number generator: an established deterministic generator (NIST SP 800-90A's HMAC_DRBG over SHA-512), seeded from more than one source and reseeded, with health tests on what each source returns. Those tests catch gross failure only, and Intuence Operating System claims no SP 800-90B conformance (ADR-0016, decision item 149). Nothing else draws from the processor's instructions directly (decision item 113). | built |
 
 </details>
 
 <details>
 <summary>SP-39. Entropy sources (NIST SP 800-90B) January 2018: 15 requirements</summary>
 
-Named in CLAUDE.md §17; ADR-0016. §17 baseline: S17-22. Implemented in: `origin-random`.
+Named in CLAUDE.md §17; ADR-0016. §17 baseline: S17-22. Implemented in: `intuence-random`.
 
 | Requirement | State |
 |---|---|
@@ -1279,14 +1294,14 @@ Named in CLAUDE.md §17; ADR-0016. §17 baseline: S17-22. Implemented in: `origi
 | A16-R12: Cost | in progress |
 | A16-R13: What a boot says | built |
 | A16-Am1: the loader also hands over the value the kernel stacks' region is placed from | built |
-| S59-15: The kernel has one random-number generator: an established deterministic generator (NIST SP 800-90A's HMAC_DRBG over SHA-512), seeded from more than one source and reseeded, with health tests on what each source returns. Those tests catch gross failure only, and ORIGINS claims no SP 800-90B conformance (ADR-0016, decision item 149). Nothing else draws from the processor's instructions directly (decision item 113). | built |
+| S59-15: The kernel has one random-number generator: an established deterministic generator (NIST SP 800-90A's HMAC_DRBG over SHA-512), seeded from more than one source and reseeded, with health tests on what each source returns. Those tests catch gross failure only, and Intuence Operating System claims no SP 800-90B conformance (ADR-0016, decision item 149). Nothing else draws from the processor's instructions directly (decision item 113). | built |
 
 </details>
 
 <details>
 <summary>SP-40. Random bit generator constructions (NIST SP 800-90C) September 2025: 15 requirements</summary>
 
-Named in CLAUDE.md §17; ADR-0016. §17 baseline: S17-22. Implemented in: `origin-random`.
+Named in CLAUDE.md §17; ADR-0016. §17 baseline: S17-22. Implemented in: `intuence-random`.
 
 | Requirement | State |
 |---|---|
@@ -1304,14 +1319,14 @@ Named in CLAUDE.md §17; ADR-0016. §17 baseline: S17-22. Implemented in: `origi
 | A16-R12: Cost | in progress |
 | A16-R13: What a boot says | built |
 | A16-Am1: the loader also hands over the value the kernel stacks' region is placed from | built |
-| S59-15: The kernel has one random-number generator: an established deterministic generator (NIST SP 800-90A's HMAC_DRBG over SHA-512), seeded from more than one source and reseeded, with health tests on what each source returns. Those tests catch gross failure only, and ORIGINS claims no SP 800-90B conformance (ADR-0016, decision item 149). Nothing else draws from the processor's instructions directly (decision item 113). | built |
+| S59-15: The kernel has one random-number generator: an established deterministic generator (NIST SP 800-90A's HMAC_DRBG over SHA-512), seeded from more than one source and reseeded, with health tests on what each source returns. Those tests catch gross failure only, and Intuence Operating System claims no SP 800-90B conformance (ADR-0016, decision item 149). Nothing else draws from the processor's instructions directly (decision item 113). | built |
 
 </details>
 
 <details>
 <summary>SP-41. HMAC (FIPS 198-1) July 2008: 15 requirements</summary>
 
-Named in CLAUDE.md §17; ADR-0016. §17 baseline: S17-22. Implemented in: `origin-crypto`, `origin-random`.
+Named in CLAUDE.md §17; ADR-0016. §17 baseline: S17-22. Implemented in: `intuence-crypto`, `intuence-random`.
 
 | Requirement | State |
 |---|---|
@@ -1329,7 +1344,7 @@ Named in CLAUDE.md §17; ADR-0016. §17 baseline: S17-22. Implemented in: `origi
 | A16-R12: Cost | in progress |
 | A16-R13: What a boot says | built |
 | A16-Am1: the loader also hands over the value the kernel stacks' region is placed from | built |
-| S59-15: The kernel has one random-number generator: an established deterministic generator (NIST SP 800-90A's HMAC_DRBG over SHA-512), seeded from more than one source and reseeded, with health tests on what each source returns. Those tests catch gross failure only, and ORIGINS claims no SP 800-90B conformance (ADR-0016, decision item 149). Nothing else draws from the processor's instructions directly (decision item 113). | built |
+| S59-15: The kernel has one random-number generator: an established deterministic generator (NIST SP 800-90A's HMAC_DRBG over SHA-512), seeded from more than one source and reseeded, with health tests on what each source returns. Those tests catch gross failure only, and Intuence Operating System claims no SP 800-90B conformance (ADR-0016, decision item 149). Nothing else draws from the processor's instructions directly (decision item 113). | built |
 
 </details>
 
@@ -1459,7 +1474,7 @@ Named in CLAUDE.md §68. §17 baseline: none. Implemented in: none yet.
 <details>
 <summary>SP-53. Serial Port Console Redirection (SPCR) and Debug Port 2 (DBG2) tables SPCR table revision 4; DBG2 table 3: 11 requirements</summary>
 
-Named in ADR-0010. §17 baseline: none. Implemented in: `origin-spcr`, `framekernel`.
+Named in ADR-0010. §17 baseline: none. Implemented in: `intuence-spcr`, `framekernel`.
 
 | Requirement | State |
 |---|---|
@@ -1558,11 +1573,11 @@ Named in ADR-0007. §17 baseline: none. Implemented in: `framekernel`.
 <details>
 <summary>SP-60. Semantic Versioning 2.0.0: 5 requirements</summary>
 
-Named in the provenance table. §17 baseline: none. Implemented in: `origin-version`.
+Named in the provenance table. §17 baseline: none. Implemented in: `intuence-version`.
 
 | Requirement | State |
 |---|---|
-| S62-01: Create: `origins-version.toml` | done |
+| S62-01: Create: `intuence-version.toml` | done |
 | S62-16: Use generated version metadata. | done |
 | S63-01: Maintain: Product release identity. | built |
 | S63-02: Maintain: ABI compatibility identifiers. | built |
@@ -1571,9 +1586,9 @@ Named in the provenance table. §17 baseline: none. Implemented in: `origin-vers
 </details>
 
 <details>
-<summary>SP-61. Origin Native Binary Format (ONBF) docs/spec/ONBF.md: 82 requirements</summary>
+<summary>SP-61. Verified Native Binary Format (VNBF) docs/spec/VNBF.md: 86 requirements</summary>
 
-Named in CLAUDE.md, header; ADR-0001. §17 baseline: none. Implemented in: `onbf-format`, `onbf-merkle`, `onbf-verify`, `onbf-pack`, `onbf-sign`, `origin-boot-uefi`.
+Named in CLAUDE.md, header; ADR-0001. §17 baseline: none. Implemented in: `vnbf-format`, `vnbf-merkle`, `vnbf-verify`, `vnbf-pack`, `vnbf-sign`, `intuence-boot-uefi`.
 
 | Requirement | State |
 |---|---|
@@ -1582,16 +1597,16 @@ Named in CLAUDE.md, header; ADR-0001. §17 baseline: none. Implemented in: `onbf
 | A01-D3: hybrid signatures | in progress |
 | A01-D4: open publishing, in tiers | not started |
 | A01-D5: 64-bit only, no Windows formats | not started |
-| A01-def1: the umbrella format with the `.osl` extension | not started |
+| A01-def1: the umbrella format with the `.shlib` extension | not started |
 | A01-def2: KRN and SYS profiles | in progress |
-| A01-def3: OCBOR-1 manifests compiled from TOML | in progress |
+| A01-def3: VCBOR-1 manifests compiled from TOML | in progress |
 | A01-def4: no X.509 in the package path | not started |
 | A01-def5: Merkle-SHA256-4K hashing | built |
 | A01-def6: zstd for transport, with uncompressed installs | not started |
 | A01-def7: an `x86-64-v3` baseline, shadow stack on by default, IBT later | in progress |
-| A01-def8: frame pointers, with `panic=abort` until the Origin `std` exists | in progress |
+| A01-def8: frame pointers, with `panic=abort` until Intuence Operating System `std` exists | in progress |
 | A01-def9: eager binding and full RELRO, with no static constructors | not started |
-| A01-def10: private system calls, with `origin.core` as the only stable ABI | not started |
+| A01-def10: private system calls, with `system.core` as the only stable ABI | not started |
 | A01-def11: no downgrade except to the version kept locally | not started |
 | A01-def12: "Try" without installing | not started |
 | A01-N1: The container's name and the extensions | not started |
@@ -1601,17 +1616,21 @@ Named in CLAUDE.md, header; ADR-0001. §17 baseline: none. Implemented in: `onbf
 | A01-N5: Where the check lives | not started |
 | A01-N6: What the check does not cover | not started |
 | A01-N7: A shown name cannot hide its extension | not started |
-| H-14: `.ose`: ORIGINS System Executable | in progress |
-| H-15: `.osi`: ORIGINS Software Installer | not started |
-| H-16: `.oapp`: ORIGINS Application Bundle | not started |
-| H-17: `.od`: ORIGINS Driver Package | not started |
-| H-18: `.osl`: ORIGINS Shared Library | not started |
-| H-19: All native formats are profiles of one container, the ORIGINS Native Binary Format (ONBF). So are the Framekernel image, the signed release manifest and detached debug symbols (`.osym`). Specification: `docs/spec/ONBF.md`. Decisions: `docs/adr/ADR-0001-onbf.md`. | in progress |
+| A01-V1: The container's name and the extensions | not started |
+| A01-V2: The bytes that carry the letters | not started |
+| A01-V3: How a new native file type gets its extension | not started |
+| A01-V4: N4 to N7, with these names | not started |
+| H-14: `.program`: Program (executable) | in progress |
+| H-15: `.installer`: Software Installer (package) | not started |
+| H-16: `.sealedapp`: Application (sealed bundle) | not started |
+| H-17: `.drvpkg`: Driver Package | not started |
+| H-18: `.shlib`: Shared Library | not started |
+| H-19: All native formats are profiles of one container, the Verified Native Binary Format (VNBF), and their names carry no product name (owner items 523 and 526; the Founder session's items 527 and 528, under item 440). So are the Framekernel image and the signed release manifest (both `.vnbf`), and detached debug symbols (`.syms`). Interface sources use `.iface`. Specification: `docs/spec/VNBF.md`. Decisions: `docs/adr/ADR-0001-vnbf.md`, and its Amendment 2. | in progress |
 | S43-01: Create a native executable container with: File magic. | in progress |
 | S43-02: Create a native executable container with: Header version. | in progress |
 | S43-03: Create a native executable container with: Architecture. | in progress |
 | S43-04: Create a native executable container with: ABI version. | in progress |
-| S43-05: Create a native executable container with: A native ONBF segment table. ELF64 PIE exists only as linker output and is converted by `onbf-pack`; the loader never parses ELF (ADR-0001). | in progress |
+| S43-05: Create a native executable container with: A native VNBF segment table. ELF64 PIE exists only as linker output and is converted by `vnbf-pack`; the loader never parses ELF (ADR-0001). | in progress |
 | S43-06: Create a native executable container with: Executable segments. | in progress |
 | S43-07: Create a native executable container with: Entry point. | in progress |
 | S43-08: Create a native executable container with: Relocations. | in progress |
@@ -1622,7 +1641,7 @@ Named in CLAUDE.md, header; ADR-0001. §17 baseline: none. Implemented in: `onbf
 | S43-13: Create a native executable container with: Integrity checks. | in progress |
 | S43-14: Implement malicious-input handling, fuzzing and loader tests. | in progress |
 | S45-01: Define: Application identity. | not started |
-| S45-02: Define: Main `.ose`. | not started |
+| S45-02: Define: Main `.program`. | not started |
 | S45-03: Define: Resource layout. | not started |
 | S45-04: Define: Libraries. | not started |
 | S45-05: Define: Localization. | not started |
@@ -1649,7 +1668,7 @@ Named in CLAUDE.md, header; ADR-0001. §17 baseline: none. Implemented in: `onbf
 | S46-15: No install-time code runs at all; installation is declarative (ADR-0001). | not started |
 | S47-01: Define: Driver identity. | not started |
 | S47-02: Define: Hardware IDs. | not started |
-| S47-03: Define: Supported ORIGINS Driver ABI. | not started |
+| S47-03: Define: Supported Driver ABI. | not started |
 | S47-04: Define: Firmware dependencies. | not started |
 | S47-05: Define: Capabilities. | not started |
 | S47-06: Define: Privileges. | not started |
@@ -1658,14 +1677,14 @@ Named in CLAUDE.md, header; ADR-0001. §17 baseline: none. Implemented in: `onbf
 | S47-09: Define: Activation. | not started |
 | S47-10: Define: Rollback. | not started |
 | S47-11: Define: Recovery. | not started |
-| S47-12: Third-party drivers run only in user mode, confined by the IOMMU and signed with ORIGINS attestation. Kernel-mode drivers are first-party only, built from ORIGINS source in the unified release (ADR-0001). | not started |
+| S47-12: Third-party drivers run only in user mode, confined by the IOMMU and signed with the project's attestation. Kernel-mode drivers are first-party only, built from Intuence Operating System source in the unified release (ADR-0001). | not started |
 
 </details>
 
 <details>
-<summary>SP-62. Origin Interface Definition Language (OIDL) docs/spec/OIDL.md: 39 requirements</summary>
+<summary>SP-62. Versioned Interface Definition Language (VIDL) docs/spec/VIDL.md: 39 requirements</summary>
 
-Named in ADR-0011. §17 baseline: none. Implemented in: `oidl`, `origin-syscalls`, `origin-core`.
+Named in ADR-0011. §17 baseline: none. Implemented in: `vidl`, `intuence-syscalls`, `intuence-core`.
 
 | Requirement | State |
 |---|---|
@@ -1690,24 +1709,24 @@ Named in ADR-0011. §17 baseline: none. Implemented in: `oidl`, `origin-syscalls
 | A11-M6: A GUI test reads the kernel's record of process creation | not started |
 | A11-M7: No interface takes text that its receiver executes or hands to a program | not started |
 | A11-L1: Until the Loader Service exists, step 4's programs reach ring 3 inside the kernel's image | built |
-| A11-L2: `origin.core` is one image per release, with no writable data and nothing to relocate | built |
-| A11-L3: The launch path binds each program's imports from `origin.core` | built |
-| A11-L4: In step 4 `origin.core` holds the generated stubs and nothing else | built |
-| A11-L5: `origin.core` exports exactly the entry points OIDL generates for `origin.kernel`, and its version is `user-abi` | in progress |
+| A11-L2: `system.core` is one image per release, with no writable data and nothing to relocate | built |
+| A11-L3: The launch path binds each program's imports from `system.core` | built |
+| A11-L4: In step 4 `system.core` holds the generated stubs and nothing else | built |
+| A11-L5: `system.core` exports exactly the entry points VIDL generates for `system.kernel`, and its version is `user-abi` | in progress |
 | A11-L6: Each stub is a naked function | built |
-| A11-L7: The kernel knows each call's offset in `origin.core` from the build, and records `origin.core`'s base when it maps it | built |
+| A11-L7: The kernel knows each call's offset in `system.core` from the build, and records `system.core`'s base when it maps it | built |
 | A11-L8: The kernel's own proof processes keep ADR-0005 A6's range; every other process is pinned per call | built |
 | A11-L9: Step 4 goes ahead with row I2 of the system-call threat model at "Partly" | not started |
-| A11-L10: `origin.diagnostics` 0.1 serves the boot report | not started |
+| A11-L10: `intuence.diagnostics` 0.1 serves the boot report | not started |
 | A11-L11: What N8 measures in step 4 | not started |
 | A11-L12: N8's figure on the declared hardware is owed before any performance claim and before release qualification. Step 5 does not wait for it | not started |
 | A11-L13: Each generated stub extends every parameter narrower than 64 bits to its whole register before the call | built |
-| A11-L14: `origin.core` reserves no exit codes at major 0 | not started |
+| A11-L14: `system.core` reserves no exit codes at major 0 | not started |
 | A11-T1: Host tools are libraries first | built |
-| A11-T2: When Origin hosts its own builds, the same libraries become the Developer SDK | not started |
-| A11-T3: CLAUDE.md §49's list gains six SDK areas, each defined once in OIDL (N7) | not started |
-| A11-T4: The desktop shell, Settings, the installer, Origin Setup and the server's management app use only published SDK interfaces | not started |
-| A11-T5: A module that more than one SDK domain uses, and that programs outside the release do not, gets an interface in OIDL marked first-party | not started |
+| A11-T2: When Intuence Operating System hosts its own builds, the same libraries become the Developer SDK | not started |
+| A11-T3: CLAUDE.md §49's list gains six SDK areas, each defined once in VIDL (N7) | not started |
+| A11-T4: The desktop shell, Settings, the installer, Intuence Setup and the server's management app use only published SDK interfaces | not started |
+| A11-T5: A module that more than one SDK domain uses, and that programs outside the release do not, gets an interface in VIDL marked first-party | not started |
 
 </details>
 
@@ -1721,12 +1740,12 @@ The milestone, feature-area and specification tables, with the number of require
 | M0. Toolchain and engineering foundation | 107 | 41 | 36 | 12 | 18 |
 | M1. Bootable Framekernel | 55 | 1 | 51 | 2 | 1 |
 | M2. CPU and memory | 44 | 0 | 33 | 10 | 1 |
-| M3. SMP and scheduler | 108 | 1 | 49 | 33 | 25 |
+| M3. SMP and scheduler | 109 | 1 | 51 | 33 | 24 |
 | M4. Processes and IPC | 141 | 1 | 98 | 24 | 18 |
-| M5. Storage | 116 | 0 | 49 | 20 | 47 |
-| M6. Native runtime | 141 | 0 | 20 | 42 | 79 |
-| M7. Native packaging | 80 | 2 | 3 | 11 | 64 |
-| M8. Native graphics | 96 | 0 | 6 | 2 | 88 |
+| M5. Storage | 123 | 0 | 56 | 20 | 47 |
+| M6. Native runtime | 143 | 0 | 20 | 42 | 81 |
+| M7. Native packaging | 81 | 2 | 3 | 11 | 65 |
+| M8. Native graphics | 105 | 0 | 15 | 2 | 88 |
 | M9. Installable operating system | 85 | 0 | 0 | 1 | 84 |
 | M10. Connectivity and laptop support | 131 | 1 | 0 | 11 | 119 |
 | M11. Graphics acceleration and compute | 28 | 0 | 0 | 0 | 28 |
@@ -1763,8 +1782,8 @@ The milestone, feature-area and specification tables, with the number of require
 | NVM Express Base 2.4 | 16 | 0 | 8 | 2 | 6 |
 | NVM Express NVM Command Set 1.3 | 3 | 0 | 2 | 1 | 0 |
 | NVM Express over PCIe Transport 1.4 | 7 | 0 | 6 | 0 | 1 |
-| Intel Virtualization Technology for Directed I/O (VT-d) 5.20 | 33 | 0 | 30 | 0 | 3 |
-| AMD I/O Virtualization Technology (IOMMU), document 48882 3.11 | 33 | 0 | 30 | 0 | 3 |
+| Intel Virtualization Technology for Directed I/O (VT-d) 5.20 | 40 | 0 | 37 | 0 | 3 |
+| AMD I/O Virtualization Technology (IOMMU), document 48882 3.11 | 40 | 0 | 37 | 0 | 3 |
 | USB4 v2.0, November 2025 edition | 11 | 0 | 0 | 0 | 11 |
 | USB Type-C and USB Power Delivery Power Delivery 3.3 version 1.0; Type-C: the relevant revisions | 3 | 0 | 0 | 0 | 3 |
 | Thunderbolt 4 and 5 (not public; Intel licence required) | 3 | 0 | 0 | 0 | 3 |
@@ -1813,8 +1832,8 @@ The milestone, feature-area and specification tables, with the number of require
 | 8042 keyboard and mouse controller not pinned yet | 2 | 0 | 0 | 1 | 1 |
 | Virtual I/O devices (virtio) 1.1 | 1 | 0 | 1 | 0 | 0 |
 | Semantic Versioning 2.0.0 | 5 | 2 | 2 | 0 | 1 |
-| Origin Native Binary Format (ONBF) docs/spec/ONBF.md | 82 | 0 | 1 | 19 | 62 |
-| Origin Interface Definition Language (OIDL) docs/spec/OIDL.md | 39 | 0 | 10 | 7 | 22 |
+| Verified Native Binary Format (VNBF) docs/spec/VNBF.md | 86 | 0 | 1 | 19 | 66 |
+| Versioned Interface Definition Language (VIDL) docs/spec/VIDL.md | 39 | 0 | 10 | 7 | 22 |
 
 </details>
 

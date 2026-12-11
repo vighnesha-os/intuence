@@ -26,7 +26,7 @@ use alloc::vec::Vec;
 use core::fmt::Write;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-use origin_frame::sync::SpinLock;
+use intuence_frame::sync::SpinLock;
 
 use crate::console::Console;
 use crate::cpu::{self, CpuIndex};
@@ -60,6 +60,7 @@ const NEVER_RUNS: Limits = Limits {
     channels: 0,
     message_bytes: 0,
     debug_calls: false,
+    keyboard: false,
     memory: MemoryLimits::NONE,
     objects: ObjectLimits::NONE,
     threads: 0,
@@ -224,7 +225,7 @@ pub(crate) fn prove(com1: &mut Console, online: &Online, tsc_hz: u64) -> bool {
     let (Some(on), Some(to)) = (on, to) else {
         let _ = writeln!(
             com1,
-            "origin-kernel: scheduler: classes: needs two processors taking part ({}): not run",
+            "intuence-kernel: scheduler: classes: needs two processors taking part ({}): not run",
             cpus.len()
         );
         return true;
@@ -254,7 +255,7 @@ pub(crate) fn prove(com1: &mut Console, online: &Online, tsc_hz: u64) -> bool {
         && admitted;
     let _ = writeln!(
         com1,
-        "origin-kernel: scheduler: classes: an Interactive thread on CPU {} beside a Normal thread there that never yields, woken {WAKES} times from the boot processor: ran {ran}, on another processor {elsewhere}; from the wake-up to running: median {median} us, largest {largest} us (B23's 20 us, a trend, judging nothing; the boot cannot tell Interactive's preemption from Normal's); a Background thread beside a Normal one there for 2 s ran {}, its share {per_mille} per mille (its weight's 111); moved to CPU {}, a Background thread is Background there {still}; a class above its process's ceiling refused {refused}, at it admitted {admitted}; ended {}{}",
+        "intuence-kernel: scheduler: classes: an Interactive thread on CPU {} beside a Normal thread there that never yields, woken {WAKES} times from the boot processor: ran {ran}, on another processor {elsewhere}; from the wake-up to running: median {median} us, largest {largest} us (B23's 20 us, a trend, judging nothing; the boot cannot tell Interactive's preemption from Normal's); a Background thread beside a Normal one there for 2 s ran {}, its share {per_mille} per mille (its weight's 111); moved to CPU {}, a Background thread is Background there {still}; a class above its process's ceiling refused {refused}, at it admitted {admitted}; ended {}{}",
         on.get(),
         background > 0,
         to.get(),

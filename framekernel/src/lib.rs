@@ -1,8 +1,9 @@
-//! Origin OS Framekernel: M1 entry, M2, and the first M3 steps (CLAUDE.md §19, §24–§28).
+//! The Framekernel of Intuence Operating System: M1 entry, M2, and the first M3 steps
+//! (CLAUDE.md §19, §24–§28).
 //!
-//! The Origin boot loader jumps to `_start` (`frame/entry/main.rs`) after `ExitBootServices`, with
-//! the physical address of an [`origin_boot_info::BootInfo`] in `rdi`. The kernel brings up
-//! its console (the firmware's framebuffer and a UART, ADR-0010), checks that the loader
+//! The system's boot loader jumps to `_start` (`frame/entry/main.rs`) after `ExitBootServices`,
+//! with the physical address of an [`intuence_boot_info::BootInfo`] in `rdi`. The kernel
+//! brings up its console (the firmware's framebuffer and a UART, ADR-0010), checks that the loader
 //! applied its relocations, validates the boot info, prints a summary of it, loads its own
 //! GDT, TSS and IDT, proves exception handling with a
 //! breakpoint, starts the physical frame allocator, switches to its own page tables (W^X
@@ -13,12 +14,14 @@
 //! periodic interrupts, then starts every application processor the ACPI MADT lists (M3),
 //! proves preemptive kernel threads on every processor, and halts.
 //!
-//! This library is the kernel above the privileged framework (`origin-frame`, the
+//! This library is the kernel above the privileged framework (`intuence-frame`, the
 //! `framekernel/frame/` crate, ADR-0011 N6), all of it safe code: `forbid(unsafe_code)` at the
 //! crate root covers every module. What the framework needs is re-exported here from it.
 //! The logic unit-tested on the build host:
+//! - [`accounting_window`]: the CPU accounting proof's windows, its two sides cut at one clock
+//!   (TASKS item 295);
 //! - [`acpi`]: RSDP, XSDT and MADT parsing (checksummed) for processor discovery;
-//! - [`aml_proof`]: the boot proof of the AML interpreter (`origin-aml`): its host, which refuses
+//! - [`aml_proof`]: the boot proof of the AML interpreter (`intuence-aml`): its host, which refuses
 //!   all hardware, and the proof over the firmware's DSDT and SSDTs;
 //! - [`amdvi`]: AMD IOMMU (AMD-Vi) register, table, command and event encodings and a host
 //!   page-table walker (DMA and interrupt remapping);
@@ -34,7 +37,7 @@
 //! - [`channel`]: one channel's queues, limits and signals (ADR-0005 P8);
 //! - [`cit`]: the Code Integrity Table, made once from what the boot loader verified
 //!   (ADR-0002 Amendment 8);
-//! - [`core_image`]: `origin.core` as the build laid it out, and the check the kernel's build
+//! - [`core_image`]: `system.core` as the build laid it out, and the check the kernel's build
 //!   runs on it (task S4-2);
 //! - [`clock`]: monotonic-clock arithmetic (ticks to nanoseconds and back) and the CPUID
 //!   TSC rate;
@@ -61,11 +64,15 @@
 //! - [`ioapic`]: I/O APIC redirection-table encoding;
 //! - [`ivrs`]: the ACPI IVRS table (AMD IOMMUs, their device entries, memory definitions);
 //! - [`json`]: a depth-limited JSON parser (config, manifests, SDK data);
+//! - [`keyboard`]: the keyboard's queue, loans, records of keys down and the secure attention
+//!   key's mark, which the interrupt and `keyboard_read` share (ADR-0022);
+//! - [`keystroke`]: the keyboard interrupt's one step, a byte through the decoder into the
+//!   keyboard's core, with the resynchronisation after a lost byte (ADR-0022 I5);
 //! - [`klog`]: a bounded kernel log ring (level + inline message, drop-oldest);
 //! - [`linequeue`]: the bounded text queue behind each of the console's two sinks;
 //! - [`net`]: Ethernet/IPv4/ICMP/ARP headers and the Internet checksum;
 //! - [`numa`]: a locality map (CPU/address → node, nearest-node order) from the SRAT/SLIT;
-//! - [`originfs`]: a read-only OriginFS on-disk parser and image builder (ADR-0006,
+//! - [`intuencefs`]: a read-only IntuenceFS on-disk parser and image builder (ADR-0006,
 //!   Proposed; host-tested, not mounted by the kernel pending owner approval, §84);
 //! - [`tcp`]: TCP segments and a minimal connection state machine;
 //! - [`testfill`]: the fill the TEST ONLY firmware step plants in reserved pages, which the
@@ -79,11 +86,12 @@
 //! - [`nvme`]: NVMe controller registers, queue entries and indexes, Identify data;
 //! - [`program`]: the programs the kernel carries in its image, as the build laid them out, and
 //!   the launch path's arithmetic on them (task S4-1);
-//! - [`paging`]: 4-level page tables with structural W^X (the `origin-paging` crate,
+//! - [`paging`]: 4-level page tables with structural W^X (the `intuence-paging` crate,
 //!   shared with the loader);
 //! - [`pci`]: the MCFG, ECAM addressing, configuration headers, enumeration and BAR
 //!   sizing over an abstract configuration space;
-//! - [`ps2`]: PS/2 set-1 scancode decoding and the US keyboard layout;
+//! - [`ps2`]: PS/2 set-1 scancode decoding into keyboard-page usages (the US layout is
+//!   `intuence-keys`, above the kernel; ADR-0022 I3);
 //! - [`quota`]: count quotas a process's creator sets (ADR-0005 P11);
 //! - [`raster`]: a 2D software rasterizer (fills, blits, alpha blend) for the UI;
 //! - [`runqueue`]: the per-CPU round-robin run queue (scheduler policy);
@@ -115,16 +123,18 @@
 extern crate alloc;
 
 /// TASKS item 112: in a bench build, `$bytes` to the UART the bench loader handed over, the
-/// breadcrumb after one step of the boot (`origin_frame::bench`); in any other build, nothing.
+/// breadcrumb after one step of the boot (`intuence_frame::bench`); in any other build, nothing.
 /// Only the kernel's own target has the boot flow that uses it.
 #[cfg_attr(not(target_os = "none"), allow(unused_macros))]
 macro_rules! crumb {
     ($bytes:expr) => {
-        #[cfg(origin_bench)]
-        origin_frame::bench::crumb($bytes);
+        #[cfg(intuence_bench)]
+        intuence_frame::bench::crumb($bytes);
     };
 }
 
+// TASKS item 295: the CPU accounting proof's windows, host-tested.
+pub mod accounting_window;
 pub mod acpi_census;
 pub mod acpi_text;
 pub mod affinity;
@@ -151,8 +161,11 @@ pub mod handles;
 pub mod hashmap;
 pub mod hpet;
 pub mod initramfs;
+pub mod intuencefs;
 pub mod ioapic;
 pub mod json;
+pub mod keyboard;
+pub mod keystroke;
 pub mod klog;
 pub mod lending;
 pub mod linequeue;
@@ -160,18 +173,19 @@ pub mod mapping;
 pub mod net;
 pub mod numa;
 pub mod nvme;
-pub mod originfs;
 pub mod pin;
 pub mod program;
-pub use origin_frame::{
+pub use intuence_frame::{
     acpi, amdvi, apic, apstart, bitmap, boot, capacity, clock, cpumap, descriptors, dmar, domains,
     features, frames, heap, ivrs, pci, topology, unwind, usercopy, vtd,
 };
-pub use origin_paging as paging;
+pub use intuence_paging as paging;
 pub mod ps2;
+// TASKS item 288: QEMU's own network, which the network card's proof is held to; host-tested.
+pub mod qemunet;
 pub mod quota;
 pub mod sealed;
-pub use origin_rendering as raster;
+pub use intuence_rendering as raster;
 
 /// The renderer's published CRCs, proven with the kernel's own CRC-32: the renderer's crate has
 /// none of its own, and no second copy is made (TASKS items 237 and 240; CLAUDE.md §7).
@@ -250,8 +264,10 @@ pub mod virtqueue;
 // The kernel proper, for its own target only: the boot flow and the services, on the
 // framework's typed interfaces.
 #[cfg(target_os = "none")]
+mod accounting_proof;
+#[cfg(target_os = "none")]
 mod affinity_proof;
-#[cfg(origin_alpha)]
+#[cfg(intuence_alpha)]
 mod alpha;
 #[cfg(target_os = "none")]
 mod aspace;
@@ -282,7 +298,11 @@ mod ipc_proof;
 #[cfg(target_os = "none")]
 mod irq;
 #[cfg(target_os = "none")]
+mod kbd;
+#[cfg(target_os = "none")]
 mod kernel;
+#[cfg(target_os = "none")]
+mod keyboard_proof;
 #[cfg(target_os = "none")]
 mod last_report;
 #[cfg(target_os = "none")]
@@ -294,10 +314,10 @@ mod memory_object;
 #[cfg(target_os = "none")]
 mod migration_proof;
 // TASKS item 250: only in the late processors' build.
-#[cfg(origin_late_ap)]
+#[cfg(intuence_late_ap)]
 mod late_ap;
 // TASKS items 239 and 242: only in the panic-boot build.
-#[cfg(origin_panic_boot)]
+#[cfg(intuence_panic_boot)]
 mod panic_boot;
 #[cfg(target_os = "none")]
 mod pcie;
@@ -313,7 +333,7 @@ mod program_proof;
 mod sched;
 pub mod settled;
 // TASKS item 163: only in the stack-overflow build, and in the host tests of its two judges.
-#[cfg(any(test, origin_stack_overflow))]
+#[cfg(any(test, intuence_stack_overflow))]
 mod stack_overflow;
 #[cfg(target_os = "none")]
 mod stacks;
@@ -335,8 +355,8 @@ mod virtionet;
 mod wait;
 
 #[cfg(target_os = "none")]
+pub(crate) use intuence_frame::{cpu, firmware, iommu, memory, phys, smp, timer, vm};
+#[cfg(target_os = "none")]
 pub use kernel::kernel_main;
 #[cfg(target_os = "none")]
 pub(crate) use kernel::{COM1_BASE, INITRAMFS_IMAGE, check_initramfs};
-#[cfg(target_os = "none")]
-pub(crate) use origin_frame::{cpu, firmware, iommu, memory, phys, smp, timer, vm};

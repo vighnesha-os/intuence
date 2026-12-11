@@ -1,0 +1,17 @@
+[package]
+name = "vnbf-nversion"
+description = "Intuence Operating System, host only: VNBF's two parsers compared on the whole corpus and its mutation sweeps (VNBF §13 item 6; TASKS item 164)"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The first side's adapter (VERDICT.md §2), written by another session: this crate's author never
+# opens it, and calls only its `render` (VERDICT.md §1).
+vnbf-first = { path = "../first" }
+# The second parser, and the writer and hashes its sweeps reseal with.
+vnbf-second = { path = "../second" }
+
+[lints]
+workspace = true

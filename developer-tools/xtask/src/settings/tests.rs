@@ -71,6 +71,7 @@ fn each_variable_is_read_as_boot_test_read_it() {
             machine: "pit=off,i8042=off".into(),
             nvme_pairs: 2,
             bridge: true,
+            other_network: false,
             reserved: true,
             acpi: true,
             memory: Memory::gib(8),
@@ -119,7 +120,7 @@ fn each_variable_is_read_as_boot_test_read_it() {
     );
 }
 
-/// `ORIGIN_QEMU_MEMORY` (TASKS item 83): 512 MiB unset; an even number of MiB from 512, or 1 to
+/// `INTUENCE_QEMU_MEMORY` (TASKS item 83): 512 MiB unset; an even number of MiB from 512, or 1 to
 /// 64 GiB; anything else refused. QEMU takes it as written, and each NUMA node half of it.
 #[test]
 fn the_memory_is_read_and_split_between_the_nodes() {
@@ -144,7 +145,7 @@ fn the_memory_is_read_and_split_between_the_nodes() {
         "8Ｇ", "É", "M",
     ] {
         let e = read(&[(MEMORY, bad)]).unwrap_err();
-        assert!(e.starts_with("ORIGIN_QEMU_MEMORY must be"), "{bad}: {e}");
+        assert!(e.starts_with("INTUENCE_QEMU_MEMORY must be"), "{bad}: {e}");
     }
     assert_eq!(read(&[(SHAPE, "on")]).unwrap().shape, Shape::Rented);
     assert_eq!(
@@ -167,7 +168,7 @@ fn the_memory_is_read_and_split_between_the_nodes() {
     let e = read(&[(SHAPE, "on"), (RESERVED, "on")]).unwrap_err();
     assert!(e.contains("are not booted together"), "{e}");
     let e = read(&[(SHAPE, "refused"), (RESERVED, "on")]).unwrap_err();
-    assert!(e.contains("ORIGIN_QEMU_SHAPE=refused and"), "{e}");
+    assert!(e.contains("INTUENCE_QEMU_SHAPE=refused and"), "{e}");
     let e = read(&[(SHAPE, "on"), (CPU, "max,-rdseed,-rdrand")]).unwrap_err();
     assert!(e.contains("neither RDSEED nor RDRAND"), "{e}");
     assert!(read(&[(SHAPE, "on"), (CPU, "max,-rdseed")]).is_ok());
@@ -191,7 +192,7 @@ fn ci_boots_the_large_machines_at_8_gib() {
     );
 }
 
-/// What `ORIGIN_QEMU_ACCEL` and `ORIGIN_QEMU_IOMMU` select (these tests were `main.rs`'s before
+/// What `INTUENCE_QEMU_ACCEL` and `INTUENCE_QEMU_IOMMU` select (these tests were `main.rs`'s before
 /// TASKS item 61 moved the parsers here): a preset, or an `intel-iommu` device passed through
 /// (the CPU-index work's negative control X2 boots `intel-iommu,intremap=off`); any other device
 /// is refused rather than booted against the VT-d markers.
@@ -214,7 +215,7 @@ fn the_accelerator_and_the_iommu_take_their_presets() {
 }
 
 /// Which machines `boot-matrix` runs: all of them on a developer's machine; in CI only with
-/// `ORIGIN_BOOT_MATRIX_ANY_COUNT=on` (ADR-0008 Amendment 1, D7). Only `true` is the runner's.
+/// `INTUENCE_BOOT_MATRIX_ANY_COUNT=on` (ADR-0008 Amendment 1, D7). Only `true` is the runner's.
 #[test]
 fn ci_runs_the_any_count_machines_only_when_asked() {
     let runs = |vars: &[(&str, &str)]| read(vars).unwrap().runs_any_count_machines();
@@ -233,53 +234,53 @@ fn a_value_a_variable_does_not_take_is_refused() {
     for (vars, says) in [
         (
             &[(ACCEL, "hvf")][..],
-            "ORIGIN_QEMU_ACCEL must be tcg or kvm",
+            "INTUENCE_QEMU_ACCEL must be tcg or kvm",
         ),
         (
             &[(IOMMU, "virtio-iommu-pci")],
-            "ORIGIN_QEMU_IOMMU must be intel, amd or an intel-iommu",
+            "INTUENCE_QEMU_IOMMU must be intel, amd or an intel-iommu",
         ),
-        (&[(IOMMU, "intel-iommu-x")], "ORIGIN_QEMU_IOMMU must be"),
+        (&[(IOMMU, "intel-iommu-x")], "INTUENCE_QEMU_IOMMU must be"),
         (
             &[(SMP, "abc")],
-            "ORIGIN_QEMU_SMP must be a whole number of processors, 1 or more",
+            "INTUENCE_QEMU_SMP must be a whole number of processors, 1 or more",
         ),
-        (&[(SMP, "0")], "ORIGIN_QEMU_SMP must be"),
-        (&[(SMP, "-1")], "ORIGIN_QEMU_SMP must be"),
+        (&[(SMP, "0")], "INTUENCE_QEMU_SMP must be"),
+        (&[(SMP, "-1")], "INTUENCE_QEMU_SMP must be"),
         (
             &[(TOPOLOGY, "sparce")],
-            "ORIGIN_QEMU_TOPOLOGY must be x2apic, sparse, many, listed, smt or packages",
+            "INTUENCE_QEMU_TOPOLOGY must be x2apic, sparse, many, listed, smt or packages",
         ),
-        (&[(TOPOLOGY, "X2APIC")], "ORIGIN_QEMU_TOPOLOGY must be"),
+        (&[(TOPOLOGY, "X2APIC")], "INTUENCE_QEMU_TOPOLOGY must be"),
         (
             &[(TOPOLOGY, "x2apic"), (SMP, "3")],
-            "ORIGIN_QEMU_SMP=3 is refused with ORIGIN_QEMU_TOPOLOGY=x2apic",
+            "INTUENCE_QEMU_SMP=3 is refused with INTUENCE_QEMU_TOPOLOGY=x2apic",
         ),
         (&[(TOPOLOGY, "listed"), (SMP, "2")], "is refused with"),
         // An unknown name is refused for its own sake, whatever the count.
         (&[(TOPOLOGY, "sparce"), (SMP, "2")], "must be x2apic"),
         (
             &[(NVME_PAIRS, "1")],
-            "ORIGIN_QEMU_NVME_PAIRS must be a whole number of I/O queue pairs, 2 or more",
+            "INTUENCE_QEMU_NVME_PAIRS must be a whole number of I/O queue pairs, 2 or more",
         ),
-        (&[(NVME_PAIRS, "lots")], "ORIGIN_QEMU_NVME_PAIRS must be"),
-        (&[(BRIDGE, "yes")], "ORIGIN_QEMU_BRIDGE must be on or off"),
+        (&[(NVME_PAIRS, "lots")], "INTUENCE_QEMU_NVME_PAIRS must be"),
+        (&[(BRIDGE, "yes")], "INTUENCE_QEMU_BRIDGE must be on or off"),
         (
             &[(RESERVED, "ON")],
-            "ORIGIN_QEMU_RESERVED must be on or off",
+            "INTUENCE_QEMU_RESERVED must be on or off",
         ),
-        (&[(ACPI, "1")], "ORIGIN_QEMU_ACPI must be on or off"),
+        (&[(ACPI, "1")], "INTUENCE_QEMU_ACPI must be on or off"),
         (
             &[(ANY_COUNT, "true")],
-            "ORIGIN_BOOT_MATRIX_ANY_COUNT must be on or off",
+            "INTUENCE_BOOT_MATRIX_ANY_COUNT must be on or off",
         ),
         (
             &[(TIMEOUT, "2m")],
-            "ORIGIN_BOOT_TEST_TIMEOUT must be a whole number of seconds",
+            "INTUENCE_BOOT_TEST_TIMEOUT must be a whole number of seconds",
         ),
         (
             &[(OVMF_CODE, "/firmware/code.fd")],
-            "set both ORIGIN_OVMF_CODE and ORIGIN_OVMF_VARS, or neither",
+            "set both INTUENCE_OVMF_CODE and INTUENCE_OVMF_VARS, or neither",
         ),
         (&[(OVMF_VARS, "/firmware/vars.fd")], "set both"),
     ] {
@@ -302,7 +303,7 @@ fn same_as_before(person: &[(&str, &str)], new: &[MachineRun], old: &Old<'_>) {
         let mut vars: BTreeMap<&str, String> =
             person.iter().map(|&(k, v)| (k, v.to_string())).collect();
         vars.extend(child.iter().cloned());
-        // The child read `ORIGIN_QEMU_SMP` only on the plain machine ("then ignored"), which
+        // The child read `INTUENCE_QEMU_SMP` only on the plain machine ("then ignored"), which
         // `from_vars` now refuses beside a named one.
         if vars.get(TOPOLOGY).is_some_and(|t| !t.is_empty()) {
             vars.remove(SMP);
@@ -487,6 +488,7 @@ fn the_commands_that_set_their_machines_refuse_the_person_s() {
             "boot-matrix",
             "boot-x2apic",
             "boot-bridge",
+            "boot-other-network",
             "boot-reserved",
             "boot-disk",
             "boot-legacy-free",
@@ -510,33 +512,33 @@ fn the_commands_that_set_their_machines_refuse_the_person_s() {
     for (vars, says) in [
         (
             &[(TOPOLOGY, "sparse")][..],
-            "ORIGIN_QEMU_TOPOLOGY=sparse is refused here",
+            "INTUENCE_QEMU_TOPOLOGY=sparse is refused here",
         ),
         (
             &[(TOPOLOGY, "x2apic")],
-            "ORIGIN_QEMU_TOPOLOGY=x2apic is refused here",
+            "INTUENCE_QEMU_TOPOLOGY=x2apic is refused here",
         ),
-        (&[(TOPOLOGY, "many")], "ORIGIN_QEMU_TOPOLOGY=many"),
-        (&[(TOPOLOGY, "listed")], "ORIGIN_QEMU_TOPOLOGY=listed"),
-        (&[(BRIDGE, "on")], "ORIGIN_QEMU_BRIDGE=on is refused here"),
+        (&[(TOPOLOGY, "many")], "INTUENCE_QEMU_TOPOLOGY=many"),
+        (&[(TOPOLOGY, "listed")], "INTUENCE_QEMU_TOPOLOGY=listed"),
+        (&[(BRIDGE, "on")], "INTUENCE_QEMU_BRIDGE=on is refused here"),
         (
             &[(RESERVED, "on")],
-            "ORIGIN_QEMU_RESERVED=on is refused here",
+            "INTUENCE_QEMU_RESERVED=on is refused here",
         ),
-        (&[(ACPI, "on")], "ORIGIN_QEMU_ACPI=on is refused here"),
-        (&[(SHAPE, "on")], "ORIGIN_QEMU_SHAPE=on is refused here"),
+        (&[(ACPI, "on")], "INTUENCE_QEMU_ACPI=on is refused here"),
+        (&[(SHAPE, "on")], "INTUENCE_QEMU_SHAPE=on is refused here"),
         (
             &[(SHAPE, "refused")],
-            "ORIGIN_QEMU_SHAPE=refused is refused here",
+            "INTUENCE_QEMU_SHAPE=refused is refused here",
         ),
-        (&[(MEMORY, "8G")], "ORIGIN_QEMU_MEMORY=8G is refused here"),
+        (&[(MEMORY, "8G")], "INTUENCE_QEMU_MEMORY=8G is refused here"),
         (
             &[(MEMORY, "1024M")],
-            "ORIGIN_QEMU_MEMORY=1G is refused here",
+            "INTUENCE_QEMU_MEMORY=1G is refused here",
         ),
         (
             &[(TOPOLOGY, "sparse"), (BRIDGE, "on")],
-            "ORIGIN_QEMU_TOPOLOGY=sparse and ORIGIN_QEMU_BRIDGE=on is refused here",
+            "INTUENCE_QEMU_TOPOLOGY=sparse and INTUENCE_QEMU_BRIDGE=on is refused here",
         ),
     ] {
         let e = read(vars)
@@ -608,12 +610,12 @@ fn each_kind_of_command_takes_or_refuses_the_person_s_machine_at_entry() {
 fn a_filter_that_matches_nothing_is_named() {
     assert_eq!(
         no_scenario_matches("nope", 11),
-        "ORIGIN_BOOT_TEST_ONLY=\"nope\" matches none of the 11 scenarios"
+        "INTUENCE_BOOT_TEST_ONLY=\"nope\" matches none of the 11 scenarios"
     );
 }
 
 /// The prefixes the tripwire refuses outside this module.
-const PREFIXES: [&str; 3] = ["ORIGIN_QEMU_", "ORIGIN_BOOT_", "ORIGIN_OVMF_"];
+const PREFIXES: [&str; 3] = ["INTUENCE_QEMU_", "INTUENCE_BOOT_", "INTUENCE_OVMF_"];
 
 /// The string literals of `text` that begin with one of [`PREFIXES`], read as written and, where
 /// the lexer decodes them, decoded.
@@ -636,8 +638,8 @@ fn named(text: &str) -> Vec<String> {
 
 /// The ruling on question 4: a tripwire, in `cargo test --package xtask`. No `.rs` file of
 /// `xtask` but this module and its tests holds, test modules included, a string literal that
-/// begins `ORIGIN_QEMU_`, `ORIGIN_BOOT_` or `ORIGIN_OVMF_`: so `format!("ORIGIN_QEMU_{…}")` and
-/// `concat!("ORIGIN_QEMU_", …)` are caught as well as a name. The names are private to this
+/// begins `INTUENCE_QEMU_`, `INTUENCE_BOOT_` or `INTUENCE_OVMF_`: so `format!("INTUENCE_QEMU_{…}")` and
+/// `concat!("INTUENCE_QEMU_", …)` are caught as well as a name. The names are private to this
 /// module, which builds no command, so none can be passed out to a child. What it does not
 /// catch (the module documentation): a name assembled from pieces split before its prefix ends,
 /// a prefix written with escapes, a name reached through another crate.
@@ -677,34 +679,43 @@ fn only_this_module_names_the_variables() {
     // The planted controls: each is caught.
     for (planted, caught) in [
         (
-            "fn x() -> Option<String> { env::var(\"ORIGIN_QEMU_SMP\").ok() }",
-            "ORIGIN_QEMU_SMP",
+            "fn x() -> Option<String> { env::var(\"INTUENCE_QEMU_SMP\").ok() }",
+            "INTUENCE_QEMU_SMP",
         ),
         (
-            "fn x(c: &mut Command) { c.env(\"ORIGIN_QEMU_SMP\", \"65\"); }",
-            "ORIGIN_QEMU_SMP",
+            "fn x(c: &mut Command) { c.env(\"INTUENCE_QEMU_SMP\", \"65\"); }",
+            "INTUENCE_QEMU_SMP",
         ),
         (
-            "fn x(n: &str) -> String { format!(\"ORIGIN_QEMU_{n}\") }",
-            "ORIGIN_QEMU_{n}",
+            "fn x(n: &str) -> String { format!(\"INTUENCE_QEMU_{n}\") }",
+            "INTUENCE_QEMU_{n}",
         ),
         (
-            "fn x() -> &'static str { concat!(\"ORIGIN_OVMF_\", \"CODE\") }",
-            "ORIGIN_OVMF_",
+            "fn x() -> &'static str { concat!(\"INTUENCE_OVMF_\", \"CODE\") }",
+            "INTUENCE_OVMF_",
         ),
         (
-            "#[cfg(test)]\nmod t { const N: &str = \"ORIGIN_BOOT_TEST_ONLY\"; }",
-            "ORIGIN_BOOT_TEST_ONLY",
+            "#[cfg(test)]\nmod t { const N: &str = \"INTUENCE_BOOT_TEST_ONLY\"; }",
+            "INTUENCE_BOOT_TEST_ONLY",
         ),
         (
-            "fn x() -> Option<String> { std::env::var(r#\"ORIGIN_BOOT_MATRIX_ANY_COUNT\"#).ok() }",
-            "ORIGIN_BOOT_MATRIX_ANY_COUNT",
+            "fn x() -> Option<String> { std::env::var(r#\"INTUENCE_BOOT_MATRIX_ANY_COUNT\"#).ok() }",
+            "INTUENCE_BOOT_MATRIX_ANY_COUNT",
         ),
     ] {
         assert_eq!(named(planted), [caught], "{planted}");
     }
     // A name inside a longer text (the usage, a message) is not caught; one split before its
     // prefix ends is not either: a tripwire, not a proof.
-    assert!(named("const U: &str = \"the filter (ORIGIN_BOOT_TEST_ONLY)\";").is_empty());
-    assert!(named("const N: &str = concat!(\"ORIGIN_QE\", \"MU_SMP\");").is_empty());
+    assert!(named("const U: &str = \"the filter (INTUENCE_BOOT_TEST_ONLY)\";").is_empty());
+    assert!(named("const N: &str = concat!(\"INTUENCE_QE\", \"MU_SMP\");").is_empty());
+}
+
+/// TASKS item 215: the product name's guard learns whether a variable is one of these by asking,
+/// so the names stay private to the module (the tripwire above).
+#[test]
+fn reads_answers_for_its_own_names_and_no_others() {
+    assert!(VARIABLES.iter().all(|name| reads(name)));
+    assert!(!reads("HOME"));
+    assert!(!reads(""));
 }

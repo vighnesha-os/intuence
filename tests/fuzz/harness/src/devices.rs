@@ -76,12 +76,15 @@ pub fn check_seeds(target: &str, seeds: &[Vec<u8>]) {
         .collect();
     names.sort();
     let expected: Vec<String> = (0..seeds.len()).map(|n| format!("seed-{n:02}")).collect();
-    assert_eq!(names, expected, "{target}: run the seeds_devices example");
+    assert_eq!(
+        names, expected,
+        "{target}: run the example that writes it, seeds_devices or seeds_network"
+    );
     for (name, seed) in expected.iter().zip(seeds) {
         assert_eq!(
             &std::fs::read(dir.join(name)).unwrap(),
             seed,
-            "{target}/{name}: run the seeds_devices example"
+            "{target}/{name}: run the example that writes it, seeds_devices or seeds_network"
         );
     }
 }

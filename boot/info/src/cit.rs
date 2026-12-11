@@ -21,7 +21,7 @@ pub const PAGE_HASH_LEN: u64 = 32;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]
 pub enum CitRootKind {
-    /// One program's `.ose`.
+    /// One program's `.program`.
     Program = 1,
     /// The release manifest, SYS. No loader writes it yet, and [`check_cit_roots`] refuses it.
     Release = 2,
@@ -32,7 +32,7 @@ pub enum CitRootKind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(C)]
 pub struct CitRoot {
-    /// The SHA-256 Merkle root of ONBF §4.6 over the whole file as it is stored, its header,
+    /// The SHA-256 Merkle root of VNBF §4.6 over the whole file as it is stored, its header,
     /// padding and signature block included.
     pub root: [u8; 32],
     /// A [`CitRootKind`] value.

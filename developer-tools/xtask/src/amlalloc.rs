@@ -250,7 +250,7 @@ pub(crate) fn gate() -> Result {
         ));
     }
     println!(
-        "xtask: allocation gate: {} library files of origin-aml allocate only through {MEM}; its planted `push` was caught",
+        "xtask: allocation gate: {} library files of intuence-aml allocate only through {MEM}; its planted `push` was caught",
         files.len() - 1
     );
     proof_gate()

@@ -1,17 +1,17 @@
 name: Feature request
-description: Propose something Origin OS should do.
+description: Propose something Intuence Operating System should do.
 labels: ["feature"]
 body:
   - type: markdown
     attributes:
       value: |
-        Larger changes are discussed before any code is written ([CONTRIBUTING.md](https://github.com/vighnesha-os/origins/blob/main/CONTRIBUTING.md), section 3).
+        Larger changes are discussed before any code is written ([CONTRIBUTING.md](https://github.com/vighnesha-os/intuence/blob/main/CONTRIBUTING.md), section 3).
 
         Decisions on binary interfaces and formats, on the product's scope and on runtime dependencies are the owner's.
   - type: textarea
     id: what
     attributes:
-      label: What Origin OS should do
+      label: What Intuence Operating System should do
     validations:
       required: true
   - type: textarea

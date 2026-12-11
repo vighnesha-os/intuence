@@ -29,7 +29,7 @@
 
 use core::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
-use origin_abi::Error;
+use intuence_abi::Error;
 
 use crate::heap::{MAX_BLOCK, MIN_BLOCK, PAGE};
 use crate::mapping::Rate;
@@ -129,7 +129,7 @@ impl ObjectCounts {
 
 /// The most slots a port's index holds at a bound of `bound` bindings armed and reserved, and
 /// the most its old block holds while it grows: the framework's rule
-/// (`origin_sync::ports::Port::index_at_bound`, held to the real index by its host test), copied
+/// (`intuence_sync::ports::Port::index_at_bound`, held to the real index by its host test), copied
 /// here so that a figure can be made on the host; the kernel's build checks that the two agree.
 /// `first` is the index's first size (`Port::FIRST_INDEX_SLOTS`).
 #[must_use]
@@ -196,6 +196,10 @@ pub struct Limits {
     /// builds: an ordinary process that calls them gets `NOT_SUPPORTED`, so it cannot hold
     /// the serial line (at 115200 baud, a line for many milliseconds) with interrupts off.
     pub debug_calls: bool,
+    /// May it be lent the keyboard (ADR-0022 I1)? A stand-in for the keyboard capability its
+    /// manifest would declare, until VNBF manifests carry capabilities: the launcher's grant here
+    /// is the declaration, and only the boot proof grants it (TASKS item 289, K3).
+    pub keyboard: bool,
     /// Its memory objects and mappings.
     pub memory: MemoryLimits,
     /// Its events, ports and bindings. [`ObjectLimits::NONE`] allows none.
@@ -207,7 +211,7 @@ pub struct Limits {
 }
 
 /// What the kernel heap sets aside for one allocation of `size` bytes aligned to `align`, as
-/// `origin_frame::heap` rounds it: a block of the next power of two from 16 to 2,048 bytes, or a
+/// `intuence_frame::heap` rounds it: a block of the next power of two from 16 to 2,048 bytes, or a
 /// run of whole 4 KiB frames for anything larger or aligned above 2,048 bytes. An allocation of
 /// no bytes is never made (Rust's collections and `ObjectRef` make none), so it costs nothing.
 /// `None` for an alignment that is not a power of two, or a size whose rounding overflows: the
@@ -342,7 +346,7 @@ pub struct Costs {
     /// start record): the frame, and the page's share of the space's two tables of page records.
     /// Not in a figure: the creator pays it besides (the coordinating session's ruling (d)).
     pub page: u64,
-    /// Each page a launch maps on a frame every process shares (`origin.core`): its share of the
+    /// Each page a launch maps on a frame every process shares (`system.core`): its share of the
     /// space's two tables of page records.
     pub shared_page: u64,
 }
@@ -995,6 +999,7 @@ mod tests {
         channels: 0,
         message_bytes: 0,
         debug_calls: false,
+        keyboard: false,
         memory: MemoryLimits::NONE,
         objects: ObjectLimits::NONE,
         threads: 0,
@@ -1113,6 +1118,7 @@ mod tests {
         assert_eq!(
             alone(Limits {
                 debug_calls: true,
+                keyboard: false,
                 ..NOTHING
             }),
             0
@@ -1124,6 +1130,7 @@ mod tests {
             channels: 32,
             message_bytes: 1 << 20,
             debug_calls: true,
+            keyboard: false,
             memory: MemoryLimits {
                 committed: 16 * PAGE as usize,
                 mappings: 3,
@@ -1405,7 +1412,7 @@ mod tests {
     /// ABI's limits set them; each thread counts them once.
     #[test]
     fn a_thread_s_part_holds_the_largest_call_s_temporaries() {
-        use origin_abi::limits::{MAX_MESSAGE_BYTES, MAX_MESSAGE_HANDLES};
+        use intuence_abi::limits::{MAX_MESSAGE_BYTES, MAX_MESSAGE_HANDLES};
         let gone = Element { size: 40, align: 8 };
         let received = Element { size: 16, align: 8 };
         let call =

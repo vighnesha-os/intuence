@@ -580,7 +580,7 @@ mod tests {
             assert!(!found.is_empty(), "{m0}");
         }
         assert_eq!(pieces("the rows above"), Ok(vec![]));
-        assert_eq!(pieces("`ONBF.md` §8.2, §13"), Ok(vec![]));
+        assert_eq!(pieces("`VNBF.md` §8.2, §13"), Ok(vec![]));
         assert_eq!(
             pieces("rows A17-*, S1-01 to S1-02, H-07"),
             Ok(vec![

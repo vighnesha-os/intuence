@@ -16,9 +16,9 @@ test = false
 bench = false
 
 [dependencies]
-origin-abi = { path = "../../../runtime/abi" }
-origin-kernel-client = { path = "../../../runtime/kernel-client" }
-origin-rt = { path = "../../../runtime/rt" }
+intuence-abi = { path = "../../../runtime/abi" }
+intuence-kernel-client = { path = "../../../runtime/kernel-client" }
+intuence-rt = { path = "../../../runtime/rt" }
 
 [lints]
 workspace = true

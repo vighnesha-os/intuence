@@ -264,7 +264,7 @@ const ICR_ASSERT: u32 = 1 << 14;
 /// Each CPU index whose local APIC [`X2Apic::enable`] switched to x2APIC mode.
 pub(crate) static X2APIC_READY: crate::percpu::PerCpu<core::sync::atomic::AtomicBool> =
     crate::percpu::PerCpu::new(
-        "origin_frame::timer::X2APIC_READY",
+        "intuence_frame::timer::X2APIC_READY",
         core::sync::atomic::AtomicBool::new(false),
         || core::sync::atomic::AtomicBool::new(false),
     );
@@ -290,7 +290,7 @@ pub fn send_reschedule_ipi(me: crate::cpu::ThisCpu<'_>, apic_id: u32) {
 /// [`send_balance_ipi`] asks before it sends, and [`balance_tick`] renews.
 pub(crate) static BALANCE_SENT: crate::percpu::PerCpu<crate::sync::balance::Rate> =
     crate::percpu::PerCpu::new(
-        "origin_frame::timer::BALANCE_SENT",
+        "intuence_frame::timer::BALANCE_SENT",
         crate::sync::balance::Rate::new(),
         crate::sync::balance::Rate::new,
     );
@@ -700,12 +700,12 @@ pub fn init(flow: crate::trap::Pinned<'_>, com1: &mut dyn Write, rsdp: u64) -> O
     if !cpu::tables_ready() {
         let _ = writeln!(
             com1,
-            "origin-kernel: the APIC cannot start before the CPU's tables"
+            "intuence-kernel: the APIC cannot start before the CPU's tables"
         );
         return None;
     }
     if !cpu::x2apic_supported() {
-        let _ = writeln!(com1, "origin-kernel: the processor has no x2APIC");
+        let _ = writeln!(com1, "intuence-kernel: the processor has no x2APIC");
         return None;
     }
     // SAFETY: CPL 0, boot processor only (entry contract); no other code uses these ports.
@@ -718,14 +718,14 @@ pub fn init(flow: crate::trap::Pinned<'_>, com1: &mut dyn Write, rsdp: u64) -> O
     let version = lapic.read(ApicRead::Version);
     let _ = writeln!(
         com1,
-        "origin-kernel: x2APIC enabled: APIC ID {}, version {:#x}, {} LVT entries",
+        "intuence-kernel: x2APIC enabled: APIC ID {}, version {:#x}, {} LVT entries",
         lapic.read(ApicRead::Id),
         version & 0xFF,
         ((version >> 16) & 0xFF) + 1
     );
 
     let Some((calibration, source)) = calibrate(&lapic, &mut ports, rsdp) else {
-        let _ = writeln!(com1, "origin-kernel: APIC timer calibration failed");
+        let _ = writeln!(com1, "intuence-kernel: APIC timer calibration failed");
         return None;
     };
     let Calibration {
@@ -738,7 +738,7 @@ pub fn init(flow: crate::trap::Pinned<'_>, com1: &mut dyn Write, rsdp: u64) -> O
     let source = calibration_source();
     let _ = write!(
         com1,
-        "origin-kernel: APIC timer calibrated against {source}: {} kHz (divide by {DIVISOR}), TSC {} MHz",
+        "intuence-kernel: APIC timer calibrated against {source}: {} kHz (divide by {DIVISOR}), TSC {} MHz",
         apic_hz / 1000,
         tsc_hz / 1_000_000
     );
@@ -751,7 +751,7 @@ pub fn init(flow: crate::trap::Pinned<'_>, com1: &mut dyn Write, rsdp: u64) -> O
     let Some(count) = apic::initial_count(apic_hz, HZ) else {
         let _ = writeln!(
             com1,
-            "origin-kernel: APIC timer rate {apic_hz} Hz is unusable"
+            "intuence-kernel: APIC timer rate {apic_hz} Hz is unusable"
         );
         return None;
     };
@@ -829,7 +829,7 @@ pub fn init(flow: crate::trap::Pinned<'_>, com1: &mut dyn Write, rsdp: u64) -> O
         // the console's 160 bytes (the review's T66-R7).
         let _ = writeln!(
             com1,
-            "origin-kernel: APIC timer: run {attempts} of {PROOF_ATTEMPTS} disturbed ({} ticks in {} ms, longest gap {} ms, {seen_period}), measured again",
+            "intuence-kernel: APIC timer: run {attempts} of {PROOF_ATTEMPTS} disturbed ({} ticks in {} ms, longest gap {} ms, {seen_period}), measured again",
             timed.taken,
             micros(run.elapsed) / 1000,
             micros(run.longest_gap) / 1000
@@ -839,7 +839,7 @@ pub fn init(flow: crate::trap::Pinned<'_>, com1: &mut dyn Write, rsdp: u64) -> O
     if after == AfterRun::Refuse {
         let _ = writeln!(
             com1,
-            "origin-kernel: {taken} ticks in {} us, not {PROOF_TICKS} in {expected} (median gap {} us, longest {} us, {}, run {attempts} of {PROOF_ATTEMPTS}): APIC timer is wrong",
+            "intuence-kernel: {taken} ticks in {} us, not {PROOF_TICKS} in {expected} (median gap {} us, longest {} us, {}, run {attempts} of {PROOF_ATTEMPTS}): APIC timer is wrong",
             micros(lasted),
             micros(run.median_gap),
             micros(run.longest_gap),
@@ -852,7 +852,7 @@ pub fn init(flow: crate::trap::Pinned<'_>, com1: &mut dyn Write, rsdp: u64) -> O
     } else {
         let _ = write!(
             com1,
-            "origin-kernel: APIC timer: {PROOF_TICKS} interrupts at {HZ} Hz in {} ms (initial count {count}, {seen_period})",
+            "intuence-kernel: APIC timer: {PROOF_TICKS} interrupts at {HZ} Hz in {} ms (initial count {count}, {seen_period})",
             micros(run.elapsed) / 1000
         );
         if attempts > 1 {

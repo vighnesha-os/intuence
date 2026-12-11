@@ -17,7 +17,7 @@
 use core::fmt::Write;
 
 use crate::blockcache::{BlockCache, Request, Transfer};
-use origin_frame::dma::DmaPage;
+use intuence_frame::dma::DmaPage;
 
 use crate::console::Console;
 
@@ -137,7 +137,7 @@ impl Block {
 }
 
 /// Proves the block cache against the NVMe test disk, and on no other: every step reads its
-/// pattern, and the last one writes, in the partition marked for Origin's tests alone and only
+/// pattern, and the last one writes, in the partition marked for the system's tests alone and only
 /// where there is one (CLAUDE.md P0; TASKS item 171; `storage` says when it is skipped):
 /// - cold reads miss and fetch from the disk; re-reads of resident pages hit without I/O;
 /// - reads return the pattern the boot test wrote;
@@ -146,7 +146,7 @@ impl Block {
 ///   changed.
 pub(crate) fn prove(com1: &mut Console) -> bool {
     if crate::storage::geometry().is_none() {
-        let _ = writeln!(com1, "origin-kernel: block cache: no block device");
+        let _ = writeln!(com1, "intuence-kernel: block cache: no block device");
         return true;
     }
     if !crate::storage::on_pattern_disk() {
@@ -156,7 +156,7 @@ pub(crate) fn prove(com1: &mut Console) -> bool {
     let Some(mut b) = Block::new(SLOTS) else {
         let _ = writeln!(
             com1,
-            "origin-kernel: block cache: no memory: block cache failed"
+            "intuence-kernel: block cache: no memory: block cache failed"
         );
         return false;
     };
@@ -194,7 +194,7 @@ pub(crate) fn prove(com1: &mut Console) -> bool {
     let reads_ok = matched == blocks && blocks > 0 && cold_reads == SLOTS as u64 && !reread_did_io;
     let _ = writeln!(
         com1,
-        "origin-kernel: block cache: {SLOTS} pages ({} B blocks, {ppb} per page): {matched} of {blocks} blocks matched the pattern; {cold_reads} device reads cold, re-reading {SLOTS} resident pages did {} more ({hits} hits, {misses} misses){}",
+        "intuence-kernel: block cache: {SLOTS} pages ({} B blocks, {ppb} per page): {matched} of {blocks} blocks matched the pattern; {cold_reads} device reads cold, re-reading {SLOTS} resident pages did {} more ({hits} hits, {misses} misses){}",
         b.block_size,
         b.reads - cold_reads,
         if reads_ok {
@@ -209,11 +209,11 @@ pub(crate) fn prove(com1: &mut Console) -> bool {
     b.read_block((first_page + SLOTS as u64) * ppb, &mut buf);
     let evict_ok = b.reads == before.0 + 1 && b.writes == before.1;
 
-    // Without the mark of Origin's tests, nothing is written.
+    // Without the mark of the system's tests, nothing is written.
     let Some(span) = crate::storage::writable() else {
         let _ = writeln!(
             com1,
-            "origin-kernel: block cache: a 5th page evicted the LRU clean page (one read, no write-back: {evict_ok}); write-back not run: no mark of Origin's tests, so nothing is written{}",
+            "intuence-kernel: block cache: a 5th page evicted the LRU clean page (one read, no write-back: {evict_ok}); write-back not run: no mark of the system's tests, so nothing is written{}",
             if evict_ok {
                 alloc::string::String::new()
             } else {
@@ -237,7 +237,7 @@ pub(crate) fn prove(com1: &mut Console) -> bool {
     let write_ok = wrote && flushed && flush_wrote && read_back;
     let _ = writeln!(
         com1,
-        "origin-kernel: block cache: a 5th page evicted the LRU clean page (one read, no write-back: {evict_ok}); wrote LBA {scratch}, flushed ({} device writes), evicted and read back changed: {read_back}{}",
+        "intuence-kernel: block cache: a 5th page evicted the LRU clean page (one read, no write-back: {evict_ok}); wrote LBA {scratch}, flushed ({} device writes), evicted and read back changed: {read_back}{}",
         b.writes - writes_before_flush,
         if write_ok && evict_ok {
             alloc::string::String::new()

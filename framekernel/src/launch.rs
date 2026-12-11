@@ -7,7 +7,7 @@
 //! random address, read-only; then [`start`] gives the child its own process and first thread
 //! and what the creator passes (BOOTSTRAP and DIRECTORY channel ends), writes the record from
 //! what the child's table then holds, and starts the first thread with RDI holding the
-//! record's address. Until the Loader Service exists (ONBF §8.3), only kernel code launches.
+//! record's address. Until the Loader Service exists (VNBF §8.3), only kernel code launches.
 //!
 //! A launch that fails after the child holds anything closes the child's table: the child's
 //! handle to itself would otherwise keep a process that never ran alive for ever.
@@ -19,11 +19,11 @@
 //!
 //! A program the kernel carries in its image (ADR-0011 Amendment 2, L1 to L3 and L7; tasks S4-1
 //! and S4-2) is launched in two steps around those two. [`load_program`] makes the child pinned
-//! per call (ADR-0005 B2): it maps `origin.core` into it at a random place, read-execute, on the
+//! per call (ADR-0005 B2): it maps `system.core` into it at a random place, read-execute, on the
 //! one set of frames every process shares, which records that place as where the child's calls
 //! must come from. It then places the program at another random base, maps each page with its
 //! final permissions and writes it through its frame, relocations applied and each import slot
-//! holding the address of its export in the child's `origin.core`; and maps a stack at a third
+//! holding the address of its export in the child's `system.core`; and maps a stack at a third
 //! random place with an unmapped page on either side. Nothing is ever writable and executable,
 //! and RELRO pages, the import slots among them, are read-only to the program from the start.
 //! [`start_program`] then places the start record and starts the first thread at the entry, as
@@ -32,10 +32,10 @@
 
 use alloc::vec::Vec;
 
-use origin_abi::start::{self, Entry, role};
-use origin_abi::{Error, Handle, rights};
-use origin_frame::objref::ObjectRef;
-use origin_frame::userspace::{ChangeError, UserFrame};
+use intuence_abi::start::{self, Entry, role};
+use intuence_abi::{Error, Handle, rights};
+use intuence_frame::objref::ObjectRef;
+use intuence_frame::userspace::{ChangeError, UserFrame};
 
 use crate::core_image;
 use crate::cpu::{CpuIndex, without_interrupts};
@@ -63,6 +63,10 @@ pub(crate) struct Given<'a> {
     /// `display::lend_display` can make a loan (the gate on listed names; ADR-0021 G2), and a launch whose
     /// handle is to no loan fails ([`hand_over`]), so nothing else gets this role.
     pub(crate) display: Option<&'a LendDisplay<'a>>,
+    /// What lends the child the keyboard, after the display, and gives its handle (KEYBOARD;
+    /// ADR-0022 I1). Only who may name `kbd::lend_keyboard` can make a loan (the gate on listed
+    /// names, KB2), and a launch whose keyboard entry is not a keyboard's loan fails ([`hand_over`]).
+    pub(crate) keyboard: Option<&'a LendDisplay<'a>>,
     /// The arguments.
     pub(crate) args: &'a [&'a [u8]],
     /// The environment.
@@ -78,6 +82,7 @@ impl Given<'_> {
         2 + usize::from(self.bootstrap.is_some())
             + usize::from(self.directory.is_some())
             + usize::from(self.display.is_some())
+            + usize::from(self.keyboard.is_some())
     }
 }
 
@@ -103,7 +108,7 @@ pub(crate) struct Launched {
 /// goes at a predictable address.
 fn random_place(pages: u64) -> Option<u64> {
     let slots = ((RECORD_HIGH - RECORD_LOW) / PAGE).checked_sub(pages)? + 1;
-    let random = origin_frame::random::next_u64().ok()?;
+    let random = intuence_frame::random::next_u64().ok()?;
     Some(RECORD_LOW + (random % slots) * PAGE)
 }
 
@@ -249,6 +254,10 @@ fn hand_over(
     if let Some(lend) = given.display {
         granted.push((lend(process)?, role::DISPLAY));
     }
+    // The keys follow the display (ADR-0022 I2): lent only to its present holder.
+    if let Some(lend) = given.keyboard {
+        granted.push((lend(process)?, role::KEYBOARD));
+    }
     // Each entry says what the child's table holds for the handle, as a received handle's
     // record does (B3).
     let mut entries: Vec<Entry> = Vec::new();
@@ -260,6 +269,9 @@ fn hand_over(
         for &(handle, role) in &granted {
             let (object, rights) = table.get(handle, Need::NOTHING)?;
             if role == role::DISPLAY && !is_lent(object) {
+                return Err(Error::WrongType);
+            }
+            if role == role::KEYBOARD && !matches!(object, Object::Keyboard(_)) {
                 return Err(Error::WrongType);
             }
             entries.push(Entry {
@@ -325,7 +337,7 @@ pub(crate) struct ProgramLimits {
 pub(crate) struct LoadedProgram {
     /// The child, which nothing else holds yet.
     pub(crate) process: Process,
-    /// Where `origin.core` starts in the child: the base its calls are pinned to.
+    /// Where `system.core` starts in the child: the base its calls are pinned to.
     pub(crate) core: u64,
     /// Where the program starts: each offset in its description is from here.
     pub(crate) base: u64,
@@ -348,12 +360,12 @@ pub(crate) struct LaunchedProgram {
 /// A random value from the kernel's generator (ADR-0016), or `NOT_SUPPORTED` without one: a
 /// program never goes at a predictable place.
 fn random() -> Result<u64, Error> {
-    origin_frame::random::next_u64().map_err(|_| Error::NotSupported)
+    intuence_frame::random::next_u64().map_err(|_| Error::NotSupported)
 }
 
 /// Makes `creator`'s child for `program`, under `run`'s limits, pinned per call (ADR-0005 B2),
-/// and maps `origin.core`, the program and a stack into it, each at a random place of its own.
-/// `origin.core` is mapped read-execute on the frames every process shares, and its place is
+/// and maps `system.core`, the program and a stack into it, each at a random place of its own.
+/// `system.core` is mapped read-execute on the frames every process shares, and its place is
 /// recorded as where the child's calls must come from (ADR-0011 L2, L7). Every page of the
 /// program is mapped once, with its final permissions, and written through its frame:
 /// read-execute for code, read-only for read-only data and for RELRO once its relocations and
@@ -365,13 +377,13 @@ fn random() -> Result<u64, Error> {
 /// `INVALID_ARGS`, before anything is made, for a description that breaks [`program::check`]'s
 /// rules or a stack of no pages or of more than [`program::MAX_STACK_PAGES`]; `LIMIT`, with
 /// nothing made, if the root cannot pay for the child in full; `NOT_SUPPORTED`
-/// without a random-number generator; `NO_MEMORY` without frames, or if `origin.core` was never
+/// without a random-number generator; `NO_MEMORY` without frames, or if `system.core` was never
 /// written into its frames; `LIMIT` if no free place is found, or when the image and stack need
 /// more page tables than one space may have. That last is found part-way through mapping, not
 /// estimated first: a program or stack spread over more than about 40 MiB is refused after much
 /// of it is mapped (S4-1's review, finding F4, kept as a limit; the boot proof shows such a
 /// refusal gives everything back). On every error the child, and every frame and table it was
-/// given, is dropped, and its mappings of `origin.core`'s frames with it.
+/// given, is dropped, and its mappings of `system.core`'s frames with it.
 pub(crate) fn load_program(
     creator: &Process,
     program: &Carried,
@@ -398,7 +410,7 @@ pub(crate) fn load_program(
 }
 
 /// What the root pays ahead, besides the figure of `run`'s limits, for the pages a launch of
-/// `program` maps for its child (G5; the coordinating session's ruling (d)): `origin.core`'s
+/// `program` maps for its child (G5; the coordinating session's ruling (d)): `system.core`'s
 /// pages at their share of the page records, and on frames of the child's own the program's
 /// pages, its stack and its start record at the largest a record can be. What the record does
 /// not use goes back once it is written ([`start`]). `None` on overflow.
@@ -421,7 +433,7 @@ pub(crate) fn launch_payment(program: &Carried, run: &ProgramLimits) -> Option<u
     figure.checked_add(launch_ahead(program, run)?)
 }
 
-/// Maps `origin.core`, `pages` pages of it, into `child` at a random place in the programs'
+/// Maps `system.core`, `pages` pages of it, into `child` at a random place in the programs'
 /// region, which nothing else of the child uses yet, and returns that place: the base the
 /// child's calls are pinned to from now on.
 fn place_core(child: &mut Process, pages: u64) -> Result<u64, Error> {
@@ -442,7 +454,7 @@ fn place_image(child: &mut Process, program: &Carried, core: CoreAt<'_>) -> Resu
     let pages = program.span / PAGE;
     for _ in 0..PLACEMENT_TRIES {
         let base = program::random_base(pages, random()?).ok_or(Error::Limit)?;
-        // Clear of `origin.core`, the one thing mapped so far: a page of the span that no
+        // Clear of `system.core`, the one thing mapped so far: a page of the span that no
         // segment holds must stay unmapped too.
         if (0..pages).any(|k| child.is_mapped(base + k * PAGE)) {
             continue;

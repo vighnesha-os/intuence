@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Origin OS toolchain verification: CLAUDE.md §8, §9 and §10 (§84 steps 2-5).
+# Intuence Operating System toolchain verification: CLAUDE.md §8, §9 and §10 (§84 steps 2-5).
 #
 #   bash developer-tools/toolchain/verify.sh            check only; installs nothing
 #   bash developer-tools/toolchain/verify.sh --install  first add the pinned toolchain,
@@ -47,7 +47,7 @@ REPO=$(cd "$SCRIPT_DIR/../.." && pwd) || exit 2
 TESTS="$REPO/tests/toolchain"
 PIN_FILE="$SCRIPT_DIR/rustc-commit-hash"
 if [ -z "$REPORT" ]; then REPORT="$REPO/docs/toolchain/VERIFICATION.md"; fi
-WORK=$(mktemp -d "${TMPDIR:-/tmp}/origin-verify.XXXXXX") || exit 2
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/intuence-verify.XXXXXX") || exit 2
 trap 'rm -rf "$WORK"' EXIT
 # One spelling of the run's directory, the physical one, is handed to every tool, so the
 # filter in `finish` has one form to find (macOS's TMPDIR ends in a slash and lies under a
@@ -551,7 +551,7 @@ LOADER_TARGET="$WORK/loader"
 loader_cargo() {
   env -u RUSTFLAGS -u CARGO_ENCODED_RUSTFLAGS -u CARGO_BUILD_RUSTFLAGS -u CARGO_TARGET_DIR \
     cargo build --locked --release --target x86_64-unknown-uefi \
-      --package origin-boot-uefi --target-dir "$LOADER_TARGET" "$@"
+      --package intuence-boot-uefi --target-dir "$LOADER_TARGET" "$@"
 }
 
 out="$WORK/wcslen_lib.txt"
@@ -565,7 +565,7 @@ else
   # The archive under the name Cargo gives a library it was asked to build: beside the
   # target's other outputs. Where Cargo keeps its own copy is no interface (Cargo 1.100.0
   # moved it), and this directory is new in every run, so the file can only be this build's.
-  rlib="$LOADER_TARGET/x86_64-unknown-uefi/release/liborigin_boot_uefi.rlib"
+  rlib="$LOADER_TARGET/x86_64-unknown-uefi/release/libintuence_boot_uefi.rlib"
   : > "$out"
   if [ ! -f "$rlib" ]; then
     echo "expected $rlib, which is not there" >> "$out"
@@ -601,8 +601,8 @@ else
 fi
 
 out="$WORK/wcslen_link.txt"
-img="$LOADER_TARGET/x86_64-unknown-uefi/release/origin-boot.efi"
-if loader_cargo --bin origin-boot > "$out" 2>&1; then
+img="$LOADER_TARGET/x86_64-unknown-uefi/release/intuence-boot.efi"
+if loader_cargo --bin intuence-boot > "$out" 2>&1; then
   mz=$(hex "$img" 0 2); peoff=$(u32le "$img" 60)
   pe=""; mach=""; magic=""; subsys=""
   case "$peoff" in ''|*[!0-9]*) peoff="" ;; esac
@@ -613,14 +613,14 @@ if loader_cargo --bin origin-boot > "$out" 2>&1; then
     subsys=$(hex "$img" $((peoff + 92)) 2)
   fi
   {
-    echo "cargo build --locked --release --target x86_64-unknown-uefi --package origin-boot-uefi --bin origin-boot"
+    echo "cargo build --locked --release --target x86_64-unknown-uefi --package intuence-boot-uefi --bin intuence-boot"
     echo "PE: mz=$mz pe_offset=$peoff signature=$pe machine=$mach optional_magic=$magic subsystem=$subsys"
   } > "$out"
   if [ "$mz" != "4d5a" ] || [ "$pe" != "50450000" ] || [ "$mach" != "6486" ] \
      || [ "$magic" != "0b02" ] || [ "$subsys" != "0a00" ]; then
     record FAIL "§10 wcslen: the loader linked, with an unexpected PE header" "$out"
   elif [ -z "$why" ]; then
-    record PASS "§10 wcslen: the loader links with that call in its library (origin-boot.efi, PE32+ x86-64 EFI application) (#163614)" "$out"
+    record PASS "§10 wcslen: the loader links with that call in its library (intuence-boot.efi, PE32+ x86-64 EFI application) (#163614)" "$out"
   else
     record INFO "§10 wcslen: the loader links, which shows nothing about #163614 in this run (see the FAIL above)" "$out"
   fi
@@ -695,7 +695,7 @@ out="$WORK/cflags.txt"
 rustc -C help > "$WORK/chelp.txt" 2>&1
 if grep -Eq 'cf-protection|stack-protector' "$WORK/chelp.txt"; then
   grep -E 'cf-protection|stack-protector' "$WORK/chelp.txt" > "$out"
-  record INFO "cf-protection or stack-protector is now a stable -C option on ${RELEASE:-?}: update CLAUDE.md §14 and ONBF §6.1.3" "$out"
+  record INFO "cf-protection or stack-protector is now a stable -C option on ${RELEASE:-?}: update CLAUDE.md §14 and VNBF §6.1.3" "$out"
 else
   echo "Neither cf-protection nor stack-protector appears in 'rustc -C help'." > "$out"
   record PASS "IBT (cf-protection) and stack-protector are still unstable on ${RELEASE:-?}, as CLAUDE.md §14 records" "$out"
@@ -793,13 +793,21 @@ out="$WORK/qemu.txt"
 } > "$out" 2>&1
 record INFO "QEMU and x86-64 UEFI firmware (needed from M1; install separately)" "$out"
 
-# ---------------------------------------------------------------- OpenSSL (test cross-checks only)
+# ---------------------------------------------------------------- OpenSSL
+# Two uses. Optional: the cross-checks of the signer and verifier, which need 3.5 or later with
+# ML-DSA. Needed to fuzz: `cargo xtask fuzz` seals a finding's input with `openssl cms` before
+# anything is uploaded (TASKS item 290; FZ2), and takes the first of these places that runs
+# OpenSSL 3.0 or later, in the order `developer-tools/xtask/src/fuzz/seal.rs` lists them.
+# LibreSSL, which macOS ships as /usr/bin/openssl, cannot make AuthEnvelopedData and is passed
+# over. CI's runner (ubuntu-24.04) has the distribution's OpenSSL 3.0.13 at /usr/bin/openssl.
 out="$WORK/openssl.txt"
 {
-  if have openssl; then openssl version
-  else echo "openssl: not installed"; fi
+  for p in openssl /opt/homebrew/bin/openssl /usr/local/bin/openssl /usr/bin/openssl; do
+    if have "$p"; then echo "$p ($(command -v "$p")): $("$p" version 2>&1 | head -n 1)"
+    else echo "$p: not installed"; fi
+  done
 } > "$out" 2>&1
-record INFO "OpenSSL, 3.5 or later with ML-DSA (optional: cross-checks of the signer and verifier; install separately)" "$out"
+record INFO "OpenSSL: 3.0 or later to seal fuzz findings (TASKS item 290), 3.5 or later with ML-DSA for the optional cross-checks of the signer and verifier; install separately" "$out"
 
 # ---------------------------------------------------------------- cargo-fuzz on the pinned compiler (TASKS item 144)
 # Coverage-guided fuzzing must build and run with the pinned stable compiler (owner item 359;
@@ -861,7 +869,7 @@ else
     grep -E '^INFO: Seed|^Done [0-9]+ runs' "$WORK/fuzz-clean.txt"
     echo "smoke_finds, at most $FUZZ_SECONDS_FIND s, exit code $finds_rc:"
     grep -E '^INFO: Seed|planted|deadly signal|^#[0-9]+.*(NEW|REDUCE)' "$WORK/fuzz-finds.txt" | tail -6
-    echo "kept input: ${found:+$(basename "$found")}, its first four bytes ${found_bytes:-none} (4f52474e is ORGN)"
+    echo "kept input: ${found:+$(basename "$found")}, its first four bytes ${found_bytes:-none} (4354524c is CTRL)"
   } > "$out" 2>&1
   case "$fuzz_version" in
     "cargo-fuzz $FUZZ_EXPECTED"*) fuzz_is_pinned=1 ;;
@@ -875,7 +883,7 @@ else
     record FAIL "cargo fuzz build --sanitizer none: $fuzz_z of $fuzz_rustc compiler command lines carry a -Z flag, $fuzz_sancov the coverage pass" "$out"
   elif [ "$clean_rc" -ne 0 ] || ! grep -qE '^Done [0-9]+ runs' "$WORK/fuzz-clean.txt"; then
     record FAIL "cargo fuzz run --sanitizer none: smoke_clean runs $FUZZ_SECONDS_CLEAN s and ends in success" "$out"
-  elif [ "$finds_rc" -eq 0 ] || [ "$found_bytes" != "4f52474e" ] || ! grep -q 'planted' "$WORK/fuzz-finds.txt"; then
+  elif [ "$finds_rc" -eq 0 ] || [ "$found_bytes" != "4354524c" ] || ! grep -q 'planted' "$WORK/fuzz-finds.txt"; then
     record FAIL "cargo fuzz run --sanitizer none: smoke_finds finds its planted crash within $FUZZ_SECONDS_FIND s" "$out"
   else
     record PASS "cargo-fuzz $FUZZ_EXPECTED with --sanitizer none builds with rustc ${RELEASE:-?} and no -Z flag, runs a target for a fixed time, and finds a planted crash behind a four-byte magic (TASKS item 144)" "$out"

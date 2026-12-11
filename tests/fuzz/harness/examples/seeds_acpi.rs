@@ -3,13 +3,13 @@
 //! repository's root:
 //!
 //! ```text
-//! cargo run --manifest-path tests/fuzz/Cargo.toml -p origin-fuzz-harness --example seeds_acpi -- tests/fuzz/seeds
+//! cargo run --manifest-path tests/fuzz/Cargo.toml -p intuence-fuzz-harness --example seeds_acpi -- tests/fuzz/seeds
 //! ```
 //!
 //! The harness's tests `the_committed_seeds_are_current` (in `acpi.rs` and `spcr.rs`) check that
 //! what is committed is what this writes.
 
-use origin_fuzz_harness::{acpi, spcr};
+use intuence_fuzz_harness::{acpi, spcr};
 use std::path::PathBuf;
 
 fn main() -> std::io::Result<()> {

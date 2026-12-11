@@ -95,7 +95,7 @@ If something goes wrong
   the date and time, and which processor the machine was given: with KVM, that
   is your computer's.
   You can report it on GitHub, with a free account there:
-    https://github.com/vighnesha-os/origins/issues
+    https://github.com/vighnesha-os/intuence/issues
   A report there is public. Please look through the file before you add it.
 
 How to check your copy
@@ -103,8 +103,9 @@ How to check your copy
   computer fetches it, compares its SHA-256 with the published one, and unpacks
   it only if they are the same. For a folder that your browser unpacked, it has
   one line for macOS and Linux, which compares MANIFEST.txt with its published
-  SHA-256, and every other file with MANIFEST.txt.
-  The start file compares every other file with MANIFEST.txt too, at each start.
+  SHA-256, and each file that MANIFEST.txt names with it.
+  The start file compares those files with MANIFEST.txt too, at each start.
+  Neither of them checks a file that was added to the folder.
   All of this shows a damaged or different file, and not a forged one: whoever
   can change the file can change the number beside it.
 

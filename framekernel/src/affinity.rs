@@ -1,5 +1,5 @@
 //! Hard affinity (ADR-0020 S11; TASKS item 100): the processors a thread may run on, packed in the
-//! 32 bits its record keeps (`origin_sync::threads::Record::hard`); the machine's interned sets of
+//! 32 bits its record keeps (`intuence_sync::threads::Record::hard`); the machine's interned sets of
 //! processors; and the order in which an affinity change looks for a processor to move a thread
 //! to.
 //!
@@ -17,7 +17,7 @@
 //! - **Any** processor.
 //!
 //! Two bits of kind and 30 of payload. [`Hard::unpack`] gives no meaning to a payload past its
-//! kind's, nor to `Any` with one, so `origin_sync::threads::HARD_UNSET` (`u32::MAX`) allows no
+//! kind's, nor to `Any` with one, so `intuence_sync::threads::HARD_UNSET` (`u32::MAX`) allows no
 //! processor.
 //!
 //! # The interned sets
@@ -72,7 +72,7 @@ impl Hard {
     }
 
     /// What a record's packed value means, or `None` for one with no meaning: a set index past the
-    /// table, or `Any` with a payload (`origin_sync::threads::HARD_UNSET` among them).
+    /// table, or `Any` with a payload (`intuence_sync::threads::HARD_UNSET` among them).
     pub const fn unpack(packed: u32) -> Option<Hard> {
         let payload = packed & MAX_PAYLOAD;
         match packed >> KIND_SHIFT {
@@ -103,7 +103,7 @@ impl Hard {
 
     /// Whether a thread with it may ever be moved: whether it can allow more than one processor.
     /// A group or a set of one is taken as more, which only marks the thread movable early (the
-    /// flag says only that it may have moved; `origin_sync::threads`, "Movable").
+    /// flag says only that it may have moved; `intuence_sync::threads`, "Movable").
     pub const fn may_move(self) -> bool {
         !matches!(self, Hard::Pinned(_))
     }
@@ -321,7 +321,7 @@ mod tests {
         assert_eq!(
             Hard::unpack(UNSET),
             None,
-            "origin_sync's HARD_UNSET allows nothing"
+            "intuence_sync's HARD_UNSET allows nothing"
         );
         // The kinds are told apart.
         assert_ne!(Hard::Pinned(5).pack(), Hard::Group(5).pack());

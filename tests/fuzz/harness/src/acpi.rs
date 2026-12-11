@@ -1,4 +1,4 @@
-//! ACPI 6.6 §5.2's system description tables (`origin-acpi-tables`; ADR-0019 A6, area A, and
+//! ACPI 6.6 §5.2's system description tables (`intuence-acpi-tables`; ADR-0019 A6, area A, and
 //! T3), fed to the parsers directly (TASKS item 153), not only through AML's `Load` and
 //! `LoadTable` as the `aml` targets reach them.
 //!
@@ -34,8 +34,8 @@
 //! `hostile.rs` are test-only and private, and were not copied.
 
 use arbitrary::{Result, Unstructured};
-use origin_acpi_tables::census::{self, Census, Class, Seen};
-use origin_acpi_tables::{
+use intuence_acpi_tables::census::{self, Census, Class, Seen};
+use intuence_acpi_tables::{
     Error, ErrorKind, Raw, boot, definition, facs, fadt, hmat, madt, memory, nfit, nhlt, platform,
     pptt, ras, records, root, sdev, srat, viot,
 };
@@ -875,7 +875,7 @@ pub fn table_of(u: &mut Unstructured<'_>, layout: &Layout) -> Result<Vec<u8>> {
     } else {
         u.arbitrary()?
     };
-    t[10..16].copy_from_slice(b"ORIGIN");
+    t[10..16].copy_from_slice(b"TSTOEM");
     t[16..24].copy_from_slice(b"FUZZTBL ");
     match &layout.frame {
         Some(f) => {
@@ -1345,7 +1345,7 @@ pub fn built_seeds() -> Vec<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use origin_acpi_tables::header;
+    use intuence_acpi_tables::header;
 
     #[test]
     fn a_sealed_table_passes_the_header_check() {

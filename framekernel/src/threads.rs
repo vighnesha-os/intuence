@@ -1,7 +1,7 @@
 //! The kernel's thread records (ADR-0020 S1; TASKS item 92): every thread's state, from its spawn
 //! to its reap, in a record of its own, which names it to the wait queues and ports
 //! (`sched::ThreadRef`) and through which a wake-up finds it wherever it runs. The record, the
-//! block and that wake-up are `origin_sync::threads`; this module says what a record holds here,
+//! block and that wake-up are `intuence_sync::threads`; this module says what a record holds here,
 //! and keeps one block of records per processor.
 //!
 //! **Numbers.** Record `index` of processor `cpu`'s block is number `cpu` × [`PER_CPU`] +
@@ -42,16 +42,16 @@
 
 use core::sync::atomic::{AtomicU64, Ordering};
 
-use origin_frame::objref::ObjectRef;
-use origin_frame::percpu::PerCpu;
-use origin_frame::stack::{FpuArea, GuardedStack};
-use origin_frame::sync::SpinLock;
-use origin_frame::sync::exits::Mark;
-use origin_frame::sync::threads::{Block, Empty, Record, take_from_any};
+use intuence_frame::objref::ObjectRef;
+use intuence_frame::percpu::PerCpu;
+use intuence_frame::stack::{FpuArea, GuardedStack};
+use intuence_frame::sync::SpinLock;
+use intuence_frame::sync::exits::Mark;
+use intuence_frame::sync::threads::{Block, Empty, Record, take_from_any};
 
 use crate::cpu::{CpuIndex, ThisCpu, without_interrupts};
 use crate::process::UserContext;
-use crate::runqueue::CAPACITY;
+use crate::runqueue::{Account, CAPACITY};
 
 /// Records in each processor's block.
 pub(crate) const PER_CPU: usize = 32;
@@ -61,16 +61,19 @@ const _: () = assert!(
     "a block holds a record for every thread its run queue and zombie list can hold, and a spawn's"
 );
 
-// A record's location names its slot in 16 bits (`origin_sync::threads::Location`).
+// A record's location names its slot in 16 bits (`intuence_sync::threads::Location`).
 const _: () = assert!(CAPACITY <= u16::MAX as usize, "a slot fits a location");
 
-// A record is two 64-byte lines, as TASKS item 92 measured it: its pin count (TASKS item 93), its
+// A record was two 64-byte lines, as TASKS item 92 measured it: its pin count (TASKS item 93), its
 // movable flag (TASKS item 96), its balancing flag (TASKS item 98) and its hard affinity (TASKS
 // item 100) took room that was there, and did not grow it (the coordinating session's rulings Q9
-// of TASKS item 93, Q3 of TASKS item 96 and Q5 of TASKS item 100).
+// of TASKS item 93, Q3 of TASKS item 96 and Q5 of TASKS item 100). It is three lines since TASKS
+// item 103: the account's 48 bytes found no room in 128, so the record grew by one line, with no
+// field moved and no `repr` changed (the coordinating session's ruling Q4 of TASKS item 103). A
+// block of `PER_CPU` records is 2 KiB larger for it, on every processor.
 const _: () = assert!(
-    core::mem::size_of::<Record<State>>() == 128,
-    "a record is 128 bytes, its pin count, flags and hard affinity included"
+    core::mem::size_of::<Record<State>>() == 192,
+    "a record is 192 bytes, its pin count, flags, hard affinity and account included"
 );
 
 /// What a record holds: everything a thread owns from its spawn to its reap.
@@ -85,6 +88,12 @@ pub(crate) struct State {
     /// Its count as ending, from the moment it counted itself ([`crate::sched::end_with`]) until
     /// its exit consumes it (TASKS item 79).
     pub(crate) ending: Option<Mark<'static>>,
+    /// What it has been charged (ADR-0020 S14; TASKS item 103): at each switch away from it and
+    /// each switch to it, under this lock, which the switch takes for its FPU area all the same
+    /// (`sched::with_queue`, `sched::follow_thread`), and at its exit inside the exit's step.
+    /// Emptied by its spawn and by its reap. Only the kernel reads it (S14's rights wait for
+    /// ADR-0011's accounting interface).
+    pub(crate) account: Account,
 }
 
 impl Empty for State {
@@ -93,6 +102,7 @@ impl Empty for State {
         fpu: None,
         user: None,
         ending: None,
+        account: Account::ZERO,
     };
 }
 
@@ -263,7 +273,7 @@ pub(crate) fn number_of(record: &Record<State>) -> Option<u32> {
 }
 
 /// A record for a new thread on processor `cpu`, from that processor's block or, if it is used up,
-/// from the next block round that has one (`origin_sync::threads::take_from_any`; TASKS item 96),
+/// from the next block round that has one (`intuence_sync::threads::take_from_any`; TASKS item 96),
 /// given its next generation (`Block::take`), and resolved for its run-queue slot ([`Placed`]).
 /// `None` if no block holds a free record (the review's R92-18).
 pub(crate) fn take(cpu: CpuIndex) -> Option<Placed> {

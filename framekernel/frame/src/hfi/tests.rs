@@ -507,7 +507,7 @@ fn a_census_is_sound_only_without_a_failure() {
 /// rescale over 65 processors (`choose_into`) and their publication in a live store; then the
 /// acknowledgement. The MSR accesses are the model's, free here: on a processor each is one RDMSR
 /// or WRMSR, which this does not measure. Run alone, on demand:
-/// `cargo test -p origin-frame --lib hfi::tests::handler_model -- --ignored --nocapture`.
+/// `cargo test -p intuence-frame --lib hfi::tests::handler_model -- --ignored --nocapture`.
 #[test]
 #[ignore = "a timing model, run on demand for CL51"]
 fn handler_model() {

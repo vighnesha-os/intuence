@@ -35,8 +35,8 @@ unsafe fn char16_len(s: *const u16) -> usize {
     n
 }
 
-/// "Origin" as UCS-2, NUL-terminated.
-static NAME: [u16; 7] = [0x4F, 0x72, 0x69, 0x67, 0x69, 0x6E, 0];
+/// "Loader" as UCS-2, NUL-terminated.
+static NAME: [u16; 7] = [0x4C, 0x6F, 0x61, 0x64, 0x65, 0x72, 0];
 
 /// UEFI entry point. Returns `EFI_SUCCESS` (0) when the length is computed correctly.
 #[unsafe(no_mangle)]

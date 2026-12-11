@@ -1,5 +1,7 @@
 # Independent review of TASKS item 57, a port's creator pays for its index (ADR-0005 Amendment 10, I1), 2026-11-14
 
+> 2026-12-09: the product's name became Intuence Operating System (owner items 519 to 522), and its formats took new names (owner items 523 and 526 to 529). Entries written before the rename keep the earlier names; [EARLIER_NAMES.md](EARLIER_NAMES.md) gives each one's new form.
+
 | | |
 |---|---|
 | Scope | TASKS item 57, ADR-0005 Amendment 10 row I1 (decision item 282): the commits `3ea50d5..6cb8bd6` of `claude/elegant-benz-1983ff`, read from a plain export of `6cb8bd6` and from the range's diff. The last commit that changes code is `5e5ead9`. That is: the framework's bound in `framekernel/frame/sync/src/ports.rs` (`Port::bounded`, `Port::full`, the check in `Port::reserve`, `Unreserved`, `Port::index_at_bound`, `Index::used`, four host tests); the Loom model in `models.rs` and its control in `developer-tools/xtask/src/loom.rs`; `tests/ports_allocation.rs`; `framekernel/src/quota.rs` (the kind, `index_at_bound`, `port_index`, `Costs`, `Limits::parts`, host tests); `process.rs` (`costs`, the build's check); `port.rs` (`create`, `bind`); the boot clause in `ipc_proof/kernel_bound.rs` and its marker; the values in `ipc_proof/events_ports.rs` and `core_pin.rs`; and the records the task changed |

@@ -3,27 +3,27 @@
 //!
 //! **QEMU's tables only.** ADR-0019 A3 gives this proof "QEMU's own DSDT and SSDTs", and A2 gives
 //! every other platform's AML to the user-mode ACPI service. So the proof first reads the DSDT's
-//! header, checked by `origin-acpi-tables`, and runs only if its OEM ID and OEM table ID are
+//! header, checked by `intuence-acpi-tables`, and runs only if its OEM ID and OEM table ID are
 //! QEMU's ([`QEMU_DSDT`]). On any other firmware it prints one line, with the IDs escaped
 //! ([`Escaped`]), runs no AML and passes, as ADR-0013 R6 counts a proof whose subject is absent
 //! (the coordinating session's ruling on the review of B3, B3-2).
 //!
 //! On QEMU's tables, the DSDT, then every SSDT and PSDT the XSDT lists, in its order and each
-//! address once, are loaded into `origin-aml` against [`BootHost`]: a host that refuses every
+//! address once, are loaded into `intuence-aml` against [`BootHost`]: a host that refuses every
 //! operation-region access, every bridge's bus number and every table, grants the Global Lock
 //! without touching the FACS, keeps the monotonic clock, and returns at once from every wait and
 //! report. So AML run at boot reads and writes nothing. Each table's header, length and checksum
-//! are checked by `origin-acpi-tables` first, as the census of the tables checks them
+//! are checked by `intuence-acpi-tables` first, as the census of the tables checks them
 //! (`acpi_census`); a table that fails is not loaded, and the proof fails.
 //!
 //! Then the proof reads named results QEMU's tables give without hardware, walks the namespace's
-//! `_STA` and `_INI` ([`origin_aml::Interpreter::initialize`]), and checks that every device that
+//! `_STA` and `_INI` ([`intuence_aml::Interpreter::initialize`]), and checks that every device that
 //! failed failed by a refusal of the kinds QEMU's AML must cause: an access to SystemMemory,
 //! SystemIO or PCI_Config refused, or a bridge's bus number refused. The refusals QEMU's tables
 //! must cause are required: the HPET's `_STA` in SystemMemory (where an HPET is declared), each
 //! processor's in SystemIO, each PCI interrupt link's (`\_SB.LNKx`) in PCI_Config. Counts are
 //! printed, not judged: they follow the machine's processors. Which devices are processors is read
-//! without running anything ([`origin_aml::Interpreter::plain`]): a `_HID` that is not a string
+//! without running anything ([`intuence_aml::Interpreter::plain`]): a `_HID` that is not a string
 //! after its aliases (a method, a field unit, a buffer field, a package) is not read.
 //!
 //! **Bounded as a whole.** Each evaluation is bounded by the limits, and the walk as a whole. The
@@ -57,10 +57,10 @@
 use alloc::vec::Vec;
 use core::fmt::{self, Write};
 
-use origin_acpi_tables::definition::{DefinitionBlock as Checked, Kind};
-use origin_acpi_tables::fadt::Fadt;
-use origin_acpi_tables::header::{self, HEADER_LEN, Header};
-use origin_aml::{
+use intuence_acpi_tables::definition::{DefinitionBlock as Checked, Kind};
+use intuence_acpi_tables::fadt::Fadt;
+use intuence_acpi_tables::header::{self, HEADER_LEN, Header};
+use intuence_aml::{
     BridgeBus, BufferAccess, Config, DefinitionBlock, Error, ErrorKind, Host, HostError,
     InitOutcome, IntegerWidth, Interpreter, Limit, Limits, Node, Plain, RegionAccess, Report,
     Space, TableKey, Trace, Value,
@@ -70,7 +70,7 @@ use crate::acpi_census::Firmware;
 use crate::acpi_text::{Ascii, Refused, Sig};
 
 /// Where every line of the proof starts.
-pub const LINE: &str = "origin-kernel: aml: ";
+pub const LINE: &str = "intuence-kernel: aml: ";
 
 /// The object type of a processor (ACPI 6.6 Table 19.36).
 const PROCESSOR: u64 = 12;
@@ -275,7 +275,7 @@ pub struct Tolerance {
     /// The report's kind.
     pub what: &'static str,
     /// Where, if the report says.
-    pub at: Option<origin_aml::At>,
+    pub at: Option<intuence_aml::At>,
     /// An abandoned statement's error.
     pub error: Option<ErrorKind>,
 }
@@ -1004,7 +1004,7 @@ fn interpret<H: Host>(
         found.fail(TOLERATED);
     }
     // Nor do QEMU's tables store data longer than a field: one that did would be a place where
-    // Origin and ACPICA leave the hardware different, to learn of (step B5's point 1).
+    // our interpreter and ACPICA leave the hardware different, to learn of (step B5's point 1).
     if seen.pieces != 0 {
         let _ = writeln!(out, "{LINE}stored in pieces {} time(s)", seen.pieces);
         found.fail(IN_PIECES);
@@ -1027,7 +1027,7 @@ fn interpret<H: Host>(
     }
 }
 
-/// A definition block checked by `origin-acpi-tables`, with its line if it is refused.
+/// A definition block checked by `intuence-acpi-tables`, with its line if it is refused.
 fn checked(
     out: &mut impl Write,
     what: &str,
@@ -1167,7 +1167,7 @@ fn ends_with_end_tag(b: &[u8]) -> bool {
 }
 
 /// What came back, briefly, for a named result that was wrong.
-struct Got<'a>(&'a origin_aml::Result<Option<Value>>);
+struct Got<'a>(&'a intuence_aml::Result<Option<Value>>);
 
 impl fmt::Display for Got<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -1235,7 +1235,7 @@ fn named_results<H: Host>(
             args: || fallible::string_arg(b"Linux"),
             ..check("\\_OSI (\"Linux\") Zero", "\\_OSI", Want::Integer(0))
         },
-        check("\\_REV 2", "\\_REV", Want::Integer(origin_aml::REV)),
+        check("\\_REV 2", "\\_REV", Want::Integer(intuence_aml::REV)),
         // Last, so that a test can make the last result costly: QEMU's `_CRS` is a name, but a
         // table may make it a method (the review of B3's addendum, B3-14, the check before the
         // walk).

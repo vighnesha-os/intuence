@@ -1,6 +1,6 @@
 [package]
-name = "origin-version"
-description = "Origin OS release identity, generated from origin-version.toml (CLAUDE.md §62)"
+name = "intuence-version"
+description = "Intuence Operating System release identity, generated from intuence-version.toml (CLAUDE.md §62)"
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true

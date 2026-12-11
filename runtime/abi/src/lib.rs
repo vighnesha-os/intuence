@@ -1,14 +1,14 @@
-//! `origin-abi`: the definitions the Framekernel and `origin.core` share (ADR-0005,
+//! `intuence-abi`: the definitions the Framekernel and `system.core` share (ADR-0005,
 //! accepted 2026-11-07).
 //!
 //! - [`Error`] and [`OK`]: the stable status codes (P5). A system call returns `0` or a
 //!   negative code in RAX; new codes are only ever appended.
 //! - [`rights`], [`signals`], [`ObjectType`]: the capability model (P1–P3, P9).
-//! - [`syscall`]: system-call numbers. They are **private to the release** (P4, ONBF §6.1):
-//!   only `origin.core`, built in the same unified release, uses them.
+//! - [`syscall`]: system-call numbers. They are **private to the release** (P4, VNBF §6.1):
+//!   only `system.core`, built in the same unified release, uses them.
 //! - [`limits`]: message and wait limits (P8, P9).
 //! - [`start`]: the start record every process begins with (P6), encoded and decoded field
-//!   by field (ONBF-R7).
+//!   by field (VNBF-R7).
 //!
 //! `no_std`, no allocation, no `unsafe`, no panics.
 #![cfg_attr(not(test), no_std)]
@@ -28,8 +28,8 @@
 
 /// The userspace ABI version (`[compatibility] user-abi`, P12).
 pub const ABI_VERSION: (u16, u16) = (
-    origin_version::USER_ABI_MAJOR,
-    origin_version::USER_ABI_MINOR,
+    intuence_version::USER_ABI_MAJOR,
+    intuence_version::USER_ABI_MINOR,
 );
 
 /// A handle: a 64-bit name for a kernel object in one process's handle table (P1, Amendment 6
@@ -74,11 +74,14 @@ pub enum Error {
     /// Nothing by that name or key is here: a service directory holds no provider of the
     /// interface and major asked for (amendment C11).
     NotFound = -14,
+    /// The loan a keyboard handle was made for has ended: nothing is read through it after that
+    /// (ADR-0022 I1, I2).
+    LoanEnded = -15,
 }
 
 impl Error {
     /// Every error, in value order.
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::InvalidArgs,
         Self::BadHandle,
         Self::WrongType,
@@ -93,6 +96,7 @@ impl Error {
         Self::Limit,
         Self::BufferTooSmall,
         Self::NotFound,
+        Self::LoanEnded,
     ];
 
     /// The raw status value.
@@ -122,6 +126,7 @@ impl Error {
             Self::Limit => "LIMIT",
             Self::BufferTooSmall => "BUFFER_TOO_SMALL",
             Self::NotFound => "NOT_FOUND",
+            Self::LoanEnded => "LOAN_ENDED",
         }
     }
 }
@@ -188,6 +193,9 @@ pub mod rights {
     /// The rights of a handle to a sealed image (amendment K5): it is read and executed through a
     /// mapping, never written, and neither duplicated nor sent.
     pub const SEALED_IMAGE: u32 = READ | MAP | EXECUTE;
+    /// The rights of a handle to the keyboard (ADR-0022 I1): its events are read and it is waited
+    /// on, and it is neither duplicated nor sent.
+    pub const KEYBOARD: u32 = READ | WAIT;
     /// The rights of a new event (amendments C6 and F6).
     pub const EVENT: u32 = WAIT | SIGNAL | DUPLICATE | TRANSFER;
     /// The rights of a new port (amendments C6 and F6): no `WAIT`, since a port raises no
@@ -229,6 +237,8 @@ pub enum ObjectType {
     Port = 6,
     /// A timer.
     Timer = 7,
+    /// One loan of the keyboard (ADR-0022 I1).
+    Keyboard = 8,
 }
 
 /// System-call numbers (P4): private to this release. Arguments go in RDI, RSI, RDX, R10,
@@ -278,6 +288,8 @@ pub mod syscall {
     pub const CLOCK_READ: u64 = 19;
     /// `display_info(display, out_info)`: a [`super::display_info`] (Amendment 12).
     pub const DISPLAY_INFO: u64 = 20;
+    /// `keyboard_read(keyboard, events, capacity, out_sizes)`: key events (ADR-0022 I1).
+    pub const KEYBOARD_READ: u64 = 21;
 }
 
 /// Bytes in a page: memory objects, mappings, offsets and fixed addresses are whole pages of
@@ -576,6 +588,10 @@ pub mod start {
         /// the rights [`SEALED_IMAGE`](crate::rights::SEALED_IMAGE). A process that was not given one
         /// has no such entry.
         pub const IMAGE: u32 = 7;
+        /// The keyboard, lent to this process with the display (ADR-0022 I1): a keyboard object,
+        /// with the rights [`KEYBOARD`](crate::rights::KEYBOARD). A process that was not lent it has
+        /// no such entry.
+        pub const KEYBOARD: u32 = 8;
     }
 
     /// One handle the record names.
@@ -869,7 +885,7 @@ mod tests {
     #[test]
     fn status_values_are_stable_and_distinct() {
         // Pinned: these values are the C ABI (P5); changing one breaks every program.
-        let expected: [(Error, i64); 14] = [
+        let expected: [(Error, i64); 15] = [
             (Error::InvalidArgs, -1),
             (Error::BadHandle, -2),
             (Error::WrongType, -3),
@@ -884,13 +900,14 @@ mod tests {
             (Error::Limit, -12),
             (Error::BufferTooSmall, -13),
             (Error::NotFound, -14),
+            (Error::LoanEnded, -15),
         ];
         for (e, v) in expected {
             assert_eq!(e.raw(), v);
             assert_eq!(Error::from_raw(v), Some(e));
         }
         assert_eq!(Error::from_raw(OK), None);
-        assert_eq!(Error::from_raw(-15), None);
+        assert_eq!(Error::from_raw(-16), None);
         assert_eq!(Error::ALL.len(), expected.len());
     }
 
@@ -898,7 +915,8 @@ mod tests {
     fn every_status_has_a_distinct_name() {
         assert_eq!(status_name(OK), "OK");
         assert_eq!(status_name(-14), "NOT_FOUND");
-        assert_eq!(status_name(-15), "UNKNOWN");
+        assert_eq!(status_name(-15), "LOAN_ENDED");
+        assert_eq!(status_name(-16), "UNKNOWN");
         assert_eq!(status_name(1), "UNKNOWN");
         let mut names: Vec<&str> = Error::ALL.iter().map(|e| e.name()).collect();
         for e in Error::ALL {
@@ -1106,7 +1124,7 @@ mod tests {
             channel_entry(0xFFFF_FF00_0000_0003, start::role::BOOTSTRAP),
             channel_entry(0x0000_0400_0000_0004, start::role::DIRECTORY),
         ];
-        let args: [&[u8]; 3] = [b"origin", b"", b"seven b"];
+        let args: [&[u8]; 3] = [b"sample", b"", b"seven b"];
         let env: [&[u8]; 1] = [b"LANG=te"];
         let mut buf = [0xAAu8; 512];
         let size = start::encode(&entries, &args, &env, &mut buf).unwrap();
@@ -1144,7 +1162,7 @@ mod tests {
             assert_eq!(&buf[padding..padding + 4], &[0; 4], "entry {i}'s padding");
         }
         let first_arg = start::HEADER + 4 * start::ENTRY;
-        assert_eq!(&buf[first_arg + 4..first_arg + 10], b"origin");
+        assert_eq!(&buf[first_arg + 4..first_arg + 10], b"sample");
         assert_eq!(&buf[first_arg + 10..first_arg + 16], &[0; 6]);
         assert_eq!(buf[size], 0xAA);
     }

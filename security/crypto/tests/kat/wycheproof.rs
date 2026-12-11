@@ -1,5 +1,5 @@
 //! Wycheproof's Ed25519 signature-verification vectors, under the strict policy of errata E1
-//! (`docs/spec/ONBF-errata.md`).
+//! (`docs/spec/VNBF-errata.md`).
 //!
 //! Wycheproof marks each vector valid, invalid or acceptable. Valid and invalid must hold as
 //! written. Acceptable leaves the choice to the implementation, and E1 makes it: a small-order
@@ -7,14 +7,14 @@
 //! any other.
 //!
 //! A signature that is not 64 bytes cannot reach `ed25519_verify`, which takes `&[u8; 64]`: the
-//! caller has to refuse it (as `onbf-format` does). Those vectors are all invalid, and are
+//! caller has to refuse it (as `vnbf-format` does). Those vectors are all invalid, and are
 //! counted here as refused at that boundary.
 //!
 //! The outcomes each flag allows, and the tally of exact errors, were confirmed independently of
 //! the crate by `tools/ed25519_reference.py`.
 
 use crate::support::{data_lines, unhex};
-use origin_crypto::ed25519_verify;
+use intuence_crypto::ed25519_verify;
 use std::collections::BTreeMap;
 
 const FILE: &str = include_str!("../vectors/wycheproof/ed25519.txt");

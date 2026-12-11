@@ -7,14 +7,14 @@
 //! as compiled (the independent review of 2026-11-13, findings K2 and K4).
 //!
 //! It reads nothing but its arguments: the process's [`CallOrigin`], the offsets the kernel
-//! carries for `origin.core` ([`Pins`], read from the linked image by the build), the number in
+//! carries for `system.core` ([`Pins`], read from the linked image by the build), the number in
 //! RAX, and the return address the `syscall` instruction left in RCX. Every step on a value
 //! from ring 3 is a wrapping subtraction or a comparison: nothing indexes a table, nothing is
 //! read through an address, and no arithmetic can overflow, so the kernel's overflow checks
 //! cannot be reached from here.
 #![forbid(unsafe_code)]
 
-use origin_syscalls::origin_kernel::kernel::server::{self, Pins};
+use intuence_syscalls::system_kernel::kernel::server::{self, Pins};
 
 /// Where a process's system calls may come from. Fixed when the process is made; the one change
 /// it ever makes is [`mapped_at`](Self::mapped_at), once (ADR-0011 Amendment 2, L8).
@@ -30,18 +30,18 @@ pub enum CallOrigin {
         end: u64,
     },
     /// Pinned per call (ADR-0005 B2): each call number only from its own `syscall`
-    /// instruction in `origin.core`. `base` is where `origin.core` is in this process, recorded
+    /// instruction in `system.core`. `base` is where `system.core` is in this process, recorded
     /// when it was mapped there (L7); `None` until then, and until then no call is accepted.
     Core {
-        /// `origin.core`'s base in this process.
+        /// `system.core`'s base in this process.
         base: Option<u64>,
     },
 }
 
 impl CallOrigin {
-    /// What this origin becomes once `origin.core` is mapped at `base`: a pinned process that
+    /// What this origin becomes once `system.core` is mapped at `base`: a pinned process that
     /// has no base yet records it, and nothing else may. `None` for a proof process and for a
-    /// pinned process that already has one: `origin.core` is mapped into a process once.
+    /// pinned process that already has one: `system.core` is mapped into a process once.
     #[must_use]
     pub const fn mapped_at(self, base: u64) -> Option<Self> {
         match self {
@@ -68,12 +68,12 @@ pub enum Verdict {
 }
 
 /// The pin's decision for a call of `number` whose `syscall` instruction returned to `rip`, by a
-/// process whose calls may come from `origin`, with `origin.core`'s offsets `pins`.
+/// process whose calls may come from `origin`, with `system.core`'s offsets `pins`.
 ///
 /// - A proof process: accepted if the two bytes of its `syscall` lie inside its range,
 ///   otherwise [`Verdict::Deny`].
 /// - A pinned process: accepted only if `rip - 2 - base` is the offset of `number`'s own
-///   `syscall` in `origin.core` (the generated [`server::pinned`], one comparison an arm, every
+///   `syscall` in `system.core` (the generated [`server::pinned`], one comparison an arm, every
 ///   other number refused). Anything else, a process with no base among it, is
 ///   [`Verdict::Stop`]. The number is compared whole: a number with bits set above bit 31 is
 ///   no method's, and a stub's `mov eax, imm32` cannot make one.

@@ -185,6 +185,11 @@ pub struct Tsa {
     /// of firmware or microcode changes what it reports (the review of TASKS item 272, its sixth
     /// finding).
     never: bool,
+    /// Whether a hypervisor runs it (CPUID.01H:ECX[31]), read where it may be open to TSA. A
+    /// guest cannot tell a host without AMD's microcode from a hypervisor that hides VERW_CLEAR,
+    /// so the boot line says there that the mitigation cannot be confirmed (TASKS item 292). Only
+    /// the line's words depend on it: nothing the kernel does.
+    hosted: bool,
 }
 
 /// What a processor does to the system-wide word ([`Tsa::update`]).
@@ -218,6 +223,7 @@ impl Tsa {
                 open: 0,
                 verw_clear: false,
                 never: false,
+                hosted: false,
             };
         }
         let ecx = reported.ext21[2];
@@ -235,6 +241,7 @@ impl Tsa {
             open,
             verw_clear: reported.ext21[0] & VERW_CLEAR != 0,
             never: family == 0x19,
+            hosted: reported.hosted(),
         }
     }
 
@@ -449,6 +456,7 @@ impl Plan {
             | (self.tsa.open as u64 & 7) << 32
             | (self.tsa.verw_clear as u64) << 35
             | (self.tsa.never as u64) << 36
+            | (self.tsa.hosted as u64) << 37
     }
 
     const fn from_bits(bits: u64) -> Self {
@@ -474,6 +482,7 @@ impl Plan {
                 open: ((bits >> 32) & 7) as u8,
                 verw_clear: bits & (1 << 35) != 0,
                 never: bits & (1 << 36) != 0,
+                hosted: bits & (1 << 37) != 0,
             },
             lacks: (bits >> 24) & 0xFF,
         }
@@ -525,7 +534,9 @@ impl fmt::Display for Plan {
             f.write_str("nothing")?;
         }
         // Amendment 3: what it is open to of TSA, and what the kernel does about it. Where VERW
-        // cannot be shown to work, it says so and names the remedy (item 482, condition F).
+        // cannot be shown to work, it says so and names the remedy (item 482, condition F). Under a
+        // hypervisor, family 1AH's missing VERW_CLEAR may be hidden, not absent: the line says that
+        // it cannot be confirmed, never that it is not mitigated (TASKS item 292).
         let tsa = self.tsa;
         f.write_str("; TSA: open to")?;
         let variants = [(Tsa::SQ, " SQ"), (Tsa::L1, " L1"), (Tsa::FILL, " FILL")];
@@ -547,6 +558,11 @@ impl fmt::Display for Plan {
                  never reports it, so no update changes this, and the family is outside the \
                  declared scope"
             }
+            (true, false) if tsa.hosted => {
+                ", VERW_CLEAR not reported: cannot be confirmed, as the hypervisor may hide the \
+                 bit; VERW executed all the same; if the host lacks AMD's microcode, the remedy is \
+                 the host's"
+            }
             (true, false) => {
                 ", VERW_CLEAR not reported: NOT mitigated, VERW executed all the same; the remedy \
                  is the machine's firmware or AMD's microcode, or under a hypervisor its host"
@@ -562,7 +578,7 @@ const HELD: u64 = 1 << 61;
 
 /// Each processor's plan, as [`Plan::to_bits`], with [`HELD`]. 0: nothing recorded.
 pub(crate) static RECORDS: PerCpu<AtomicU64> = PerCpu::new(
-    "origin_frame::speculation::RECORDS",
+    "intuence_frame::speculation::RECORDS",
     AtomicU64::new(0),
     || AtomicU64::new(0),
 );
@@ -662,7 +678,7 @@ impl Default for Ledger {
 
 /// Each processor's ledger of process changes.
 pub(crate) static LEDGERS: PerCpu<Ledger> = PerCpu::new(
-    "origin_frame::speculation::LEDGERS",
+    "intuence_frame::speculation::LEDGERS",
     Ledger::new(),
     Ledger::new,
 );
@@ -685,7 +701,7 @@ pub fn count(cpu: usize) -> Count {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use alloc::string::ToString;
+    use alloc::string::{String, ToString};
 
     const INTEL: [u32; 4] = [0x23, 0x756E_6547, 0x6C65_746E, 0x4965_6E69];
     const AMD: [u32; 4] = [0x10, 0x6874_7541, 0x444D_4163, 0x6974_6E65];
@@ -1123,9 +1139,105 @@ mod tests {
             (TSA_FILL_NO, VERW_CLEAR),
         ] {
             for family in [0x19, 0x1A] {
-                let plan = Plan::decide(&amd_tsa(family, ecx, eax));
-                assert_eq!(Plan::from_bits(plan.to_bits()), plan);
+                for hosted in [false, true] {
+                    let plan = Plan::decide(&tsa_line(family, hosted, ecx, eax));
+                    assert_eq!(Plan::from_bits(plan.to_bits()), plan);
+                }
             }
+        }
+    }
+
+    /// AMD's family `family`, under a hypervisor if `hosted` (CPUID.01H:ECX[31]).
+    fn tsa_line(family: u32, hosted: bool, ecx: u32, eax: u32) -> Reported {
+        let mut reported = amd_tsa(family, ecx, eax);
+        if hosted {
+            reported.leaf1[1] = 1 << 31;
+        }
+        reported
+    }
+
+    /// The boot line of `reported`'s plan, as the kernel prints it: from its record.
+    fn line_of(reported: &Reported) -> String {
+        Plan::from_bits(Plan::decide(reported).to_bits()).to_string()
+    }
+
+    /// What the kernel does about TSA, and its verdict, which the hypervisor bit must not change
+    /// (TASKS item 292). The bit changes other facts of the plan already, such as LFENCE's.
+    fn does(reported: &Reported) -> (u8, bool, bool, Word, Word, bool) {
+        let plan = Plan::decide(reported);
+        let tsa = plan.tsa;
+        let lacks = plan.lacks(Lack::VerwClear);
+        (
+            tsa.open(),
+            tsa.verw(),
+            tsa.mitigated(),
+            tsa.update(true),
+            tsa.update(false),
+            lacks,
+        )
+    }
+
+    const CANNOT_BE_CONFIRMED: &str = ", VERW_CLEAR not reported: cannot be confirmed, as the \
+        hypervisor may hide the bit; VERW executed all the same; if the host lacks AMD's \
+        microcode, the remedy is the host's";
+    const NOT_MITIGATED: &str = ", VERW_CLEAR not reported: NOT mitigated, VERW executed all the \
+        same; the remedy is the machine's firmware or AMD's microcode, or under a hypervisor its \
+        host";
+    const REPORTED: &str = ", VERW_CLEAR reported: VERW at each return to ring 3, at each exit of \
+        an NMI or a machine check, and before idle";
+    const NEVER: &str = ", VERW_CLEAR not reported: NOT mitigated, VERW executed all the same; \
+        family 19H never reports it, so no update changes this, and the family is outside the \
+        declared scope";
+
+    #[test]
+    fn tsa_on_family_1ah_under_a_hypervisor_without_the_bit_cannot_be_confirmed() {
+        // A guest cannot tell a host without AMD's microcode from a hypervisor that hides
+        // VERW_CLEAR (the Chief Researcher's ledger of 2026-12-05, §5): only "not reported".
+        for ecx in [0, TSA_SQ_NO, TSA_FILL_NO] {
+            let guest = tsa_line(0x1A, true, ecx, 0);
+            let line = line_of(&guest);
+            assert!(line.ends_with(CANNOT_BE_CONFIRMED), "{line}");
+            assert!(!line.contains("NOT mitigated"), "{line}");
+            // Only the words differ: the kernel does what it does on bare metal.
+            assert_eq!(does(&guest), does(&tsa_line(0x1A, false, ecx, 0)));
+            assert!(Plan::decide(&guest).tsa.verw() && !Plan::decide(&guest).tsa.mitigated());
+        }
+    }
+
+    #[test]
+    fn tsa_on_family_1ah_on_bare_metal_without_the_bit_is_not_mitigated() {
+        for ecx in [0, TSA_SQ_NO, TSA_FILL_NO] {
+            let line = line_of(&tsa_line(0x1A, false, ecx, 0));
+            assert!(line.ends_with(NOT_MITIGATED), "{line}");
+        }
+    }
+
+    #[test]
+    fn tsa_on_family_1ah_with_the_bit_is_the_same_under_a_hypervisor() {
+        for hosted in [false, true] {
+            let reported = tsa_line(0x1A, hosted, 0, VERW_CLEAR);
+            let line = line_of(&reported);
+            assert!(line.ends_with(REPORTED), "{line}");
+            assert_eq!(
+                does(&reported),
+                does(&tsa_line(0x1A, !hosted, 0, VERW_CLEAR))
+            );
+        }
+        // Open to nothing: nothing to confirm, hypervisor or not.
+        let all = TSA_SQ_NO | TSA_L1_NO | TSA_FILL_NO;
+        for hosted in [false, true] {
+            let line = line_of(&tsa_line(0x1A, hosted, all, 0));
+            assert!(line.ends_with("; TSA: open to nothing"), "{line}");
+        }
+    }
+
+    #[test]
+    fn tsa_on_family_19h_keeps_condition_g_under_a_hypervisor() {
+        for hosted in [false, true] {
+            let reported = tsa_line(0x19, hosted, 0, 0);
+            let line = line_of(&reported);
+            assert!(line.ends_with(NEVER), "{line}");
+            assert_eq!(does(&reported), does(&tsa_line(0x19, !hosted, 0, 0)));
         }
     }
 }

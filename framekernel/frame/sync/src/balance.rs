@@ -249,8 +249,8 @@ impl Hints {
     /// A mask for `processors` processors, every bit clear; `None` if the memory cannot be had.
     ///
     /// Inlined, so that its allocation is compiled in its caller's crate (the kernel's balancing
-    /// set-up), not in this freestanding library's object, which the no-panic check (ONBF §12)
-    /// holds to no allocator and no panic path, as the rest of `origin-sync` that allocates is
+    /// set-up), not in this freestanding library's object, which the no-panic check (VNBF §12)
+    /// holds to no allocator and no panic path, as the rest of `intuence-sync` that allocates is
     /// generic and compiled where it is used.
     #[inline]
     pub fn new(processors: usize) -> Option<Self> {

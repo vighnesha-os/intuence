@@ -14,9 +14,9 @@ from urllib.error import HTTPError
 import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
 
-WORDMARK = b"RIFF\x04\0\0\0WEBP"
+WORDMARK = b"\x89PNG\r\n\x1a\n" + b"\1" * 8
 ICON = b"\x89PNG\r\n\x1a\n" + b"\0" * 8
-IMAGES = {"arnava-icon.png": "brand/icon.png", "arnava-wordmark.webp": "brand/wordmark.webp"}
+IMAGES = {"intuence-icon.png": "brand/icon.png", "intuence-wordmark.png": "brand/wordmark.png"}
 # The first table of PROGRESS.md, as `cargo xtask progress` writes it.
 PROGRESS = """# Progress
 
@@ -67,7 +67,7 @@ class BuildTest(unittest.TestCase):
         file.write_text(text, encoding="utf-8")
 
     def commit(self, paths, images=IMAGES):
-        for path, raw in [("brand/icon.png", ICON), ("brand/wordmark.webp", WORDMARK)]:
+        for path, raw in [("brand/icon.png", ICON), ("brand/wordmark.png", WORDMARK)]:
             if not (self.root / path).exists():
                 (self.root / path).parent.mkdir(exist_ok=True)
                 (self.root / path).write_bytes(raw)
@@ -82,7 +82,7 @@ class BuildTest(unittest.TestCase):
 
     def test_committed_allowlist_only_and_crawl_graph(self):
         hostile = '<script>alert("x")</script><img src=x onerror=alert(1)>'
-        self.write("README.md", "Origin overview\n" + hostile)
+        self.write("README.md", "Intuence Operating System overview\n" + hostile)
         self.write("docs/a space & ü.md", "A public specification")
         self.write("unlisted.md", "not approved for publication")
         self.commit(["README.md", "docs/a space & ü.md", "removed.md"])
@@ -92,7 +92,7 @@ class BuildTest(unittest.TestCase):
         home = (self.output / "index.html").read_text()
         file_page = (self.output / "files/README.md.html").read_text()
         self.assertIn("test-verification", home)
-        self.assertIn("Origin overview", file_page)
+        self.assertIn("Intuence Operating System overview", file_page)
         self.assertNotIn("uncommitted local content", file_page)
         self.assertIn("&lt;script&gt;", file_page)
         self.assertFalse((self.output / "files/unlisted.md.html").exists())
@@ -116,7 +116,7 @@ class BuildTest(unittest.TestCase):
                 self.assertEqual(parsed.tags.count("img"), 1 if url == builder.BASE_URL else 0, url)
                 self.assertNotIn('name="robots" content="noindex"', local.read_text())
                 self.assertIn('rel="canonical" href="' + url + '"', local.read_text())
-                pending.extend(link for link in parsed.links if link.startswith(builder.BASE_URL) and not link.endswith(("sitemap.xml", "arnava-icon.png")))
+                pending.extend(link for link in parsed.links if link.startswith(builder.BASE_URL) and not link.endswith(("sitemap.xml", "intuence-icon.png")))
         sitemap = ET.parse(self.output / "sitemap.xml")
         urls = {node.text for node in sitemap.findall(".//{*}loc")}
         self.assertEqual(urls, seen)
@@ -184,34 +184,36 @@ class BuildTest(unittest.TestCase):
             self.assertIsNone(builder.progress(changed))
         self.assertNotIn('class="bar"', builder.home_page(None, 1, ""))
 
-    def test_the_pages_carry_the_name_arnava_os(self):
+    def test_the_pages_carry_the_name_intuence_operating_system(self):
         self.write("README.md", "public")
         self.commit(["README.md"])
         self.build()
         home = (self.output / "index.html").read_text()
-        self.assertIn("<title>Arnava OS: ", home)
+        self.assertIn("<title>Intuence Operating System: ", home)
         # The earlier names appear once each, in the sentence that says they are earlier names.
-        self.assertEqual((home.count("Origin OS"), home.count("ORIGINS")), (1, 1))
+        self.assertEqual((home.count("Origin OS"), home.count("ORIGINS"), home.count("Arnava")), (1, 1, 1))
         for path in ["files/README.md.html", "404.html"]:
             shown = (self.output / path).read_text()
-            self.assertIn("\u00b7 Arnava OS</title>", shown)
+            self.assertIn("\u00b7 Intuence Operating System</title>", shown)
             self.assertNotIn("Origin OS", shown)
+            self.assertNotIn("Arnava", shown)
 
     def test_only_the_two_listed_images_are_published_and_each_is_what_it_says(self):
         self.write("README.md", "public")
         self.commit(["README.md"])
         self.build()
-        self.assertEqual((self.output / "arnava-wordmark.webp").read_bytes(), WORDMARK)
-        self.assertEqual((self.output / "arnava-icon.png").read_bytes(), ICON)
+        self.assertEqual((self.output / "intuence-wordmark.png").read_bytes(), WORDMARK)
+        self.assertEqual((self.output / "intuence-icon.png").read_bytes(), ICON)
         published = {p.relative_to(self.output).as_posix() for p in self.output.rglob("*") if p.is_file() and p.suffix != ".html"}
-        self.assertEqual(published, {"arnava-icon.png", "arnava-wordmark.webp", "sitemap.xml", ".nojekyll"})
+        self.assertEqual(published, {"intuence-icon.png", "intuence-wordmark.png", "sitemap.xml", ".nojekyll"})
 
         self.output = Path(self.temp.name) / "refused"
         (self.root / "brand/link.png").symlink_to("/etc/passwd")
         (self.root / "brand/large.png").write_bytes(ICON + b"\0" * builder.MAX_IMAGE_BYTES)
         self.write("brand/page.png", "<script>alert(1)</script>")
-        bad = [{}, None, {"arnava-icon.png": "brand/icon.png"}, {**IMAGES, "more.png": "brand/icon.png"}, {**IMAGES, "arnava-icon.png": 1}]
-        bad += [{**IMAGES, "arnava-icon.png": "brand/" + name} for name in ["link.png", "large.png", "page.png", "absent.png", "wordmark.webp"]]
+        (self.root / "brand/other.webp").write_bytes(b"RIFF\x04\0\0\0WEBP")
+        bad = [{}, None, {"intuence-icon.png": "brand/icon.png"}, {**IMAGES, "more.png": "brand/icon.png"}, {**IMAGES, "intuence-icon.png": 1}]
+        bad += [{**IMAGES, "intuence-icon.png": "brand/" + name} for name in ["link.png", "large.png", "page.png", "absent.png", "other.webp"]]
         for images in bad:
             with self.subTest(images=images):
                 self.commit(["README.md"], images)

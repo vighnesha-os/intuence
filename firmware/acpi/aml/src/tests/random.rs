@@ -24,8 +24,8 @@
 //! pass. Each adversarial block has the outcome it was written for. The control test plants each
 //! fault of [`super::Fault`] in turn and requires these tests to catch it.
 //!
-//! `ORIGIN_AML_CASES` sets the number of cases of each kind (default 2,000) and `ORIGIN_AML_SEED`
-//! the first seed, for longer soaks; `ORIGIN_AML_STATS` prints what each kind did.
+//! `INTUENCE_AML_CASES` sets the number of cases of each kind (default 2,000) and `INTUENCE_AML_SEED`
+//! the first seed, for longer soaks; `INTUENCE_AML_STATS` prints what each kind did.
 
 use super::encode::*;
 use super::{Fault, TestHost, ends_within, interp_with, plant};
@@ -59,7 +59,7 @@ impl Rng {
 // --- The watchdog (after N-soak-1) -------------------------------------------------------------
 //
 // A soak that hangs must not hold the shared machine: the first randomized test to start starts
-// a watchdog thread, and if the tests have not ended within `ORIGIN_AML_WATCHDOG_SECS` seconds
+// a watchdog thread, and if the tests have not ended within `INTUENCE_AML_WATCHDOG_SECS` seconds
 // (default 1,200, twenty minutes), it prints the case each kind was on, its seed and its index,
 // and ends the process failing. The 2,000 cases of each kind `cargo test` runs take seconds.
 
@@ -75,7 +75,7 @@ static ON_INDEX: [std::sync::atomic::AtomicU64; 3] =
 static WATCHDOG: std::sync::Once = std::sync::Once::new();
 
 fn watchdog_secs() -> u64 {
-    std::env::var("ORIGIN_AML_WATCHDOG_SECS")
+    std::env::var("INTUENCE_AML_WATCHDOG_SECS")
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(1_200)
@@ -336,7 +336,7 @@ fn listed() -> &'static [u8] {
 fn load_table_key() -> TableKey {
     TableKey {
         signature: *b"OEMT",
-        oem_id: *b"ORIGIN",
+        oem_id: *b"TSTOEM",
         oem_table_id: *b"AMLTEST ",
     }
 }
@@ -434,7 +434,7 @@ impl Gen {
             23 => load_op(self.rng.pick(LOADS), self.target()),
             30 => load_table([
                 string(self.rng.pick(&["OEMT", "OEMT", "SSDT", "OEMU"])),
-                string("ORIGIN"),
+                string("TSTOEM"),
                 // G18 (step B5): the table's ID with its space, an empty ID matching any table,
                 // and two that match none.
                 string(
@@ -978,7 +978,7 @@ fn random_args(rng: &mut Rng, argc: u8) -> Vec<Value> {
         .collect()
 }
 
-/// What a run of cases did: printed when `ORIGIN_AML_STATS` is set, and held to floors.
+/// What a run of cases did: printed when `INTUENCE_AML_STATS` is set, and held to floors.
 #[derive(Default)]
 struct Stats {
     cases: u64,
@@ -999,7 +999,7 @@ const DEEP: u64 = 32;
 
 impl Stats {
     fn print(&self, what: &str) {
-        if std::env::var_os("ORIGIN_AML_STATS").is_some() {
+        if std::env::var_os("INTUENCE_AML_STATS").is_some() {
             eprintln!(
                 "{what}: {} cases, {} loaded ({}%), {} evaluations, {} returned a value ({}%), \
                  {} ran {DEEP} operations or more ({}%); an evaluation's load completed in {}% \
@@ -1171,7 +1171,7 @@ fn run(aml: &[u8], width: IntegerWidth, seed: u64, setup: Setup) -> Ran {
     let first_table = i.table_count();
     let block = DefinitionBlock {
         signature: *b"SSDT",
-        oem_id: *b"ORIGIN",
+        oem_id: *b"TSTOEM",
         oem_table_id: *b"RANDOM  ",
         aml,
     };
@@ -1332,14 +1332,14 @@ fn run(aml: &[u8], width: IntegerWidth, seed: u64, setup: Setup) -> Ran {
 }
 
 fn cases() -> u64 {
-    std::env::var("ORIGIN_AML_CASES")
+    std::env::var("INTUENCE_AML_CASES")
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(2_000)
 }
 
 fn first_seed() -> u64 {
-    std::env::var("ORIGIN_AML_SEED")
+    std::env::var("INTUENCE_AML_SEED")
         .ok()
         .and_then(|v| u64::from_str_radix(v.trim_start_matches("0x"), 16).ok())
         .unwrap_or(0x0A11_0063)
@@ -1734,7 +1734,7 @@ fn adversarial_cases() {
                         if_(
                             load_table([
                                 string("OEMT"),
-                                string("ORIGIN"),
+                                string("TSTOEM"),
                                 string("AMLTEST "),
                                 string("\\D0"),
                                 string("QG1"),

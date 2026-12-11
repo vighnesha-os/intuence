@@ -1,8 +1,8 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-Collects this machine's firmware tables for the Origin OS project (TASKS item 169; owner items
-381 and 382).
+Collects this machine's firmware tables, for the development of Intuence Operating System
+(TASKS item 169; owner items 381 and 382).
 
 .DESCRIPTION
 Reads, and only reads:
@@ -49,7 +49,7 @@ Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
 
-public static class OriginFirmware
+public static class IntuenceFirmware
 {
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern uint EnumSystemFirmwareTables(uint provider, byte[] buffer, uint size);
@@ -136,29 +136,29 @@ function Get-Sha256([string] $Path) {
 }
 
 $stamp = (Get-Date).ToUniversalTime().ToString('yyyyMMdd-HHmmss')
-$name = "OriginFirmware-$stamp"
+$name = "IntuenceFirmware-$stamp"
 $folder = Join-Path $OutputDirectory $name
 $acpiFolder = Join-Path $folder 'acpi'
 New-Item -ItemType Directory -Path $acpiFolder -Force | Out-Null
 
 $manifest = New-Object System.Collections.Generic.List[string]
-$manifest.Add("Origin OS firmware tables, collected $stamp UTC by collect-firmware.ps1 (TASKS item 169).")
+$manifest.Add("Intuence Operating System firmware tables, collected $stamp UTC by collect-firmware.ps1 (TASKS item 169).")
 $manifest.Add("Windows returns one ACPI table for each signature; SSDTs past the first are not here.")
 $manifest.Add("")
 
 # ACPI tables: every signature Windows lists, each once, and the DSDT and FADT by name if the
 # list leaves them out.
-$acpi = [OriginFirmware]::Provider('ACPI')
-$listed = [OriginFirmware]::List($acpi)
+$acpi = [IntuenceFirmware]::Provider('ACPI')
+$listed = [IntuenceFirmware]::List($acpi)
 $counts = @{}
 foreach ($id in $listed) {
-    $sig = [OriginFirmware]::TableName($id)
+    $sig = [IntuenceFirmware]::TableName($id)
     if ($counts.ContainsKey($sig)) { $counts[$sig] += 1 } else { $counts[$sig] = 1 }
 }
 $wanted = New-Object 'System.Collections.Generic.List[System.UInt32]'
 foreach ($id in $listed) { if (-not $wanted.Contains($id)) { $wanted.Add($id) } }
 foreach ($sig in @('FACP', 'DSDT')) {
-    $id = [OriginFirmware]::TableId($sig)
+    $id = [IntuenceFirmware]::TableId($sig)
     if (-not $wanted.Contains($id)) { $wanted.Add($id) }
 }
 
@@ -169,8 +169,8 @@ $manifest.Add("ACPI tables read (file, bytes, header length, checksum, SHA-256):
 
 $read = @{}
 foreach ($id in $wanted) {
-    $sig = [OriginFirmware]::TableName($id)
-    $bytes = [OriginFirmware]::Get($acpi, $id)
+    $sig = [IntuenceFirmware]::TableName($id)
+    $bytes = [IntuenceFirmware]::Get($acpi, $id)
     if ($null -eq $bytes) {
         $manifest.Add("  $sig : not given by Windows")
         continue
@@ -186,7 +186,7 @@ $manifest.Add("")
 
 # SMBIOS: the RawSMBIOSData structure as Windows gives it (calling method, major, minor, DMI
 # revision, length, then the table).
-$smbios = [OriginFirmware]::Get([OriginFirmware]::Provider('RSMB'), 0)
+$smbios = [IntuenceFirmware]::Get([IntuenceFirmware]::Provider('RSMB'), 0)
 $smbiosRead = $false
 if ($null -ne $smbios -and $smbios.Length -ge 8) {
     $file = Join-Path $folder 'smbios.bin'
@@ -217,7 +217,7 @@ try {
 
 $summary = [ordered]@{
     collected_utc  = $stamp
-    firmware_type  = [OriginFirmware]::FirmwareType()
+    firmware_type  = [IntuenceFirmware]::FirmwareType()
     secure_boot    = $secureBoot
     processor      = Get-Selected 'Win32_Processor' @('Manufacturer', 'Name', 'Caption', 'ProcessorId', 'NumberOfCores', 'NumberOfLogicalProcessors', 'MaxClockSpeed', 'L2CacheSize', 'L3CacheSize')
     system         = Get-Selected 'Win32_ComputerSystem' @('Manufacturer', 'Model', 'SystemType', 'TotalPhysicalMemory')

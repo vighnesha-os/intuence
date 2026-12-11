@@ -1,5 +1,5 @@
 //! QEMU's own tables, when a directory of them is given (the coordinating session's ruling of
-//! 2026-11-14: they are QEMU's output and stay out of the repository). `ORIGIN_AML_TABLES` names
+//! 2026-11-14: they are QEMU's output and stay out of the repository). `INTUENCE_AML_TABLES` names
 //! a directory searched for files whose first four bytes are `DSDT` or `SSDT`; each DSDT is loaded,
 //! then the SSDTs in its own directory, and the named results the boot proof will check (step B3)
 //! are checked. Without the variable the test does nothing and says so.
@@ -39,8 +39,8 @@ fn tables_in(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
 
 #[test]
 fn qemu_tables_load_and_answer() {
-    let Some(dir) = std::env::var_os("ORIGIN_AML_TABLES") else {
-        eprintln!("qemu_tables_load_and_answer: ORIGIN_AML_TABLES is not set; nothing checked");
+    let Some(dir) = std::env::var_os("INTUENCE_AML_TABLES") else {
+        eprintln!("qemu_tables_load_and_answer: INTUENCE_AML_TABLES is not set; nothing checked");
         return;
     };
     let tables = tables_in(Path::new(&dir));

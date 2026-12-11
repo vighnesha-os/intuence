@@ -1,7 +1,7 @@
 //! Host tests of `core_image`: what a description must hold before the kernel is built with it.
 
 use super::*;
-use origin_syscalls::origin_kernel::kernel::server::{CALLS, number};
+use intuence_syscalls::system_kernel::kernel::server::{CALLS, number};
 
 /// Twenty stubs of eight bytes each, call `n`'s at `8 * n`: `mov eax, n`, `syscall`, `ret`.
 fn code() -> &'static [u8] {
@@ -42,15 +42,16 @@ fn pins() -> Pins {
         port_cancel: at(number::PORT_CANCEL),
         clock_read: at(number::CLOCK_READ),
         display_info: at(number::DISPLAY_INFO),
+        keyboard_read: at(number::KEYBOARD_READ),
     }
 }
 
-/// Every call's export, `origin_kernel_<method>` at its stub's first byte, ascending by name.
+/// Every call's export, `system_kernel_<method>` at its stub's first byte, ascending by name.
 fn exports() -> &'static [CoreExport] {
     let mut exports: Vec<CoreExport> = CALLS
         .iter()
         .map(|call| CoreExport {
-            name: format!("origin_kernel_{}", call.name).leak(),
+            name: format!("system_kernel_{}", call.name).leak(),
             offset: 8 * call.number,
             since: (0, 0),
         })
@@ -121,7 +122,7 @@ fn the_exports_ascend_by_name_inside_the_code() {
     // With no export, no pin has a stub to lie in.
     assert_eq!(with(&[]), Err(CoreError::Pin));
     let outside: &'static [CoreExport] = vec![CoreExport {
-        name: "origin_kernel_x",
+        name: "system_kernel_x",
         offset: code().len() as u64,
         since: (0, 0),
     }]
@@ -132,8 +133,8 @@ fn the_exports_ascend_by_name_inside_the_code() {
     let twice: &'static [CoreExport] = vec![exports()[0], exports()[0]].leak();
     assert_eq!(with(twice), Err(CoreError::Export));
     // A name that is another's beginning sorts first.
-    assert!(before("origin_kernel_port", "origin_kernel_port_wait"));
-    assert!(!before("origin_kernel_port_wait", "origin_kernel_port"));
+    assert!(before("system_kernel_port", "system_kernel_port_wait"));
+    assert!(!before("system_kernel_port_wait", "system_kernel_port"));
     assert!(!before("same", "same"));
     assert!(before("a", "b") && !before("b", "a"));
 }
@@ -150,7 +151,7 @@ fn every_pin_is_a_syscall_of_the_code_and_no_two_calls_share_one() {
     assert_eq!(with(|p| p.channel_write -= 1), Err(CoreError::Pin));
     assert_eq!(with(|p| p.thread_exit = 0), Err(CoreError::Pin));
     assert_eq!(with(|p| p.clock_read = 1 << 40), Err(CoreError::Pin));
-    assert_eq!(with(|p| p.clock_read = 8 * 21 - 1), Err(CoreError::Pin));
+    assert_eq!(with(|p| p.clock_read = 8 * 22 - 1), Err(CoreError::Pin));
     assert_eq!(with(|p| p.clock_read = u64::MAX), Err(CoreError::Pin));
     // Another call's `syscall`: a real one, and still refused.
     assert_eq!(with(|p| p.memory_map = p.memory_unmap), Err(CoreError::Pin));
@@ -253,7 +254,7 @@ fn every_pin_lies_in_its_own_methods_stub() {
     let without: &'static [CoreExport] = exports()
         .iter()
         .copied()
-        .filter(|e| e.name != "origin_kernel_clock_read")
+        .filter(|e| e.name != "system_kernel_clock_read")
         .collect::<Vec<_>>()
         .leak();
     assert_eq!(
@@ -265,9 +266,9 @@ fn every_pin_lies_in_its_own_methods_stub() {
     );
     // The names match whole: a prefix of a method's name, or the name without the library's
     // prefix, is no method's.
-    assert!(names_method("origin_kernel_port_wait", "port_wait"));
-    assert!(!names_method("origin_kernel_port", "port_wait"));
-    assert!(!names_method("origin_kernel_port_wait", "port"));
+    assert!(names_method("system_kernel_port_wait", "port_wait"));
+    assert!(!names_method("system_kernel_port", "port_wait"));
+    assert!(!names_method("system_kernel_port_wait", "port"));
     assert!(!names_method("port_wait", "port_wait"));
-    assert!(!names_method("origin_kerneL_port_wait", "port_wait"));
+    assert!(!names_method("intuence_kerneL_port_wait", "port_wait"));
 }

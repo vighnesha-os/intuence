@@ -5,7 +5,7 @@
 //!
 //! - **Where the toolchain is installed.** With the `rust-src` component present, the compiler
 //!   names the standard library's source by where it really is, so every panic location in
-//!   library code compiled into Origin's crates held a path under the builder's home
+//!   library code compiled into the system's crates held a path under the builder's home
 //!   directory. [`image_config`] gives the functions that build the loader, the kernel and its
 //!   libraries the flag that writes `/rustc/<commit>` there instead, which is what the compiler
 //!   itself writes when it has no local copy of that source. [`userspace_config`] gives the
@@ -37,10 +37,10 @@ pub(crate) struct Toolchain {
     /// The commit the compiler was built from, 40 hexadecimal digits: the one the repository
     /// pins in [`PINNED_COMMIT`], which the compiler in use must report too.
     pub(crate) commit: String,
-    /// What the kernel image's manifest records of the toolchain (its `toolchain` map, ONBF
-    /// §6.5), read by `onbf_pack` from the same `rustc -vV` text: the packer takes it from its
+    /// What the kernel image's manifest records of the toolchain (its `toolchain` map, VNBF
+    /// §6.5), read by `vnbf_pack` from the same `rustc -vV` text: the packer takes it from its
     /// caller and runs no program itself (ADR-0011 Amendment 4, T1).
-    pub(crate) krn: onbf_pack::Toolchain,
+    pub(crate) krn: vnbf_pack::Toolchain,
 }
 
 /// The one place the pinned compiler's commit is written (TASKS item 22a). The toolchain
@@ -124,7 +124,7 @@ const REFUSED: &[(&str, &str)] = &[
 const SOURCE_DIRECTORY: &str = "lib/rustlib/src/rust";
 
 /// A path shorter than this is not looked for in an image: `/src` is in every image's own
-/// text, as part of the source locations of Origin's code.
+/// text, as part of the source locations of the project's code.
 const SHORTEST_PATH: usize = 8;
 
 /// The toolchain's facts, asked of `rustc` once in a run.
@@ -161,7 +161,7 @@ fn ask_rustc() -> Result<Toolchain> {
     }
     let report = rustc(&["-vV"])?;
     let (host, reported) = parse_version(&report)?;
-    let krn = onbf_pack::Toolchain::from_rustc_verbose_version(&report)
+    let krn = vnbf_pack::Toolchain::from_rustc_verbose_version(&report)
         .map_err(|e| format!("`rustc -vV`, as the kernel image's manifest records it: {e}"))?;
     let pin = repo_root().join(PINNED_COMMIT);
     let text =
@@ -242,7 +242,7 @@ pub(crate) fn image_config() -> Result<Vec<String>> {
     config_for(&[UEFI_TARGET, KERNEL_TARGET])
 }
 
-/// [`image_config`] and, for both freestanding targets, `--cfg origin_bench`: the bench build of
+/// [`image_config`] and, for both freestanding targets, `--cfg intuence_bench`: the bench build of
 /// the loader and the kernel (TASKS item 112). Only `bench::build` and its Clippy run use it,
 /// into `target/bench`; nothing else in `xtask` gives a `--cfg` to an image build.
 pub(crate) fn bench_config() -> Result<Vec<String>> {
@@ -254,11 +254,14 @@ pub(crate) fn bench_config() -> Result<Vec<String>> {
 /// The bench build's own entries: the flag, joined by Cargo to the remap and to
 /// `.cargo/config.toml`'s flags.
 fn bench_entries() -> Vec<String> {
-    entries_for(&[UEFI_TARGET, KERNEL_TARGET], r#"["--cfg","origin_bench"]"#)
+    entries_for(
+        &[UEFI_TARGET, KERNEL_TARGET],
+        r#"["--cfg","intuence_bench"]"#,
+    )
 }
 
-/// [`image_config`] and, for the UEFI target only, `--cfg origin_bench` and `--cfg
-/// origin_bench_minimal`: the bench loader's minimal-program mode (ADR-0002 Amendment 5; TASKS
+/// [`image_config`] and, for the UEFI target only, `--cfg intuence_bench` and `--cfg
+/// intuence_bench_minimal`: the bench loader's minimal-program mode (ADR-0002 Amendment 5; TASKS
 /// item 128). Only `bench::build_minimal_loader` and the bench Clippy run use it, into
 /// `target/bench-minimal`; the kernel it is staged with is the bench kernel.
 pub(crate) fn bench_minimal_config() -> Result<Vec<String>> {
@@ -271,12 +274,12 @@ pub(crate) fn bench_minimal_config() -> Result<Vec<String>> {
 fn bench_minimal_entries() -> Vec<String> {
     entries_for(
         &[UEFI_TARGET],
-        r#"["--cfg","origin_bench","--cfg","origin_bench_minimal"]"#,
+        r#"["--cfg","intuence_bench","--cfg","intuence_bench_minimal"]"#,
     )
 }
 
-/// [`image_config`] and, for the UEFI target only, `--cfg origin_bench` and `--cfg
-/// origin_bench_bisect`: the bench loader's bisection mode (ADR-0002 Amendment 6; TASKS item
+/// [`image_config`] and, for the UEFI target only, `--cfg intuence_bench` and `--cfg
+/// intuence_bench_bisect`: the bench loader's bisection mode (ADR-0002 Amendment 6; TASKS item
 /// 131). Only `bench::build_bisect_loader` and the bench Clippy run use it, into
 /// `target/bench-bisect`; the kernel it is staged with is the bench kernel.
 pub(crate) fn bench_bisect_config() -> Result<Vec<String>> {
@@ -289,12 +292,12 @@ pub(crate) fn bench_bisect_config() -> Result<Vec<String>> {
 fn bench_bisect_entries() -> Vec<String> {
     entries_for(
         &[UEFI_TARGET],
-        r#"["--cfg","origin_bench","--cfg","origin_bench_bisect"]"#,
+        r#"["--cfg","intuence_bench","--cfg","intuence_bench_bisect"]"#,
     )
 }
 
-/// [`image_config`] and, for the UEFI target only, `--cfg origin_bench` and `--cfg
-/// origin_bench_kernel`: the bench loader's kernel-entry mode (ADR-0002 Amendment 7; TASKS item
+/// [`image_config`] and, for the UEFI target only, `--cfg intuence_bench` and `--cfg
+/// intuence_bench_kernel`: the bench loader's kernel-entry mode (ADR-0002 Amendment 7; TASKS item
 /// 133). Only `bench::build_kernel_loader` and the bench Clippy run use it, into
 /// `target/bench-kernel`; the kernel it is staged with, and enters, is the bench kernel.
 pub(crate) fn bench_kernel_config() -> Result<Vec<String>> {
@@ -307,12 +310,12 @@ pub(crate) fn bench_kernel_config() -> Result<Vec<String>> {
 fn bench_kernel_entries() -> Vec<String> {
     entries_for(
         &[UEFI_TARGET],
-        r#"["--cfg","origin_bench","--cfg","origin_bench_kernel"]"#,
+        r#"["--cfg","intuence_bench","--cfg","intuence_bench_kernel"]"#,
     )
 }
 
 /// [`image_config`] and, for the UEFI target only, the stack-measurement build of the loader
-/// (TASKS item 127): `--cfg origin_stack_measure`, with `bench` `--cfg origin_bench` too, and a
+/// (TASKS item 127): `--cfg intuence_stack_measure`, with `bench` `--cfg intuence_bench` too, and a
 /// link map written to `map` for the static chain. Only `stack_depth::build_loader` and its Clippy
 /// run use it, into `target/stack-measure`.
 pub(crate) fn stack_measure_config(bench: bool, map: &Path) -> Result<Vec<String>> {
@@ -327,9 +330,9 @@ fn stack_measure_entries(bench: bool, map: &Path) -> Vec<String> {
     let link_map = format!("link-arg=/MAP:{}", map.display());
     let mut flags: Vec<&str> = Vec::new();
     if bench {
-        flags.extend(["--cfg", "origin_bench"]);
+        flags.extend(["--cfg", "intuence_bench"]);
     }
-    flags.extend(["--cfg", "origin_stack_measure", "-C", &link_map]);
+    flags.extend(["--cfg", "intuence_stack_measure", "-C", &link_map]);
     let array = flags
         .iter()
         .map(|flag| format!("\"{}\"", flag.replace('\\', "\\\\").replace('"', "\\\"")))
@@ -338,35 +341,41 @@ fn stack_measure_entries(bench: bool, map: &Path) -> Vec<String> {
     entries_for(&[UEFI_TARGET], &format!("[{array}]"))
 }
 
-/// [`image_config`] and, for the kernel's target only, `--cfg origin_stack_overflow`: the
+/// [`image_config`] and, for the kernel's target only, `--cfg intuence_stack_overflow`: the
 /// kernel's stack-overflow boot (TASKS item 163). Only `stack_overflow::build` and its Clippy run
 /// use it, into `target/stack-overflow`.
 pub(crate) fn stack_overflow_config() -> Result<Vec<String>> {
-    kernel_flag_config(r#"["--cfg","origin_stack_overflow"]"#)
+    kernel_flag_config(r#"["--cfg","intuence_stack_overflow"]"#)
 }
 
-/// The same with `--cfg origin_panic_boot`: the kernel's panic while other processors go on (TASKS
+/// The same with `--cfg intuence_panic_boot`: the kernel's panic while other processors go on (TASKS
 /// items 239 and 242). Only `panic_boot::build` and its Clippy run use it, into `target/panic-boot`.
 pub(crate) fn panic_boot_config() -> Result<Vec<String>> {
-    kernel_flag_config(r#"["--cfg","origin_panic_boot"]"#)
+    kernel_flag_config(r#"["--cfg","intuence_panic_boot"]"#)
 }
 
-/// The same with `--cfg origin_alpha`: the developer alpha's kernel (TASKS item 240). Only
+/// The same with `--cfg intuence_alpha`: the developer alpha's kernel (TASKS item 240). Only
 /// `alpha::build` and its Clippy run use it, into `target/alpha`.
 pub(crate) fn alpha_config() -> Result<Vec<String>> {
-    kernel_flag_config(r#"["--cfg","origin_alpha"]"#)
+    kernel_flag_config(r#"["--cfg","intuence_alpha"]"#)
 }
 
-/// The same with `--cfg origin_late_ap`: processors that go on after the boot processor gave up on them
+/// The same with `--cfg intuence_late_ap`: processors that go on after the boot processor gave up on them
 /// (TASKS item 250). Only `late_ap::build` and its Clippy run use it, into `target/late-ap`.
 pub(crate) fn late_ap_config() -> Result<Vec<String>> {
-    kernel_flag_config(r#"["--cfg","origin_late_ap"]"#)
+    kernel_flag_config(r#"["--cfg","intuence_late_ap"]"#)
+}
+
+/// The same with `--cfg intuence_typed_keys`: the keyboard proof's steps that wait for keys (TASKS item 289, K3).
+/// Only `typed_keys::build` and its Clippy run use it, into `target/typed-keys`.
+pub(crate) fn typed_keys_config() -> Result<Vec<String>> {
+    kernel_flag_config(r#"["--cfg","intuence_typed_keys"]"#)
 }
 
 /// The same with the panic boot's flag and the alpha's: the alpha's kernel in the panic boot (TASKS item 255). Only
 /// `panic_boot::boot_alpha` uses it, into `target/alpha-panic`.
 pub(crate) fn alpha_panic_config() -> Result<Vec<String>> {
-    kernel_flag_config(r#"["--cfg","origin_alpha","--cfg","origin_panic_boot"]"#)
+    kernel_flag_config(r#"["--cfg","intuence_alpha","--cfg","intuence_panic_boot"]"#)
 }
 
 /// [`image_config`] and, for the kernel's target only, `flags`, a TOML array.
@@ -553,21 +562,21 @@ mod tests {
             bench,
             [
                 "--config",
-                &format!(r#"target.{UEFI_TARGET}.rustflags=["--cfg","origin_bench"]"#),
+                &format!(r#"target.{UEFI_TARGET}.rustflags=["--cfg","intuence_bench"]"#),
                 "--config",
-                &format!(r#"target.{KERNEL_TARGET}.rustflags=["--cfg","origin_bench"]"#),
+                &format!(r#"target.{KERNEL_TARGET}.rustflags=["--cfg","intuence_bench"]"#),
             ]
         );
         assert_eq!(bench.iter().filter(|arg| arg.contains("--cfg")).count(), 2);
         // TASKS item 127: the loader's target only, the measurement flag, the bench flag only
         // when asked, and the link map.
-        let map = Path::new("/w/target/stack-measure/normal/origin-boot.map");
+        let map = Path::new("/w/target/stack-measure/normal/intuence-boot.map");
         assert_eq!(
             stack_measure_entries(false, map),
             [
                 "--config",
                 &format!(
-                    r#"target.{UEFI_TARGET}.rustflags=["--cfg","origin_stack_measure","-C","link-arg=/MAP:/w/target/stack-measure/normal/origin-boot.map"]"#
+                    r#"target.{UEFI_TARGET}.rustflags=["--cfg","intuence_stack_measure","-C","link-arg=/MAP:/w/target/stack-measure/normal/intuence-boot.map"]"#
                 ),
             ]
         );
@@ -575,7 +584,7 @@ mod tests {
         assert_eq!(both.len(), 2);
         assert!(
             both[1].starts_with(&format!(
-                r#"target.{UEFI_TARGET}.rustflags=["--cfg","origin_bench","--cfg","origin_stack_measure","#
+                r#"target.{UEFI_TARGET}.rustflags=["--cfg","intuence_bench","--cfg","intuence_stack_measure","#
             )),
             "{both:?}"
         );
@@ -586,7 +595,7 @@ mod tests {
             [
                 "--config",
                 &format!(
-                    r#"target.{UEFI_TARGET}.rustflags=["--cfg","origin_bench","--cfg","origin_bench_minimal"]"#
+                    r#"target.{UEFI_TARGET}.rustflags=["--cfg","intuence_bench","--cfg","intuence_bench_minimal"]"#
                 ),
             ]
         );
@@ -596,7 +605,7 @@ mod tests {
             [
                 "--config",
                 &format!(
-                    r#"target.{UEFI_TARGET}.rustflags=["--cfg","origin_bench","--cfg","origin_bench_bisect"]"#
+                    r#"target.{UEFI_TARGET}.rustflags=["--cfg","intuence_bench","--cfg","intuence_bench_bisect"]"#
                 ),
             ]
         );
@@ -606,7 +615,7 @@ mod tests {
             [
                 "--config",
                 &format!(
-                    r#"target.{UEFI_TARGET}.rustflags=["--cfg","origin_bench","--cfg","origin_bench_kernel"]"#
+                    r#"target.{UEFI_TARGET}.rustflags=["--cfg","intuence_bench","--cfg","intuence_bench_kernel"]"#
                 ),
             ]
         );
@@ -909,7 +918,7 @@ mod tests {
             },
             HostPath {
                 what: "the checkout",
-                path: "/Users/someone/work/origin-os".into(),
+                path: "/Users/someone/work/intuence".into(),
             },
         ];
         let mut image = vec![0x90u8; 4096];

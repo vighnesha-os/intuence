@@ -2,7 +2,7 @@
 //! that the kernel carries in its image, launches at a random base and judges
 //! (`framekernel/src/program_proof.rs`).
 //!
-//! It reaches the kernel through `origin.core` alone, like every program that is not one of the
+//! It reaches the kernel through `system.core` alone, like every program that is not one of the
 //! kernel's assembly proof programs (task S4-2; L3): it is linked against that library, holds
 //! no `syscall` of its own, and each of its calls goes through an import slot the launch path
 //! bound.
@@ -17,7 +17,7 @@
 //! - `write-code`: writes over its own code, which must fault;
 //! - `jump-data`: jumps into its own writable data, which must fault;
 //! - `write-relro`: writes over a relocated pointer in its RELRO page, which must fault;
-//! - `panic`: panics, which the runtime turns into [`origin_rt::PANIC_EXIT`].
+//! - `panic`: panics, which the runtime turns into [`intuence_rt::PANIC_EXIT`].
 //!
 //! The values it reports, and their order, are a contract with the proof, which keeps its own
 //! copy of every constant below.
@@ -31,12 +31,12 @@ mod relocated;
 
 use core::hint::black_box;
 
-use origin_abi::start::role;
-use origin_kernel_client::oidl_rt::Handle;
-use origin_kernel_client::origin_kernel::kernel::client;
-use origin_rt::Start;
+use intuence_abi::start::role;
+use intuence_kernel_client::system_kernel::kernel::client;
+use intuence_kernel_client::vidl_rt::Handle;
+use intuence_rt::Start;
 
-origin_rt::main!(main);
+intuence_rt::main!(main);
 
 /// The exit code of a `run` that did everything it was asked.
 const RAN: u64 = 0x0052_5553_5433;
@@ -91,7 +91,7 @@ fn report(value: u64) {
 /// arguments.
 fn report_start(start: &Start) {
     report(start.address);
-    report(origin_rt::entry_address());
+    report(intuence_rt::entry_address());
     let record = &start.record;
     let (major, minor) = record.abi;
     report(u64::from(major) << 32 | u64::from(minor) << 16 | u64::from(record.abi_min_minor));

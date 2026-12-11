@@ -29,7 +29,7 @@ use crate::descriptors::{
     self as d, DOUBLE_FAULT_IST, GDT_ENTRIES, KERNEL_CODE, KERNEL_DATA, MACHINE_CHECK_IST, NMI_IST,
     TSS, TSS_SIZE,
 };
-use origin_sync::contexts::{
+use intuence_sync::contexts::{
     BOOT_FLOW, Contexts, MoveRefused, MoveWitness, Moves, Quiet, Refused, Switched,
 };
 
@@ -205,7 +205,7 @@ pub unsafe fn init() {
     for (vector, (gate, stub)) in idt.0.iter_mut().zip(STUBS.iter()).enumerate() {
         *gate = d::interrupt_gate(*stub as usize as u64, KERNEL_CODE, ist_of(vector as u64));
     }
-    let interrupts: [(u8, extern "sysv64" fn()); 13] = [
+    let interrupts: [(u8, extern "sysv64" fn()); 14] = [
         (TIMER_VECTOR, timer_stub),
         (SPURIOUS_VECTOR, spurious_stub),
         (YIELD_VECTOR, yield_stub),
@@ -219,6 +219,7 @@ pub unsafe fn init() {
         (NET_TX_VECTOR, net_tx_stub),
         (IOAPIC_VECTOR, ioapic_stub),
         (THERMAL_VECTOR, thermal_stub),
+        (KEYBOARD_VECTOR, keyboard_stub),
     ];
     for (vector, stub) in interrupts {
         if let Some(gate) = idt.0.get_mut(usize::from(vector)) {
@@ -439,7 +440,7 @@ const UNASSIGNED: u32 = crate::limits::BROADCAST;
 /// Each CPU index's x2APIC ID, or [`UNASSIGNED`]. Written once per index, before that
 /// processor runs any kernel code that reads it.
 pub(crate) static APIC_IDS: PerCpu<AtomicU32> = PerCpu::new(
-    "origin_frame::cpu::APIC_IDS",
+    "intuence_frame::cpu::APIC_IDS",
     AtomicU32::new(UNASSIGNED),
     || AtomicU32::new(UNASSIGNED),
 );
@@ -494,7 +495,7 @@ impl CpuLocal {
 /// Each CPU index's CPU-local area. The boot processor's is in the kernel's image; the others'
 /// are on the heap from discovery on, and never move, so GS's base stays valid.
 pub(crate) static CPU_LOCAL: PerCpu<CpuLocal> = PerCpu::new(
-    "origin_frame::cpu::CPU_LOCAL",
+    "intuence_frame::cpu::CPU_LOCAL",
     CpuLocal::new(),
     CpuLocal::new,
 );
@@ -643,7 +644,7 @@ fn cpu_state_holds() -> bool {
 /// What each processor found about itself as it started, by CPU index: [`STATE_HOLDS`] and
 /// [`FPU_ALIKE`]. Written once, by the processor itself, in one store ([`record_cpu_state`]).
 pub(crate) static CPU_STATE: PerCpu<core::sync::atomic::AtomicU8> = PerCpu::new(
-    "origin_frame::cpu::CPU_STATE",
+    "intuence_frame::cpu::CPU_STATE",
     core::sync::atomic::AtomicU8::new(0),
     || core::sync::atomic::AtomicU8::new(0),
 );
@@ -882,18 +883,18 @@ pub fn landings_checked() -> u64 {
 /// the capacity is counted again (the coordinating session's ruling (a) on TASKS item 70): a
 /// processor has at most one context per slot of its run queue, whose 16
 /// (`runqueue::CAPACITY`) include the boot or idle flow's, plus at most one that has ended and is
-/// not yet retired, 17 of `origin_sync::contexts::SLOTS`' 32, and, since TASKS item 75, each
-/// spawn to it between its publication and its queueing (`origin_sync::contexts`, "Capacity").
+/// not yet retired, 17 of `intuence_sync::contexts::SLOTS`' 32, and, since TASKS item 75, each
+/// spawn to it between its publication and its queueing (`intuence_sync::contexts`, "Capacity").
 /// The kernel checks the 17 at compile time (`sched.rs`). A full table refuses a publication
 /// ([`publish_context`], so the kernel refuses the spawn), and refuses a boot or idle flow's first
 /// switch-out, which halts.
 pub(crate) static CONTEXTS: PerCpu<Contexts> = PerCpu::new(
-    "origin_frame::cpu::CONTEXTS",
+    "intuence_frame::cpu::CONTEXTS",
     Contexts::new(),
     Contexts::new,
 );
 
-/// The machine's move sequence (ADR-0020 S4; `origin_sync::contexts`, "Moves between
+/// The machine's move sequence (ADR-0020 S4; `intuence_sync::contexts`, "Moves between
 /// processors"): the move gate and the begun and finished counters. A move of a context between
 /// two processors' tables of contexts holds the gate, and every scan of all the tables goes
 /// through [`Moves::scan`], so that a move cannot hide a home from it. Its `begin` takes the
@@ -1200,6 +1201,9 @@ pub const NET_TX_VECTOR: u8 = 0x43;
 /// The thermal LVT's interrupt: the HFI's notifications, core thermal transitions and HWP's
 /// (`crate::hfi`; TASKS item 106).
 pub const THERMAL_VECTOR: u8 = 0x44;
+/// The keyboard's interrupt: the i8042's first port, IRQ 1, through the I/O APIC to the boot
+/// processor (ADR-0022 I5; TASKS item 289, K3).
+pub const KEYBOARD_VECTOR: u8 = 0x45;
 
 /// The vector in a system call's frame (no gate has it: `syscall` builds the frame itself,
 /// and `int 0x80` from ring 3 faults).
@@ -1413,7 +1417,7 @@ pub fn breakpoint() {
 /// Called by [`exception_common`] with the saved frame.
 ///
 /// Everything above the framework is reached through [`crate::trap::hooks`] and
-/// [`origin_frame::irq`]: this function does not know the scheduler, the system-call layer,
+/// [`intuence_frame::irq`]: this function does not know the scheduler, the system-call layer,
 /// the console or any driver.
 extern "sysv64" fn dispatch(frame: &mut ExceptionFrame) -> u64 {
     use crate::irq::{self, Action};
@@ -2626,7 +2630,7 @@ pub unsafe fn probe_execute(target: u64) -> Probe {
 const IA32_PAT: u32 = 0x277;
 /// Each CPU index whose processor's PAT holds the two memory types the page tables use.
 pub(crate) static PAT_READY: PerCpu<core::sync::atomic::AtomicBool> = PerCpu::new(
-    "origin_frame::cpu::PAT_READY",
+    "intuence_frame::cpu::PAT_READY",
     core::sync::atomic::AtomicBool::new(false),
     || core::sync::atomic::AtomicBool::new(false),
 );
@@ -3412,6 +3416,7 @@ soft_stub!(net_stub, NET_VECTOR);
 soft_stub!(net_tx_stub, NET_TX_VECTOR);
 soft_stub!(ioapic_stub, IOAPIC_VECTOR);
 soft_stub!(thermal_stub, THERMAL_VECTOR);
+soft_stub!(keyboard_stub, KEYBOARD_VECTOR);
 
 /// Entry stub of the spurious-interrupt vector.
 #[unsafe(naked)]

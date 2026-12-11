@@ -819,7 +819,7 @@ fn every_memory_refusal_in_a_load_leaves_the_trace_balanced_and_no_name() {
 
 // --- `LoadTable` -------------------------------------------------------------------------------
 
-const KEY: (&[u8; 4], &[u8; 6], &[u8; 8]) = (b"OEMT", b"ORIGIN", b"AMLTEST ");
+const KEY: (&[u8; 4], &[u8; 6], &[u8; 8]) = (b"OEMT", b"TSTOEM", b"AMLTEST ");
 
 /// The table the host lists under [`KEY`]: names under the prefix `QF`. The encoder pads its
 /// table ID with a space, as firmware does; the key from AML strings is padded with NUL (G18).
@@ -833,7 +833,7 @@ fn load_table_loads_what_the_host_lists() {
         IntegerWidth::Bits64,
         &[m(
             "LT",
-            &[load_table_of("OEMT", "ORIGIN", "AMLTEST ", "", "", zero())],
+            &[load_table_of("OEMT", "TSTOEM", "AMLTEST ", "", "", zero())],
         )],
     );
     host_table(&mut i, KEY, qf());
@@ -847,7 +847,7 @@ fn load_table_of_a_table_not_listed_gives_zero() {
         IntegerWidth::Bits64,
         &[m(
             "LT",
-            &[load_table_of("OEMT", "ORIGIN", "OTHER", "", "", zero())],
+            &[load_table_of("OEMT", "TSTOEM", "OTHER", "", "", zero())],
         )],
     );
     host_table(&mut i, KEY, qf());
@@ -866,7 +866,7 @@ fn load_table_loads_under_its_root_path_and_stores_its_parameter() {
                 "L1",
                 &[load_table_of(
                     "OEMT",
-                    "ORIGIN",
+                    "TSTOEM",
                     "AMLTEST ",
                     "\\DV",
                     "QF1",
@@ -894,7 +894,7 @@ fn load_table_takes_a_parameter_path_from_the_root_as_written() {
                 "L1",
                 &[load_table_of(
                     "OEMT",
-                    "ORIGIN",
+                    "TSTOEM",
                     "AMLTEST ",
                     "DV",
                     "\\PRM",
@@ -916,7 +916,7 @@ fn a_parameter_that_names_nothing_is_an_error_and_the_table_stays() {
             "L1",
             &[load_table_of(
                 "OEMT",
-                "ORIGIN",
+                "TSTOEM",
                 "AMLTEST ",
                 "",
                 "NONE",
@@ -937,7 +937,7 @@ fn a_root_path_that_names_nothing_is_an_error() {
             "L1",
             &[load_table_of(
                 "OEMT",
-                "ORIGIN",
+                "TSTOEM",
                 "AMLTEST ",
                 "\\NODV",
                 "",
@@ -961,7 +961,7 @@ fn r6_a_root_path_that_is_not_a_scope_object_is_refused() {
                 "L1",
                 &[load_table_of(
                     "OEMT",
-                    "ORIGIN",
+                    "TSTOEM",
                     "AMLTEST ",
                     "\\NI",
                     "",
@@ -989,7 +989,7 @@ fn load_table_of_a_dsdt_or_ssdt_key_gives_zero() {
     for sig in ["DSDT", "SSDT"] {
         let body = [m(
             "LT",
-            &[load_table_of(sig, "ORIGIN", "AMLTEST ", "", "", zero())],
+            &[load_table_of(sig, "TSTOEM", "AMLTEST ", "", "", zero())],
         )];
         let mut i = loaded(IntegerWidth::Bits64, &body);
         let s: [u8; 4] = sig.as_bytes().try_into().unwrap();
@@ -1013,7 +1013,7 @@ fn keys_too_long_are_errors() {
             m("K1", &[load_table_of("OEM", "", "", "", "", zero())]),
             m(
                 "K2",
-                &[load_table_of("OEMT", "ORIGIN7", "", "", "", zero())],
+                &[load_table_of("OEMT", "TSTOEM7", "", "", "", zero())],
             ),
             m(
                 "K3",
@@ -1057,7 +1057,7 @@ fn a_host_copy_that_fails_its_check_gives_zero() {
             IntegerWidth::Bits64,
             &[m(
                 "LT",
-                &[load_table_of("OEMT", "ORIGIN", "AMLTEST ", "", "", zero())],
+                &[load_table_of("OEMT", "TSTOEM", "AMLTEST ", "", "", zero())],
             )],
         );
         host_table(&mut i, KEY, bytes);
@@ -1335,7 +1335,7 @@ fn r8_load_tables_parameter_needing_its_pci_function_ends_once() {
         0,
         &[
             name("TMP0", one()),
-            load_table_of("OEMT", "ORIGIN", "AMLTEST ", "", F1, int(0x42)),
+            load_table_of("OEMT", "TSTOEM", "AMLTEST ", "", F1, int(0x42)),
         ],
     )]);
     host_table(&mut i, KEY, qf());
@@ -1430,7 +1430,7 @@ fn a_pending_at_a_loads_end_fails_closed() {
         0,
         &[load_table_of(
             "OEMT",
-            "ORIGIN",
+            "TSTOEM",
             "AMLTEST ",
             "",
             F1,
@@ -1483,7 +1483,7 @@ fn parameter_case(param: &str, more: &[B], limits: Limits) -> Interp {
                 store(
                     load_table([
                         string("OEMT"),
-                        string("ORIGIN"),
+                        string("TSTOEM"),
                         string("AMLTEST "),
                         string(""),
                         string(param),
@@ -1876,10 +1876,10 @@ fn planted_faults_are_caught_by_the_load_tests() {
 // --- CL41's indicative figure ------------------------------------------------------------------
 
 /// The harness behind CL41's indicative figure for the check a table passes before `Load` or
-/// `LoadTable` runs it (`origin-acpi-tables`' header, length and checksum; the review of B4's
+/// `LoadTable` runs it (`intuence-acpi-tables`' header, length and checksum; the review of B4's
 /// records): tables of 36 bytes to 496,594 (the discovery machine's DSDT), each checked in a
 /// loop of about 200 MB, seven times, the median printed. Run by hand, in release:
-/// `cargo test --release -p origin-aml --lib tests::load::cl41_table_check_cost -- --ignored
+/// `cargo test --release -p intuence-aml --lib tests::load::cl41_table_check_cost -- --ignored
 /// --nocapture`.
 #[test]
 #[ignore = "a measurement, run by hand in release for CL41"]
@@ -1892,8 +1892,10 @@ fn cl41_table_check_cost() {
         for _ in 0..7 {
             let start = std::time::Instant::now();
             for _ in 0..rounds {
-                let r =
-                    origin_acpi_tables::header::check_signature(std::hint::black_box(&t), b"SSDT");
+                let r = intuence_acpi_tables::header::check_signature(
+                    std::hint::black_box(&t),
+                    b"SSDT",
+                );
                 std::hint::black_box(r.is_ok());
             }
             times.push(start.elapsed().as_nanos() as f64 / rounds as f64);

@@ -12,8 +12,8 @@ use core::fmt::Write;
 use core::panic::PanicInfo;
 
 use crate::bootproof::{Proof, Tally};
-use origin_boot_info::{BootInfo, SEGMENT_EXECUTE, SEGMENT_WRITE};
-use origin_frame::early::{Early, Entry};
+use intuence_boot_info::{BootInfo, SEGMENT_EXECUTE, SEGMENT_WRITE};
+use intuence_frame::early::{Early, Entry};
 
 use crate::console::Console;
 use crate::cpu::halt;
@@ -29,10 +29,10 @@ pub(crate) const COM1_BASE: u16 = 0x3F8;
 
 /// The kernel's Rust entry: `_start` jumps here with RBP zero, the stack aligned, and the
 /// loader's boot-info pointer as the [`Entry`] in RDI.
-pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u64) -> ! {
+pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(intuence_bench)] crumbs: u64) -> ! {
     // TASKS item 112: a bench build's breadcrumbs, one byte after each step to the first line.
-    #[cfg(origin_bench)]
-    origin_frame::bench::start(crumbs);
+    #[cfg(intuence_bench)]
+    intuence_frame::bench::start(crumbs);
     crumb!(b"1");
     // The monotonic clock's zero (CLAUDE.md §68).
     time::mark_entry();
@@ -66,7 +66,7 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
     let Some(flow) = cpu::flow() else {
         let _ = writeln!(
             com1,
-            "origin-kernel: the kernel did not start on the boot flow"
+            "intuence-kernel: the kernel did not start on the boot flow"
         );
         halt();
     };
@@ -93,12 +93,12 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
     let loader_uart = console::attach_loader_uart(&info);
     crumb!(b"7");
     console::attach_framebuffer(&mut com1, &info, regions);
-    let _ = writeln!(com1, "origin-kernel: console: {}", loader_uart.now());
-    #[cfg(origin_bench)]
+    let _ = writeln!(com1, "intuence-kernel: console: {}", loader_uart.now());
+    #[cfg(intuence_bench)]
     let _ = writeln!(
         com1,
-        "origin-kernel: bench build: {}",
-        origin_frame::bench::Said
+        "intuence-kernel: bench build: {}",
+        intuence_frame::bench::Said
     );
     let _ = report::write_report(&mut com1, &info, &memory);
     for (i, s) in segments.iter().enumerate() {
@@ -113,7 +113,7 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
         };
         let _ = writeln!(
             com1,
-            "origin-kernel: kernel segment {i}: {access} at {:#x}, {} pages",
+            "intuence-kernel: kernel segment {i}: {access} at {:#x}, {} pages",
             info.kernel_virtual_base.wrapping_add(s.rva),
             s.pages
         );
@@ -127,7 +127,7 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
         && timer::init(flow, &mut com1, info.acpi_rsdp).is_none();
 
     // The trap entry (in `cpu`) knows the layers above only through these upcalls.
-    origin_frame::trap::install(origin_frame::trap::Hooks {
+    intuence_frame::trap::install(intuence_frame::trap::Hooks {
         tick: sched::on_tick,
         reschedule: sched::on_reschedule,
         yield_now: sched::on_yield,
@@ -136,10 +136,10 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
         exit: sched::on_exit,
         syscall: syscall::run,
         user_fault: syscall::user_fault,
-        #[cfg(not(origin_stack_overflow))]
+        #[cfg(not(intuence_stack_overflow))]
         report_exception: console::report_exception,
         // TASKS item 163: the console's report, and for a double fault the stack it ran on.
-        #[cfg(origin_stack_overflow)]
+        #[cfg(intuence_stack_overflow)]
         report_exception: crate::stack_overflow::report,
     });
     // The pin's mint, to the scheduler, before any thread exists (TASKS item 93, the ruling's Q3).
@@ -157,7 +157,7 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
     let xcr0 = early.enable_simd();
     let _ = writeln!(
         com1,
-        "origin-kernel: CPU: x86-64 level {} (baseline v3 {}); SSE {}, AVX2 {}, FMA {}, BMI2 {}, RDSEED {}, PCID {}, INVPCID {}, FSGSBASE {}; XSAVE area {} bytes, XCR0 {:#x}",
+        "intuence-kernel: CPU: x86-64 level {} (baseline v3 {}); SSE {}, AVX2 {}, FMA {}, BMI2 {}, RDSEED {}, PCID {}, INVPCID {}, FSGSBASE {}; XSAVE area {} bytes, XCR0 {:#x}",
         features.arch_level().unwrap_or(0),
         features.meets_baseline(),
         features.sse2,
@@ -176,20 +176,20 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
     // never stops on it, no proof counts it, and instructions are still chosen from the
     // feature bits above (CLAUDE.md §14, §24).
     let leaf1 = cpu::cpuid(1);
-    let identity = origin_frame::cpuident::identify(origin_frame::cpuident::Signature::new(
+    let identity = intuence_frame::cpuident::identify(intuence_frame::cpuident::Signature::new(
         cpu::cpuid(0),
         leaf1[0],
         leaf1[2],
     ));
-    let _ = writeln!(com1, "origin-kernel: CPU identity: {identity}");
-    // CLAUDE.md §14: Origin OS requires x86-64-v3. Below it — or if AVX state could not be
+    let _ = writeln!(com1, "intuence-kernel: CPU identity: {identity}");
+    // CLAUDE.md §14: Intuence Operating System requires x86-64-v3. Below it — or if AVX state could not be
     // enabled (XCR0 must hold x87, SSE and AVX state) — refuse to go on, naming what is
     // missing, rather than fail later in a way that hides why.
     let avx_state = xcr0 & 0b111 == 0b111;
     if !features.meets_baseline() || !avx_state {
         let _ = write!(
             com1,
-            "origin-kernel: this CPU is below the x86-64-v3 baseline Origin OS requires (CLAUDE.md §14); missing:"
+            "intuence-kernel: this CPU is below the x86-64-v3 baseline Intuence Operating System requires (CLAUDE.md §14); missing:"
         );
         for name in features.missing_baseline() {
             let _ = write!(com1, " {name}");
@@ -198,7 +198,7 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
             let _ = write!(com1, " AVX state in XCR0 ({xcr0:#x})");
         }
         let _ = writeln!(com1, ": CPU baseline failed");
-        #[cfg(origin_alpha)]
+        #[cfg(intuence_alpha)]
         crate::alpha::reveal();
         halt();
     }
@@ -207,7 +207,7 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
     // M2, second step: the physical frame allocator over the boot-info regions, with a
     // pool of frames for page tables beside its bitmap.
     if !early.init_memory(&mut com1) {
-        #[cfg(origin_alpha)]
+        #[cfg(intuence_alpha)]
         crate::alpha::reveal();
         halt();
     }
@@ -254,9 +254,9 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
             // has said why).
             let _ = writeln!(
                 com1,
-                "origin-kernel: supervisor protection from user pages is not in force: user isolation failed"
+                "intuence-kernel: supervisor protection from user pages is not in force: user isolation failed"
             );
-            #[cfg(origin_alpha)]
+            #[cfg(intuence_alpha)]
             crate::alpha::reveal();
             halt();
         }
@@ -322,7 +322,7 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
         if iommu::translating() {
             let _ = writeln!(
                 com1,
-                "origin-kernel: IOMMU: translating {} ms after kernel entry",
+                "intuence-kernel: IOMMU: translating {} ms after kernel entry",
                 time::monotonic_nanos() / 1_000_000
             );
         }
@@ -333,7 +333,7 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
         let stack_value = prove_stack_value(&mut com1, info.boot_seed != 0);
         report_random_start(
             &mut com1,
-            origin_frame::random::start_boot(cpu::this_cpu(flow.here())),
+            intuence_frame::random::start_boot(cpu::this_cpu(flow.here())),
         );
         let online = smp::start(flow, &mut com1, sched::run_ap, crate::percpu::size_per_cpu);
         proofs.record(Proof::Processors, online.complete());
@@ -348,7 +348,7 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
             cpu::fpu_formats_alike(online.cpus()) == online.cpus().len(),
         );
         let controls = prove_speculation(&mut com1, online.cpus()); // ADR-0017, and the clamps below
-        #[cfg(origin_alpha)]
+        #[cfg(intuence_alpha)]
         crate::alpha::started(online.cpus());
         proofs.record(Proof::SpeculationControls, controls);
         let clamps = prove_nospec(&mut com1);
@@ -359,7 +359,7 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
         if let Some((added, free)) = reclaimed {
             let _ = writeln!(
                 com1,
-                "origin-kernel: reclaimed {} MiB of loader and boot-services memory; {} MiB free",
+                "intuence-kernel: reclaimed {} MiB of loader and boot-services memory; {} MiB free",
                 (added * memory::FRAME) >> 20,
                 (free * memory::FRAME) >> 20
             );
@@ -387,7 +387,7 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
             );
         let _ = writeln!(
             com1,
-            "origin-kernel: boot steps: out of turn refused {out_of_turn}; a second run refused {once}{}",
+            "intuence-kernel: boot steps: out of turn refused {out_of_turn}; a second run refused {once}{}",
             if out_of_turn && once {
                 ""
             } else {
@@ -445,19 +445,19 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
         // is launched and nothing is placed at a random address.
         let random = prove_random(flow, &mut com1, online.cpus(), tsc_hz) && stack_value;
         if !random {
-            origin_frame::random::withhold();
+            intuence_frame::random::withhold();
         }
         proofs.record(Proof::Random, random);
-        // `origin.core` into its one set of frames, before any process exists (ADR-0011
+        // `system.core` into its one set of frames, before any process exists (ADR-0011
         // Amendment 2, L2; task S4-2).
-        install_origin_core(&mut com1);
+        install_intuence_core(&mut com1);
         // The kernel's root, out of which every process is paid for (ADR-0005 G5; task S4-3):
         // sized once, from the frames free now, before the first process exists.
         size_root(&mut com1);
         // TASKS item 250, the late processors' build only: the last of them goes on now, and once all
         // have stopped each is sent an NMI (TASKS item 276). This boot then goes through its proofs to
         // its verdict.
-        #[cfg(origin_late_ap)]
+        #[cfg(intuence_late_ap)]
         crate::late_ap::run(flow, &mut com1, &online, tsc_hz);
         // M3, second step: preemptive kernel threads on every online processor. Its proofs
         // run to the end and are judged together (ADR-0013 R4): the proofs after a failure
@@ -465,11 +465,11 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
         sched::prove(flow, &mut com1, &online, tsc_hz, &mut proofs);
         // TASKS item 163, the stack-overflow build only: every processor's scheduler now runs, and
         // a thread on the last one overflows its stack. It never returns.
-        #[cfg(origin_stack_overflow)]
+        #[cfg(intuence_stack_overflow)]
         crate::stack_overflow::run(&mut com1, &online, tsc_hz);
         // TASKS items 239 and 242, the panic-boot build only: programs and threads that go on without
         // pause, and this processor panics.
-        #[cfg(origin_panic_boot)]
+        #[cfg(intuence_panic_boot)]
         crate::panic_boot::run(&mut com1, &online, tsc_hz);
         // ADR-0017 Z3, after the proofs above have run several processes in ring 3.
         proofs.record(Proof::Ibpb, prove_ibpb(flow, &mut com1, online.cpus()));
@@ -489,7 +489,7 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
         } else {
             let _ = writeln!(
                 com1,
-                "origin-kernel: examples: randomness is withheld, so the two example programs did not run"
+                "intuence-kernel: examples: randomness is withheld, so the two example programs did not run"
             );
         }
         // ADR-0020 S9 and S17 (TASKS item 106): what the hardware reports of capacity and heat, and
@@ -499,6 +499,24 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
             prove_capacity(flow, &mut com1, online.cpus()),
         );
         stop_if_refused(&mut com1, proofs);
+        // The keyboard (CLAUDE.md §56; ADR-0022; TASKS item 289, K3): the i8042's bring-up, then
+        // IRQ 1 routed to this processor, the keyboard's thread, and a program that is lent the
+        // display and the keys and reads them, while this processor still runs threads.
+        proofs.record(Proof::I8042, i8042::init(&mut com1, info.acpi_rsdp));
+        let here = cpu::this_cpu(flow.here());
+        let apic =
+            timer::X2Apic::here(here).map_or(u32::MAX, |l| l.read(timer::ApicRead::Id) as u32);
+        proofs.record(
+            Proof::Keyboard,
+            crate::keyboard_proof::prove(
+                &mut com1,
+                online.cpus(),
+                here.index(),
+                apic,
+                tsc_hz,
+                random,
+            ),
+        );
         // M5 groundwork: PCI Express enumeration through the ACPI MCFG.
         if let Some(q) = quiesced.as_mut()
             && let Some(mut reserved) = pcie::reserved_ranges(&mut com1, q, info.acpi_rsdp)
@@ -506,7 +524,7 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
                 // No BAR where a device's DMA reaches untranslated: every accepted identity
                 // range is reserved too (TASKS item 40's review, L3).
                 let judged = iommu::reserved_ranges();
-                reserved.extend(origin_frame::reserved::identity_ranges(
+                reserved.extend(intuence_frame::reserved::identity_ranges(
                     judged
                         .iter()
                         .filter(|r| r.verdict.is_ok())
@@ -536,9 +554,15 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
             // OS onto the network (CLAUDE.md §31, §54). A machine with no card it knows has
             // nothing to test, which is no failure (ADR-0013 Amendment 4).
             let network = virtionet::prove(flow, &mut com1, online.cpus(), tsc_hz);
-            #[cfg(origin_alpha)]
+            #[cfg(intuence_alpha)]
             crate::alpha::network(network);
-            proofs.record(Proof::NetworkCard, network.passed());
+            // A card on another network than QEMU's own is not checked: neither passed nor
+            // failed (TASKS item 288; ADR-0013 Amendment 5).
+            if network == virtionet::Network::NotChecked {
+                proofs.record_unchecked(Proof::NetworkCard);
+            } else {
+                proofs.record(Proof::NetworkCard, network.passed());
+            }
             // The IOMMU's own proofs, through the bound NVMe controller: translated DMA, a
             // blocked and recorded DMA, remapped and blocked interrupts.
             let devices = storage::prove_iommu(flow, &mut com1, online.cpus(), tsc_hz);
@@ -568,8 +592,6 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
     // M8 groundwork: the software rasterizer draws a fixed scene whose CRC must match the
     // host-proven one, bit for bit.
     proofs.record(Proof::Raster, prove_raster(&mut com1));
-    // M10 groundwork: the i8042 PS/2 controller bring-up (CLAUDE.md §56).
-    proofs.record(Proof::I8042, i8042::init(&mut com1, info.acpi_rsdp));
     // Networking groundwork: build and parse an ICMP echo through a loopback (CLAUDE.md §54).
     proofs.record(Proof::Net, prove_net(&mut com1));
     // TCP: a full connection over an in-memory loopback (CLAUDE.md §54).
@@ -592,7 +614,7 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(origin_bench)] crumbs: u6
     let _ = proofs.write_verdict(&mut com1);
     // The alpha's build only: the picture that a program draws, for a person to see (TASKS item 240),
     // and the last page (TASKS item 255). They change nothing of the verdict.
-    #[cfg(origin_alpha)]
+    #[cfg(intuence_alpha)]
     crate::alpha::finished(flow, &mut com1, proofs, info.acpi_rsdp);
     let _ = report::write_halt(&mut com1);
     halt()
@@ -607,10 +629,10 @@ fn record_or_stop(com1: &mut Console, proofs: &mut Tally, proof: Proof, passed: 
 /// Halts if a recorded failure means the kernel must stop (ADR-0013 R1), having said which.
 fn stop_if_refused(com1: &mut Console, proofs: Tally) {
     if proofs.must_stop() {
-        #[cfg(origin_alpha)]
+        #[cfg(intuence_alpha)]
         crate::alpha::stop_the_others(com1);
         let _ = proofs.write_refusal(com1);
-        #[cfg(origin_alpha)]
+        #[cfg(intuence_alpha)]
         crate::alpha::reveal();
         halt();
     }
@@ -620,7 +642,7 @@ fn stop_if_refused(com1: &mut Console, proofs: Tally) {
 /// whether each one's registers read back as written and whether any lacks something the ADR
 /// needs. A machine that lacks a control still boots (decision item 131): this is a report.
 fn prove_speculation(com1: &mut Console, cpus: &[cpu::CpuIndex]) -> bool {
-    use origin_frame::speculation;
+    use intuence_frame::speculation;
     let mut alike = true;
     let mut first = None;
     let mut sound = !cpus.is_empty();
@@ -628,7 +650,7 @@ fn prove_speculation(com1: &mut Console, cpus: &[cpu::CpuIndex]) -> bool {
         let Some((plan, held)) = speculation::recorded(c.get()) else {
             let _ = writeln!(
                 com1,
-                "origin-kernel: speculation: processor {} left no record of its controls",
+                "intuence-kernel: speculation: processor {} left no record of its controls",
                 c.get()
             );
             sound = false;
@@ -637,7 +659,7 @@ fn prove_speculation(com1: &mut Console, cpus: &[cpu::CpuIndex]) -> bool {
         if !held {
             let _ = writeln!(
                 com1,
-                "origin-kernel: speculation: processor {}: a control register did not read back as written",
+                "intuence-kernel: speculation: processor {}: a control register did not read back as written",
                 c.get()
             );
         }
@@ -646,12 +668,12 @@ fn prove_speculation(com1: &mut Console, cpus: &[cpu::CpuIndex]) -> bool {
     }
     match first {
         Some(plan) if alike && cpus.len() == 1 => {
-            let _ = writeln!(com1, "origin-kernel: speculation: 1 processor: {plan}");
+            let _ = writeln!(com1, "intuence-kernel: speculation: 1 processor: {plan}");
         }
         Some(plan) if alike => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: speculation: {} processors alike: {plan}",
+                "intuence-kernel: speculation: {} processors alike: {plan}",
                 cpus.len()
             );
         }
@@ -660,7 +682,7 @@ fn prove_speculation(com1: &mut Console, cpus: &[cpu::CpuIndex]) -> bool {
                 if let Some((plan, _)) = speculation::recorded(c.get()) {
                     let _ = writeln!(
                         com1,
-                        "origin-kernel: speculation: processor {}: {plan}",
+                        "intuence-kernel: speculation: processor {}: {plan}",
                         c.get()
                     );
                 }
@@ -676,8 +698,8 @@ fn prove_speculation(com1: &mut Console, cpus: &[cpu::CpuIndex]) -> bool {
 /// It shows what the sequences compute. What a processor does on a wrongly guessed path it
 /// cannot show: that rests on Intel's and AMD's documents.
 fn prove_nospec(com1: &mut Console) -> bool {
-    use origin_frame::nospec::{self, Form};
-    use origin_frame::usercopy::{USER_END, USER_START};
+    use intuence_frame::nospec::{self, Form};
+    use intuence_frame::usercopy::{USER_END, USER_START};
     const FORMS: [Form; 2] = [Form::Mask, Form::Fence];
     const LENGTHS: [usize; 6] = [0, 1, 2, 255, 0xFFFF, usize::MAX];
     const INDICES: [usize; 9] = [
@@ -722,7 +744,7 @@ fn prove_nospec(com1: &mut Console) -> bool {
     }
     // The form in use is the one the CPU identification table gives the boot processor.
     let reported = cpu::read_speculation();
-    let chosen = origin_frame::cpuident::identify(reported.signature()).form();
+    let chosen = intuence_frame::cpuident::identify(reported.signature()).form();
     sound &= nospec::form() == chosen;
 
     const ROUNDS: u64 = 1 << 16;
@@ -741,7 +763,7 @@ fn prove_nospec(com1: &mut Console) -> bool {
     let (masked, fenced) = (cost(Form::Mask), cost(Form::Fence));
     let _ = writeln!(
         com1,
-        "origin-kernel: nospec: both forms keep an index and an address in range: {}; in use: {} ({:?}, family {}); a lookup costs {}.{} ns masked and {}.{} ns fenced, its loop included",
+        "intuence-kernel: nospec: both forms keep an index and an address in range: {}; in use: {} ({:?}, family {}); a lookup costs {}.{} ns masked and {}.{} ns fenced, its loop included",
         if sound { "yes" } else { "NO" },
         match nospec::form() {
             Form::Mask => "mask",
@@ -755,7 +777,7 @@ fn prove_nospec(com1: &mut Console) -> bool {
         fenced % 10,
     );
     if !sound {
-        let _ = writeln!(com1, "origin-kernel: nospec failed");
+        let _ = writeln!(com1, "intuence-kernel: nospec failed");
     }
     sound
 }
@@ -764,11 +786,11 @@ fn prove_nospec(com1: &mut Console) -> bool {
 /// ring 3 where the processor has the command, and none where it has not; and the scheduler
 /// did note the processes the proofs before this one ran. Prints what one IBPB costs.
 fn prove_ibpb(
-    flow: origin_frame::trap::Pinned<'_>,
+    flow: intuence_frame::trap::Pinned<'_>,
     com1: &mut Console,
     cpus: &[cpu::CpuIndex],
 ) -> bool {
-    use origin_frame::speculation;
+    use intuence_frame::speculation;
     let mut sound = true;
     let (mut changes, mut barriers, mut resumes) = (0u64, 0u64, 0u64);
     for c in cpus {
@@ -784,7 +806,7 @@ fn prove_ibpb(
     sound &= changes >= 2;
     let _ = write!(
         com1,
-        "origin-kernel: ibpb: {changes} changes of process on {} processor{}, {barriers} barriers, {resumes} resumes without one",
+        "intuence-kernel: ibpb: {changes} changes of process on {} processor{}, {barriers} barriers, {resumes} resumes without one",
         cpus.len(),
         if cpus.len() == 1 { "" } else { "s" }
     );
@@ -801,7 +823,7 @@ fn prove_ibpb(
         writeln!(com1, "; this processor has no IBPB to measure")
     };
     if !sound {
-        let _ = writeln!(com1, "origin-kernel: ibpb failed");
+        let _ = writeln!(com1, "intuence-kernel: ibpb failed");
     }
     sound
 }
@@ -817,11 +839,11 @@ fn prove_ibpb(
 /// first processor did not answer within ten seconds, or the MSR probe did not recover the #GP of
 /// a reserved x2APIC address. Under QEMU only the absence paths run.
 fn prove_capacity(
-    flow: origin_frame::trap::Pinned<'_>,
+    flow: intuence_frame::trap::Pinned<'_>,
     com1: &mut Console,
     cpus: &[cpu::CpuIndex],
 ) -> bool {
-    use origin_frame::hfi;
+    use intuence_frame::hfi;
     let n = cpus.len();
     // Ten seconds, as the generator's proof waits for every processor: the wait ends as soon as
     // each has taken the vector, so a correct boot pays nothing for it (the review's R106-3).
@@ -830,7 +852,7 @@ fn prove_capacity(
     let c = hfi::census(cpus);
     let _ = writeln!(
         com1,
-        "origin-kernel: capacity: HFI on {} of {n} processors, {} reading a row of a table in use ({} past their table); packages: {}, taken {}, HFI enabled {}, written {}, enabled by the firmware {}, disagreeing {}, an LVT the firmware's {}",
+        "intuence-kernel: capacity: HFI on {} of {n} processors, {} reading a row of a table in use ({} past their table); packages: {}, taken {}, HFI enabled {}, written {}, enabled by the firmware {}, disagreeing {}, an LVT the firmware's {}",
         c.hfi,
         c.hfi_members,
         c.rows_past,
@@ -844,7 +866,7 @@ fn prove_capacity(
     );
     let _ = writeln!(
         com1,
-        "origin-kernel: capacity: thermal LVT free on {} of {n}, the firmware's on {}, taken on {} ({} with other enables the firmware set; CPUID.01H:EDX[22] on {}, with a sensor on {}); {}; AMD heat not supported at M3",
+        "intuence-kernel: capacity: thermal LVT free on {} of {n}, the firmware's on {}, taken on {} ({} with other enables the firmware set; CPUID.01H:EDX[22] on {}, with a sensor on {}); {}; AMD heat not supported at M3",
         c.lvt_free,
         c.lvt_firmware,
         c.lvt_taken,
@@ -855,25 +877,25 @@ fn prove_capacity(
     );
     let _ = writeln!(
         com1,
-        "origin-kernel: capacity: HWP on {} of {n}, on from the firmware on {}, Highest-change interrupt on {}; AMD CPPC on {} of {n}, on from the firmware on {}; neither is enabled here (power management's, M10)",
+        "intuence-kernel: capacity: HWP on {} of {n}, on from the firmware on {}, Highest-change interrupt on {}; AMD CPPC on {} of {n}, on from the firmware on {}; neither is enabled here (power management's, M10)",
         c.hwp, c.hwp_on, c.hwp_notify, c.cppc, c.cppc_on,
     );
     let _ = match crate::cpc::FOUND.get() {
         Some(f) => writeln!(
             com1,
-            "origin-kernel: capacity: _CPC not read in the kernel (ADR-0019 A2); in QEMU's tables on {} of {} processors",
+            "intuence-kernel: capacity: _CPC not read in the kernel (ADR-0019 A2); in QEMU's tables on {} of {} processors",
             f.with_cpc, f.processors
         ),
         None => writeln!(
             com1,
-            "origin-kernel: capacity: _CPC not read in the kernel (ADR-0019 A2); the AML proof ran no AML on these tables"
+            "intuence-kernel: capacity: _CPC not read in the kernel (ADR-0019 A2); the AML proof ran no AML on these tables"
         ),
     };
     // The #GP path shown where the processor faults there; a read without a fault is not run,
     // never failed (the coordinating session's ruling of 2026-11-22).
     let _ = writeln!(
         com1,
-        "origin-kernel: capacity: MSR probe: {}",
+        "intuence-kernel: capacity: MSR probe: {}",
         match probe {
             Some(true) => "RDMSR of the reserved x2APIC address 0x80e raised #GP and was recovered",
             Some(false) => "#GP path not shown: 0x80e read without a fault (not run)",
@@ -882,7 +904,7 @@ fn prove_capacity(
     );
     let _ = writeln!(
         com1,
-        "origin-kernel: capacity: the round waited {} ms",
+        "intuence-kernel: capacity: the round waited {} ms",
         round.waited_ns / 1_000_000
     );
     let capacity: alloc::vec::Vec<u16> = cpus
@@ -900,7 +922,7 @@ fn prove_capacity(
         && round.answered == round.asked;
     let _ = write!(
         com1,
-        "origin-kernel: capacity: thermal vector {:#x} sent to {} of {n} processors, taken by {}, {} with a source, {} quiet; {} packages asked to enable the HFI, {} answered; {} table updates; processors with a register that faulted {}",
+        "intuence-kernel: capacity: thermal vector {:#x} sent to {} of {n} processors, taken by {}, {} with a source, {} quiet; {} packages asked to enable the HFI, {} answered; {} table updates; processors with a register that faulted {}",
         cpu::THERMAL_VECTOR,
         round.sent,
         round.handled,
@@ -984,7 +1006,7 @@ fn prove_sysfs(com1: &mut console::Console) -> bool {
     let ok = n == 4 && parsed == Some(pci) && dirs == 4;
     let _ = writeln!(
         com1,
-        "origin-kernel: sysfs: built /sys with {n} facts ({dirs} subtrees): mem/free_mib={free_mib}, cpu/tsc_mhz={tsc_mhz}, bus/pci/count={pci}, block/nvme0/size_mib={disk_mib}; read back pci count {parsed:?}{}",
+        "intuence-kernel: sysfs: built /sys with {n} facts ({dirs} subtrees): mem/free_mib={free_mib}, cpu/tsc_mhz={tsc_mhz}, bus/pci/count={pci}, block/nvme0/size_mib={disk_mib}; read back pci count {parsed:?}{}",
         if ok { "" } else { ": sysfs failed" }
     );
     ok
@@ -1080,7 +1102,7 @@ fn prove_timers(com1: &mut console::Console) -> bool {
     let ok = verdict == Verdict::OnTime && order == ids;
     let _ = writeln!(
         com1,
-        "origin-kernel: timers: 3 deadlines (1 cancelled) fired in order {order:?}, worst lateness {} us{}{}",
+        "intuence-kernel: timers: 3 deadlines (1 cancelled) fired in order {order:?}, worst lateness {} us{}{}",
         worst_late / 1000,
         if attempts > 1 {
             " (after a stalled run)"
@@ -1095,11 +1117,11 @@ fn prove_timers(com1: &mut console::Console) -> bool {
 /// Proves the TCP connection core on the heap: a loopback connection establishes,
 /// carries a payload and closes (CLAUDE.md §54).
 fn prove_tcp(com1: &mut console::Console) -> bool {
-    let payload = b"origin-os tcp loopback payload";
+    let payload = b"sample-os tcp loopback payload";
     let ok = crate::tcp::loopback_demo(payload);
     let _ = writeln!(
         com1,
-        "origin-kernel: tcp: loopback connection established, {}-byte payload delivered, and closed: {ok}{}",
+        "intuence-kernel: tcp: loopback connection established, {}-byte payload delivered, and closed: {ok}{}",
         payload.len(),
         if ok { "" } else { ": tcp failed" }
     );
@@ -1116,7 +1138,7 @@ fn prove_net(com1: &mut console::Console) -> bool {
     let a_mac = Mac([0x52, 0x54, 0, 0, 0, 0x0A]);
     let b_mac = Mac([0x52, 0x54, 0, 0, 0, 0x0B]);
     let (a_ip, b_ip) = (Ipv4([10, 0, 0, 10]), Ipv4([10, 0, 0, 11]));
-    let payload = b"origin-os over the wire";
+    let payload = b"sample-os over the wire";
     let mut req = alloc::vec![0u8; 256];
     let built = (|| {
         let mut icmp = [0u8; 64];
@@ -1136,7 +1158,7 @@ fn prove_net(com1: &mut console::Console) -> bool {
     let Some(len) = built else {
         let _ = writeln!(
             com1,
-            "origin-kernel: net: cannot build the request: net failed"
+            "intuence-kernel: net: cannot build the request: net failed"
         );
         return false;
     };
@@ -1179,13 +1201,13 @@ fn prove_net(com1: &mut console::Console) -> bool {
     .unwrap_or(false);
     // A UDP datagram round-trip, checksum and all.
     let mut udp = [0u8; 64];
-    let udp_ok = Udp::write(a_ip, b_ip, 12345, 53, b"origin udp", &mut udp)
+    let udp_ok = Udp::write(a_ip, b_ip, 12345, 53, b"kernel udp", &mut udp)
         .and_then(|n| Udp::parse(&udp[..n], a_ip, b_ip))
-        .is_some_and(|d| d.dst_port == 53 && d.payload == b"origin udp");
+        .is_some_and(|d| d.dst_port == 53 && d.payload == b"kernel udp");
     let all = ok && udp_ok;
     let _ = writeln!(
         com1,
-        "origin-kernel: net: {len}-byte Ethernet/IPv4/ICMP echo built, parsed and replied; a UDP datagram round-tripped {udp_ok}; payload and checksums intact {ok}{}",
+        "intuence-kernel: net: {len}-byte Ethernet/IPv4/ICMP echo built, parsed and replied; a UDP datagram round-tripped {udp_ok}; payload and checksums intact {ok}{}",
         if all { "" } else { ": net failed" }
     );
     all
@@ -1198,7 +1220,7 @@ fn prove_raster(com1: &mut console::Console) -> bool {
     use crate::raster::{DEMO_CRC, DEMO_HEIGHT, DEMO_WIDTH, Surface, demo_scene};
     let mut buf = alloc::vec![0u32; (DEMO_WIDTH * DEMO_HEIGHT) as usize];
     let Some(mut surface) = Surface::new(&mut buf, DEMO_WIDTH, DEMO_HEIGHT, DEMO_WIDTH) else {
-        let _ = writeln!(com1, "origin-kernel: raster: bad surface: raster failed");
+        let _ = writeln!(com1, "intuence-kernel: raster: bad surface: raster failed");
         return false;
     };
     demo_scene(&mut surface);
@@ -1210,7 +1232,7 @@ fn prove_raster(com1: &mut console::Console) -> bool {
     let ok = crc == DEMO_CRC;
     let _ = writeln!(
         com1,
-        "origin-kernel: raster: {DEMO_WIDTH}x{DEMO_HEIGHT} scene rendered, CRC {crc:#010x} (expected {DEMO_CRC:#010x}){}",
+        "intuence-kernel: raster: {DEMO_WIDTH}x{DEMO_HEIGHT} scene rendered, CRC {crc:#010x} (expected {DEMO_CRC:#010x}){}",
         if ok { "" } else { ": raster failed" }
     );
     ok
@@ -1224,12 +1246,12 @@ fn prove_vfs(com1: &mut console::Console) -> bool {
     let mut fs = Vfs::new(1 << 20, 64);
     let start = fs.node_count();
     let steps = [
-        fs.mkdir_all("/etc/origin").is_ok(),
-        fs.create("/etc/origin/hostname").is_ok(),
+        fs.mkdir_all("/etc/intuence").is_ok(),
+        fs.create("/etc/intuence/hostname").is_ok(),
         fs.write(
-            "/etc/origin/hostname",
+            "/etc/intuence/hostname",
             0,
-            b"origin-os
+            b"intuence
 ",
         )
         .is_ok(),
@@ -1237,16 +1259,16 @@ fn prove_vfs(com1: &mut console::Console) -> bool {
     ];
     let mut buf = [0u8; 32];
     let read = fs
-        .read("/etc/origin/../origin/hostname", 0, &mut buf)
+        .read("/etc/intuence/../intuence/hostname", 0, &mut buf)
         .unwrap_or(0);
     let content_ok = &buf[..read]
-        == b"origin-os
+        == b"intuence
 ";
-    let listed = fs.list("/etc/origin").unwrap_or_default();
+    let listed = fs.list("/etc/intuence").unwrap_or_default();
     let stat_dir = fs.stat("/etc").map(|s| s.kind) == Ok(Kind::Directory);
     // Remove everything made, and check the tree is back to the root alone.
-    let removed = fs.remove("/etc/origin/hostname").is_ok()
-        && fs.remove("/etc/origin").is_ok()
+    let removed = fs.remove("/etc/intuence/hostname").is_ok()
+        && fs.remove("/etc/intuence").is_ok()
         && fs.remove("/etc").is_ok()
         && fs.remove("/tmp").is_ok();
     let leaked = fs.node_count() != start;
@@ -1258,7 +1280,7 @@ fn prove_vfs(com1: &mut console::Console) -> bool {
         && !leaked;
     let _ = writeln!(
         com1,
-        "origin-kernel: vfs: built /etc/origin/hostname (read back {content_ok}), listed {} entry, removed all back to {} node{}",
+        "intuence-kernel: vfs: built /etc/intuence/hostname (read back {content_ok}), listed {} entry, removed all back to {} node{}",
         listed.len(),
         fs.node_count(),
         if ok { "" } else { ": vfs failed" }
@@ -1278,7 +1300,7 @@ fn prove_initramfs(com1: &mut console::Console) -> bool {
     let check = check_initramfs(INITRAMFS_IMAGE);
     let _ = writeln!(
         com1,
-        "origin-kernel: initramfs: {} entries into the VFS; /etc/hostname {}, implicit /boot dir {}; consistent {}{}",
+        "intuence-kernel: initramfs: {} entries into the VFS; /etc/hostname {}, implicit /boot dir {}; consistent {}{}",
         check.entries,
         check.hostname,
         check.implicit_dir,
@@ -1308,7 +1330,7 @@ pub(crate) fn check_initramfs(image: &[u8]) -> InitramfsCheck {
     let entries = result.unwrap_or(0);
     let mut buf = [0u8; 32];
     let read = fs.read("/etc/hostname", 0, &mut buf).unwrap_or(0);
-    let hostname = &buf[..read] == b"origin-os\n";
+    let hostname = &buf[..read] == b"intuence\n";
     let implicit_dir = fs.resolve("/boot/banner.txt").is_ok();
     InitramfsCheck {
         entries,
@@ -1334,7 +1356,7 @@ pub(crate) fn check_initramfs(image: &[u8]) -> InitramfsCheck {
 ///
 /// None of this reads the QEMU machine definition; the counts are only printed here.
 fn prove_topology(
-    flow: origin_frame::trap::Pinned<'_>,
+    flow: intuence_frame::trap::Pinned<'_>,
     com1: &mut console::Console,
     rsdp: u64,
     online: &smp::Online,
@@ -1344,7 +1366,7 @@ fn prove_topology(
     // The boot processor's own record; every AP wrote its own before it came online.
     smp::record_topology(cpu::this_cpu(flow.here()));
     // Its thermal LVT's sources, as every AP read its own (TASKS item 106, ruling Q7).
-    origin_frame::hfi::start_this_processor(cpu::this_cpu(flow.here()));
+    intuence_frame::hfi::start_this_processor(cpu::this_cpu(flow.here()));
     // The cache hierarchy from leaf 04h.
     let mut caches = [crate::cache::Cache {
         level: 0,
@@ -1368,7 +1390,7 @@ fn prove_topology(
     let caches_ok = caches[..n_cache]
         .iter()
         .all(|c| c.size > 0 && c.line_size > 0);
-    let _ = write!(com1, "origin-kernel: cache: {n_cache} caches");
+    let _ = write!(com1, "intuence-kernel: cache: {n_cache} caches");
     for c in &caches[..n_cache] {
         let _ = write!(
             com1,
@@ -1392,14 +1414,14 @@ fn prove_topology(
     let layout = boot.map_or(Layout::FLAT, |b| b.layout);
     let _ = writeln!(
         com1,
-        "origin-kernel: topology: layout from {source}: {layout}"
+        "intuence-kernel: topology: layout from {source}: {layout}"
     );
     for (c, (_, own)) in online.cpus().iter().zip(&records) {
         match own {
             Some(own) => {
                 let _ = write!(
                     com1,
-                    "origin-kernel: topology: {}: {}",
+                    "intuence-kernel: topology: {}: {}",
                     c.named(),
                     own.place()
                 );
@@ -1411,7 +1433,7 @@ fn prove_topology(
             None => {
                 let _ = writeln!(
                     com1,
-                    "origin-kernel: topology: {}: it recorded nothing about itself",
+                    "intuence-kernel: topology: {}: it recorded nothing about itself",
                     c.named()
                 );
             }
@@ -1426,7 +1448,7 @@ fn prove_topology(
             let census = layout.census(&mut ids);
             let _ = writeln!(
                 com1,
-                "origin-kernel: topology: the MADT lists {} processors: {} packages, {} dies, {} modules, {} cores, {} threads",
+                "intuence-kernel: topology: the MADT lists {} processors: {} packages, {} dies, {} modules, {} cores, {} threads",
                 ids.len(),
                 census.packages,
                 census.dies,
@@ -1438,7 +1460,7 @@ fn prove_topology(
         Err(why) => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: topology: the MADT is unreadable: {why}"
+                "intuence-kernel: topology: the MADT is unreadable: {why}"
             );
         }
     }
@@ -1452,7 +1474,7 @@ fn prove_topology(
     let hybrid = records.iter().any(|r| r.1.is_some_and(|o| o.hybrid));
     let _ = writeln!(
         com1,
-        "origin-kernel: topology: core types: reported by {reporting} of {} processors; hybrid {hybrid}",
+        "intuence-kernel: topology: core types: reported by {reporting} of {} processors; hybrid {hybrid}",
         records.len()
     );
 
@@ -1463,7 +1485,7 @@ fn prove_topology(
     let consistent = agreement.holds() && madt_read && counts.threads == records.len();
     let _ = writeln!(
         com1,
-        "origin-kernel: topology: against the MADT: {} processors checked, {} recorded nothing, {} have another APIC ID, {} another layout, {} an undecodable leaf, {} no core type although hybrid, {} a duplicate placement; consistent {consistent}",
+        "intuence-kernel: topology: against the MADT: {} processors checked, {} recorded nothing, {} have another APIC ID, {} another layout, {} an undecodable leaf, {} no core type although hybrid, {} a duplicate placement; consistent {consistent}",
         agreement.checked,
         agreement.missing,
         agreement.wrong_apic_id,
@@ -1474,7 +1496,7 @@ fn prove_topology(
     );
     let _ = writeln!(
         com1,
-        "origin-kernel: topology: {} logical, {} cores, {} packages ({} threads/core, {} logical/package); consistent {}{}",
+        "intuence-kernel: topology: {} logical, {} cores, {} packages ({} threads/core, {} logical/package); consistent {}{}",
         counts.threads,
         counts.cores,
         counts.packages,
@@ -1497,7 +1519,7 @@ fn prove_numa(com1: &mut console::Console, rsdp: u64, ids: &[u32]) -> bool {
     let Ok(srat) = crate::firmware::acpi_table(rsdp, b"SRAT") else {
         let _ = writeln!(
             com1,
-            "origin-kernel: numa: no SRAT (1 node assumed); consistent true"
+            "intuence-kernel: numa: no SRAT (1 node assumed); consistent true"
         );
         return true;
     };
@@ -1513,7 +1535,7 @@ fn prove_numa(com1: &mut console::Console, rsdp: u64, ids: &[u32]) -> bool {
     ) else {
         let _ = writeln!(
             com1,
-            "origin-kernel: numa: invalid SRAT; consistent false: numa failed"
+            "intuence-kernel: numa: invalid SRAT; consistent false: numa failed"
         );
         return false;
     };
@@ -1551,7 +1573,7 @@ fn prove_numa(com1: &mut console::Console, rsdp: u64, ids: &[u32]) -> bool {
 
     let _ = writeln!(
         com1,
-        "origin-kernel: numa: {} nodes, {} cpus, {} memory ranges, {} MiB; consistent {}{}",
+        "intuence-kernel: numa: {} nodes, {} cpus, {} memory ranges, {} MiB; consistent {}{}",
         nodes.len(),
         enabled_cpus,
         mems.iter().filter(|m| m.enabled).count(),
@@ -1570,14 +1592,14 @@ fn prove_slit(com1: &mut console::Console, rsdp: u64) -> bool {
     let Ok(table) = crate::firmware::acpi_table(rsdp, b"SLIT") else {
         let _ = writeln!(
             com1,
-            "origin-kernel: slit: no SLIT (uniform distance assumed); consistent true"
+            "intuence-kernel: slit: no SLIT (uniform distance assumed); consistent true"
         );
         return true;
     };
     let Ok(slit) = crate::acpi::parse_slit(table) else {
         let _ = writeln!(
             com1,
-            "origin-kernel: slit: invalid SLIT; consistent false: slit failed"
+            "intuence-kernel: slit: invalid SLIT; consistent false: slit failed"
         );
         return false;
     };
@@ -1604,7 +1626,7 @@ fn prove_slit(com1: &mut console::Console, rsdp: u64) -> bool {
     let across = slit.distance(0, 1.min(n.saturating_sub(1))).unwrap_or(0);
     let _ = write!(
         com1,
-        "origin-kernel: slit: {n} localities, local 10 ({local_ok}), 0->last {across}, self-nearest {self_nearest}, from 0 ["
+        "intuence-kernel: slit: {n} localities, local 10 ({local_ok}), 0->last {across}, self-nearest {self_nearest}, from 0 ["
     );
     for (i, node) in order[..k].iter().enumerate() {
         let _ = write!(com1, "{}{}", if i == 0 { "" } else { ", " }, node);
@@ -1700,7 +1722,7 @@ fn prove_domains(com1: &mut console::Console, rsdp: u64, online: &smp::Online) -
         pptt: claims.as_ref(),
     });
 
-    let _ = write!(com1, "origin-kernel: domains: {n} processors: ");
+    let _ = write!(com1, "intuence-kernel: domains: {n} processors: ");
     for (i, level) in tree.levels().iter().enumerate() {
         let _ = write!(com1, "{}{level}", if i == 0 { "" } else { "; " });
     }
@@ -1708,7 +1730,7 @@ fn prove_domains(com1: &mut console::Console, rsdp: u64, online: &smp::Online) -
 
     // Where the claims came from.
     let recorded: Vec<_> = processors.iter().filter_map(|p| p.topology).collect();
-    let _ = write!(com1, "origin-kernel: domains: from: caches by ");
+    let _ = write!(com1, "intuence-kernel: domains: from: caches by ");
     let mut first = true;
     for leaf in [CacheLeaf::Leaf04, CacheLeaf::Leaf8000001D, CacheLeaf::None] {
         let k = recorded.iter().filter(|t| t.caches.leaf() == leaf).count();
@@ -1780,7 +1802,7 @@ fn prove_domains(com1: &mut console::Console, rsdp: u64, online: &smp::Online) -
     let f = *tree.findings();
     let _ = write!(
         com1,
-        "origin-kernel: domains: {} claims cut, {} differing from the PPTT, {} naming another cache level than CPUID, {} in no node, {} recorded nothing; levels crossing: ",
+        "intuence-kernel: domains: {} claims cut, {} differing from the PPTT, {} naming another cache level than CPUID, {} in no node, {} recorded nothing; levels crossing: ",
         f.cuts(),
         f.differences(),
         f.level_mismatches(),
@@ -1807,8 +1829,8 @@ fn prove_domains(com1: &mut console::Console, rsdp: u64, online: &smp::Online) -
     // `capacity::current`, which the thermal interrupt keeps live.
     // It first waits, as the generator's proof does, for every processor to have read its sources
     // (the review's R106-8).
-    let started = origin_frame::hfi::start_capacity(cpus, time::monotonic_nanos, 10_000_000_000);
-    let source = started.map_or_else(origin_frame::hfi::source, |(s, _)| s);
+    let started = intuence_frame::hfi::start_capacity(cpus, time::monotonic_nanos, 10_000_000_000);
+    let source = started.map_or_else(intuence_frame::hfi::source, |(s, _)| s);
     let capacity: Vec<u16> = cpus
         .iter()
         .map(|c| crate::capacity::current(c.get()))
@@ -1818,7 +1840,7 @@ fn prove_domains(com1: &mut console::Console, rsdp: u64, online: &smp::Online) -
         capacity.iter().copied().min().unwrap_or(0),
         capacity.iter().copied().max().unwrap_or(0),
     );
-    let _ = write!(com1, "origin-kernel: domains: capacity {low}");
+    let _ = write!(com1, "intuence-kernel: domains: capacity {low}");
     if high != low {
         let _ = write!(com1, " to {high}");
     }
@@ -1859,8 +1881,8 @@ fn source_named(source: crate::capacity::Source) -> (u8, &'static str) {
 }
 
 /// How an instruction stands, as the generator's lines give it.
-fn condition_name(condition: origin_frame::random::Condition) -> &'static str {
-    use origin_frame::random::Condition;
+fn condition_name(condition: intuence_frame::random::Condition) -> &'static str {
+    use intuence_frame::random::Condition;
     match condition {
         Condition::Absent => "absent",
         Condition::Untested => "not tested",
@@ -1875,11 +1897,11 @@ fn condition_name(condition: origin_frame::random::Condition) -> &'static str {
 /// once, and a second take is refused. The value is never printed.
 ///
 /// The code that places the region takes it while the kernel builds its tables
-/// (`origin_frame::stack`, ADR-0004 Amendment 2, A5.1), long before this runs. So a take here
+/// (`intuence_frame::stack`, ADR-0004 Amendment 2, A5.1), long before this runs. So a take here
 /// must be refused: one that succeeds means the region was placed without the value, and
 /// fails this.
 fn prove_stack_value(com1: &mut Console, handed: bool) -> bool {
-    use origin_frame::random::{self, StackValue};
+    use intuence_frame::random::{self, StackValue};
     let first = random::take_stack_value().is_some();
     let second = random::take_stack_value().is_some();
     let (what, in_order) = match (handed, first, second, random::stack_value()) {
@@ -1902,19 +1924,19 @@ fn prove_stack_value(com1: &mut Console, handed: bool) -> bool {
     };
     let _ = writeln!(
         com1,
-        "origin-kernel: random: the loader's value for the kernel stacks' region: {what}"
+        "intuence-kernel: random: the loader's value for the kernel stacks' region: {what}"
     );
     in_order
 }
 
 /// Says how the generator's start went on the boot processor (ADR-0016 R13). Counts and
 /// yes-or-no only: no draw, seed, state or output is ever printed (CLAUDE.md §61).
-fn report_random_start(com1: &mut Console, start: Option<origin_frame::random::BootStart>) {
-    use origin_frame::random::{Instruction, LoaderSeed};
+fn report_random_start(com1: &mut Console, start: Option<intuence_frame::random::BootStart>) {
+    use intuence_frame::random::{Instruction, LoaderSeed};
     let Some(start) = start else {
         let _ = writeln!(
             com1,
-            "origin-kernel: random: the generator was not started: no memory for it, or not the boot processor's first call"
+            "intuence-kernel: random: the generator was not started: no memory for it, or not the boot processor's first call"
         );
         return;
     };
@@ -1923,7 +1945,7 @@ fn report_random_start(com1: &mut Console, start: Option<origin_frame::random::B
     let Some(counted) = start.counted.filter(|_| start.root) else {
         let _ = writeln!(
             com1,
-            "origin-kernel: random: no generator: known-answer test {test}; on the boot processor RDSEED is {rdseed} and RDRAND is {rdrand}. Nothing will be launched and nothing placed at a random address (ADR-0016 R8)"
+            "intuence-kernel: random: no generator: known-answer test {test}; on the boot processor RDSEED is {rdseed} and RDRAND is {rdrand}. Nothing will be launched and nothing placed at a random address (ADR-0016 R8)"
         );
         return;
     };
@@ -1933,7 +1955,7 @@ fn report_random_start(com1: &mut Console, start: Option<origin_frame::random::B
     };
     let _ = write!(
         com1,
-        "origin-kernel: random: root: known-answer test {test}; RDSEED {rdseed}, RDRAND {rdrand} on the boot processor; seeded from {name}'s 1024 start-up draws, "
+        "intuence-kernel: random: root: known-answer test {test}; RDSEED {rdseed}, RDRAND {rdrand} on the boot processor; seeded from {name}'s 1024 start-up draws, "
     );
     let _ = if start.both {
         write!(com1, "with {other}'s 1024 as the nonce")
@@ -1973,12 +1995,12 @@ fn ticks_to_nanos(ticks: u64, tsc_hz: u64) -> u64 {
 /// a request (R9 Z3), and what a request costs and how long a step kept interrupts off
 /// (R12; rules 21 and 22). With no generator it says so and fails: randomness is withheld.
 fn prove_random(
-    flow: origin_frame::trap::Pinned<'_>,
+    flow: intuence_frame::trap::Pinned<'_>,
     com1: &mut Console,
     cpus: &[cpu::CpuIndex],
     tsc_hz: u64,
 ) -> bool {
-    use origin_frame::random::{self, Condition, Error};
+    use intuence_frame::random::{self, Condition, Error};
 
     // Every processor started its generator as it came up; give the last of them a moment.
     let deadline = time::monotonic_nanos().saturating_add(10_000_000_000);
@@ -1995,7 +2017,7 @@ fn prove_random(
         let Some(p) = random::processor(c).filter(|p| p.started) else {
             let _ = writeln!(
                 com1,
-                "origin-kernel: random: processor {} has not finished starting its generator",
+                "intuence-kernel: random: processor {} has not finished starting its generator",
                 c.get()
             );
             every = false;
@@ -2003,7 +2025,7 @@ fn prove_random(
         };
         let _ = writeln!(
             com1,
-            "origin-kernel: random: processor {}: RDSEED {} ({} draws passed), RDRAND {} ({} draws passed); its generator {}",
+            "intuence-kernel: random: processor {}: RDSEED {} ({} draws passed), RDRAND {} ({} draws passed); its generator {}",
             c.get(),
             condition_name(p.rdseed),
             p.accepted_rdseed,
@@ -2019,7 +2041,7 @@ fn prove_random(
     if !random::available() {
         let _ = writeln!(
             com1,
-            "origin-kernel: random: no generator, so no request is answered; consistent false: random failed"
+            "intuence-kernel: random: no generator, so no request is answered; consistent false: random failed"
         );
         return false;
     }
@@ -2071,7 +2093,7 @@ fn prove_random(
     };
     let _ = write!(
         com1,
-        "origin-kernel: random: {answered} of 16 values answered, all distinct {distinct}; 300 bytes in pieces {long_ok}; with prediction resistance: "
+        "intuence-kernel: random: {answered} of 16 values answered, all distinct {distinct}; 300 bytes in pieces {long_ok}; with prediction resistance: "
     );
     let _ = match (rdseed, fresh_ok, answered_fresh) {
         (true, true, true) => writeln!(com1, "answered"),
@@ -2100,7 +2122,7 @@ fn prove_random(
         .unwrap_or(longest);
     let _ = writeln!(
         com1,
-        "origin-kernel: random: cost: a 64-byte request {} ns (median of 64, least {} ns); the longest step with interrupts off: {} us while a processor started, {} us since; {} steps so far",
+        "intuence-kernel: random: cost: a 64-byte request {} ns (median of 64, least {} ns); the longest step with interrupts off: {} us while a processor started, {} us since; {} steps so far",
         ticks_to_nanos(costs[32], tsc_hz),
         ticks_to_nanos(costs[0], tsc_hz),
         ticks_to_nanos(longest_start, tsc_hz) / 1000,
@@ -2114,7 +2136,7 @@ fn prove_random(
         Some(proof) => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: random: the generator's stack: a request used {} of {} bytes; only zeros on it after a request: {}",
+                "intuence-kernel: random: the generator's stack: a request used {} of {} bytes; only zeros on it after a request: {}",
                 proof.used, proof.size, proof.clean
             );
             proof.clean && proof.used != 0 && proof.used < proof.size
@@ -2122,7 +2144,7 @@ fn prove_random(
         None => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: random: the generator's stack could not be looked at"
+                "intuence-kernel: random: the generator's stack could not be looked at"
             );
             false
         }
@@ -2141,7 +2163,7 @@ fn prove_random(
         && seed_gone;
     let _ = writeln!(
         com1,
-        "origin-kernel: random: every processor has a generator {every}; consistent {consistent}{}",
+        "intuence-kernel: random: every processor has a generator {every}; consistent {consistent}{}",
         if consistent { "" } else { ": random failed" }
     );
     consistent
@@ -2174,7 +2196,7 @@ fn prove_backtrace(com1: &mut Console, info: &BootInfo) -> bool {
     let ok = n >= 4 && in_kernel;
     let _ = writeln!(
         com1,
-        "origin-kernel: backtrace: {n} frames from a known call chain, all in the kernel image {}{}",
+        "intuence-kernel: backtrace: {n} frames from a known call chain, all in the kernel image {}{}",
         if in_kernel { "true" } else { "false" },
         if ok { "" } else { ": backtrace failed" }
     );
@@ -2184,7 +2206,7 @@ fn prove_backtrace(com1: &mut Console, info: &BootInfo) -> bool {
 /// The kernel's page tables, built, the framebuffer kept, loaded and proven. Returns whether
 /// the kernel now runs on them.
 fn init_paging(
-    flow: origin_frame::trap::Pinned<'_>,
+    flow: intuence_frame::trap::Pinned<'_>,
     com1: &mut Console,
     early: &mut Early,
 ) -> bool {
@@ -2199,15 +2221,15 @@ fn init_paging(
     early.load_kernel_tables(flow, com1, tables)
 }
 
-/// Writes `origin.core` into its frames, once, and says what it took: every process that is
+/// Writes `system.core` into its frames, once, and says what it took: every process that is
 /// pinned per call maps these same frames, read-execute, and nothing writes them again. The
 /// install is judged by what it returns, which includes its own read-back of every word. The
 /// fall in free frames is printed as a figure and judges nothing: the frames' records are on
 /// the kernel heap, which may take a frame of its own, and the other processors are already
 /// running. If it cannot be done no process can be launched: the line fails the boot test, and
-/// the boot proofs that launch a program, and the last clause of "origin.core and the call
+/// the boot proofs that launch a program, and the last clause of "system.core and the call
 /// pin", fail the boot itself.
-fn install_origin_core(com1: &mut Console) {
+fn install_intuence_core(com1: &mut Console) {
     let image = crate::core_image::image();
     let free = || memory::stats().map(|(_, frames)| frames);
     let before = free();
@@ -2219,13 +2241,13 @@ fn install_origin_core(com1: &mut Console) {
     let _ = match installed {
         Ok(frames) => writeln!(
             com1,
-            "origin-kernel: origin.core: {} bytes of code, the stubs of {} calls and nothing else, written once into {frames} frames and read back as written, the rest of each page the linker's int3; every process pinned per call maps them read-execute (free frames fell by {took}, a figure)",
+            "intuence-kernel: system.core: {} bytes of code, the stubs of {} calls and nothing else, written once into {frames} frames and read back as written, the rest of each page the linker's int3; every process pinned per call maps them read-execute (free frames fell by {took}, a figure)",
             image.code.len(),
             image.exports.len(),
         ),
         Err(e) => writeln!(
             com1,
-            "origin-kernel: origin.core could not be written into its frames ({e:?}): origin.core failed"
+            "intuence-kernel: system.core could not be written into its frames ({e:?}): system.core failed"
         ),
     };
 }
@@ -2243,7 +2265,7 @@ fn size_root(com1: &mut Console) {
                 && crate::process::ROOT.left() == root;
             writeln!(
                 com1,
-                "origin-kernel: kernel bound: the root holds {} KiB: {} KiB of free frames less a reserve of {} KiB kept for the kernel's own use; a second sizing is refused and changes nothing: {again}",
+                "intuence-kernel: kernel bound: the root holds {} KiB: {} KiB of free frames less a reserve of {} KiB kept for the kernel's own use; a second sizing is refused and changes nothing: {again}",
                 root >> 10,
                 free >> 10,
                 reserve >> 10,
@@ -2251,7 +2273,7 @@ fn size_root(com1: &mut Console) {
         }
         None => writeln!(
             com1,
-            "origin-kernel: kernel bound: the root was sized before the boot sized it: kernel bound failed"
+            "intuence-kernel: kernel bound: the root was sized before the boot sized it: kernel bound failed"
         ),
     };
 }
@@ -2285,7 +2307,7 @@ fn prove_heap(com1: &mut Console) -> bool {
             && map.keys().copied().eq(0..1000)
             && text == "4999950000";
         if !right {
-            let _ = writeln!(com1, "origin-kernel: heap contents are wrong");
+            let _ = writeln!(com1, "intuence-kernel: heap contents are wrong");
             return false;
         }
         memory::stats()
@@ -2294,7 +2316,7 @@ fn prove_heap(com1: &mut Console) -> bool {
     if let Some((p, _)) = peak {
         let _ = writeln!(
             com1,
-            "origin-kernel: heap: Vec of 100000 u64, 2000 boxes, B-tree of 1000 keys, a string: {} KiB in use, {} slabs, {} pages in runs",
+            "intuence-kernel: heap: Vec of 100000 u64, 2000 boxes, B-tree of 1000 keys, a string: {} KiB in use, {} slabs, {} pages in runs",
             p.bytes_in_use >> 10,
             p.slabs,
             p.large_pages
@@ -2303,13 +2325,13 @@ fn prove_heap(com1: &mut Console) -> bool {
     if after != Some(before) {
         let _ = writeln!(
             com1,
-            "origin-kernel: heap leaked: {after:?} after, {before:?} before"
+            "intuence-kernel: heap leaked: {after:?} after, {before:?} before"
         );
         return false;
     }
     let _ = writeln!(
         com1,
-        "origin-kernel: heap: everything freed; {} free frames ({} MiB), as before",
+        "intuence-kernel: heap: everything freed; {} free frames ({} MiB), as before",
         before.1,
         (before.1 * memory::FRAME) >> 20
     );
@@ -2327,7 +2349,7 @@ struct NmiProof {
 /// Sends this processor an NMI and checks where it was taken. An NMI that does not arrive
 /// says nothing about the stack: that case, and a wrong stack, stay apart in the result.
 fn prove_nmi_ist(
-    flow: origin_frame::trap::Pinned<'_>,
+    flow: intuence_frame::trap::Pinned<'_>,
     com1: &mut Console,
     tsc_hz: u64,
 ) -> NmiProof {
@@ -2341,7 +2363,7 @@ fn prove_nmi_ist(
     if count == before {
         let _ = writeln!(
             com1,
-            "origin-kernel: NMI: none arrived within a second of sending one: NMI stack failed"
+            "intuence-kernel: NMI: none arrived within a second of sending one: NMI stack failed"
         );
         return NmiProof {
             delivered: false,
@@ -2354,7 +2376,7 @@ fn prove_nmi_ist(
     // offsets: no base is printed (ADR-0004 Amendment 2, A6.2).
     let _ = writeln!(
         com1,
-        "origin-kernel: NMI taken on its own stack (IST2): frame at {}, stack {}..{}{}",
+        "intuence-kernel: NMI taken on its own stack (IST2): frame at {}, stack {}..{}{}",
         crate::phys::told(frame),
         crate::phys::told(low),
         crate::phys::told(high),
@@ -2378,7 +2400,7 @@ fn panic(info: &PanicInfo) -> ! {
         // A panic inside this report comes here again, says that, and halts.
         crate::last_report::begin();
         report_panic(info);
-        #[cfg(origin_alpha)]
+        #[cfg(intuence_alpha)]
         crate::alpha::reveal();
         // The fence rule (ADR-0021 Amendment 1): a panic runs no drop, so a drawing it broke into
         // never fenced; its writes, and the report's, reach the screen before the halt.
@@ -2397,7 +2419,7 @@ fn report_panic(info: &PanicInfo) {
     let n = cpu::capture_backtrace(&mut frames);
     // As image offsets, which are what a symbol table needs; the base is never printed, in any mode
     // (ADR-0004 Amendment 2, A6.2).
-    let _ = write!(out, "origin-kernel: backtrace:");
+    let _ = write!(out, "intuence-kernel: backtrace:");
     for (i, &addr) in frames.iter().take(n).enumerate() {
         let _ = write!(
             out,

@@ -1,4 +1,4 @@
-//! `origin-sync`: the Framekernel's synchronization primitives (CLAUDE.md §13: explicit
+//! `intuence-sync`: the Framekernel's synchronization primitives (CLAUDE.md §13: explicit
 //! memory ordering; §72–§73: concurrency testing).
 //!
 //! A separate `no_std` crate so the primitives, which need `unsafe` (`UnsafeCell`), are
@@ -50,7 +50,8 @@ pub mod wait;
 
 #[cfg(all(test, loom))]
 mod models;
-// The real run queue, the other half of the no-lost-wake-up protocol. It is plain integers and
+// The real run queue, the other half of the no-lost-wake-up protocol. It is plain integers, but
+// for a process's CPU sums (`CpuSums`, `core` atomics that no model touches; TASKS item 103), and
 // lives in the Framekernel library; compiled in here, the wait-queue model runs that file.
 #[cfg(all(test, loom))]
 #[allow(dead_code, unreachable_pub)]
@@ -205,7 +206,7 @@ impl<T> SpinLock<T> {
 ///
 /// ```compile_fail
 /// fn needs_sync<T: Sync>(_: &T) {}
-/// let lock = origin_sync::SpinLock::new(core::cell::Cell::new(0));
+/// let lock = intuence_sync::SpinLock::new(core::cell::Cell::new(0));
 /// needs_sync(&lock.lock());
 /// ```
 pub struct SpinGuard<'a, T> {

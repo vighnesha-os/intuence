@@ -12,7 +12,7 @@
 # `exclude-dev` stays false: Loom's crates reach the graph only as dev-dependencies.
 
 [licenses]
-# Loom's 30 crates are dev-dependencies of the scratch copy's origin-sync. Without this, cargo-deny
+# Loom's 30 crates are dev-dependencies of the scratch copy's intuence-sync. Without this, cargo-deny
 # reads none of their licences.
 include-dev = true
 include-build = true
@@ -32,9 +32,9 @@ wildcards = "deny"
 allow-wildcard-paths = true
 # Each host-only crate we chose is reached only through its own door (decision item 20).
 deny = [
-    { crate = "loom", wrappers = ["origin-sync"], reason = "the Loom models' scratch workspace only (developer-tools/xtask/src/loom.rs)" },
-    { crate = "libfuzzer-sys", wrappers = ["origin-fuzz"], reason = "the fuzz targets only (owner item 359)" },
-    { crate = "arbitrary", wrappers = ["origin-fuzz-harness", "libfuzzer-sys"], reason = "the fuzz harness only (owner item 359)" },
+    { crate = "loom", wrappers = ["intuence-sync"], reason = "the Loom models' scratch workspace only (developer-tools/xtask/src/loom.rs)" },
+    { crate = "libfuzzer-sys", wrappers = ["intuence-fuzz"], reason = "the fuzz targets only (owner item 359)" },
+    { crate = "arbitrary", wrappers = ["intuence-fuzz-harness", "libfuzzer-sys"], reason = "the fuzz harness only (owner item 359)" },
 ]
 
 [bans.workspace-dependencies]

@@ -1,6 +1,6 @@
 [package]
-name = "origin-boot-uefi"
-description = "Origin OS UEFI boot loader (x86_64-unknown-uefi)"
+name = "intuence-boot-uefi"
+description = "The UEFI boot loader of Intuence Operating System (x86_64-unknown-uefi)"
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
@@ -12,7 +12,7 @@ path = "src/lib.rs"
 
 # The EFI application. Build it only for x86_64-unknown-uefi (`cargo xtask build`).
 [[bin]]
-name = "origin-boot"
+name = "intuence-boot"
 path = "src/main.rs"
 test = false
 bench = false
@@ -28,21 +28,21 @@ test-trust-store = []
 developer-mode = ["test-trust-store"]
 
 [dependencies]
-origin-version.workspace = true
-origin-boot-info.workspace = true
-origin-spcr.workspace = true
+intuence-version.workspace = true
+intuence-boot-info.workspace = true
+intuence-spcr.workspace = true
 # The ACPI header's one implementation, run on the SPCR before it is parsed (TASKS item 84).
-origin-acpi-tables.workspace = true
-onbf-format.workspace = true
-origin-crypto.workspace = true
-origin-random.workspace = true
-onbf-merkle.workspace = true
-onbf-verify.workspace = true
-origin-paging = { path = "../../framekernel/paging" }
+intuence-acpi-tables.workspace = true
+vnbf-format.workspace = true
+intuence-crypto.workspace = true
+intuence-random.workspace = true
+vnbf-merkle.workspace = true
+vnbf-verify.workspace = true
+intuence-paging = { path = "../../framekernel/paging" }
 
 # Host tests only: signed images of a program, good ones and ones the loader must refuse.
 [dev-dependencies]
-onbf-pack = { path = "../../developer-tools/onbf-pack", features = ["refused-images"] }
+vnbf-pack = { path = "../../developer-tools/vnbf-pack", features = ["refused-images"] }
 
 [lints]
 workspace = true

@@ -12,7 +12,7 @@ use core::ptr;
 use crate::frames::{self, FrameAllocator};
 use crate::heap::{Heap, HeapStats, PageSource, Slab};
 
-use origin_sync::SpinLock;
+use intuence_sync::SpinLock;
 
 use crate::addr::PhysAddr;
 use crate::cpu::without_interrupts;
@@ -99,7 +99,7 @@ pub(crate) unsafe fn reclaim_loader_memory(
         let m = guard.as_mut()?;
         let added = m
             .frames
-            .reclaim_except(origin_boot_info::RegionKind::LoaderReclaimable, keep);
+            .reclaim_except(intuence_boot_info::RegionKind::LoaderReclaimable, keep);
         Some((added, m.frames.free_frames()))
     })
 }

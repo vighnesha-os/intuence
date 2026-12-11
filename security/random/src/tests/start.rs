@@ -326,7 +326,7 @@ fn with_no_root_the_extra_bytes_do_not_stay_in_the_area() {
 
 #[test]
 fn start_up_draws_of_an_instruction_that_has_since_failed_are_not_in_the_seed() {
-    use origin_crypto::HmacDrbgSha512;
+    use intuence_crypto::HmacDrbgSha512;
     // Both instructions pass their start-up tests; then RDSEED repeats a value while the
     // processor gathers for the root, which is due. Its 1,024 draws are "in hand" and go
     // (R4 item 8): the first seed holds RDRAND's alone.
@@ -369,7 +369,7 @@ fn start_up_draws_of_an_instruction_that_has_since_failed_are_not_in_the_seed() 
     let draws = |cpu: u32, which, count: u64| draws_from(cpu, which, 0, count);
     let tsc = super::world::TSC.to_le_bytes();
     let mut root = HmacDrbgSha512::new();
-    let mut label = b"Origin OS random root, 1".to_vec();
+    let mut label = b"system random root, 1".to_vec();
     label.extend_from_slice(&tsc);
     root.instantiate(
         &draws(0, Instruction::Rdseed, 1024),
@@ -387,7 +387,7 @@ fn start_up_draws_of_an_instruction_that_has_since_failed_are_not_in_the_seed() 
         .unwrap();
     root.generate(&mut handed, &[]).unwrap();
     let personalization = |regions: &[Vec<u8>]| {
-        let mut bytes = b"Origin OS random processor, 1".to_vec();
+        let mut bytes = b"system random processor, 1".to_vec();
         bytes.extend_from_slice(&1u64.to_le_bytes());
         bytes.extend_from_slice(&tsc);
         for region in regions {

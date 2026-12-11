@@ -76,15 +76,15 @@ const NOT_HERE: &str =
     "Please start this without --full-screen, which has been tried only on a Mac.\n";
 
 /// How the kernel's line about the time begins.
-const WALL_CLOCK: &str = "origin-kernel: wall clock: ";
+const WALL_CLOCK: &str = "intuence-kernel: wall clock: ";
 
 /// How the lines of the network's five results begin, in their order.
 const NETWORK: [&str; 5] = [
-    "origin-kernel: virtio-net: 52:54:00:aa:bb:cc, ",
-    "origin-kernel: virtio-net TX: ",
-    "origin-kernel: virtio-net ping: ",
-    "origin-kernel: virtio-net TFTP: ",
-    "origin-kernel: virtio-net initramfs: ",
+    "intuence-kernel: virtio-net: 52:54:00:aa:bb:cc, ",
+    "intuence-kernel: virtio-net TX: ",
+    "intuence-kernel: virtio-net ping: ",
+    "intuence-kernel: virtio-net TFTP: ",
+    "intuence-kernel: virtio-net initramfs: ",
 ];
 
 /// The parts that [`with_less`] takes away, by their names in the record.
@@ -368,7 +368,7 @@ impl Tester<'_> {
     }
 
     fn stops(&self, start: &mut Start, before: &str) -> Result {
-        start.says("origin-boot: ")?;
+        start.says("intuence-boot: ")?;
         if serial::clean(&read_file(&self.folder.join(LOG_BEFORE))?) != before {
             return Err(format!(
                 "{LOG_BEFORE} is not the record of the start before"
@@ -539,7 +539,7 @@ impl Tester<'_> {
     /// The kernel with one byte changed: refused by the start file, and, once the manifest has the
     /// changed file's number, by the loader.
     fn refuses_a_changed_file(&self) -> Result {
-        const KERNEL: &str = "boot/EFI/ORIGIN/KERNEL.ONBF";
+        const KERNEL: &str = "boot/EFI/INTUENCE/KERNEL.VNBF";
         let path = self.folder.join(KERNEL);
         let whole = read_file(&path)?;
         let mut kernel = whole.clone();
@@ -560,7 +560,7 @@ impl Tester<'_> {
         self.renumber(&whole, &kernel)?;
         let mut start = self.start(&[])?;
         let refused = start
-            .says("origin-boot: kernel rejected")
+            .says("intuence-boot: kernel rejected")
             .and_then(|()| start.stop())
             .and_then(|_| {
                 let judged = self.judge(&start)?.and_then(|(_, verdict)| verdict);
@@ -773,6 +773,10 @@ fn scenario(machine: &Settings, version: &str) -> Scenario {
         &format!("{WALL_CLOCK}{RTC_BASE_MARKER}"),
         WALL_CLOCK.into(),
     );
+    // The CPU accounting proof's 10% clause may say that it was not measured here, and only as
+    // [`accounting_clause`] allows (TASKS item 295; owner item 518): the marker holds the clause's
+    // words up to its verdict, which that function reads.
+    swap_marker(&mut scenario, TENTH_TRUE, TENTH.into());
     if version != TESTED {
         scenario.markers.retain(|marker| needed(marker));
     }
@@ -788,6 +792,7 @@ fn scenario(machine: &Settings, version: &str) -> Scenario {
 /// The names of the checks that could not be measured in the record `log`, if there are any (TASKS item 278). They may
 /// be only where the record shows by another sign that the host was slow ([`slow_host_shown`]), as the kernel requires.
 fn unmeasured(log: &str) -> Result<Option<&str>> {
+    accounting_clause(log)?;
     let Some(said) = log.lines().find(|line| line.contains(NOT_MEASURED)) else {
         return Ok(None);
     };
@@ -802,6 +807,80 @@ fn unmeasured(log: &str) -> Result<Option<&str>> {
         .ok_or_else(|| {
             format!("the record has no line that names the checks {NOT_MEASURED}: {said:?}")
         })
+}
+
+/// How the CPU accounting proof's line begins (`accounting_proof::prove`).
+const ACCOUNTING: &str = "intuence-kernel: scheduler: CPU accounting: two equal threads on CPU ";
+/// Its first clause, each thread's wait the other's run, where it held.
+const HUNDREDTH_TRUE: &str = "each one's wait the other's run within 1% and a tick true (";
+/// Its second clause, each thread's run its own measure, up to its verdict.
+const TENTH: &str = " ms), each one's run its own measure within 10% ";
+/// The second clause where it held: the marker of every boot of ours.
+const TENTH_TRUE: &str = " ms), each one's run its own measure within 10% true (";
+/// The second clause where its threads ran unseen too long, in each window it measured.
+const TENTH_UNMEASURED: &str = " ms), each one's run its own measure within 10% not measured (";
+/// Its third clause, the busy time of the threads' own processor, where it held.
+const BUSY_TRUE: &str = "its processor's busy time in that window their runs within a tick true (";
+/// Its third clause on a machine of one processor, each thread's run and wait its processor's busy time, where it
+/// held: it stands for the busy time there (TASKS item 297; owner item 530).
+const BUSY_ONE_TRUE: &str = "its processor's busy time in that window each one's run and wait within a tick (10000000 ns) true (";
+/// Where the line says how many processors the machine has: "… since its start on {whole} of {processors}; …".
+const PROCESSORS: &str = " its clock since its start on ";
+
+/// How many processors the CPU accounting proof's line `said` says the machine has.
+fn processors(said: &str) -> Option<u32> {
+    let (_, after) = said.split_once(PROCESSORS)?;
+    let (_, after) = after.split_once(" of ")?;
+    after.split(';').next()?.parse().ok()
+}
+
+/// Whether the CPU accounting proof's line `said` says that its busy time held, in the words for its machine: on one
+/// processor each thread's run and wait against it (TASKS item 297; owner item 530), on more the threads' runs. The
+/// one's words on a machine of more, or the more's on a machine of one, are no such word.
+fn busy_held(said: &str) -> bool {
+    match processors(said) {
+        Some(1) => said.contains(BUSY_ONE_TRUE),
+        Some(_) => said.contains(BUSY_TRUE),
+        None => false,
+    }
+}
+
+/// Fails unless the CPU accounting proof's line in the record `log`, if it has one, says its second clause held, or says
+/// that clause was not measured only as package-test may let it be (TASKS item 295; R295-4, owner item 518): its first
+/// clause and its busy time held, in the same line ([`busy_held`]: on one processor, each thread's run and wait against
+/// it, as TASKS item 297 and owner item 530 have it), and the record shows a slow host by another sign before that line
+/// ([`slow_host_shown`], as for TASKS item 278). The boots of ours refuse it whatever else the line says.
+fn accounting_clause(log: &str) -> Result {
+    let mut before = 0;
+    for line in log.split_inclusive('\n') {
+        if line.contains(ACCOUNTING) {
+            let said = line.trim_end();
+            let earlier = log.get(..before).unwrap_or("");
+            return if said.contains(TENTH_TRUE) {
+                Ok(())
+            } else if !said.contains(TENTH_UNMEASURED) {
+                Err(format!(
+                    "the CPU accounting proof's 10% clause is neither true nor {NOT_MEASURED}: {said:?}"
+                ))
+            } else if !said.contains(HUNDREDTH_TRUE) {
+                Err(format!(
+                    "the CPU accounting proof's 10% clause was {NOT_MEASURED}, and its 1% clause did not hold: {said:?}"
+                ))
+            } else if !busy_held(said) {
+                Err(format!(
+                    "the CPU accounting proof's 10% clause was {NOT_MEASURED}, and its busy time did not hold: {said:?}"
+                ))
+            } else if !slow_host_shown(earlier) {
+                Err(format!(
+                    "the CPU accounting proof's 10% clause was {NOT_MEASURED}, and the record shows no other sign of a slow host before it: {said:?}"
+                ))
+            } else {
+                Ok(())
+            };
+        }
+        before += line.len();
+    }
+    Ok(())
 }
 
 /// The line that says which checks the starts could not measure, `by_start` a start's names each: none if no start
@@ -876,13 +955,62 @@ fn tells(words: &str, log: &str, accel: Accel, found: Found) -> Result {
     if !words.contains(&told) {
         return Err(format!("the start file did not say {told:?}"));
     }
-    if !alpha_page::is_good(result) && !calming(words).is_empty() {
+    let heard = heard(words, result);
+    if !heard.is_empty() {
         return Err(format!(
-            "the result is {result:?}, and beside it stands {:?}",
-            calming(words)
+            "the result is {result:?}, and beside it stands {heard:?}"
         ));
     }
     Ok(())
+}
+
+/// The lines of the start file's `words` that would tell a person beside `result` that nothing is wrong: those with one
+/// of the [`CALMING`] words, where the result is no good one (the Founder session, 2026-12-04). Owner item 500's two
+/// marks, "(expected here)" and "(N of them expected here)", are not heard on the result's own line or the line of its
+/// failures where the result ends "Please report it." (TASKS items 282 and 298). A mark anywhere else, or in any other
+/// form, is heard.
+fn heard<'a>(words: &'a str, result: &str) -> Vec<&'a str> {
+    if alpha_page::is_good(result) {
+        return Vec::new();
+    }
+    let reports = result.ends_with(alpha_page::REPORT);
+    let its_line = format!("  {result}");
+    words
+        .lines()
+        .filter(|&line| {
+            let marked = reports && (line == its_line || line.starts_with("  FAILED: "));
+            if marked {
+                !calming(&without_marks(line)).is_empty()
+            } else {
+                !calming(line).is_empty()
+            }
+        })
+        .collect()
+}
+
+/// `line` without owner item 500's marks: each " (expected here)", and each " (N of them expected here)" whose N is a
+/// count. A bracket with anything else before "of them" is no mark, and stays.
+fn without_marks(line: &str) -> String {
+    const SOME: &str = " of them expected here)";
+    let mut line = line.replace(" (expected here)", "");
+    let mut from = 0;
+    while let Some(end) = line
+        .get(from..)
+        .and_then(|rest| rest.find(SOME))
+        .map(|at| from + at)
+    {
+        let start = line[..end].rfind(" (");
+        match start {
+            Some(start)
+                if end > start + 2 && line[start + 2..end].bytes().all(|b| b.is_ascii_digit()) =>
+            {
+                line.replace_range(start..end + SOME.len(), "");
+                from = start;
+            }
+            _ => from = end + SOME.len(),
+        }
+    }
+    line
 }
 
 /// The lines of `said` that have one of the [`CALMING`] words.
@@ -968,11 +1096,11 @@ fn failed_beyond(log: &str, accel: Accel) -> Result<Vec<&str>> {
 
 /// Whether a QEMU that the package is not tested with is held to `marker` too.
 fn needed(marker: &str) -> bool {
-    marker.starts_with("origin-boot: kernel signature verified: ")
+    marker.starts_with("intuence-boot: kernel signature verified: ")
         || NETWORK
             .iter()
             .any(|begins| marker.starts_with(begins.trim_end()))
-        || marker.starts_with("origin-kernel: alpha: ")
+        || marker.starts_with("intuence-kernel: alpha: ")
         || marker == BOOT_VERDICT
         || marker == HALT_LINE
 }
@@ -1007,24 +1135,24 @@ fn is_qemu(command: &str) -> bool {
 pub(crate) fn machine_markers(scenario: &mut Scenario) {
     for (old, new) in [
         (
-            "origin-kernel: PCIe: bus mastering: the firmware left it on for 7 of 7 functions (",
-            "origin-kernel: PCIe: bus mastering: the firmware left it on for 9 of 9 functions (",
+            "intuence-kernel: PCIe: bus mastering: the firmware left it on for 7 of 7 functions (",
+            "intuence-kernel: PCIe: bus mastering: the firmware left it on for 9 of 9 functions (",
         ),
         (
-            "origin-kernel: PCIe: bus mastering: 1 of 7 functions have a PCI Express capability; Transactions Pending clear on 1 of them after waiting ",
-            "origin-kernel: PCIe: bus mastering: 1 of 9 functions have a PCI Express capability; Transactions Pending clear on 1 of them after waiting ",
+            "intuence-kernel: PCIe: bus mastering: 1 of 7 functions have a PCI Express capability; Transactions Pending clear on 1 of them after waiting ",
+            "intuence-kernel: PCIe: bus mastering: 1 of 9 functions have a PCI Express capability; Transactions Pending clear on 1 of them after waiting ",
         ),
         (
-            "origin-kernel: IOMMU: unit 0 at 0xfed90000 (segment 0, 4 KiB of registers): 7 PCI scope(s), I/O APIC 0 (source ID 0xff00)",
-            "origin-kernel: IOMMU: unit 0 at 0xfed90000 (segment 0, 4 KiB of registers): 9 PCI scope(s), I/O APIC 0 (source ID 0xff00)",
+            "intuence-kernel: IOMMU: unit 0 at 0xfed90000 (segment 0, 4 KiB of registers): 7 PCI scope(s), I/O APIC 0 (source ID 0xff00)",
+            "intuence-kernel: IOMMU: unit 0 at 0xfed90000 (segment 0, 4 KiB of registers): 9 PCI scope(s), I/O APIC 0 (source ID 0xff00)",
         ),
         (
-            "origin-kernel: PCIe: bus mastering: off on all 7 functions before any driver attached: true",
-            "origin-kernel: PCIe: bus mastering: off on all 9 functions before any driver attached: true",
+            "intuence-kernel: PCIe: bus mastering: off on all 7 functions before any driver attached: true",
+            "intuence-kernel: PCIe: bus mastering: off on all 9 functions before any driver attached: true",
         ),
         (
-            "origin-kernel: PCIe: bus mastering: on for exactly the 2 attached function(s) (00:02.0 domain 1, 00:03.0 domain 2) and the 0 bridge(s) above them, off on the other 5; IOMMU translating true; consistent true",
-            "origin-kernel: PCIe: bus mastering: on for exactly the 2 attached function(s) (00:02.0 domain 1, 00:03.0 domain 2) and the 0 bridge(s) above them, off on the other 7; IOMMU translating true; consistent true",
+            "intuence-kernel: PCIe: bus mastering: on for exactly the 2 attached function(s) (00:02.0 domain 1, 00:03.0 domain 2) and the 0 bridge(s) above them, off on the other 5; IOMMU translating true; consistent true",
+            "intuence-kernel: PCIe: bus mastering: on for exactly the 2 attached function(s) (00:02.0 domain 1, 00:03.0 domain 2) and the 0 bridge(s) above them, off on the other 7; IOMMU translating true; consistent true",
         ),
         (
             "bus/pci/count=7, block/nvme0/size_mib=16; read back pci count Some(7)",
@@ -1066,6 +1194,8 @@ mod tests {
                 assert!(!start.contains(&LATE_TIMER));
                 // Nor are the words of a check not measured, which `unmeasured` judges (TASKS item 278).
                 assert!(!start.contains(&NOT_MEASURED));
+                // A network not checked stays a failure here too (TASKS item 288, owner item 496's N1).
+                assert!(start.contains(&crate::NOT_CHECKED));
                 start.retain(|f| !first_program::WITH_A_PROGRAM.contains(f));
                 start.push(LATE_TIMER);
                 start.push(NOT_MEASURED);
@@ -1112,8 +1242,8 @@ mod tests {
                     first_program::COST,
                     first_program::LISTED,
                     first_program::ONE_LISTED,
-                    "origin-kernel: sealed image: a map of its ",
-                    "origin-kernel: code integrity: page ",
+                    "intuence-kernel: sealed image: a map of its ",
+                    "intuence-kernel: code integrity: page ",
                 ] {
                     assert!(!asks(&start.markers, line), "{version}: {line:?}");
                     assert!(asks(&boot, line), "{line:?}");
@@ -1130,7 +1260,7 @@ mod tests {
             assert!(at(crate::HANDOVER_LINE) < at(first_program::NONE_LISTED));
             assert!(at(first_program::NONE_LISTED) < at(crate::BOOT_STEPS_LINE));
             assert!(start.iter().any(|m| m == first_program::NO_IMAGE));
-            let sealed = |m: &&String| m.starts_with("origin-kernel: sealed image: ");
+            let sealed = |m: &&String| m.starts_with("intuence-kernel: sealed image: ");
             assert_eq!(start.iter().filter(sealed).count(), 1);
         }
     }
@@ -1143,22 +1273,22 @@ mod tests {
             markers.retain(|marker| needed(marker));
             let begins: Vec<&str> = markers
                 .iter()
-                .map(|m| m.get(..38).unwrap_or(m.as_str()))
+                .map(|m| m.get(..40).unwrap_or(m.as_str()))
                 .collect();
             assert_eq!(
                 begins,
                 [
-                    "origin-boot: kernel signature verified",
-                    "origin-kernel: virtio-net: 52:54:00:aa",
-                    "origin-kernel: virtio-net TX: ",
-                    "origin-kernel: virtio-net ping: 10.0.2",
-                    "origin-kernel: virtio-net TFTP: initra",
-                    "origin-kernel: virtio-net initramfs: t",
-                    "origin-kernel: boot verdict: ",
-                    "origin-kernel: alpha: the picture is o",
-                    "origin-kernel: alpha: the picture: wor",
+                    "intuence-boot: kernel signature verified",
+                    "intuence-kernel: virtio-net: 52:54:00:aa",
+                    "intuence-kernel: virtio-net TX: ",
+                    "intuence-kernel: virtio-net ping: 10.0.2",
+                    "intuence-kernel: virtio-net TFTP: initra",
+                    "intuence-kernel: virtio-net initramfs: t",
+                    "intuence-kernel: boot verdict: ",
+                    "intuence-kernel: alpha: the picture is o",
+                    "intuence-kernel: alpha: the picture: wor",
                     framekernel::alpha_page::RECORDED,
-                    HALT_LINE.get(..38).unwrap(),
+                    HALT_LINE.get(..40).unwrap(),
                 ]
             );
         }
@@ -1167,8 +1297,8 @@ mod tests {
     /// The records of run 47278680600, where the package was started under KVM for the first time.
     #[test]
     fn under_kvm_one_check_more_may_fail_and_only_by_its_two_lines() {
-        const MISSING: &str = "origin-kernel: I/O APIC: IRTE 5 not present: 10 interrupts arrived in 100 ms; fault recorded: none; IRTE restored, 5 interrupts arrived on CPU 1 (APIC ID 1) again: true; consistent false: I/O APIC failed";
-        const SOURCE: &str = "origin-kernel: I/O APIC: IRTE 5 checking source ID 0xff01 instead of 0xff00: 10 interrupts arrived in 100 ms; fault recorded: none; IRTE restored, 5 interrupts arrived on CPU 1 (APIC ID 1) again: true; consistent false: I/O APIC failed";
+        const MISSING: &str = "intuence-kernel: I/O APIC: IRTE 5 not present: 10 interrupts arrived in 100 ms; fault recorded: none; IRTE restored, 5 interrupts arrived on CPU 1 (APIC ID 1) again: true; consistent false: I/O APIC failed";
+        const SOURCE: &str = "intuence-kernel: I/O APIC: IRTE 5 checking source ID 0xff01 instead of 0xff00: 10 interrupts arrived in 100 ms; fault recorded: none; IRTE restored, 5 interrupts arrived on CPU 1 (APIC ID 1) again: true; consistent false: I/O APIC failed";
         let failed = |accel, lines: &[&str], names: &str| {
             let passed = 84 - names.split(", ").count();
             let log = format!(
@@ -1196,7 +1326,7 @@ mod tests {
         // third beside them, or none.
         let blocked = MISSING.replace("fault recorded: none", "fault recorded: source ID 0x0010");
         let lost = SOURCE.replace("again: true", "again: false");
-        let third = "origin-kernel: I/O APIC: remapped: 3 PIT interrupts arrived on CPU 1 (APIC ID 1) through IRTE 5 in 2000 ms, 0 on other CPUs; fault recorded: none; consistent false: I/O APIC failed";
+        let third = "intuence-kernel: I/O APIC: remapped: 3 PIT interrupts arrived on CPU 1 (APIC ID 1) through IRTE 5 in 2000 ms, 0 on other CPUs; fault recorded: none; consistent false: I/O APIC failed";
         for lines in [
             &[MISSING][..],
             &[SOURCE],
@@ -1217,7 +1347,7 @@ mod tests {
 
     #[test]
     fn what_the_start_file_took_is_read_from_its_words() {
-        let words = "Arnava OS\nQEMU: 11.1.3. Arnava OS was tested with 11.1.3.\n";
+        let words = "Intuence Operating System\nQEMU: 11.1.3. Intuence Operating System was tested with 11.1.3.\n";
         assert!(chosen(words).is_none());
         let software = format!("{words}Processor: QEMU's software processor, which is slower.\n");
         let found = chosen(&software).unwrap();
@@ -1227,6 +1357,21 @@ mod tests {
         );
         let own = format!("{words}Processor: this computer's own, through KVM.\n");
         assert_eq!(chosen(&own).unwrap().accel, Accel::Kvm);
+    }
+
+    /// The start files look for the end of the kernel's own line that refuses its timer, and so does every boot that
+    /// `cargo xtask` judges (TASKS item 269).
+    #[test]
+    fn the_refused_timer_s_words_are_the_kernel_s() {
+        let timer = include_str!("../../../framekernel/frame/src/timer.rs");
+        assert_eq!(
+            timer
+                .matches(&format!("){}\",", crate::TIMER_WRONG))
+                .count(),
+            1
+        );
+        assert!(crate::boot_failures().contains(&crate::TIMER_WRONG));
+        assert_eq!(crate::package::texts().timer_wrong, crate::TIMER_WRONG);
     }
 
     /// The words [`chosen`] reads are the start file's.
@@ -1243,6 +1388,7 @@ mod tests {
             verdict: "v".into(),
             last_line: "l".into(),
             late: "t".into(),
+            timer_wrong: "x".into(),
             unmeasured: "u".into(),
             unmeasured_text: vec!["w".into()],
         };
@@ -1311,7 +1457,7 @@ mod tests {
     fn a_check_not_measured_is_told_of_and_needs_a_sign_of_a_slow_host() {
         use framekernel::alpha_page::RECORDED;
         let result = "82 of 84 checks passed. 1 FAILED, 1 not measured. Please report it.";
-        let wait = "origin-kernel: wait queues: timed waits: ticks lost 7 and 2, boot flow away 0 per mille, run 8 of 8 (after a stalled run): wait timing not measured";
+        let wait = "intuence-kernel: wait queues: timed waits: ticks lost 7 and 2, boot flow away 0 per mille, run 8 of 8 (after a stalled run): wait timing not measured";
         let log = format!(
             "{wait}\n{BOOT_VERDICT}degraded: 82 of 84 proofs passed; not measured: wait timing; failed: speculation controls\n{RECORDED}{result}\n{RECORDED_UNMEASURED}wait timing\n"
         );
@@ -1335,13 +1481,13 @@ mod tests {
         );
         // The calibration's disturbed windows are no sign (the coordinating session's check): a record with them
         // alone before eight runs measured again is a failure, as the kernel's flag is not set by them either.
-        let calibration = "origin-kernel: APIC timer calibrated against the PIT: 1000 kHz (divide by 16), TSC 3000 MHz (1024 disturbed windows discarded)\norigin-kernel: calibration: disturbed 50 ms window: start 43 us, end 120, reading 43 (limit 100); least 43, 120, 43; 632 short, 78 long in 10240 ms";
+        let calibration = "intuence-kernel: APIC timer calibrated against the PIT: 1000 kHz (divide by 16), TSC 3000 MHz (1024 disturbed windows discarded)\nintuence-kernel: calibration: disturbed 50 ms window: start 43 us, end 120, reading 43 (limit 100); min 43, 120, 43; 632 short, 78 long in 10240 ms";
         assert!(!slow_host_shown(calibration));
         assert!(
             unmeasured(&format!("{calibration}\n{log}"))
                 .is_err_and(|e| e.contains("no other sign of a slow host"))
         );
-        let sign = "origin-kernel: scheduler: window of 523 ms, run 1, 0 s of 30 spent: CPU 0's 15th switch at 612 ms, longest gap 40 ms: stalled, run again";
+        let sign = "intuence-kernel: scheduler: window of 523 ms, run 1, 0 s of 30 spent: CPU 0's 15th switch at 612 ms, longest gap 40 ms: stalled, run again";
         for signed in [format!("{sign}\n{log}"), format!("{LATE_TIMER}\n{log}")] {
             assert_eq!(unmeasured(&signed), Ok(Some("wait timing")));
         }
@@ -1361,21 +1507,281 @@ mod tests {
         assert_eq!(unmeasured_line(&[]), None);
     }
 
+    /// The CPU accounting proof's line with its first clause `hundredth`, its second `tenth` and its busy time `busy`,
+    /// in the kernel's words for two processors, and how the kernel ends it: written for these tests.
+    fn accounting(hundredth: &str, tenth: &str, busy: &str) -> String {
+        let end = match (hundredth, tenth, busy) {
+            ("true", "true", "true") => "",
+            ("true", "not measured", "true") => ": CPU accounting not measured",
+            _ => ": scheduler failed",
+        };
+        format!(
+            "{ACCOUNTING}1 for 1 s: each one's wait the other's run within 1% and a tick {hundredth} (ran 505 and 497 ms, waited 497 and 505 ms), each one's run its own measure within 10% {tenth} (447 and 486 ms of 503 and 496 ms in window 2 of 2, time it ran unseen 56 and 10 ms, at most a twentieth of its run), its processor's busy time in that window their runs within a tick {busy} (999 and 999 ms), both preempted true; a thread that yielded 20 times gave the processor up 21 times; moved 4 times, counted 4; every processor's busy, idle and running stretch its clock since its start on 2 of 2; accounting at a switch 27 ns (B25's 20 ns, a trend, judging nothing); ended true{end}"
+        )
+    }
+
+    /// The CPU accounting proof's line on a machine of one processor, its clauses as [`accounting`]'s, in the kernel's
+    /// words for one processor (TASKS item 297): written for these tests.
+    fn accounting_one(hundredth: &str, tenth: &str, busy: &str) -> String {
+        let end = match (hundredth, tenth, busy) {
+            ("true", "true", "true") => "",
+            ("true", "not measured", "true") => ": CPU accounting not measured",
+            _ => ": scheduler failed",
+        };
+        format!(
+            "{ACCOUNTING}0 for 1 s: each one's wait the other's run within 1% and a tick {hundredth} (ran 1037 and 1168 ms, waited 1171 and 1040 ms), each one's run its own measure within 10% {tenth} (468 and 524 ms of 496 and 566 ms in window 2 of 2, time it ran unseen 27 and 41 ms, at most a twentieth of its run), its processor's busy time in that window each one's run and wait within a tick (10000000 ns) {busy} (1066 and 1066 ms of 1066 ms), both preempted true; a thread that yielded 20 times gave the processor up 21 times; moves need two processors taking part (1): not run; every processor's busy, idle and running stretch its clock since its start on 1 of 1; accounting at a switch 115 ns (B25's 20 ns, a trend, judging nothing); ended true{end}"
+        )
+    }
+
+    /// A sign of a slow host that is not the accounting proof's own: a scheduler window that stalled and was run again,
+    /// as `slow_host_shown` reads it. Written for these tests.
+    const STALLED: &str = "intuence-kernel: scheduler: window of 517 ms, run 1, 0 s of 30 spent: CPU 1's 9th switch at 588 ms, longest gap 61 ms: stalled, run again";
+
+    /// A start's record with `before` ahead of the accounting line `said` and `after` behind it, and the kernel's verdict
+    /// and the start file's lines for one check not measured.
+    fn record(before: &str, said: &str, after: &str) -> String {
+        use framekernel::alpha_page::RECORDED;
+        format!(
+            "{before}\n{said}\n{after}\n{BOOT_VERDICT}degraded: 85 of 87 proofs passed; not measured: CPU accounting; failed: speculation controls\n{RECORDED}85 of 87 checks passed. 1 FAILED, 1 not measured. Please report it.\n{RECORDED_UNMEASURED}CPU accounting\n"
+        )
+    }
+
+    /// TASKS item 295 (R295-4, owner item 518): the accounting proof's 10% clause not measured is let through where its
+    /// 1% clause and its busy time held and a sign of a slow host came before it, and is told of as TASKS item 278's
+    /// checks are. The start's marker holds the clause's words up to its verdict; every boot's holds "true".
+    #[test]
+    fn accounting_not_measured_is_let_through_with_a_sign_before_it() {
+        let said = accounting("true", "not measured", "true");
+        assert_eq!(accounting_clause(&record(STALLED, &said, "")), Ok(()));
+        assert_eq!(
+            unmeasured(&record(STALLED, &said, "")),
+            Ok(Some("CPU accounting"))
+        );
+        let told = unmeasured_line(&["CPU accounting".into()]).unwrap();
+        assert!(
+            told.contains("not measured: CPU accounting, in 1 of its starts"),
+            "{told}"
+        );
+        // A late APIC timer is a sign as well, and a line whose clause held needs none.
+        let late = format!("intuence-kernel: APIC timer: run 1{LATE_TIMER}");
+        assert_eq!(accounting_clause(&record(&late, &said, "")), Ok(()));
+        assert_eq!(
+            accounting_clause(&accounting("true", "true", "true")),
+            Ok(())
+        );
+        assert_eq!(accounting_clause("intuence-kernel: no such line"), Ok(()));
+        for accel in [Accel::Tcg, Accel::Kvm] {
+            let machine = Settings {
+                accel,
+                ..Settings::default()
+            }
+            .of_the_package();
+            let start = scenario(&machine, TESTED).markers;
+            assert!(start.iter().any(|m| m == TENTH), "{accel:?}");
+            assert!(!start.iter().any(|m| m == TENTH_TRUE), "{accel:?}");
+        }
+    }
+
+    /// TASKS item 295 (R295-4): without any sign of a slow host, the clause not measured is refused.
+    #[test]
+    fn accounting_not_measured_without_a_sign_is_refused() {
+        let said = accounting("true", "not measured", "true");
+        let refused = unmeasured(&record("", &said, "")).unwrap_err();
+        assert!(
+            refused.contains("no other sign of a slow host before it"),
+            "{refused}"
+        );
+    }
+
+    /// TASKS item 295 (R295-4): a sign of a slow host after the accounting line is not one before it.
+    #[test]
+    fn accounting_not_measured_with_its_sign_only_after_it_is_refused() {
+        let said = accounting("true", "not measured", "true");
+        let log = record("", &said, STALLED);
+        assert!(slow_host_shown(&log));
+        let refused = accounting_clause(&log).unwrap_err();
+        assert!(
+            refused.contains("no other sign of a slow host before it"),
+            "{refused}"
+        );
+    }
+
+    /// TASKS item 295 (R295-4): where the 1% clause did not hold, the 10% clause not measured is refused, sign or none.
+    #[test]
+    fn accounting_not_measured_with_its_hundredth_clause_false_is_refused() {
+        let said = accounting("false", "not measured", "true");
+        let refused = accounting_clause(&record(STALLED, &said, "")).unwrap_err();
+        assert!(refused.contains("its 1% clause did not hold"), "{refused}");
+    }
+
+    /// TASKS item 295 (R295-4): where the busy time did not hold, the 10% clause not measured is refused, sign or none.
+    #[test]
+    fn accounting_not_measured_with_its_busy_clause_false_is_refused() {
+        let said = accounting("true", "not measured", "false");
+        let refused = accounting_clause(&record(STALLED, &said, "")).unwrap_err();
+        assert!(refused.contains("its busy time did not hold"), "{refused}");
+    }
+
+    /// TASKS item 295 (R295-4): a 10% clause that failed is a failure, with a sign of a slow host before it too.
+    #[test]
+    fn accounting_false_with_a_sign_is_refused() {
+        let said = accounting("true", "false", "true");
+        let refused = unmeasured(&record(STALLED, &said, "")).unwrap_err();
+        assert!(
+            refused.contains("10% clause is neither true nor not measured"),
+            "{refused}"
+        );
+    }
+
+    /// TASKS item 297 (owner item 530): on one processor, each thread's run and wait against its processor's busy time
+    /// stands for the busy time, and the 10% clause not measured is let through as on more, with a sign before it.
+    #[test]
+    fn one_processor_s_not_measured_is_let_through_where_each_run_and_wait_held() {
+        let said = accounting_one("true", "not measured", "true");
+        assert_eq!(processors(&said), Some(1));
+        assert!(busy_held(&said));
+        assert_eq!(
+            unmeasured(&record(STALLED, &said, "")),
+            Ok(Some("CPU accounting"))
+        );
+        assert_eq!(
+            accounting_clause(&accounting_one("true", "true", "true")),
+            Ok(())
+        );
+    }
+
+    /// TASKS item 297: on one processor, without a sign before the line, with the 1% clause false or with each run and
+    /// wait off the busy time, the 10% clause not measured is refused.
+    #[test]
+    fn one_processor_s_not_measured_is_refused_without_its_terms() {
+        let said = accounting_one("true", "not measured", "true");
+        let refused = accounting_clause(&record("", &said, "")).unwrap_err();
+        assert!(
+            refused.contains("no other sign of a slow host before it"),
+            "{refused}"
+        );
+        let said = accounting_one("false", "not measured", "true");
+        let refused = accounting_clause(&record(STALLED, &said, "")).unwrap_err();
+        assert!(refused.contains("its 1% clause did not hold"), "{refused}");
+        let said = accounting_one("true", "not measured", "false");
+        let refused = accounting_clause(&record(STALLED, &said, "")).unwrap_err();
+        assert!(refused.contains("its busy time did not hold"), "{refused}");
+    }
+
+    /// TASKS item 297: the one processor's words stand for the busy time on a machine of one alone, and the clause it
+    /// had before, "not run", stands for nothing.
+    #[test]
+    fn one_processor_s_words_count_on_one_processor_alone() {
+        // The one processor's words in a line of two processors.
+        let two = accounting("true", "not measured", "true").replace(
+            "their runs within a tick true (999 and 999 ms)",
+            "each one's run and wait within a tick (10000000 ns) true (999 and 999 ms of 999 ms)",
+        );
+        assert_eq!(processors(&two), Some(2));
+        assert!(two.contains(BUSY_ONE_TRUE) && !two.contains(BUSY_TRUE));
+        let refused = accounting_clause(&record(STALLED, &two, "")).unwrap_err();
+        assert!(refused.contains("its busy time did not hold"), "{refused}");
+        // The two processors' words in a line of one.
+        let one = accounting_one("true", "not measured", "true").replace(
+            "each one's run and wait within a tick (10000000 ns) true (1066 and 1066 ms of 1066 ms)",
+            "their runs within a tick true (1066 and 1066 ms)",
+        );
+        assert!(one.contains(BUSY_TRUE) && !one.contains(BUSY_ONE_TRUE));
+        let refused = accounting_clause(&record(STALLED, &one, "")).unwrap_err();
+        assert!(refused.contains("its busy time did not hold"), "{refused}");
+        // The words before TASKS item 297.
+        let before = accounting_one("true", "not measured", "true").replace(
+            "in that window each one's run and wait within a tick (10000000 ns) true (1066 and 1066 ms of 1066 ms)",
+            "against their runs needs a processor apart from the boot flow's: not run",
+        );
+        assert!(
+            before.contains(": not run, both preempted true"),
+            "{before}"
+        );
+        let refused = accounting_clause(&record(STALLED, &before, "")).unwrap_err();
+        assert!(refused.contains("its busy time did not hold"), "{refused}");
+        // A line that says no number of processors.
+        assert_eq!(processors("intuence-kernel: no such line"), None);
+        assert!(!busy_held(&format!("{ACCOUNTING}0 {BUSY_ONE_TRUE}")));
+    }
+
+    /// TASKS item 295 (R295-4): the boots of ours still refuse the clause not measured, whatever its line says, by
+    /// their marker and by the words they fail on.
+    #[test]
+    fn the_boots_still_refuse_accounting_not_measured() {
+        let said = accounting("true", "not measured", "true");
+        let log = record(STALLED, &said, "");
+        for accel in [Accel::Tcg, Accel::Kvm] {
+            let boot = alpha::scenario(
+                &Settings {
+                    accel,
+                    ..Settings::default()
+                }
+                .of_the_package(),
+            );
+            assert!(boot.markers.iter().any(|m| m == TENTH_TRUE), "{accel:?}");
+            assert!(boot.failures.contains(&NOT_MEASURED), "{accel:?}");
+            let markers: Vec<&str> = boot.markers.iter().map(String::as_str).collect();
+            let refused = crate::verdict_so_far(&log, &log, &boot.failures, &markers);
+            assert!(
+                refused.as_ref().is_some_and(|r| r
+                    .as_ref()
+                    .is_err_and(|e| e.contains("a proof could not be measured"))),
+                "{accel:?}: {refused:?}"
+            );
+        }
+        // The kernel's markers hold this file's words for the line's clauses.
+        for cpus in [1, 2] {
+            let markers = crate::accounting_markers(cpus).concat();
+            assert!(markers.contains(ACCOUNTING) && markers.contains(TENTH_TRUE));
+            assert!(markers.contains(HUNDREDTH_TRUE));
+        }
+        assert!(crate::accounting_markers(2).concat().contains(BUSY_TRUE));
+        // On one processor, each thread's run and wait against the busy time (TASKS item 297).
+        let one = crate::accounting_markers(1).concat();
+        assert!(one.contains(BUSY_ONE_TRUE) && !one.contains(BUSY_TRUE));
+        assert!(!one.contains("apart from the boot flow's"));
+    }
+
     /// No start whose result is no good one says that nothing is wrong, on neither screen. Of everything that the start
     /// files can print, one sentence says so (the other line with such a word prints nothing: it asks for the end of a
-    /// good result), and they say that one behind the result alone, where it is one of the two good ones (`a_late_timer_is_told_of_behind_the_result` in `alpha-package`). The last page says "expected" only
-    /// where its result is one.
+    /// good result), and they say that one behind the result alone, where it is one of the two good ones (`a_late_timer_is_told_of_behind_the_result` in `alpha-package`). The last page says "expected" in prose only
+    /// where its result is one, and elsewhere only as a failed check's mark where the result asks for a report (owner
+    /// item 500). The refused timer's lines (TASKS item 269) are the only others, each one whole line
+    /// matched exactly (owner item 499): in each file, its condition, and the row that quotes the kernel.
     #[test]
     fn nobody_who_is_asked_to_report_hears_that_nothing_is_wrong() {
         let texts = package::texts();
         let files = alpha_package::launcher::write(&texts);
         let (passed, expected) = (&texts.passed, &texts.expected);
-        for (name, remark, asks) in [
-            ("start.sh", "#", format!("'{passed}' | *'{expected}')")),
+        let (system, wrong) = (&texts.name, &texts.timer_wrong);
+        let words = wrong.trim_start_matches(": ");
+        for (name, remark, asks, refused) in [
+            (
+                "start.sh",
+                "#",
+                format!("'{passed}' | *'{expected}')"),
+                [
+                    // A condition that prints nothing.
+                    format!("if recorded '{wrong}'; then"),
+                    // A quote of the kernel's failure word.
+                    format!("say \"$ended Its record, {LOG}, says \\\"{words}\\\".\" \\"),
+                ],
+            ),
             (
                 "start.cmd",
                 "rem ",
                 format!("if \"%result:*{expected}=%\"==\"\" goto late"),
+                [
+                    // A condition that prints nothing.
+                    format!(
+                        "\"%system%\\findstr.exe\" /l /c:\"{wrong}\" {LOG} >nul 2>nul && goto refused_timer"
+                    ),
+                    // A quote of the kernel's failure word.
+                    format!(
+                        "echo It ended before {system} had finished. Its record, {LOG}, says \"{words}\"."
+                    ),
+                ],
             ),
         ] {
             let file = files.iter().find(|file| file.name == name).unwrap();
@@ -1383,6 +1789,17 @@ mod tests {
             let printed: Vec<&str> = text
                 .lines()
                 .filter(|line| !line.trim_start().starts_with(remark))
+                .collect();
+            // Each of them is in the file once, as it is, and no other line goes with it.
+            for line in &refused {
+                let found = printed
+                    .iter()
+                    .filter(|printed| printed.trim() == line.as_str());
+                assert_eq!(found.count(), 1, "{name}: {line}");
+            }
+            let printed: Vec<&str> = printed
+                .into_iter()
+                .filter(|printed| !refused.iter().any(|line| printed.trim() == line.as_str()))
                 .collect();
             let printed = printed.join("\n");
             let calm = calming(&printed);
@@ -1433,12 +1850,22 @@ mod tests {
             boots.push(vec![proof]);
             boots.push(vec![proof, Proof::SpeculationControls]);
         }
-        let (mut asked, mut calm) = (0, 0);
+        // Each of them again on a network that is not QEMU's own, where the network card's check did not fail (TASKS
+        // item 288).
+        let mut tallies = Vec::new();
         for failed in boots {
             let mut tally = Tally::new();
             for &proof in Proof::ALL {
                 tally.record(proof, !failed.contains(&proof));
             }
+            tallies.push(tally);
+            if tally.passed(Proof::NetworkCard) {
+                tally.record_unchecked(Proof::NetworkCard);
+                tallies.push(tally);
+            }
+        }
+        let (mut asked, mut calm) = (0, 0);
+        for tally in tallies {
             for accel in [Accel::Tcg, Accel::Kvm] {
                 let known = alpha::known(accel, tally);
                 for found in parts {
@@ -1449,23 +1876,71 @@ mod tests {
                         .fold(page.unwrap().join("\n"), |page, proof| {
                             page.replace(proof.name(), "")
                         });
-                    let result = page.lines().find_map(|l| l.strip_prefix("  RESULT: "));
-                    if alpha_page::is_good(result.unwrap()) {
+                    // A result too long for one row goes on in the next, and may break "Please report it." in two.
+                    let result = result_of(&page);
+                    if alpha_page::is_good(&result) {
                         calm += 1;
                     } else {
                         asked += 1;
-                        assert!(page.contains(alpha_page::REPORT), "{page}");
-                        assert_eq!(calming(&page), [""; 0], "{page}");
+                        // Owner item 500: "expected here" only as a failure's mark (TASKS item 282).
+                        assert_eq!(calming(&unmarked(&page)), [""; 0], "{page}");
+                        assert!(result.ends_with(alpha_page::REPORT), "{page}");
                     }
                 }
             }
         }
         // On each of the two machines: no failure, and "speculation controls" alone (twice in the list). Under KVM
-        // the filter's check too, alone and beside it.
-        assert_eq!(
-            (asked, calm),
-            (2 * parts.len() * (1 + 2 * Proof::ALL.len()) - 8, 8)
-        );
+        // the filter's check too, alone and beside it. None of them on a network that is not QEMU's own: of the boots'
+        // tallies, all but the two in which the network card's check failed have that one too.
+        let tallies = 2 * (1 + 2 * Proof::ALL.len()) - 2;
+        assert_eq!((asked, calm), (2 * parts.len() * tallies - 8, 8));
+    }
+
+    /// The rows of `page` that hold its result: the row "  RESULT: …", and those that go on behind the same margin.
+    fn result_rows(rows: &[&str]) -> std::ops::RangeInclusive<usize> {
+        let at = rows
+            .iter()
+            .position(|row| row.starts_with("  RESULT: "))
+            .unwrap();
+        let mut end = at;
+        while rows
+            .get(end + 1)
+            .is_some_and(|row| row.starts_with("          "))
+        {
+            end += 1;
+        }
+        at..=end
+    }
+
+    /// The result of `page` as one line, without "RESULT:", however many rows it takes there.
+    fn result_of(page: &str) -> String {
+        let rows: Vec<&str> = page.lines().collect();
+        let result: Vec<&str> = rows[result_rows(&rows)]
+            .iter()
+            .map(|row| row.trim())
+            .collect();
+        result.join(" ").trim_start_matches("RESULT: ").to_string()
+    }
+
+    /// `page` without the marks that owner item 500 allows (TASKS item 282): "(expected here)" and "(N of them expected
+    /// here)", in the rows of a result that ends "Please report it." and on a failed check's row. A mark anywhere else,
+    /// or in any other form, stays, and is heard.
+    fn unmarked(page: &str) -> String {
+        let rows: Vec<&str> = page.lines().collect();
+        let at = result_rows(&rows);
+        let reports = result_of(page).ends_with(alpha_page::REPORT);
+        let rows: Vec<String> = rows
+            .iter()
+            .enumerate()
+            .map(|(n, &row)| {
+                if reports && (at.contains(&n) || row.starts_with("  FAILED: ")) {
+                    without_marks(row)
+                } else {
+                    row.to_string()
+                }
+            })
+            .collect();
+        rows.join("\n")
     }
 
     /// The package test hears it too, wherever in the start file's words it stands.
@@ -1494,6 +1969,129 @@ mod tests {
             assert!(tells(&more, &log, Accel::Tcg, no_disk).is_err(), "{more}");
         }
         assert_eq!(calming("Its default is usable.\nIts business"), [""; 0]);
+    }
+
+    /// The words of a start of the whole machine under the software processor, whose speculation controls fail as
+    /// expected there, with `verdict`, and its log: as `tells` reads them.
+    fn whole_machine(verdict: &str, unmeasured: Option<&str>) -> (String, String, String) {
+        let mut log = format!("{BOOT_VERDICT}{verdict}\n");
+        let result = alpha::result(&log, Accel::Tcg, alpha::WORKED).unwrap();
+        log += &format!("{}{result}\n", alpha_page::RECORDED);
+        if let Some(names) = unmeasured {
+            log += &format!("{RECORDED_UNMEASURED}{names}\n");
+        }
+        (told(&log).unwrap(), log, result)
+    }
+
+    /// TASKS item 298: owner item 500's marks, on a result that asks for a report, are no calming words in the start
+    /// file's words either. A check not measured beside a failure that the machine expects, as items 278 and 518 let
+    /// one through, is told with its mark and not refused; so is a second failure beside it.
+    #[test]
+    fn a_marked_result_with_a_check_not_measured_is_told() {
+        let total = Proof::ALL.len();
+        for (verdict, unmeasured, mark) in [
+            (
+                format!(
+                    "degraded: {} of {total} proofs passed; not measured: CPU accounting; failed: speculation controls",
+                    total - 2
+                ),
+                Some("CPU accounting"),
+                " 1 FAILED (expected here), 1 not measured. ",
+            ),
+            (
+                format!(
+                    "degraded: {} of {total} proofs passed; not measured: wait timing; failed: speculation controls",
+                    total - 2
+                ),
+                Some("wait timing"),
+                " 1 FAILED (expected here), 1 not measured. ",
+            ),
+            (
+                format!(
+                    "degraded: {} of {total} proofs passed; failed: speculation controls, CPU accounting",
+                    total - 2
+                ),
+                None,
+                " 2 FAILED (1 of them expected here). ",
+            ),
+        ] {
+            let (words, log, result) = whole_machine(&verdict, unmeasured);
+            assert!(
+                result.contains(mark) && result.ends_with(alpha_page::REPORT),
+                "{result}"
+            );
+            // The words hold "expected", and only in the mark.
+            assert_eq!(calming(&words), [format!("  {result}").as_str()], "{words}");
+            assert_eq!(heard(&words, &result), [""; 0], "{words}");
+            assert_eq!(tells(&words, &log, Accel::Tcg, alpha::WORKED), Ok(()));
+        }
+    }
+
+    /// TASKS item 298: beside a marked result that asks for a report, every other calming word is still heard, and so
+    /// is a mark on any other line or in any other form.
+    #[test]
+    fn a_calming_word_beside_a_marked_report_is_still_heard() {
+        let total = Proof::ALL.len();
+        let verdict = format!(
+            "degraded: {} of {total} proofs passed; not measured: CPU accounting; failed: speculation controls",
+            total - 2
+        );
+        let (words, log, _) = whole_machine(&verdict, Some("CPU accounting"));
+        assert_eq!(tells(&words, &log, Accel::Tcg, alpha::WORKED), Ok(()));
+        for (before, after) in [
+            ("Is it busy?\n", ""),
+            ("", "\n  That is no fault.\n"),
+            ("", "\nNormal."),
+            ("", "\n  (expected here)\n"),
+            ("As expected.\n", ""),
+            ("", "\n  1 FAILED (2 expected here)\n"),
+        ] {
+            let more = format!("{before}{words}{after}");
+            let refused = tells(&more, &log, Accel::Tcg, alpha::WORKED).unwrap_err();
+            assert!(refused.contains("and beside it stands"), "{refused}");
+        }
+        // On the result's own line, a bracket in another form is no mark: "expected" is heard in it.
+        for other in [
+            " (x of them expected here)",
+            " ( of them expected here)",
+            " (expected  here)",
+            " (expected)",
+        ] {
+            let result = format!(
+                "85 of {total} checks passed. 1 FAILED{other}, 1 not measured. Please report it."
+            );
+            let words = format!("Its result:\n  {result}\n");
+            assert_eq!(
+                heard(&words, &result),
+                [format!("  {result}").as_str()],
+                "{result}"
+            );
+        }
+    }
+
+    /// TASKS item 298: a mark on a result that does not end "Please report it." is heard (owner item 500), wherever the
+    /// result ends otherwise; and nothing is heard beside a good one.
+    #[test]
+    fn a_mark_on_a_result_that_asks_for_no_report_is_heard() {
+        for result in [
+            "85 of 87 checks passed. 1 FAILED (expected here), 1 not measured.",
+            "85 of 87 checks passed. 2 FAILED (1 of them expected here).",
+            "85 of 87 checks passed. 1 FAILED (expected here), 1 not measured. Please report",
+        ] {
+            let line = format!("  {result}");
+            let words =
+                format!("Its result:\n{line}\n  FAILED: speculation controls (expected here)\n");
+            assert_eq!(
+                heard(&words, result),
+                [
+                    line.as_str(),
+                    "  FAILED: speculation controls (expected here)"
+                ],
+                "{result}"
+            );
+        }
+        let good = "86 of 87 checks passed. 1 FAILED, as expected here.";
+        assert_eq!(heard(&format!("  {good}\n"), good), [""; 0]);
     }
 
     /// The two results that the start files know as good ones are the kernel's own.
@@ -1529,6 +2127,7 @@ mod tests {
             verdict: "v".into(),
             last_line: "l".into(),
             late: LATE_TIMER.into(),
+            timer_wrong: crate::TIMER_WRONG.into(),
             unmeasured: "u".into(),
             unmeasured_text: vec!["w".into()],
         };
@@ -1568,15 +2167,16 @@ mod tests {
 
     #[test]
     fn the_time_must_be_the_one_of_the_start() {
-        let log = "origin-kernel: wall clock: 2026-12-04T00:00:05Z (Unix time 1796342405.007), from the CMOS RTC\n";
+        let log = "intuence-kernel: wall clock: 2026-12-04T00:00:05Z (Unix time 1796342405.007), from the CMOS RTC\n";
         assert_eq!(right_time(log, 1_796_342_400, 1_796_342_460), Ok(()));
         assert!(right_time(log, 1_796_342_409, 1_796_342_460).is_err());
         assert!(right_time(log, 1_796_342_300, 1_796_342_401).is_err());
         assert!(right_time("", 0, u64::MAX / 2).is_err());
     }
 
-    /// What a pull request has the package started for, a push to `main` has too, with the whole
-    /// kernel and loader. A file that is named there and has moved would no longer be looked at.
+    /// A pull request has the package started for the same files as a push to `main`, the whole
+    /// kernel and loader among them (TASKS item 293). A file that is named there and has moved would
+    /// no longer be looked at.
     #[test]
     fn the_package_is_started_for_the_same_files_on_main() {
         let root = crate::repo_root();
@@ -1592,9 +2192,20 @@ mod tests {
         let [asked, merged] = lists.as_slice() else {
             panic!("{} lists", lists.len());
         };
-        let (same, more) = merged.split_at(asked.len());
-        assert_eq!(same, asked.as_slice());
-        assert_eq!(more, ["framekernel/**", "boot/**"]);
+        let only = |list: &[&str], other: &[&str]| -> Vec<String> {
+            list.iter()
+                .filter(|path| !other.contains(path))
+                .map(|path| path.to_string())
+                .collect()
+        };
+        assert!(
+            asked == merged,
+            "the two lists of paths differ: only pull_request's names {:?}, only push's names {:?}, \
+             and the order must be the same",
+            only(asked, merged),
+            only(merged, asked)
+        );
+        assert!(asked.contains(&"framekernel/**") && asked.contains(&"boot/**"));
         for file in asked.iter().filter(|file| !file.contains('*')) {
             assert!(root.join(file).exists(), "{file}");
         }

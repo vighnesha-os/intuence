@@ -156,7 +156,7 @@ impl Point {
 
     /// [s]B + [k]Q for 256-bit little-endian scalars, by one shared double-and-add pass
     /// (Straus–Shamir) over the bits from the top. Variable time: it runs on public data
-    /// only (ONBF §7.2).
+    /// only (VNBF §7.2).
     pub(crate) fn base_plus_mul(s: &[u64; 4], k: &[u64; 4], q: &Point) -> Point {
         let base_plus_q = Point::BASE.add(q);
         let mut acc = Point::IDENTITY;

@@ -5,34 +5,35 @@
 
 use core::fmt::{self, Write};
 
-use origin_boot_info::BootInfo;
+use intuence_boot_info::BootInfo;
 
 use crate::boot::{InvalidBootInfo, MemorySummary};
 
 /// Start of every line the kernel prints.
-pub const PREFIX: &str = "origin-kernel: ";
+pub const PREFIX: &str = "intuence-kernel: ";
 /// The last line of a successful M1 boot.
-pub const HALT_LINE: &str = "origin-kernel: M1 entry complete; halting";
+pub const HALT_LINE: &str = "intuence-kernel: M1 entry complete; halting";
 /// Start of the line printed when the boot info is rejected.
-pub const INVALID_BOOT_INFO: &str = "origin-kernel: invalid boot info: ";
+pub const INVALID_BOOT_INFO: &str = "intuence-kernel: invalid boot info: ";
 /// Start of the line the panic handler prints.
-pub const PANIC: &str = "origin-kernel: panic: ";
+pub const PANIC: &str = "intuence-kernel: panic: ";
 /// Printed, without `core::fmt`, when the loader did not apply the image's relocations.
 /// Formatting needs relocated pointers (vtables and string tables), so this text is passed
 /// to `write_str` as it is.
-pub const RELOCATIONS_NOT_APPLIED: &str = "origin-kernel: invalid image: relocations not applied\n";
+pub const RELOCATIONS_NOT_APPLIED: &str =
+    "intuence-kernel: invalid image: relocations not applied\n";
 
 /// Prints the banner and the boot-info summary. `_start` prints [`HALT_LINE`] last, after
 /// the CPU tables are loaded and exceptions are proven ([`write_halt`]).
 ///
-/// The release identity is generated from `origin-version.toml` (CLAUDE.md §62).
+/// The release identity is generated from `intuence-version.toml` (CLAUDE.md §62).
 pub fn write_report<W: Write>(out: &mut W, info: &BootInfo, memory: &MemorySummary) -> fmt::Result {
     writeln!(
         out,
         "{PREFIX}{} {} Framekernel (build {})",
-        origin_version::PRODUCT,
-        origin_version::VERSION,
-        origin_version::BUILD
+        intuence_version::PRODUCT,
+        intuence_version::VERSION,
+        intuence_version::BUILD
     )?;
     writeln!(
         out,
@@ -49,7 +50,7 @@ pub fn write_report<W: Write>(out: &mut W, info: &BootInfo, memory: &MemorySumma
         info.kernel_base,
         info.kernel_span,
         info.direct_map_base,
-        if info.flags & origin_boot_info::FLAG_KASLR != 0 {
+        if info.flags & intuence_boot_info::FLAG_KASLR != 0 {
             " (KASLR)"
         } else {
             ""
@@ -64,7 +65,7 @@ pub fn write_report<W: Write>(out: &mut W, info: &BootInfo, memory: &MemorySumma
 }
 
 /// Printed once the GDT, TSS and IDT are loaded (the first M2 step).
-pub const CPU_TABLES_LINE: &str = "origin-kernel: GDT, TSS and IDT loaded (32 exception vectors)";
+pub const CPU_TABLES_LINE: &str = "intuence-kernel: GDT, TSS and IDT loaded (32 exception vectors)";
 
 /// Prints [`CPU_TABLES_LINE`].
 pub fn write_cpu_tables<W: Write>(out: &mut W) -> fmt::Result {
@@ -89,7 +90,7 @@ pub fn write_panic<W: Write, D: fmt::Display>(out: &mut W, info: D) -> fmt::Resu
 #[cfg(test)]
 mod tests {
     use super::*;
-    use origin_boot_info::{BootInfoError, MAGIC, VERSION};
+    use intuence_boot_info::{BootInfoError, MAGIC, VERSION};
 
     fn info(acpi_rsdp: u64) -> BootInfo {
         BootInfo {
@@ -111,9 +112,9 @@ mod tests {
             direct_map_base: 0xFFFF_8000_0000_0000,
             kernel_virtual_base: 0xFFFF_FFFF_8000_0000,
             flags: 1,
-            framebuffer: origin_boot_info::Framebuffer::NONE,
+            framebuffer: intuence_boot_info::Framebuffer::NONE,
             boot_seed: 0,
-            early_uart: origin_boot_info::EarlyUart::NONE,
+            early_uart: intuence_boot_info::EarlyUart::NONE,
             cit_roots: 0,
             cit_root_count: 0,
         }
@@ -127,13 +128,13 @@ mod tests {
         };
         write_report(&mut out, &info(0x7fb7_e014), &memory).unwrap();
         let expected = format!(
-            "origin-kernel: {} {} Framekernel (build {})\n\
-             origin-kernel: boot info {}.{}, 42 memory regions, 2014 MiB usable\n\
-             origin-kernel: loaded at 0xffffffff80000000 (physical 0x7e50000), span 0x13000 bytes; direct map at 0xffff800000000000 (KASLR)\n\
-             origin-kernel: ACPI RSDP at 0x7fb7e014\n",
-            origin_version::PRODUCT,
-            origin_version::VERSION,
-            origin_version::BUILD,
+            "intuence-kernel: {} {} Framekernel (build {})\n\
+             intuence-kernel: boot info {}.{}, 42 memory regions, 2014 MiB usable\n\
+             intuence-kernel: loaded at 0xffffffff80000000 (physical 0x7e50000), span 0x13000 bytes; direct map at 0xffff800000000000 (KASLR)\n\
+             intuence-kernel: ACPI RSDP at 0x7fb7e014\n",
+            intuence_version::PRODUCT,
+            intuence_version::VERSION,
+            intuence_version::BUILD,
             VERSION.0,
             VERSION.1
         );
@@ -146,7 +147,7 @@ mod tests {
         write_report(&mut out, &info(0), &MemorySummary { usable_pages: 0 }).unwrap();
         let lines: Vec<&str> = out.lines().collect();
         assert_eq!(lines.len(), 4);
-        assert_eq!(lines[3], "origin-kernel: no ACPI RSDP");
+        assert_eq!(lines[3], "intuence-kernel: no ACPI RSDP");
         let mut tail = String::new();
         write_cpu_tables(&mut tail).unwrap();
         write_halt(&mut tail).unwrap();
@@ -162,9 +163,9 @@ mod tests {
         write_panic(&mut out, "boom").unwrap();
         assert_eq!(
             out,
-            "origin-kernel: invalid boot info: Header(BadMagic)\n\
-             origin-kernel: invalid boot info: Null\n\
-             origin-kernel: panic: boom\n"
+            "intuence-kernel: invalid boot info: Header(BadMagic)\n\
+             intuence-kernel: invalid boot info: Null\n\
+             intuence-kernel: panic: boom\n"
         );
         assert!(RELOCATIONS_NOT_APPLIED.starts_with(PREFIX));
         assert!(RELOCATIONS_NOT_APPLIED.ends_with('\n'));

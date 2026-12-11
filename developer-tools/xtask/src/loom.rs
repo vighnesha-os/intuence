@@ -1,9 +1,9 @@
-//! `cargo xtask loom`: the Loom models of `origin-sync` (CLAUDE.md §73) and their negative
+//! `cargo xtask loom`: the Loom models of `intuence-sync` (CLAUDE.md §73) and their negative
 //! controls.
 //!
 //! Loom stays out of the kernel's workspace: neither its crates nor the registry that serves
 //! them are an input to building the kernel (CLAUDE.md §5, §60, §75). The models are ordinary
-//! tests of `origin-sync`, built with `--cfg loom` in a scratch workspace of their own under the
+//! tests of `intuence-sync`, built with `--cfg loom` in a scratch workspace of their own under the
 //! target directory: a verbatim copy of the source the models need, which alone names `loom`
 //! (`LOOM_DEV_DEPENDENCY`, an exact version) and which is locked by `loom.lock`, committed
 //! beside this file and pinned crate by crate by `cargo xtask check`. Cargo verifies every
@@ -16,9 +16,9 @@
 //! control can break.
 //!
 //! How far the models search is decided here and in `models.rs`, not by what happens to be
-//! exported: `loom_cargo` takes every `LOOM_*` and `ORIGIN_LOOM_*` variable out of their
+//! exported: `loom_cargo` takes every `LOOM_*` and `INTUENCE_LOOM_*` variable out of their
 //! environment, so `cargo xtask check` always runs the same search. On `cargo xtask loom`
-//! alone, `ORIGIN_LOOM_DEEP` selects each model's larger bound, and `ORIGIN_LOOM_EXPERIMENT`
+//! alone, `INTUENCE_LOOM_DEEP` selects each model's larger bound, and `INTUENCE_LOOM_EXPERIMENT`
 //! lets those variables through for an experiment, which proves nothing and runs no control.
 
 use std::env;
@@ -35,7 +35,7 @@ use crate::{Result, cargo, check_model_lock, collect_files, repo_root, run_step,
 /// Its packages are pinned by `APPROVED_THIRD_PARTY` in `main.rs`: changing it is a new approval.
 pub(crate) const MODEL_LOCK: &str = include_str!("loom.lock");
 
-/// What the scratch copy's `origin-sync` adds to its manifest; the kernel's copy has no such
+/// What the scratch copy's `intuence-sync` adds to its manifest; the kernel's copy has no such
 /// table. The version must be the one `loom.lock` locks.
 pub(crate) const LOOM_DEV_DEPENDENCY: &str = "\n[dev-dependencies]\nloom = \"=0.7.2\"\n";
 
@@ -43,9 +43,11 @@ pub(crate) const LOOM_DEV_DEPENDENCY: &str = "\n[dev-dependencies]\nloom = \"=0.
 const SCRATCH: &str = "loom-scratch";
 
 /// Asks for each model's larger bound, on `cargo xtask loom` only (`models.rs` reads it).
-const DEEP: &str = "ORIGIN_LOOM_DEEP";
+pub(crate) const DEEP: &str = "INTUENCE_LOOM_DEEP";
 /// Lets the environment's search settings reach the models, on `cargo xtask loom` only.
-const EXPERIMENT: &str = "ORIGIN_LOOM_EXPERIMENT";
+pub(crate) const EXPERIMENT: &str = "INTUENCE_LOOM_EXPERIMENT";
+/// The prefix of the variables `xtask loom` passes to the models, besides Loom's own.
+pub(crate) const SEARCH_FAMILY: &str = "INTUENCE_LOOM_";
 
 /// How far the models search.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,7 +56,7 @@ enum Search {
     Gate,
     /// Each model's larger bound. A long run.
     Deep,
-    /// Whatever `LOOM_*` and `ORIGIN_LOOM_*` in the environment say. Proves nothing.
+    /// Whatever `LOOM_*` and `INTUENCE_LOOM_*` in the environment say. Proves nothing.
     Experiment,
 }
 
@@ -78,7 +80,7 @@ impl Search {
 /// preemption bound, permutation and time limits, checkpoint file, ...) and `models.rs`'s.
 fn is_search_setting(name: &OsString) -> bool {
     name.to_str()
-        .is_some_and(|name| name.starts_with("LOOM_") || name.starts_with("ORIGIN_LOOM_"))
+        .is_some_and(|name| name.starts_with("LOOM_") || name.starts_with(SEARCH_FAMILY))
 }
 
 /// The variables in this process's environment that `is_search_setting` matches.
@@ -238,7 +240,7 @@ struct Control {
     /// The source text to replace; it must occur exactly once.
     from: &'static str,
     to: &'static str,
-    /// Each model in `origin-sync`'s `models` module that must fail, and what its failure must
+    /// Each model in `intuence-sync`'s `models` module that must fail, and what its failure must
     /// contain (one of these).
     models: &'static [(&'static str, &'static [&'static str])],
 }
@@ -595,9 +597,13 @@ const CONTROLS: &[Control] = &[
                     *s = State::Ready;
                 }
                 self.admit(slot, floor);
+                // Ready from now: stamped by this queue's processor (ADR-0020 S14).
+                self.acct.unstamped |= bit(slot);
                 if let Some(w) = self.woken.get_mut(slot) {
 ",
         to: "                self.admit(slot, floor);
+                // Ready from now: stamped by this queue's processor (ADR-0020 S14).
+                self.acct.unstamped |= bit(slot);
                 if let Some(w) = self.woken.get_mut(slot) {
 ",
         models: &[
@@ -2545,7 +2551,7 @@ const INHERITED_TABLES: &[&str] = &[
 /// Added to the scratch workspace for the negative controls, and not for the real models. Loom
 /// itself stays optimized, but each control is one build of this crate, which takes much longer
 /// than the search that finds its bug.
-const CONTROL_PROFILE: &str = r#"[profile.release.package.origin-sync]
+const CONTROL_PROFILE: &str = r#"[profile.release.package.intuence-sync]
 opt-level = 0
 "#;
 
@@ -3043,8 +3049,8 @@ mod tests {
         for name in [
             "LOOM_MAX_PREEMPTIONS",
             "LOOM_LOG",
-            "ORIGIN_LOOM_SPINS",
-            "ORIGIN_LOOM_DEEP",
+            "INTUENCE_LOOM_SPINS",
+            "INTUENCE_LOOM_DEEP",
         ] {
             assert!(is_search_setting(&OsString::from(name)), "{name}");
         }

@@ -2,7 +2,7 @@
 //! (TASKS item 281). A WRMSR to an x2APIC register is not serializing: it may complete before the
 //! stores in front of it are globally visible (Intel SDM 325384-093 Vol. 3A §13.12.3; AMD APM Vol. 2
 //! r3.46 §16.11.2), so an IPI could reach its destination before what it announces does. The
-//! kernel writes the ICR in one place, `X2Apic::send_ipi` in `origin-frame`'s `timer.rs`, which
+//! kernel writes the ICR in one place, `X2Apic::send_ipi` in `intuence-frame`'s `timer.rs`, which
 //! runs MFENCE, LFENCE and the WRMSR in one assembly block. A second place that wrote the ICR
 //! without them would undo it, so the gate holds both.
 //!

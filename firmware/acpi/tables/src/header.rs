@@ -138,7 +138,7 @@ mod tests {
         let checked = check(&t).unwrap();
         assert_eq!(checked.signature(), Signature::new(b"SBST"));
         assert_eq!(checked.header().length, 48);
-        assert_eq!(checked.header().oem_id, *b"ORIGIN");
+        assert_eq!(checked.header().oem_id, *b"TSTOEM");
         assert!(check_signature(&t, b"SBST").is_ok());
         assert_eq!(
             check_signature(&t, b"ECDT").unwrap_err().kind,

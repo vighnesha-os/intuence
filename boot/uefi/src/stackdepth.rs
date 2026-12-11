@@ -1,6 +1,6 @@
 //! TASKS item 127: how deep the loader's stack goes before `ExitBootServices`, measured by paint.
 //!
-//! This module exists only under `cfg(origin_stack_measure)`, and in the host tests: no image a
+//! This module exists only under `cfg(intuence_stack_measure)`, and in the host tests: no image a
 //! normal or bench build makes holds it (`cargo xtask check`, TASKS item 112's F1 and F2, which
 //! name this flag beside the bench flag). The measurement build is never signed and never rented.
 //!
@@ -9,7 +9,7 @@
 //!   [`PROMISED`] below the entry RSP up to [`MARGIN`] below the painter's own RSP, and nothing
 //!   beyond it (UEFI 2.11 §2.3.4: 128 KiB or more during boot services).
 //! - At the end of each [`Phase`], the lowest word that no longer holds [`PAINT`] is the deepest
-//!   point written since the last paint: by Origin's code, by the firmware's services it called,
+//!   point written since the last paint: by the project's code, by the firmware's services it called,
 //!   or by the firmware's timer interrupt. Its distance from the entry RSP is the phase's depth.
 //!   The line is written, and then the range below the current RSP is painted again.
 //! - Before the first phase, a calibration writes a known array on the stack, and its scan must
@@ -218,7 +218,7 @@ impl fmt::Display for PhaseLine {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
-            "origin-boot: {MARKER}: P{} {}: ",
+            "intuence-boot: {MARKER}: P{} {}: ",
             self.phase.number(),
             self.phase.name()
         )?;
@@ -258,7 +258,7 @@ impl fmt::Display for Calibration {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
-            "origin-boot: {MARKER}: calibration: a {CALIBRATION_BYTES}-byte array whose lowest word is {} bytes below the entry RSP; the scan found ",
+            "intuence-boot: {MARKER}: calibration: a {CALIBRATION_BYTES}-byte array whose lowest word is {} bytes below the entry RSP; the scan found ",
             self.expected
         )?;
         write_depth(f, self.found)?;
@@ -285,7 +285,7 @@ pub enum Summary {
 
 impl fmt::Display for Summary {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "origin-boot: {MARKER}: ")?;
+        write!(f, "intuence-boot: {MARKER}: ")?;
         match *self {
             Self::Deepest(phase, depth) => {
                 write!(f, "deepest before the call: P{}, ", phase.number())?;
@@ -481,7 +481,7 @@ mod tests {
         );
         assert_eq!(
             r.summary().to_string(),
-            "origin-boot: stack measure: deepest before the call: P2, 30000 bytes of the 131072 UEFI promises"
+            "intuence-boot: stack measure: deepest before the call: P2, 30000 bytes of the 131072 UEFI promises"
         );
     }
 
@@ -527,7 +527,10 @@ mod tests {
                 depth: Depth::Bytes(8),
             }
             .to_string();
-            assert!(line.starts_with("origin-boot: stack measure: P"), "{line}");
+            assert!(
+                line.starts_with("intuence-boot: stack measure: P"),
+                "{line}"
+            );
         }
         assert!(Summary::NotPainted.to_string().contains(MARKER));
     }

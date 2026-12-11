@@ -1,7 +1,7 @@
 //! The census: any table the firmware lists, checked as far as this crate knows it, so that every
 //! entry of the XSDT is accounted for (ADR-0019 A6, area A; TASKS item 62).
 //!
-//! A table of ACPI 6.6 §5.2 that a platform in Origin's scope can present is parsed whole: every
+//! A table of ACPI 6.6 §5.2 that a platform in the system's scope can present is parsed whole: every
 //! structure, nested list and reference in it. Any other table has its header, length and
 //! checksum checked and is listed by whose it is: chapters 14 and 18 of ACPI 6.6 (areas H and G of
 //! ADR-0019 A6), a specification Table 5.6 of §5.2.6 names, a §5.2 table for other processors

@@ -86,7 +86,7 @@ impl MemType {
 }
 
 /// The PAT entries the kernel's page tables select, each with the type it must hold
-/// (`origin_paging::Cache`; ADR-0021 Amendment 1, the PAT rule): entry 0 write-back, entry 1
+/// (`intuence_paging::Cache`; ADR-0021 Amendment 1, the PAT rule): entry 0 write-back, entry 1
 /// write-combining and entry 3 uncached. Entries 0 and 3 are the architectural reset values
 /// (SDM §14.12.4, Table 14-12), which the kernel keeps; entry 1 is the kernel's.
 pub const KERNEL_ENTRIES: [(u32, MemType); 3] =

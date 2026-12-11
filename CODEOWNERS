@@ -17,7 +17,7 @@
 # What the loader hands to the kernel: an interface between two images.
 /boot/info/                             @vighnesha-os
 
-# The directive, the decisions and the specifications Origin defines: the owner's to change
+# The directive, the decisions and the specifications Intuence Operating System defines: the owner's to change
 # (CLAUDE.md §1, "Reserve the owner's decisions").
 /CLAUDE.md                              @vighnesha-os
 /docs/adr/                              @vighnesha-os

@@ -22,7 +22,7 @@
 
 use alloc::vec::Vec;
 
-use origin_boot_info::{MemoryRegion, RegionKind};
+use intuence_boot_info::{MemoryRegion, RegionKind};
 
 use crate::ivrs::MemoryRange;
 use crate::vtd::{Access, PAGE};

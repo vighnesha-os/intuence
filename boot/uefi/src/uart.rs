@@ -136,7 +136,7 @@ pub struct Halting(ExitCalls);
 
 impl fmt::Display for Halting {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("origin-boot: ExitBootServices failed (")?;
+        f.write_str("intuence-boot: ExitBootServices failed (")?;
         match (self.0.first, self.0.retry) {
             (None, _) => f.write_str("no call recorded")?,
             (Some(first), Some(retry)) => write!(f, "first call {first:?}, retry {retry:?}")?,
@@ -237,23 +237,23 @@ mod tests {
         };
         assert_eq!(
             line(&[stale, stale]),
-            "origin-boot: ExitBootServices failed (first call EFI_INVALID_PARAMETER, retry EFI_INVALID_PARAMETER): halting"
+            "intuence-boot: ExitBootServices failed (first call EFI_INVALID_PARAMETER, retry EFI_INVALID_PARAMETER): halting"
         );
         assert_eq!(
             line(&[stale, device]),
-            "origin-boot: ExitBootServices failed (first call EFI_INVALID_PARAMETER, retry EFI_DEVICE_ERROR): halting"
+            "intuence-boot: ExitBootServices failed (first call EFI_INVALID_PARAMETER, retry EFI_DEVICE_ERROR): halting"
         );
         assert_eq!(
             line(&[stale]),
-            "origin-boot: ExitBootServices failed (first call EFI_INVALID_PARAMETER; the memory map could not be read again for the retry): halting"
+            "intuence-boot: ExitBootServices failed (first call EFI_INVALID_PARAMETER; the memory map could not be read again for the retry): halting"
         );
         assert_eq!(
             line(&[device]),
-            "origin-boot: ExitBootServices failed (first call EFI_DEVICE_ERROR, which allows no retry): halting"
+            "intuence-boot: ExitBootServices failed (first call EFI_DEVICE_ERROR, which allows no retry): halting"
         );
         assert_eq!(
             line(&[]),
-            "origin-boot: ExitBootServices failed (no call recorded): halting"
+            "intuence-boot: ExitBootServices failed (no call recorded): halting"
         );
     }
 

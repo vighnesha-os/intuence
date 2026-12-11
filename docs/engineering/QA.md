@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| What | TASKS item 258, part 1: the test list, what VirtualBox needs, and where it can run. Documents only: when it was written, no package existed and no test had been run. **The runs have reports of their own,** one for each package tested: [`QA_REPORT_ALPHA_1.md`](QA_REPORT_ALPHA_1.md), [`QA_REPORT_ALPHA_2.md`](QA_REPORT_ALPHA_2.md) and [`QA_REPORT_ALPHA_3.md`](QA_REPORT_ALPHA_3.md) (2026-12-04) and [`QA_REPORT_ALPHA_4.md`](QA_REPORT_ALPHA_4.md) (2026-12-05), all on macOS alone |
+| What | TASKS item 258, part 1: the test list, what VirtualBox needs, and where it can run. Documents only: when it was written, no package existed and no test had been run. **The runs have reports of their own,** one for each package tested: [`QA_REPORT_ALPHA_1.md`](QA_REPORT_ALPHA_1.md), [`QA_REPORT_ALPHA_2.md`](QA_REPORT_ALPHA_2.md) and [`QA_REPORT_ALPHA_3.md`](QA_REPORT_ALPHA_3.md) (2026-12-04), [`QA_REPORT_ALPHA_4.md`](QA_REPORT_ALPHA_4.md) (2026-12-05) and [`QA_REPORT_ALPHA_5.md`](QA_REPORT_ALPHA_5.md) (2026-12-07), all on macOS alone |
 | Written | 2026-12-03, by lane D, an AI session. No person has reviewed it |
 | Held by | Lane D. The package and its screens are lane B's (TASKS items 253 and 255). The two example programs are lane D's own (item 256), so lane D is not independent on them: the Founder session's start covers them too |
 | The screens' words | [`docs/design/ALPHA_SCREENS.md`](../design/ALPHA_SCREENS.md) (item 259), "the screens' page" below. It is final, and the tests use its exact words. A word on the screen that differs from it is a failure of one of the two, and QA does not choose which |
@@ -16,13 +16,20 @@
    3. One start with its window, to the last page, and the last page read by QA's script.
    4. The report gets a dated line with the new commit, the new SHA-256, and what was compared.
 2. **The result is written,** in `docs/engineering/`, one file for each package tested. It gives the file's SHA-256; each system with its version, its processor and its QEMU version; each test as **pass**, **fail** or **not run**, with what was seen; and who ran it.
-3. **"Not run" is never a pass.** The package passes only when every test of this list passes on macOS, Linux and Windows. A test that cannot run on one system says why, and the pass says so in its first lines. Whether that is enough is the Founder session's decision, not QA's.
+3. **"Not run" is never a pass.** The package passes only when every test of this list passes on macOS, and CI's package jobs on Linux and Windows (`package.yml`) each start the file as a tester would, come to the verdict and pass. On those two systems the jobs count, and nothing else:
+   - **Linux's two jobs** count for the file under test only where their SHA-256 is its own. The job "the same bytes on each host" holds them equal to macOS's.
+   - **Windows's job** builds a file of other bytes (owner item 517), so it counts for that system and its start file. The result names the file it started.
+   - **The record is kept.** The result names each run and job, and QA keeps each job's log with its evidence on the day it reads it, since GitHub's logs expire. The logs stay out of the repository, because they hold the runners' own names.
+   - **Said plainly:** the result and the tester's page say that no person has run it on Linux or on Windows.
+
+   A test that cannot run on macOS says why, and the pass says so in its first lines. Whether that is enough is the Founder session's decision, not QA's.
+   *(The Founder session, 2026-12-11, under owner item 440. Until then this rule asked for every test on all three systems. No rental and no VirtualBox is used for it.)*
 4. **A failure goes to the package's owner** with the file's SHA-256, the system, the steps, what was seen and the log. QA does not repair what it tests.
 5. **The tester has the tester's page and nothing else:** no source tree, no Rust, no help from this project's notes. Where the page does not say what to do, that is a failure of the page.
 
 ## The test list
 
-Each test says what is done, what must be seen, and what counts as a failure. Each runs on all three systems unless it says otherwise.
+Each test says what is done, what must be seen, and what counts as a failure. Each runs on macOS. On Linux and Windows, rule 3 says what counts.
 
 ### A. The file
 
@@ -48,7 +55,7 @@ Each test says what is done, what must be seen, and what counts as a failure. Ea
 
 ### C. How long it takes
 
-Times are taken with a clock, from the command or double-click, three runs on each system. The slowest counts, and all are recorded. **A time on QEMU's software processor says nothing about a real one.**
+Times are taken with a clock, from the command or double-click, three runs on macOS. The slowest counts, and all are recorded. The times that CI's jobs on Linux and Windows print are recorded beside them, as the runners' own. **A time on QEMU's software processor says nothing about a real one.**
 
 | # | Done | Must be seen | A failure is |
 |---|---|---|---|
@@ -57,7 +64,7 @@ Times are taken with a clock, from the command or double-click, three runs on ea
 | C3 | Time until the last page | At most 120 s, which is `boot-test`'s own limit for a boot. **Provisional:** no slow PC has been measured | Over the limit |
 | C4 | From opening the tester's page to the last page, for someone who has QEMU | Under ten minutes (`docs/ALPHA_PLAN.md`) | Over it |
 
-**The two figures that no screen says** are QA's to give (the screens' page, question 5). Both come from part 2's runs on the three systems, by a rule fixed now, before there is anything to measure:
+**The two figures that no screen says** are QA's to give (the screens' page, question 5). Both come from QA's runs on macOS and CI's jobs on Linux and Windows (rule 3), by a rule fixed now, before there is anything to measure:
 
 - **How long a start takes:** from the fastest to the slowest of all runs, each rounded outwards to a half minute, with the kinds of computer they ran on. A range and not a mean, since a tester has one computer.
 - **After how long without a new dot it is stuck:** three times the longest stretch C2 found on any system, and at least two minutes, rounded up to a whole minute. Three times, because a tester's computer may be slower than ours, and calling a slow start stuck costs more than a minute's wait. At least two minutes, because a check can wait up to 30 seconds for each thing it tests before it says that it failed. **Both numbers are my judgement, and no slow computer has been measured.**
@@ -75,7 +82,7 @@ Times are taken with a clock, from the command or double-click, three runs on ea
 | D6 | Leave page 2 for ten minutes | It is still there, unchanged, as its first lines say | It goes away, or the window closes |
 | D7 | Read every page at the window's first size, and after making the window larger and smaller | Every word can be read, and none is cut off | A cut or unreadable word |
 | D8 | Click into the window and come out again | The pointer is never caught: the screens' page asks the launcher for that (its question 3). If it can be caught, both pages and the tester's page say how to free it, and that works | The pointer stays caught, and nothing says how to free it |
-| D9 | Start it on a screen smaller than 640 by 400 pixels, and on the largest that the computer has | Small: today's screen of lines, whole. Large: the two pages from the top left corner, at the largest whole size that fits | A page that is cut off, or no text |
+| D9 | Start it on a screen smaller than 640 by 400 pixels, and on the largest that the computer has | Small: today's screen of lines, whole. Up to 1280 by 800, the start file's own size: the two pages from the top left corner, at the largest whole size that fits. Larger: today's screen of lines, whole, and a result that names its reason (a published limit, the screens' page; TASKS item 264) | A page that is cut off, or no text |
 
 ### E. When something fails
 
@@ -88,9 +95,9 @@ The faults below need no changed file. Each is made with the command's own optio
 | E3 | Give it a processor below what it needs | It stops before the kernel runs, and says what the processor lacks | A black screen, or a restart in a circle |
 | E4 | Give it a processor without SMAP | The kernel refuses to start and says so on the screen (ADR-0013) | The calm progress stays on the screen as if it went on |
 | E5 | Give it too little memory | It stops and says so | A black screen, or a hang |
-| E6 | In files built for it: let one check fail that does not stop the start, then seven of them. Let each example program's check fail once | One: an X on page 1, and a "FAILED:" row on page 2 with its name and what is withheld. More than six in all: five rows, and a sixth that counts the rest and sends the reader to the end of the full record. The examples: "FAILED. It did not show what it should. Arnava OS went on.", each on its own line | It is not on page 2, or the numbers do not add up |
+| E6 | In files built for it: let one check fail that does not stop the start, then seven of them. Let each example program's check fail once | One: an X on page 1, and a "FAILED:" row on page 2 with its name and what is withheld. More than six in all: five rows, and a sixth that counts the rest and sends the reader to the end of the full record. The examples: "FAILED. It did not show what it should. Intuence Operating System went on.", each on its own line | It is not on page 2, or the numbers do not add up |
 | E7 | In a file built for it: let the kernel panic while it starts, and while page 2 is up | The page is cleared and the panic's lines take the screen. The log has every line of them (item 255) | It is hidden behind a page |
-| E8 | Open `arnava-log.txt` in the folder that was unpacked, as both pages say | Plain text, complete from the first line to the last, with the release identity in it. The launcher and the tester's page use the same name | It is elsewhere, cut off, or without the identity |
+| E8 | Open `intuence-log.txt` in the folder that was unpacked, as both pages say | Plain text, complete from the first line to the last, with the release identity in it. The launcher and the tester's page use the same name | It is elsewhere, cut off, or without the identity |
 | E9 | Look for the person in the log | No user name, home folder, computer name, real network address or serial number of real hardware | Any of them |
 | E10 | Report a fault as the page says, up to the last step, and do not send it | The page asks for what is needed to find the fault, and the steps work | A step that does not work, or a question a tester cannot answer |
 | E11 | In a file built for it: let one check never end | The dots stop. Page 1 still says how to leave, and that works. The tester's page says after how long to give up, and what to send | A screen that says nothing of how to leave, or a log that does not name the check that began last |
@@ -131,7 +138,7 @@ Another program has other firmware and other devices, so it finds other faults. 
 
 "As it comes" is a new virtual machine with nothing changed. **Every entry in the last column is a prediction from documents. Nothing has been tried.**
 
-| Part | What ORIGINS needs | What VirtualBox gives | What I expect |
+| Part | What Intuence Operating System needs | What VirtualBox gives | What I expect |
 |---|---|---|---|
 | **The computer** | x86-64 | On a PC, x86 and x86-64 guests. On an Arm computer, Arm guests only ("Host and Guest Combinations", "Arm Host Limitations") | Never on the owner's Mac |
 | **Firmware** | UEFI, 64-bit | BIOS as it comes. UEFI is a setting ("Alternative Firmware (UEFI)"; `--firmware=efi64`) | **As it comes, nothing starts.** With the setting, the loader should start |
@@ -166,19 +173,21 @@ Another program has other firmware and other devices, so it finds other faults. 
 
 **Until one of them has run, every text of ours says: "started in QEMU; VirtualBox not tried".**
 
+**Not for the alpha** (the Founder session, 2026-12-11, under owner item 440): no VirtualBox and no rental. Rule 3 says what counts on Linux and Windows.
+
 ## Where the list itself runs
 
 | System | Where | What it cannot show |
 |---|---|---|
 | **macOS** | The development Mac, with a window on its screen | An Intel Mac. The processor is emulated, so times are long |
-| **Linux** | GitHub's runner, through the launcher as item 253's CI does, with pictures of the window | What a person notices: whether a window comes to the front, how it feels |
-| **Windows** | GitHub's runner, the same | The same, and the questions Windows asks about a file from the internet (A2, B4), which a runner may not ask |
+| **Linux** | CI's two package jobs on GitHub's runner (`package.yml`), through the start file, with KVM: their start and verdict count (rule 3) | What a person notices: whether a window comes to the front, how it feels |
+| **Windows** | CI's package job on GitHub's runner, the same, for a file of other bytes (rule 3) | The same, and the questions Windows asks about a file from the internet (A2, B4), which a runner may not ask. It is Windows Server, not Windows 10 or 11 |
 
-- **The file on the runners:** item 253 says that nothing is published, a CI artifact included. So each runner has to build the file itself, and QA accepts it only if its SHA-256 is the tested file's. **Whether Windows can build it is open,** and it is a question for item 253's contract.
+- **The file on the runners:** item 253 says that nothing is published, a CI artifact included. So each runner has to build the file itself, and QA accepts it only if its SHA-256 is the tested file's. **Windows builds a file of other bytes** (TASKS item 294, owner item 517), so its job counts for that system and its start file alone.
 - **Three tests want a person at a real PC:** A2, B4 and D8 on Windows and on Linux. I will mark them "not run", with this reason, unless the owner names a PC.
 
 ## Questions, with a recommendation each
 
 1. **Answered (2026-12-03, TASKS item 253): not in the first package.** The question was whether the package holds a raw disk image, instead of a folder that QEMU shows as a disk. An image needs FAT32 with long names, whose specification opens with an agreement that only the owner can accept, and nobody has. So the first package starts in QEMU alone. VirtualBox waits for an image, and so do the tests on it. B5 damages each file in the folder.
 2. **Answered.** The HCI Architect's page is final: it puts both examples' results on page 2, sets no limits of time, and asks QA for the two figures under C.
-3. **For the owner, later, with the package:** VirtualBox on GitHub's Linux runner, and a PC for the three tests above. Nothing waits for it today.
+3. **For the owner, later, with the package:** VirtualBox on GitHub's Linux runner, and a PC for the three tests above. Nothing waits for it today, and the alpha does not (rule 3).

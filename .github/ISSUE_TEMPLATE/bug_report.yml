@@ -1,5 +1,5 @@
 name: Bug report
-description: Origin OS does something its specification or documentation says it should not.
+description: Intuence Operating System does something its specification or documentation says it should not.
 title: "Bug: "
 labels: ["bug"]
 body:
@@ -8,7 +8,7 @@ body:
       value: |
         Thank you for reporting it.
 
-        - **A security vulnerability?** Do not report it here. [SECURITY.md](https://github.com/vighnesha-os/origins/blob/main/SECURITY.md) says how to report it privately.
+        - **A security vulnerability?** Do not report it here. [SECURITY.md](https://github.com/vighnesha-os/intuence/blob/main/SECURITY.md) says how to report it privately.
         - **Leave out** personal data, keys, tokens, serial numbers and network addresses, from the logs too.
   - type: textarea
     id: what

@@ -2,12 +2,12 @@
 //! answer in time, no INIT reaches them, and each goes on later. It passes only if each stops by itself and
 //! the machine goes on as if they had never been there.
 //!
-//! **The build.** This module is in the kernel only with `--cfg origin_late_ap`, which `cargo xtask
+//! **The build.** This module is in the kernel only with `--cfg intuence_late_ap`, which `cargo xtask
 //! boot-late-ap` gives into a target directory of its own. No other image holds it: the bench gate's F1
 //! keeps the flag's name to its listed files, and F2 refuses this module's text, "late processor boot", in
 //! every image a normal build makes.
 //!
-//! **What happens** (`origin_frame::smp::late`), on nine processors:
+//! **What happens** (`intuence_frame::smp::late`), on nine processors:
 //!
 //! - **CPU 1** counts in the park drill's loop, and the INIT that ends the drill is lost. It is told to stop.
 //! - **CPU 2** waits in real mode, before it has read its start-up data. It goes on once two processors that
@@ -36,10 +36,10 @@ use core::fmt::Write as _;
 use crate::console::Console;
 use crate::cpu::rdtsc;
 use crate::smp;
-use origin_frame::trap::Pinned;
+use intuence_frame::trap::Pinned;
 
 /// The start of every line this build prints, which F2 looks for in every other image.
-const LINE: &str = "origin-kernel: late processor boot";
+const LINE: &str = "intuence-kernel: late processor boot";
 
 /// The CPU indexes of the processors that are late, in the order they are given up on.
 const LATE: [u64; 4] = [1, 2, 3, 7];
@@ -51,7 +51,7 @@ const UNTOUCHED: usize = 3;
 const WAIT_SECONDS: u64 = 10;
 
 /// The vector of NMI.
-const NMI_VECTOR: u8 = origin_frame::descriptors::NMI_VECTOR;
+const NMI_VECTOR: u8 = intuence_frame::descriptors::NMI_VECTOR;
 
 /// Lets the last of them go on, says what became of the four, and sends each an NMI.
 pub(crate) fn run(flow: Pinned<'_>, com1: &mut Console, online: &smp::Online, tsc_hz: u64) {
@@ -66,7 +66,7 @@ pub(crate) fn run(flow: Pinned<'_>, com1: &mut Console, online: &smp::Online, ts
     let held = smp::late::release_last();
     let after = wait_for(LATE.len());
     let named = smp::given_up().map(|(index, _, _, _)| index).eq(LATE);
-    let set_up = |index: &u64| origin_frame::speculation::recorded(*index as usize).is_some();
+    let set_up = |index: &u64| intuence_frame::speculation::recorded(*index as usize).is_some();
     let (first, at_its_answer) = LATE.split_at(UNTOUCHED);
     let untouched = !first.iter().any(set_up);
     let sound = named

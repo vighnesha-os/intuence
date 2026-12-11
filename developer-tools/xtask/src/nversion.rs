@@ -1,11 +1,11 @@
-//! `cargo xtask onbf-nversion [--full]`: ONBF's two parsers compared (ONBF §13 item 6; TASKS item
-//! 164; `tests/onbf-nversion`).
+//! `cargo xtask vnbf-nversion [--full]`: VNBF's two parsers compared (VNBF §13 item 6; TASKS item
+//! 164; `tests/vnbf-nversion`).
 //!
-//! The second parser (`onbf-second`) and the comparison (`onbf-nversion`) are linted and tested,
+//! The second parser (`vnbf-second`) and the comparison (`vnbf-nversion`) are linted and tested,
 //! the kernel image is built, packed and signed as the boots do, and the comparison then renders
 //! every input of the corpus, those images and the mutation sweeps on both sides and fails on any
 //! disagreement `known-disagreements` does not list. `cargo xtask check` runs the fast form; CI's
-//! job `onbf-nversion` runs `--full` (contract Q8).
+//! job `vnbf-nversion` runs `--full` (contract Q8).
 //!
 //! The images go to a folder of their own, so that nothing stale in `target/xtask` joins the
 //! corpus. They are build outputs and never committed (the coordinating session's Q4 ruling).
@@ -19,11 +19,11 @@ use crate::{
 };
 
 /// The two crates of TASKS item 164.
-pub(crate) const PACKAGES: [&str; 2] = ["onbf-second", "onbf-nversion"];
+pub(crate) const PACKAGES: [&str; 2] = ["vnbf-second", "vnbf-nversion"];
 
 /// Where the comparison reads the build's images and writes its findings.
 fn out_dir() -> PathBuf {
-    target_dir().join("onbf-nversion")
+    target_dir().join("vnbf-nversion")
 }
 
 /// The images the build makes, written under [`out_dir`]`/images`: the unsigned kernel image,
@@ -35,14 +35,14 @@ fn build_images() -> Result<PathBuf> {
     let unsigned = pack_kernel(&build_kernel()?)?;
     let bytes = fs::read(&unsigned).map_err(|e| format!("{}: {e}", unsigned.display()))?;
     let (trusted, untrusted) = test_keys()?;
-    let signed = sign_kernel(&unsigned, &trusted, "KERNEL.signed.ONBF")?;
-    let wrong_key = sign_kernel(&unsigned, &untrusted, "KERNEL.wrong-key.ONBF")?;
+    let signed = sign_kernel(&unsigned, &trusted, "KERNEL.signed.VNBF")?;
+    let wrong_key = sign_kernel(&unsigned, &untrusted, "KERNEL.wrong-key.VNBF")?;
     let images = [
-        ("KERNEL.ONBF", bytes.clone()),
-        ("KERNEL.signed.ONBF", signed.clone()),
-        ("KERNEL.wrong-key.ONBF", wrong_key),
-        ("KERNEL.tampered.ONBF", tampered(&bytes)?),
-        ("KERNEL.signed-tampered.ONBF", tampered(&signed)?),
+        ("KERNEL.VNBF", bytes.clone()),
+        ("KERNEL.signed.VNBF", signed.clone()),
+        ("KERNEL.wrong-key.VNBF", wrong_key),
+        ("KERNEL.tampered.VNBF", tampered(&bytes)?),
+        ("KERNEL.signed-tampered.VNBF", tampered(&signed)?),
     ];
     for (name, image) in images {
         let path = dir.join(name);
@@ -81,17 +81,17 @@ pub(crate) fn run(full: bool) -> Result {
     if full {
         args.push("--full".to_owned());
     }
-    // Until the first side's adapter (`tests/onbf-nversion/first`) has landed, the comparison can
+    // Until the first side's adapter (`tests/vnbf-nversion/first`) has landed, the comparison can
     // only check itself against the second side (`--self`): its wiring, its sizes and its time,
     // and nothing about the specification. The library holds the one switch (review R164-7).
-    if !onbf_nversion::cli::first_side_landed() {
+    if !vnbf_nversion::cli::first_side_landed() {
         args.push("--self".to_owned());
     }
-    let done = onbf_nversion::cli::cli(&args)?;
+    let done = vnbf_nversion::cli::cli(&args)?;
     print!("{}", done.report);
     if done.agreed {
         Ok(())
     } else {
-        Err("onbf-nversion: the two parsers disagree (VERDICT.md; known-disagreements)".to_owned())
+        Err("vnbf-nversion: the two parsers disagree (VERDICT.md; known-disagreements)".to_owned())
     }
 }

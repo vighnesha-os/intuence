@@ -5,9 +5,9 @@
 Apache License 2.0 (`LICENSE` beside this file, unmodified from that commit).
 
 It is test data for the host-only tests in `security/crypto/tests/kat/`, and is not part of the
-Origin OS runtime.
+system's runtime.
 
-## What Origin OS changed
+## What Intuence Operating System changed
 
 On 2026-11-08 `security/crypto/tools/convert_kat_vectors.py` converted the source file from JSON
 to the line format described in the header of `ed25519.txt`, dropping each test's comment and the

@@ -1,5 +1,7 @@
 # Design review: the directive and the design documents, 2026-11-10
 
+> 2026-12-09: the product's name became Intuence Operating System (owner items 519 to 522), and its formats took new names (owner items 523 and 526 to 529). Entries written before the rename keep the earlier names; [EARLIER_NAMES.md](EARLIER_NAMES.md) gives each one's new form.
+
 | | |
 |---|---|
 | Asked for | The owner: "review very carefully the CLAUDE.md and design documents … Extreme highest security, performance, design, native SDK no calling of shell commands from GUI or UI. Check very carefully each and everything." |

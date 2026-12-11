@@ -1,4 +1,4 @@
-# Try the Arnava OS alpha: a guide for testers
+# Try Intuence Operating System's alpha: a guide for testers
 
 **There is nothing to download yet,** and no date is set. When there is, the address and the file's checksum will stand here.
 
@@ -11,9 +11,10 @@ A **development snapshot, build 0**, of a new operating system: an early test ve
 **What you must know first:**
 
 - **Use it only in a virtual machine.** It has never fully started elsewhere.
+- **Start it only with its start file, and do not change QEMU's command,** for example to connect the machine to your own network. Its network is QEMU's own private one, and nothing outside QEMU takes part in it. The system's network check runs inside its kernel, so with another command it would talk to a real network from there.
 - **Never use it for real data.**
 - **AI tools wrote almost all of it. No person has reviewed the code line by line.** The [statement of authorship](AUTHORSHIP.md) says more.
-- **Its signature uses a test key that anyone can use.** To check your copy, compare the file's SHA-256 with the published one.
+- **It trusts a test key that anyone can sign with.** The key's secret part is public, in the project's repository, so anyone could make a file that this build accepts. That is why it is a development snapshot and not a release: a release waits for the project's own keys. To check your copy, compare the file's SHA-256 with the published one.
 
 **What it does:** it starts its own kernel on two processors, runs small test programs, and shows that a program which breaks a memory rule is ended while the rest goes on. It writes to a small test disk of its own and fetches one small file over a network inside QEMU.
 
@@ -93,14 +94,14 @@ If something is missing, the start file says what it is and does not start the s
 
 **How long it takes:** half a minute to a minute on the Mac where it was measured, with an Apple M1 Max. A slower computer needs longer.
 
-The technical lines, the full record and the report form still say Origin OS, the project's first name.
+This build still shows the project's earlier names: Intuence Operating System on its pages and in the name of its log file, and Intuence Operating System in the technical lines, the full record and the report form. They are the same system.
 
 ### If it does not get that far
 
 - **Small technical lines take the page's place, and stay.** Then it could not go on.
 - **No new dot comes for 2 minutes.** Then it is stuck. This figure comes from the same Mac.
 
-In both cases close the window, copy `arnava-log.txt` to another folder, and [report it](#report-a-fault). Then you can start it again: each start is a new try.
+In both cases close the window, copy `intuence-log.txt` to another folder, and [report it](#report-a-fault). Then you can start it again: each start is a new try.
 
 ### Is a FAILED line normal?
 
@@ -115,7 +116,7 @@ In both cases close the window, copy `arnava-log.txt` to another folder, and [re
 
 With either, the full record calls the result "degraded".
 
-**Please report any other X,** also `FAILED: network card`. The start file makes its own network inside QEMU, and yours has no part in it. Only a start on another network setup, with a QEMU command of your own, shows that check as failed, and that is expected for now. Without KVM, so on every Mac and every Windows PC, please report `FAILED: remapped I/O APIC` too: there it should pass.
+**Please report any other X,** also `FAILED: network card`. The start file makes its own network inside QEMU, and yours has no part in it. Only a start on another network setup, with a QEMU command of your own, shows that check as failed, and that is expected for now. This page asks you not to start it that way. Without KVM, so on every Mac and every Windows PC, please report `FAILED: remapped I/O APIC` too: there it should pass.
 
 If the first window says that your computer was probably busy or slow, you need not report that.
 
@@ -137,16 +138,16 @@ Please report it if:
 - a page was cut off or could not be read;
 - a step on this page did not work, or you did not understand it.
 
-**Keep the file `arnava-log.txt`.** It is in the folder you unpacked, and says how far the start came. The next start renames it to `arnava-log-before.txt`, and the one after that replaces it. So copy it to another folder before you try again.
+**Keep the file `intuence-log.txt`.** It is in the folder you unpacked, and says how far the start came. The next start renames it to `intuence-log-before.txt`, and the one after that replaces it. So copy it to another folder before you try again.
 
 **What is in it:** what the system said while it started, the date and time, and which processor it was given. On Linux that can be your computer's own: its maker, its model numbers and its speed. Its network addresses are QEMU's own, and can stay. It should hold no name and no file of yours. Please look through it before you send it, because **a report is public.**
 
-**Where:** the [bug report form](https://github.com/vighnesha-os/origins/issues/new?template=bug_report.yml) on GitHub, for which you need a free account. The form was made for programmers, so this is what to write:
+**Where:** the [bug report form](https://github.com/vighnesha-os/intuence/issues/new?template=bug_report.yml) on GitHub, for which you need a free account. The form was made for programmers, so this is what to write:
 
 | Field | What to write |
 |---|---|
 | Title | A few words after "Bug:" |
-| What happened | What you saw, and what you expected. **Then drag `arnava-log.txt` into this field** |
+| What happened | What you saw, and what you expected. **Then drag `intuence-log.txt` into this field** |
 | How to reproduce it | "Double-click", or "sh start.sh". Leave out the folders before the file's name: they can hold your own name |
 | Source revision | The long number after "commit" in the second line of `MANIFEST.txt` |
 | Where it ran | "QEMU, software processor (TCG)" on a Mac and on Windows. On Linux, the line "Processor:" in the terminal says which: KVM or software |
@@ -163,9 +164,9 @@ The project has one maintainer. Each report is welcome, and no answer by a certa
 |---|---|
 | A Mac with an Apple M1 Max, QEMU 11.1.3 | An AI session tested the package with scripts. Started as this page says, it came to the result described above each time. **It has not passed yet.** Four tests failed, none of them on such a start, and others wait for a person. The window was too small to read in the first package, and now opens larger |
 | The same Mac | One person, the project's owner, downloaded a package with Safari on that Mac on 4 December 2026 and started it twice in Terminal. Both starts came to the result described above. A double-click on `start.command` did not start it, and full screen left the page small. A click in the window took the mouse pointer away: pressing Control, Option and G together gives it back |
-| GitHub's Mac, macOS 26, QEMU 11.1.3 | [An automatic test](https://github.com/vighnesha-os/origins/actions/runs/47297710429/job/144921260305) ended with the result described above |
-| Windows Server 2025, QEMU 11.1.0 | [An automatic test](https://github.com/vighnesha-os/origins/actions/runs/47297710429/job/144921260319) ended with the result described above. An earlier package was also started there with its window. **Windows 10 and 11 have not been tried** |
-| Ubuntu 24.04 | Two automatic tests ended with the result described above: [one with QEMU 11.1.3](https://github.com/vighnesha-os/origins/actions/runs/47297710429/job/144921260437), with KVM and with QEMU's software processor, and [one with Ubuntu's own QEMU 8.2.2](https://github.com/vighnesha-os/origins/actions/runs/47297710429/job/144921260482), with KVM. **On Linux its window has not been opened yet, and no other Linux has been tried** |
+| GitHub's Mac, macOS 26, QEMU 11.1.3 | [An automatic test](https://github.com/vighnesha-os/intuence/actions/runs/47297710429/job/144921260305) ended with the result described above |
+| Windows Server 2025, QEMU 11.1.0 | [An automatic test](https://github.com/vighnesha-os/intuence/actions/runs/47297710429/job/144921260319) ended with the result described above. An earlier package was also started there with its window. **Windows 10 and 11 have not been tried** |
+| Ubuntu 24.04 | Two automatic tests ended with the result described above: [one with QEMU 11.1.3](https://github.com/vighnesha-os/intuence/actions/runs/47297710429/job/144921260437), with KVM and with QEMU's software processor, and [one with Ubuntu's own QEMU 8.2.2](https://github.com/vighnesha-os/intuence/actions/runs/47297710429/job/144921260482), with KVM. **On Linux its window has not been opened yet, and no other Linux has been tried** |
 
 **The automatic tests ran on GitHub's computers, not on a tester's.** Each made the package itself from the same source code, and started it with its start file and without its window. A start took 36 to 49 seconds. They are in one run, number 47297710429.
 

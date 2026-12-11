@@ -1,4 +1,4 @@
-//! The developer alpha's screen (`--cfg origin_alpha`; TASKS item 255): its pages are what a person sees, and
+//! The developer alpha's screen (`--cfg intuence_alpha`; TASKS item 255): its pages are what a person sees, and
 //! the boot log is drawn as ever, into memory nobody sees, until something ends the boot.
 //!
 //! **Two pictures.** The console draws the log where every other build draws it, at the same size and by the
@@ -16,7 +16,7 @@
 //! first and went out on the serial port first (`crate::last_report`). The copy takes no lock and allocates
 //! nothing, and is begun once in a boot: a fault inside it ends as a fault in any report does. One case leaves the
 //! page, with no X for it: a report that fails in its turn on a processor that has no number yet, since the
-//! second failure ends in the framework (`origin_frame::stop::claim`). The record on the serial port has what it
+//! second failure ends in the framework (`intuence_frame::stop::claim`). The record on the serial port has what it
 //! had said.
 //!
 //! **While a process has the display,** or may still reach it, nothing here touches it, as the console does not
@@ -33,12 +33,12 @@
 
 use core::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering};
 
-use origin_frame::cpu::{self, CpuIndex};
-use origin_frame::display::{Drawing, FramebufferMemory};
-use origin_frame::once::SetOnce;
-use origin_frame::random::StackValue;
-use origin_frame::speculation;
-use origin_frame::trap::Pinned;
+use intuence_frame::cpu::{self, CpuIndex};
+use intuence_frame::display::{Drawing, FramebufferMemory};
+use intuence_frame::once::SetOnce;
+use intuence_frame::random::StackValue;
+use intuence_frame::speculation;
+use intuence_frame::trap::Pinned;
 
 use crate::alpha_page::{
     self, COLUMNS, Controls, Disk, Filter, Found, Host, Known, Others, Page, ROWS, Stopped,
@@ -183,7 +183,7 @@ fn others(disk: Disk, rsdp: u64) -> Others {
         device_interrupts: crate::irq::had_a_pin_to_route(),
         disk_interrupts: disk != Disk::Written || (0..cpu::count()).all(interrupted),
         firmware_tables: firmware_tables(rsdp),
-        loader_value: origin_frame::random::stack_value() == StackValue::Taken,
+        loader_value: intuence_frame::random::stack_value() == StackValue::Taken,
         record: console::uart_is_on(),
     }
 }
@@ -303,7 +303,7 @@ pub(crate) fn reveal() {
 /// draws or goes on, without a word that another build does not say. `com1` waits for no lock for long from here.
 pub(crate) fn stop_the_others(com1: &mut Console) {
     crate::cpu::without_interrupts_here(|here| {
-        if let Ok(claim) = origin_frame::stop::claim(here) {
+        if let Ok(claim) = intuence_frame::stop::claim(here) {
             let _ = console::stop_for_report(claim);
         }
     });

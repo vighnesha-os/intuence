@@ -9,7 +9,7 @@
 
 ## 1. What was found
 
-While comparing builds for TASKS item 17, two release builds of the same loader source gave `origin-boot.efi` files that differed in 10 to 12 bytes. The kernel ELF rebuilt byte for byte.
+While comparing builds for TASKS item 17, two release builds of the same loader source gave `intuence-boot.efi` files that differed in 10 to 12 bytes. The kernel ELF rebuilt byte for byte.
 
 Reproduced on 2026-11-10 at `2fbaea6`: build, copy, `touch boot/uefi/src/main.rs`, build again, `cmp -l`. The files (175,616 bytes) differed in 10 bytes, in three places:
 
@@ -99,7 +99,7 @@ Reading U1 changed it, for these reasons:
 - What U1 says firmware uses of an image is its header's `Subsystem` and `Machine`, its sections, its relocations and its entry point. With `/TIMESTAMP:0` the image holds nothing else: no debug directory at all. With `/Brepro` it keeps a debug directory of one entry.
 - That entry's type is defined in today's PE format. The PE/COFF revision U1 cites is version 8.1, and whether it has that type is not known here.
 - A firmware's loader may read the debug directory, though U1 does not ask it to. Whether every firmware passes over an entry of a type it does not know can only be found out on real firmware, and the project has none to try (§74). If one did not, the loader would fail before it could print anything. A zero in a field U1 never mentions carries no such question.
-- Nothing in Origin needs the stamp to tell two builds apart: images are known by their digests.
+- Nothing in Intuence Operating System needs the stamp to tell two builds apart: images are known by their digests.
 
 What it costs: a tool that prints the stamp shows 1970, and nothing in the image says why.
 
@@ -143,7 +143,7 @@ So on one machine neither image depends on the time, on what was built before, o
 
 **The images hold the path the toolchain is installed at.** This is the next thing that stands between these builds and §75's independent rebuild. (Taken out on 2026-11-11 by TASKS item 32, which also makes `xtask` refuse `RUSTFLAGS`: `2026-11-11-toolchain-path-in-images.md`.)
 
-- The loader holds one such path and the kernel eight, all of this form: `/Users/<account>/.rustup/toolchains/1.99.1-aarch64-apple-darwin/lib/rustlib/src/rust/library/core/src/slice/mod.rs`. They are the source locations of panics in standard-library code that is compiled into Origin's crates.
+- The loader holds one such path and the kernel eight, all of this form: `/Users/<account>/.rustup/toolchains/1.99.1-aarch64-apple-darwin/lib/rustlib/src/rust/library/core/src/slice/mod.rs`. They are the source locations of panics in standard-library code that is compiled into the system's crates.
 - The path holds the builder's account name and the build host's triple. CI installs the toolchain under another home directory, with `x86_64-unknown-linux-gnu` in the name. The strings differ in length there, so the images built on the Mac and in CI cannot be the same bytes. That is a prediction from the strings: no image built on another machine was compared.
 - The gate cannot see this. Both of its builds use one toolchain in one place.
 - The cause is the `rust-src` component, which `rust-toolchain.toml` installs (CLAUDE.md §8 lists it). With it present the compiler names the standard library's source by where it really is. Shown with a sysroot made of symbolic links to the pinned toolchain's own files, all but `lib/rustlib/src`, passed as `--sysroot`: the loader then holds no path under `/Users` or `/private`, and holds `/rustc/58cf8f9c35b355199727627d07ae34a4e2846d67/library/core/src/slice/mod.rs` in its place. The toolchain itself was not touched.

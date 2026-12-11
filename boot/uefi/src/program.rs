@@ -1,25 +1,25 @@
 //! The first program's image: verifying it, and what the kernel is told of it (ADR-0002
-//! Amendment 8, F1 to F4; ONBF errata EX1 to EX7).
+//! Amendment 8, F1 to F4; VNBF errata EX1 to EX7).
 //!
 //! The image is untrusted until its signature verifies. Whatever is wrong with it, the boot goes
 //! on without it (F3): the loader says why in one line, and the kernel is handed no entry for it.
 
 use core::fmt;
 
-use onbf_format::{
+use intuence_boot_info::{CitRoot, CitRootKind, MAX_PROGRAM_IMAGE};
+use intuence_crypto::Sha256;
+use vnbf_format::{
     Error as FormatError, ExeManifest, ExecutableError, Image, ManifestError, ParseOptions,
     Profile, SectionError, executable_pages,
 };
-use onbf_verify::{BlockError, TrustedKey, verify_program_block};
-use origin_boot_info::{CitRoot, CitRootKind, MAX_PROGRAM_IMAGE};
-use origin_crypto::Sha256;
+use vnbf_verify::{BlockError, TrustedKey, verify_program_block};
 
 use crate::file::FileError;
 use crate::image::{self, SectionFault, check_sections, sha512};
 use crate::uefi::Status;
 
 /// Where the image is, on the volume the loader was loaded from (F1).
-pub const PATH: &str = "\\EFI\\ORIGIN\\FIRST.OSE";
+pub const PATH: &str = "\\EFI\\INTUENCE\\FIRST.PROGRAM";
 /// The most bytes it may have (F1).
 pub const MAX_FILE: u64 = MAX_PROGRAM_IMAGE;
 
@@ -94,7 +94,7 @@ impl fmt::Display for ProgramError {
             Self::File(FileError::Short) => f.write_str("the file ends before the size it states"),
             Self::File(FileError::Firmware(status)) => write!(f, "the file cannot be read: {status:?}"),
             Self::Unsigned => f.write_str(
-                "bad signature: none, and a program needs one by an origin-boot-program key in every mode",
+                "bad signature: none, and a program needs one by a system-boot-program key in every mode",
             ),
             Self::Parse(e) if self.not_supported() => write!(f, "{e:?}"),
             Self::Parse(e) => write!(f, "not parsable: {e:?}"),
@@ -106,7 +106,7 @@ impl fmt::Display for ProgramError {
                     BlockError::StoreKey(_) | BlockError::ChainNotSupported => "",
                     _ => "bad signature: ",
                 })?;
-                image::say_block_error(f, e, "an EXE image", "EXE", "origin-boot-program")
+                image::say_block_error(f, e, "an EXE image", "EXE", "system-boot-program")
             }
             Self::ManifestDigest(e) => write!(f, "manifest digest mismatch ({e:?})"),
             Self::Manifest(e) if self.not_supported() => write!(f, "{e:?}"),
@@ -202,14 +202,14 @@ impl Verified<'_> {
     ///
     /// # Errors
     ///
-    /// [`onbf_merkle::Error`], if `hashes` has another length.
+    /// [`vnbf_merkle::Error`], if `hashes` has another length.
     pub fn entry(
         &self,
         image: u64,
         page_hashes: u64,
         hashes: &mut [[u8; 32]],
-    ) -> Result<CitRoot, onbf_merkle::Error> {
-        let root = onbf_merkle::root_and_leaves(self.file, hashes)?;
+    ) -> Result<CitRoot, vnbf_merkle::Error> {
+        let root = vnbf_merkle::root_and_leaves(self.file, hashes)?;
         Ok(CitRoot {
             root,
             kind: CitRootKind::Program as u32,

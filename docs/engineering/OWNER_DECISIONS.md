@@ -2325,6 +2325,21 @@ The coordinating session read those words as the first message of that session's
     - item 430 for documents-only pull requests;
     - each merge reported to you.
   - An answer you already gave for a pull request stands as given (pull request 103).
+  - **A dated note, 2026-12-10 and 2026-12-11: when a failure of CI's infrastructure needs no word.** The Founder session's rule for the merge word above, with no new number:
+    - **No runner, 2026-12-10.** A job that GitHub never gave a runner ("The job was not acquired by Runner of type hosted even after multiple attempts") ran no test. It is run again once without asking, with the jobs that failed only because of it: the comparison of the same bytes and the merge rule.
+    - **The package mirror, 2026-12-11.** A job that fails after it was given a runner, at the runner's package mirror and before any build or boot (apt: `packages.microsoft.com … InRelease 403 Forbidden`), is infrastructure too. On a pull request, that job and the merge rule it fails are run again once without asking.
+    - **What goes to the Founder session, and is not run again:** a second refusal of the same job, a second 403, any other failure after a job was given a runner, and any "not measured".
+    - **The tree clause, 2026-12-10.** A push to `main` whose tree equals the head of a pull request whose run passed is not run again after a failure of infrastructure. The newest push to `main` is the one that counts. It was used on `c9d52a6c` and `b51a4c8f` (no runner) on 2026-12-10, and again on 2026-12-11 for `dc90a72e`'s 403, whose tree `f3b4a39d` equals that of `14fe5d11`.
+    - **A citation corrected:** the Founder session first gave this rule on 2026-12-10 under "item 527 (6)". That was a mistake, since 527 (6) says where the formats' set is written. The rule belongs to item 441.
+    - Decided by the Founder session under item 441. You may overturn it. No person has reviewed this note.
+- **A dated note, 2026-12-11: where QA's pass is run (TASKS item 258).** The rule that QA passes the alpha's package on a Mac, on Linux and on Windows was the Founder session's own, of 2026-12-03 under this item, and not the words of item 456. It narrowed that rule, with no new number:
+  - QA runs its whole list on macOS.
+  - On Linux and on Windows, CI's package jobs count: each starts the file as a tester would and comes to the verdict, and QA keeps its record. Linux's jobs count for the file under test only where their SHA-256 is its own. Windows's job builds a file of other bytes (item 517), and counts for that system and its start file.
+  - QA's report and the tester's page say plainly that no person has run it on Linux or on Windows.
+  - No rental and no VirtualBox.
+  - The same day it moved TASKS items 261 and 264 before the alpha, made QA's driver a tool in the repository (TASKS item 302), and set the order: QA's sixth report on the package `main` builds once 261 and 264 have landed, then the Founder session's start from the tester's page alone, then yours.
+  - **QA's test D9 on a large screen** became a published limit: above 1280 by 800 the alpha shows the kernel's lines instead of its pages, and the start file never gives more. The screens' page and `QA.md` now say so. Why the result asks for a report there goes to TASKS item 264.
+  - `QA.md`'s rule 3 and `ALPHA_PLAN.md` carry it. Decided by the Founder session under item 440. You may overturn it. No person has reviewed this note.
 - **Where it is written:** this sheet, and the requirements README's list of items without rows.
 
 ### How the sessions work together (item 438), and branch protection on `main` (item 439): decided by the Founder session under item 440, 2026-12-01
@@ -2624,10 +2639,10 @@ You then asked about the installer: "what about Arnava installer .ai or Arnava S
 
 | # | Question | Answer |
 |---|---|---|
-| 461, answered | Does every native file type get the extension in the table below, and the container the name ANBF (Arnava Native Binary Format), applied once, with the rename? And is a file whose name and contents disagree refused, with a clear message? | **Yes** ("Yes, accept the set") |
+| 461, answered | Does every native file type get the extension in the table below, and the container the name ANBF (Arnava Native Binary Format), applied once, with the rename? And is a file whose name and contents disagree refused, with a clear message? | **Yes** ("Yes, accept the set"). *Replaced on 2026-12-10 by items 523 and 526: the formats get names that carry no product name* |
 | 462 (1), answered | Do the formats' magics follow the name in the same run? | **Yes.** The header's `ONBF` becomes `ANBF`, and `ONBFSIG1`, `ONBFKEY1` and `ONBFTKEY` follow. Each keeps its length, so no offset moves. `format_major` stays 1, because nothing has shipped. Decided by the Founder session under item 440 |
 | 462 (2), answered | Do the second parser's documents and the first side's contract change in that run too? | **Yes,** by the same tool. Nobody opens the clean room's closed parts for it. Decided by the Founder session under item 440 |
-| 462 (3), answered | How does a new native file type get its extension? | It needs a written specification and a decision of its own. Its extension is "a" and then a clear English word or abbreviation, at least four characters in all, in lower case, checked against the public lists on the day. None is reserved in advance. Decided by the Founder session under item 440 |
+| 462 (3), answered | How does a new native file type get its extension? | It needs a written specification and a decision of its own. Its extension is "a" and then a clear English word or abbreviation, at least four characters in all, in lower case, checked against the public lists on the day. None is reserved in advance. Decided by the Founder session under item 440. *Falls with item 461 (item 523, 2026-12-10); the new rule is item 527 (2)* |
 | 462 (4), answered | What do the code, the tests, the alpha's package and `CLAUDE.md` call the formats until the rename runs? | Today's names. `CLAUDE.md`'s table of formats, §43, §45 to §47 and rule 13 change in the rename's own revision. Decided by the Founder session under item 440 |
 | 462 (5), answered | What is an `.ainst` file called for people? | "Arnava Software Installer", in your own words. Chosen as the type's name by the Founder session under item 440 |
 
@@ -2711,7 +2726,7 @@ GitHub approved your Sponsors listing, and you showed the Founder session GitHub
 - **Nothing else in the profile changed.** The alpha's screens and the tester's page keep the words "report" and "checks" (TASKS items 255 and 257).
 - **Still yours:** the key the alpha is signed with (item 268), and the word to publish it (item 455). They come to you with the finished package.
 - **Performance cost** (ADR-0018 V3): none, by construction. Nothing here runs.
-- **Checked against:** `CLAUDE.md` 7.10 §1 ("Report verified completion") and §61; items 443, 455 and 460; `docs/ALPHA_PLAN.md`. The check was made by the coordinating session, which read your answer in the Founder session's record, and the setting and the two lines through GitHub's API. The Founder session made the changes. No person other than you has reviewed it.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Report verified completion") and §61; items 443, 455 and 460; `docs/ALPHA_PLAN.md`. The check was made by the coordinating session, which read your answer in the Founder session's record, and the setting and the two lines through GitHub's API. The Founder session made the changes. The answer is yours, quoted word for word; no person has reviewed this entry.
 - **Where it is written:** this sheet, `docs/ALPHA_PLAN.md`, TASKS items 234 and 252, and the list of items without rows in `docs/requirements/README.md`.
 
 ### A small file merged without the long wait (item 467): your words, 2026-12-04
@@ -2727,7 +2742,7 @@ You said to the Founder session: "Merge PR #128, no need wait for docs PR". That
 - **The rule from now on:** such a pull request merges once `cargo xtask check` has passed at its exact head, and the coordinating session has read its list of files. Code, workflows, lock files and everything that a gate or a build reads keep waiting for every check.
 - **One limit:** GitHub's own check, `merge rule` (TASKS item 229), counts Markdown and the requirements badge as documents and nothing else. Once branch protection asks for it, a file like this one waits for every job again. Such files are rare, so the check is not changed.
 - **Performance cost** (ADR-0018 V3): none, by construction. Nothing here runs.
-- **Checked against:** `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions") and §79; items 430, 439, 440, 441 and 455. The check was made by the coordinating session, which read your words in the Founder session's record and the merge on GitHub. No person other than you has reviewed it.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions") and §79; items 430, 439, 440, 441 and 455. The check was made by the coordinating session, which read your words in the Founder session's record and the merge on GitHub. The words are yours, quoted word for word; no person has reviewed this entry.
 - **Where it is written:** this sheet, TASKS item 234, and the list of items without rows in `docs/requirements/README.md`.
 
 ### Two exact answers for the call that starts a program (item 468): decided by the Founder session under item 440, 2026-12-04
@@ -2761,7 +2776,7 @@ You gave both to the Founder session. The site, <https://vighnesha-os.github.io/
 - **Merged before the long tests:** "Public file index" had passed at the exact head, and the Founder session had run the repository's gates there on the Mac. "Test x86-64" had not started its jobs. Pull request 131 changed a Python tool, a workflow, an image and lists, and no Rust. `main`'s own run tests the same files. This was your word for one change, and no new rule: code keeps waiting for every check.
 - **The tiers:** $5,000, $10,000 and $12,000 a month, with the same words as the $10 tier, "This is a support-only tier", so a sponsor is promised nothing more. GitHub's API shows nine tiers on the public page, all of them monthly.
 - **Performance cost** (ADR-0018 V3): none, by construction. Nothing here runs in the operating system.
-- **Checked against:** `CLAUDE.md` 7.10 §1 ("Report verified completion") and §79; items 419, 420, 430, 432, 440, 449, 453, 466 and 467. The check was made by the coordinating session, which read your words in the Founder session's record, and the merge, the runs and the tiers on GitHub. No person other than you has reviewed it.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Report verified completion") and §79; items 419, 420, 430, 432, 440, 449, 453, 466 and 467. The check was made by the coordinating session, which read your words in the Founder session's record, and the merge, the runs and the tiers on GitHub. The words are yours, quoted word for word; no person has reviewed this entry.
 - **Where it is written:** this sheet, TASKS item 234, `developer-tools/public-index/README.md`, and the list of items without rows in `docs/requirements/README.md`.
 
 ### The repository's new address (item 470): your answer, 2026-12-04
@@ -2770,7 +2785,7 @@ You asked the Founder session: "change repository name to arnava like it will ef
 
 | # | Question | Answer |
 |---|---|---|
-| 470, answered | When should the repository become vighnesha-os/arnava? | **"After the attorney"**. *On 2026-12-05 you gave the go, "Yes, then", for once batch 18's second part has merged. The attorney's answer on the name has not come yet, and whether the rename waits for it is put to you (item 475)* |
+| 470, answered | When should the repository become vighnesha-os/arnava? | **"After the attorney"**. *On 2026-12-05 you gave the go, "Yes, then", for once batch 18's second part has merged. The attorney's answer on the name has not come yet, and whether the rename waits for it is put to you (item 475). On 2026-12-07 you answered that it waits for that result (item 483)* |
 
 - **The address** becomes `vighnesha-os/arnava`, and not `vighnesha-os/os`. `os` says nothing about the project and is almost impossible to search for. Its one advantage, that it would survive a "no" on the name, was told to you.
 - **When:** once the attorney says that ARNAVA is fine, and before the developer alpha is announced. If the attorney says no, the name is looked at again and nothing is renamed.
@@ -2778,7 +2793,7 @@ You asked the Founder session: "change repository name to arnava like it will ef
 - **Why not now:** GitHub forwards a repository's web and git addresses after a rename, and not the address of its site. So each move ends one address of the site for good, and one move is better than two.
 - **Nothing is renamed yet,** and nobody changes the address piecemeal. TASKS item 263 has the steps for the day.
 - **Performance cost** (ADR-0018 V3): none, by construction. It is a decision of naming.
-- **Checked against:** `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions"), §76 and §79; items 432, 435, 440, 441, 449 and 469. The check was made by the coordinating session, which read your question and your answer in the Founder session's record. No person other than you has reviewed it.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions"), §76 and §79; items 432, 435, 440, 441, 449 and 469. The check was made by the coordinating session, which read your question and your answer in the Founder session's record. The answer is yours, quoted word for word; no person has reviewed this entry.
 - **Where it is written:** this sheet, with a dated note in item 432's row; TASKS items 215 and 263, and the "Waiting on the owner" table's row 77; and the list of items without rows in `docs/requirements/README.md`.
 
 ### An APIC timer whose interrupts come late (item 471): decided by the Founder session, 2026-12-04
@@ -2868,7 +2883,7 @@ The Chief Researcher found that AMD's IOMMU specification, 48882 Rev 3.11, begin
 - **Two questions you may put to the attorney:** publishing code written from the specification under MIT OR Apache-2.0, and the agreement's clause on export. Whether to ask them, and any cost, are yours.
 - **Done at once:** three passages in the repository that quoted the specification were put in the project's own words (pull request 270, merged on 2026-12-05). The event names in `amdvi.rs` come next, as a task of their own (TASKS item 273). The report you signed on the IOMMU comparison is not changed.
 - **Performance cost** (ADR-0018 V3): none, by construction. It is a rule of reading.
-- **Checked against:** `CLAUDE.md` 7.10 §3, §4, §16, §17 and §79; items 91 to 97 and 440. The check was made by the coordinating session, which read the question and your answer in the Founder session's record. No person other than you has reviewed it.
+- **Checked against:** `CLAUDE.md` 7.10 §3, §4, §16, §17 and §79; items 91 to 97 and 440. The check was made by the coordinating session, which read the question and your answer in the Founder session's record. The answer is yours, quoted word for word; no person has reviewed this entry.
 - **Where it is written:** this sheet; the entry on the IVRS and AMD-Vi encodings in `docs/engineering/SOURCE_PROVENANCE.md`; and the list of items without rows in `docs/requirements/README.md`.
 
 ### An application to register the name ARNAVA (item 475): your words, 2026-12-05
@@ -2888,7 +2903,7 @@ You told the Founder session in person: "Arnava, Trademark is reviewed and asked
     2. **The files and identifiers (item 432):** unchanged. They wait for the attorney's answer and your word, and run no earlier than the usage week that begins on 2026-12-09 at 16:00 UTC, after the alpha's next file and its QA. Origin and ORIGINS are both old names, with item 424's exceptions and item 435's spellings. The contract and the text of `CLAUDE.md` 7.11 go to the Founder session, which checks them and then puts both to you with its recommendation, as item 432 has it. Nothing runs before you accept them, and TASKS item 215's tool is pointed at the new name only after that.
     3. **The alpha's next file no longer waits for the rename.** If the repository has not moved when the file is ready, the file is made anyway: its addresses are GitHub's, which forward after a rename. Item 470 still puts the rename before the alpha is announced.
 - **Performance cost** (ADR-0018 V3): none, by construction. It is a decision of naming.
-- **Checked against:** `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions"), §76 and §79; items 432, 435, 440, 449 and 470. The check was made by the coordinating session, which read your four messages and the list of services you pasted in the Founder session's and the CEO session's records, and your answer to the rename's question in the Founder session's record. No person other than you has reviewed it.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions"), §76 and §79; items 432, 435, 440, 449 and 470. The check was made by the coordinating session, which read your four messages and the list of services you pasted in the Founder session's and the CEO session's records, and your answer to the rename's question in the Founder session's record. The words are yours, quoted word for word; no person has reviewed this entry.
 - **Where it is written:** this sheet, with dated notes in item 432's and item 470's rows; TASKS items 215 and 263, and the "Waiting on the owner" table's row 77; and the list of items without rows in `docs/requirements/README.md`.
 
 ### The framebuffer mapped write-combining (item 476): decided by the Founder session, 2026-12-05
@@ -3029,3 +3044,646 @@ AMD published on 2026-11-10 that Zen 5 processors are affected by Transient Sche
 - **Performance cost** (ADR-0018 V3): CL71, unmeasured and owed.
 - **Checked against:** `CLAUDE.md` 7.10 §2 (P0), §3, §17, §24 and §58; ADR-0009 Amendment 1, ADR-0013, ADR-0017; items 110, 440 and 474's rule on quoting AMD's documents. The check was made by the coordinating session and the Founder session. No person has reviewed it.
 - **Where it is written:** this sheet; ADR-0017 Amendment 3 and its row A17-Am3 in `docs/requirements/adr-0017.md`; the cost row CL71; the Chief Researcher's ledger `docs/research/2026-12-05-amd-sb-3055-tsa.md`; TASKS item 272, which comes with the code.
+
+### The repository's rename waits for the attorney's result (item 483): your answer, 2026-12-07
+
+The Founder session asked you in person, at about 02:23 UTC on 2026-12-07: "Should the repository rename wait for the trademark attorney's result?"
+
+| # | Question | Answer |
+|---|---|---|
+| 483, answered | Should the repository rename wait for the trademark attorney's result? | **"Yes, wait"** |
+
+- **What it settles:** TASKS item 263 was held until you said whether the rename waits for the attorney's result on the name's availability (item 475). It now waits for that result. On the day it still needs your go, since the rename is a setting of your account. If the attorney says no, the name is looked at again and nothing is renamed (item 470).
+- **What it does not change:** item 432, the files and identifiers, still waits for the attorney's answer and your word, and runs no earlier than the usage week that begins on 2026-12-09 at 16:00 UTC. The rename still comes before the developer alpha is announced. No session renames anything.
+- **Performance cost** (ADR-0018 V3): none, by construction. It is a decision of naming.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions"), §76 and §79; items 432, 440, 470 and 475. The coordinating session wrote this entry from the Founder session's report of your question and your answer, quoted word for word in it, and the Founder session confirmed both from its own record. The answer is yours, quoted word for word; no person has reviewed this entry.
+- **Where it is written:** this sheet, with a dated note in item 470's row; TASKS item 263, and the "Waiting on the owner" table's row 77; and the list of items without rows in `docs/requirements/README.md`.
+
+### No task is stopped in the middle by the usage limit (item 484): your words, 2026-12-07
+
+You told the Founder session in person, at about 03:40 UTC on 2026-12-07:
+
+> "No need to save usage, use wisely, what I meant is no task or session shouldn't be interrupted in middle due to usage, that is why I asked for usage limits, if we can use 100% usage in 3 days in a week of weekly limit that is fine. but task should not go out 100% usage limit to be stopped in middle"
+
+| # | What | Answer |
+|---|---|---|
+| 484, answered | How should the sessions use each week's usage? | **Your words above.** The Founder session made them a rule the same day, under item 440 |
+
+- **What it means:** pace does not matter, and the whole weekly limit may be used early. The one rule is that no task or session is stopped in the middle by the limit.
+- **The rule** (the Founder session, under item 440): before each step, a session reads the weekly and the 5-hour figures.
+  - **Below 80%:** a new task may start.
+  - **From 80% to 88%:** no new task starts. A task in flight goes on only if it can finish; otherwise it stops at a clean point.
+  - **At 88% or more:** no new step starts. Steps in flight finish, and each session stops at a clean point.
+  - **In the 5-hour window,** the same figures mean a pause until that window resets, not a stop.
+  - **Above 80%,** at most three sessions run at once. With six running, the weekly figure once moved about 5 points in half an hour (2026-12-03), so the room above 88% has to cover every step in flight.
+  - **A clean point before every long run:** a local commit, or the hand-over file written, before any build, boot matrix or wait for CI.
+- **What it withdraws:** the daily ceilings the Founder session had set for this week, and its cap of three sessions at any figure.
+- **What it does not change:** extra usage is never used without your word; at most four lanes and one keeper, and the machine's turn in rule 6's order (item 442).
+- **Performance cost** (ADR-0018 V3): none, by construction. It is a rule of working.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Coordinate bounded work"), §79, and §80 ("Do not assume unlimited execution, token availability or background activity", "Do not silently incur external expenses"); items 440 and 442. The coordinating session wrote this entry from the Founder session's message, which quotes your words word for word, and the Founder session confirmed them from its own record. The words are yours, quoted word for word; no person has reviewed this entry.
+- **Where it is written:** this sheet; `docs/engineering/CONTEXT_PROTOCOL.md` §2, the paragraph on the week; and the list of items without rows in `docs/requirements/README.md`.
+
+### An AI review in Anthropic's cloud for sensitive batches, on its free runs only (items 485 and 486): your words, 2026-12-07
+
+You told the Founder session in person on 2026-12-07, first:
+
+> "there is ultrareview option check that instead of Human review i prefer this, But check how many times we can use this in a month, what do you think?"
+
+To its question "Record ultrareview as the review for sensitive batches, with a person still signing §3's check?" you answered "Yes, record it". You then said "Use 3 free runs, every month that would be good." The Founder session told you that the free runs are given once and never renewed, and asked whether, from January, three runs a month might be paid from your usage credits. You answered "Free runs only".
+
+| # | Question | Answer |
+|---|---|---|
+| 485, answered | Record ultrareview as the review for sensitive batches, with a person still signing §3's check? | **"Yes, record it"** |
+| 486, answered | May ultrareview's runs be paid from your usage credits once the free ones are used? | **"Free runs only"** |
+
+- **What ultrareview is,** from Anthropic's documentation, which the Founder session read on 2026-12-07: a review of a pull request by several AI agents in Anthropic's cloud. Only you can start one, by typing `/code-review ultra <PR number>`; no session can. The free runs are three, given once and never renewed. A change may hold at most 500 files and 8,000 changed lines. Nothing is posted to the pull request, and `--post` is not used.
+- **No paid runs (item 486).** Usage credits are never spent on it. Changing that is your decision again, in person.
+- **Which batches are sensitive:** those that touch a file allowed `unsafe`, any assembly, the system-call, IPC or capability paths, cryptography, the loader and the boot's chain of trust, speculation hardening, or the IOMMU and DMA. The coordinating session's merge request says so.
+- **Which ones the free runs look at:** item 487, below, decides this. One run goes on the root of trust and two are kept in reserve. That replaces the Founder session's first plan: PR 282 first, then `security/crypto` alone, then a third. Once the runs are used, sensitive batches have their own tasks' AI reviews alone, and their records say so.
+- **The merge does not wait for it.** If you are there when the merge request comes, the run comes before the merge word; otherwise it runs on the merged pull request. Each finding is checked first, then becomes a TASKS item with its severity, an owner and a regression check.
+- **How it is recorded:** "AI review (ultrareview), started by the owner, <date>, <n> findings", in the task's review record and in `SOURCE_PROVENANCE.md`. It is never called a human review, and `CLAUDE.md` §1's "say so when no person has" stands.
+- **What it does not change:** a person still signs `CLAUDE.md` §3's similarity check before the first driver written from notes on Linux is published (decision item 121). Every task keeps its own independent AI review.
+- **Performance cost** (ADR-0018 V3): none, by construction. It is a rule of review.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Review sensitive boundaries independently"; "Reserve the owner's decisions": external spending), §3, §80 ("Do not silently incur external expenses"); items 121, 440 and 484. The coordinating session wrote this entry from the Founder session's messages, which quote your words; it has not read them where you gave them. The words are yours, quoted word for word; no person has reviewed this entry.
+- **Where it is written:** this sheet; `docs/engineering/CONTEXT_PROTOCOL.md` §3, point 6; and the list of items without rows in `docs/requirements/README.md`.
+
+### One ultrareview run on the root of trust, two kept, and the rest read by the project's own sessions (item 487): your words, 2026-12-07
+
+You told the Founder session in person on 2026-12-07:
+
+> "Then review entire code base and designs, documentation and entire repository under 1 ultrareview, keep two for safe side. what do you think?"
+
+The Founder session told you that one run reads at most 500 files and 8,000 changed lines, and `main` holds about 535,000 lines, so no single run can read the whole repository. It asked: "Use the one ultrareview on the signature-checking code, and our sessions for the rest?" You answered "Yes, both".
+
+| # | Question | Answer |
+|---|---|---|
+| 487, answered | Use the one ultrareview on the signature-checking code, and our sessions for the rest? | **"Yes, both"** |
+
+- **The one run: the root of trust.** It covers three parts, 32 files and 7,830 lines:
+  - `security/crypto/src`, 28 files;
+  - the ONBF verifier's source, `runtime/onbf/verify/src`, 3 files;
+  - the loader's `boot/uefi/src/trust.rs`.
+
+  The Founder session made draft PR 287 to carry them. It is never merged, and it carries `[skip ci]`. Its base is `main` at `2643bb5a` without those files; its head is `main`'s tree. You start the run, and the Founder session checks each finding before it becomes a TASKS item.
+- **Two runs kept** in reserve. They are used as items 485 and 486 say, on the free runs only.
+- **The rest of the repository** is read by the project's own AI sessions in TASKS item 287:
+  - its code in five areas, at one pinned commit;
+  - its designs and documents against the code.
+
+  Each finding is checked by a second reader before it gets a number. The coordinating session wrote that task's contract, the Founder session approves it, and the Founder session starts its sessions on 2026-12-09 or later. Its records say that AI sessions did the review and that no person reviewed it.
+- **What it changes:** items 485 and 486's plan for the free runs, as their entry above now says. Nothing else in them.
+- **The run, 2026-12-07:** AI review (ultrareview), started by the owner, 2026-12-07, 1 finding (nit). The Founder session confirmed the finding and gave it no task of its own. The files are ONBF crates, so under TASKS item 287's condition C1 the finding's text is kept outside the repository until every clean-room task has ended. The Founder session closed draft PR 287 and kept both review branches. Two free runs remain.
+- **Performance cost** (ADR-0018 V3): none, by construction. It is a rule of review.
+- **Checked against:**
+  - `CLAUDE.md` 7.10 §1 ("Review sensitive boundaries independently"; "say so when no person has"), §3 and §80;
+  - items 440, 484, 485 and 486.
+
+  The coordinating session wrote this entry from the Founder session's messages, which quote your words; it has not read them where you gave them. The words are yours, quoted word for word; no person has reviewed this entry.
+- **Where it is written:** this sheet; TASKS item 287; and the list of items without rows in `docs/requirements/README.md`.
+
+### What comes after the alpha (items 488 to 495): decided by the Founder session under item 440, 2026-12-07
+
+The Founder session ruled on the CTO session's page `docs/AFTER_THE_ALPHA.md` (TASKS item 260) as R260-1 to R260-8, numbered here as items 488 to 495. Each is "decided by the Founder session under item 440" (part 1: ADR acceptance and changes inside approved scope), except item 493's legal part, which item 440 part 4(b) keeps with you. You were told at the end of that turn, and you may overturn any of them.
+
+| # | Question | Answer |
+|---|---|---|
+| 488, answered | Is the page the plan after the alpha? | **Yes,** with the changes in items 489 to 492. Its order stands: typed input, then text and simple controls, then an installer onto a virtual disk. Its sizes stay "estimate, not a promise". The page lands at the CTO session's blob `b0409f16`, after those changes |
+| 489, answered | Who decides its three interfaces (key input and its right; text; storage and the right to format)? | You, **or the Founder session under item 440.** Each comes as an ADR or an amendment, through the coordinating session, numbered; you are told and may overturn it |
+| 490, answered | Must typed input first build the SDK's diagnostics interface, as TASKS item 270's page says? | **No.** Nothing accepted says so. The key-input interface is a kernel interface reached through `origin.core` with a capability given at a program's start, as ADR-0021 G2 does for the display, so it does not overtake Diagnostics, which ADR-0011 N14 step 4 makes the first service domain (S4-5). If the key-input ADR makes input a service, S4-5 is built first, and S4-5 comes before the storage interface if that is a service. TASKS item 270's bullet is replaced by a link to the page and that sentence when 270 lands |
+| 491, answered | What must the key-input ADR say? | PS/2 first, on QEMU's q35 machine. A key event carries the USB HID Usage Tables' keyboard-page usage ID, never a PS/2 scan code, with the layout applied above the driver. The ADR also says how the secure attention key is kept from every program, and the threats of the capability. virtio-input and a physical machine's keyboard are not now |
+| 492, answered | One ADR for text and the first controls, with Arabic at M8? | **Yes.** Arabic and bidirectional text are designed in from the start (UAX #9, Arabic joining and shaping), even though they are built with M8. The font covers Arabic or the ADR names the one that will. Unicode's data and test files are recorded with their licence and revision. The checks by a person who reads Hindi and one who reads Telugu are a person's sign-off, which you arrange (item 440 part 4(c)) |
+| 493, answered in part | What format is the system partition? | **Technical part, decided:** FAT16 from ECMA-107, short names only, for an installation medium and for task 6's first version on QEMU's virtual disk. Task 6's first test is whether QEMU's firmware starts from such a GPT disk; if not, task 6 stops and reports. Physical machines are decided later. **Legal part, yours:** whether to accept the agreement that opens Microsoft's "EFI FAT32 File System Specification" 1.03, after an attorney has read it. It is on your list in `TASKS.md`, "Waiting on the owner" |
+| 494, answered | Are the page's tasks 6 and 7 accepted? | **Yes, as written.** Task 7 is always called an installer onto a virtual disk under QEMU, never "the installer" (CLAUDE.md §21) |
+| 495, answered | What starts now? | **The key-input ADR draft, and only that.** It is ADR-0022; the coordinating session assigned it to the HCI Architect session. The Chief Security Architect session rules on its threats before it goes to the Founder session. The text ADR and the storage ADR follow, in that order; none of the page's seven tasks starts before its ADR is decided |
+
+- **What no session does (item 493):** download, copy or read past the agreement of Microsoft's FAT32 specification, or accept the SD Association's terms, until your word.
+- **Performance cost** (ADR-0018 V3): none, by construction. These are decisions of plan and scope; each ADR they call for states its own cost.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions"), §16, §21, §48, §51, §52 and §58; ADR-0011 N14 and Amendment 2; ADR-0021 G2; items 440, 457 and 484. The coordinating session wrote this entry from the Founder session's ruling file of 2026-12-07. No person has reviewed it.
+- **Where it is written:** this sheet; TASKS items 260 and 270 and the owner's list in `docs/engineering/TASKS.md`; `docs/AFTER_THE_ALPHA.md`; and the list of items without rows in `docs/requirements/README.md`.
+
+### "Not checked" for a network that is not QEMU's own, the tester's pages, and the roadmap's typed input and the words a start file may hold (items 496 to 500): decided by the Founder session under item 440, 2026-12-07
+
+The Founder session decided these under item 440 (part 1: ADR acceptance and changes inside approved scope). You were told at the end of its turn, and you may overturn any of them.
+
+| # | Question | Answer |
+|---|---|---|
+| 496, answered | Is ADR-0013 Amendment 5 accepted: a network card's proof that receives an OFFER or ACK that is not QEMU's own network's answers "not checked", never passed and never failed, while no OFFER in time stays failed? | **Yes, as the coordinating session proposed it, with three conditions.** N1: every boot of the default scenario (CI, `boot-test`, `boot-matrix`, `package-test`) must pass the proof, so "not checked" fails there, and a control plants a misread of the offered address in that scenario; only TASKS item 288's boot on 192.0.2.0/24 expects it. N2: the line names no address, mask, router or MAC that the peer sent. N3: on the tester's path it is named, never passed, and the result ends "Please report it." Also accepted: before the OFFER's check, the card sends only the DISCOVER and parses only DHCP |
+| 497, answered | How do the tester's pages hold TASKS items 269, 282 and 288 in their 24 rows? | **The HCI Architect session's reading, whole.** On a last page past 24 rows, five things give way in order: the empty row before "The full record is in…", the rows under NOT MEASURED, the text under an expected failure, the text under another failure, and the names. The result, the marks, "Please report it" and "NEVER use this version for real data" never give way. The first page's "How long it takes depends on your computer." becomes "Its network check runs only on QEMU's own network." "Not checked" has words of its own, and its legend row becomes "A ? means not measured or not checked: see the result." A network that is not QEMU's own takes every "(expected here)" away, under TASKS item 253's rule |
+| 498, answered | Does TASKS item 270's roadmap say that typed input first builds the SDK's diagnostics interface? | **No.** Section 3 item 3 keeps its three headings, links `docs/AFTER_THE_ALPHA.md`, and takes item 490's sentence in place of that line; TASKS item 260's note there is corrected in the same commit. It lands with TASKS item 270, after the records pull request that brings the page |
+| 499, answered | May TASKS item 269's start files hold "wrong" in its refused timer's lines, which the no-calming-words test of 2026-12-04 refuses? | **Yes, in three lines only:** the quote of the kernel's failure line and the two condition lines in `start.sh` and `start.cmd`, each matched as a whole line by its exact text, with a comment saying why. A control puts the same word on another line, and the test must fail. Row 2 is reworded with no word of the list, with no exception |
+| 500, answered | May TASKS item 282's results hold "expected here", which the same test refuses in a result that is no good one? | **Yes, in two exact mark forms only:** "(expected here)" and "(N of them expected here)", in a result or failure line of a result that ends "Please report it." Nowhere else, and never in prose. The test checks both the form and that ending, and a control puts the mark in a result without that ending, which must fail. 282's words stay |
+
+- **Why items 499 and 500 keep the rule of 2026-12-04:** it exists so that nobody asked to report hears that nothing is wrong. A quoted failure word, a condition that prints nothing, and a mark on one failure inside a result that asks for a report tell nobody that. Every other use of a word of the list still fails.
+- **Performance cost** (ADR-0018 V3): item 496's is a few comparisons once a boot (cost row CL72); items 497 to 500 have none, by construction.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Discover and report capabilities truthfully"; "Protect diagnostic data"), §52, §58, §61 and §72; ADR-0013 R3 and Amendment 4; items 278's rule (477, 478), 440, 472, 488 to 495; the Chief Security Architect's ruling R1 to R6. The coordinating session wrote this entry from the Founder session's messages of 2026-12-07. No person has reviewed it.
+- **Where it is written:** this sheet; ADR-0013 Amendment 5 and its row A13-Am5 in `docs/requirements/adr-0013.md`; TASKS items 269, 282 and 288; `developer-tools/xtask/src/package_test.rs`'s test, when lane B builds items 499 and 500; `docs/design/ALPHA_SCREENS.md`; and the list of items without rows in `docs/requirements/README.md`.
+
+### Typed input from the keyboard, ADR-0022 (items 501 to 510): items 501 to 509 decided by the Founder session under item 440, and item 510 by you, 2026-12-07
+
+The Founder session decided items 501 to 509 under item 440 (part 1: ABI decisions and ADR acceptance). You were told at the end of its turn, and you may overturn any of them. Item 510 is a reading of a licence, close to item 440 part 4(b), so it was yours, and you answered it yourself the same day. The draft was written by the HCI Architect session and read by the coordinating session (P1 to P11) and the Chief Security Architect (KB1 to KB13 and three changes, confirmed at `be4ec5a4`).
+
+| # | Question | Answer |
+|---|---|---|
+| 501, answered | Is typed input a kernel interface, reached through `origin.core` from a kernel object, with a right given at a program's start (ADR-0022 I1)? | **Yes.** It is not a service, so it does not overtake Diagnostics in ADR-0011 N14's order (item 490) |
+| 502, answered | One holder at a time, and the keyboard follows the display until the compositor exists (I2)? | **Yes.** One keyboard object for each loan; the keys are taken back when the display's loan closes |
+| 503, answered | The event, version 1: 16 bytes, the HID usage page and usage, the time in microseconds, for the holder alone (I3)? | **Yes** |
+| 504, answered | Repeats as one kind of event: from the keyboard for PS/2, from the kernel for USB at M10 (I5)? | **Yes** |
+| 505, answered | Is the secure attention key Control, Alt and Delete: a way out until the compositor, not a trusted path, with no first-party prompt for a secret before then (I4)? | **Yes.** The program escaped from is not lent the keyboard or the display again in that boot. How to send the chord on each host, a Mac keyboard included, is owed with K3 before any page mentions it (KB7) |
+| 506, answered | One queue of 64 events, repeats dropped first, and an invariant that keeps room for every release (I7)? | **Yes** |
+| 507, answered | At a loan's end, are the events still queued for it dropped or kept for the old holder (I2)? | **Dropped.** The old handle's read answers `loan_ended`. The HCI Architect, the coordinating session and the Chief Security Architect all recommended it |
+| 508, answered | ADR-0005 Amendment 14: object type `keyboard` 8, start role `keyboard` 8, status `loan_ended` -15, `KEYBOARD_RIGHTS` = read and wait, and one step of `user-abi`? | **Yes.** Each is the next free value; they are checked again on every branch when K3 lands them |
+| 509, answered | Does the controller translate, so that scan code set 1 arrives (I5)? | **Yes**, with the Pause fix (K1) |
+| 510, answered by you | Is the USB-IF *HID Usage Tables* 1.7's notice read as allowing the code to hold the usage numbers it needs ("use as reasonably necessary to implement"), with no copy of the Tables in the repository? | **Yes.** Your own answer, given in person to the Founder session on 2026-12-07: "Yes, use them". The question you were shown: "May our code use USB-IF's published key numbers under their 'use to implement' licence?" You were told that nothing is accepted or signed either way, that the code holds only the usage numbers it needs, and that the repository keeps no copy of the Tables. TASKS item 289's K1 no longer waits on it |
+
+- **Performance cost** (ADR-0018 V3): ADR-0022's, owed: budget B27 (100 µs at p99 from the interrupt to the holder's read, a hypothesis) and ledger row CL73.
+- **Checked against:** `CLAUDE.md` 7.10 §1 (roles 14, 19, 61 and 65; "Deny by default"), §10, §42, §48, §52, §58; ADR-0005 and its Amendments 7, 12 and 13; ADR-0011 N14; ADR-0021; items 440 and 488 to 495. The coordinating session wrote this entry from the Founder session's messages of 2026-12-07, and item 510's answer from your own words in the Founder session's transcript. No person has reviewed it.
+- **Where it is written:** this sheet; ADR-0022; ADR-0005 Amendment 14; the rows A22-I1 to A22-I7 and A05-Am14; `docs/ROADMAP.md`'s M8; TASKS item 289 in `docs/engineering/TASKS.md`; `docs/engineering/PERFORMANCE_BUDGETS.md` (B27, CL73).
+
+### The router in "not checked"'s check (item 511): decided by the Founder session under item 440, 2026-12-07
+
+Under `restrict=on`, the setting the tester's start line uses, QEMU's network offers no router. TASKS item 288's check, as ADR-0013 Amendment 5 first wrote it, required the router 10.0.2.2. So every tester's boot would have read "not checked", and N1 would have failed `package-test`. Lane A found this with QEMU's own packet dump. The Chief Security Architect changed its condition R1, and the Founder session accepted the change.
+
+| # | Question | Answer |
+|---|---|---|
+| 511, answered | Does the check accept a router of 10.0.2.2 or none, with the ACK held to the OFFER the same way? | **Yes.** The router read from the OFFER and the ACK is 10.0.2.2 or none, as `dhcp::parse` reads it. Any other router ends the exchange. The address, mask and server identifier stay exact, and the ACK's must equal the OFFER's. R4 holds: the check is no boundary, and every unicast still goes only to 10.0.2.2. Amendment 5's sentence is corrected to match, and this correction lands before TASKS item 288's code |
+
+- **Performance cost** (ADR-0018 V3): none, by construction. It is one comparison more in CL72's check, once a boot.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Discover and report capabilities truthfully"), §58; ADR-0013 Amendment 5 (item 496) and its conditions N1 to N3; the Chief Security Architect's conditions R1 to R6; RFC 2132 §3.5, the router option. The coordinating session wrote this entry from the Chief Security Architect's ruling and the Founder session's message of 2026-12-07. No person has reviewed it.
+- **Where it is written:** this sheet; ADR-0013 Amendment 5; the row A13-Am5; TASKS item 288; `docs/engineering/SECURITY_FINDINGS.md` (SF-1).
+
+### The fuzz findings' key, the page's note, and the names in cargo-vet's locks (items 512 to 514): decided by the Founder session under item 440, 2026-12-07
+
+The Founder session decided all three under item 440. You were told at the end of its turns, and you may overturn any of them.
+
+| # | Question | Answer |
+|---|---|---|
+| 512, answered | Who holds the private key that CI's fuzz findings are sealed to (TASKS item 290's FZ2)? | **You do.** Keys are yours (item 440 part 4(e)). No session makes, holds, sees or enters the private half; lane C commits only the public certificate you give it, once the Founder session has checked it against your fingerprint. **C1:** the key is made on your Mac with what is already installed; anything that would need a download comes to you first. **C2:** a decrypted finding is saved in a folder lane C names, inside `~/work/origin-os` but outside every tracked tree, and is never committed or posted until its fix lands; then it becomes a regression seed (TASKS item 285's S4). **C3:** a lost key is replaced by a new pair; a finding sealed to the old key is found again by rerunning its target, and stays open until then. You already have the steps, tried first with a throwaway key |
+| 513, answered | On the alpha's first page, does the note "One X is expected in this row." stay once a check has ended not checked? | **No: it goes from every row then, and every X stays,** in the HCI Architect's words (a) to (c). Before that, the notes stand as they did. A note beside a result with no "(expected here)" mark would promise what the last page does not say; a note that vanishes is the smaller fault. TASKS item 282's test checks it on four machines, with a control |
+| 514, answered | May `supply-chain/*/imports.lock` carry the imported audit sets' reviewer fields (`who`: a name, usually with an e-mail address) and crates.io publisher entries, as cargo-vet writes them (TASKS item 214's Q14)? | **Yes, scoped, with seven conditions.** Only in those files, only as cargo-vet writes them, never edited by hand (Q14-1). Copied nowhere else: records give set names and counts only (Q14-2). `supply-chain/NOTICE.md` says what the locks hold, under each set's licence, and that a named person may ask privately, through SECURITY.md's route, to be removed (Q14-3). You read each request; an accepted one is a reviewed PR that drops the person's audits or the whole set, and git history is not rewritten (Q14-4). CONTEXT_PROTOCOL §4 names this one exception (Q14-5). The identifier scan and the keeper's pre-push scan share one exception list, with a control (Q14-6). The coordinating session reads the first lock in full before it is committed (Q14-7). Item 422 (3) requires the lock, and the reviewers published these fields so that other projects would import them |
+
+- **Performance cost** (ADR-0018 V3): none, by construction. Items 512 and 514 touch only CI and records; item 513 is one condition on the first page, once a boot.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Protect diagnostic data"; "Discover and report capabilities truthfully"), §4, §5, §6, §60 and §61; items 19, 422, 440, 472, 485 and 496; CONTEXT_PROTOCOL §4; SECURITY.md; the Chief Security Architect's rulings FS1 to FS8 and FR1 to FR4 on TASKS item 290. The coordinating session wrote this entry from the Founder session's messages and notes of 2026-12-07. No person has reviewed it.
+- **Where it is written:** this sheet; TASKS items 214, 282 and 290; CONTEXT_PROTOCOL §4 (item 514); `supply-chain/NOTICE.md` when TASKS item 214 lands; `docs/design/ALPHA_SCREENS.md` (item 513); and the list of items without rows in `docs/requirements/README.md`.
+
+### The name's application waits, and a second name goes to the attorney's search (item 515): your words, 2026-12-08
+
+You told the Founder session in person on 2026-12-08: "Arnava not completed or moved forward with attorney I asked him to wait, I am thinking of using [a second name]". The Founder session asked: "Will you ask the attorney to search [the second name] in classes 9 and 42?"
+
+| # | Question | Answer |
+|---|---|---|
+| 515, answered | Will you ask the attorney to search the second name in classes 9 and 42? | **"Yes, I'll ask him"** |
+
+- **What it records:** ARNAVA has not been completed or moved forward with the attorney, and you asked the attorney to wait. A second name is to be searched in classes 9 and 42. The Founder session asked that the search cover operating-system software in class 9 and software design and development in class 42. The second name stays out of the repository until you say otherwise, as Arnava did until item 449.
+- **What it does not change:** item 475 stands as written. What its ₹4,700 covered is open with you. Items 431, 435 and 449 stand until you choose. Nothing is renamed: TASKS item 263, item 432's renaming of files and identifiers, and TASKS item 215's tool stay held, and item 483's wait now covers whichever name the attorney's result supports. No new public text names either name. What is already public stays as it is: README's banner and the site from PR 131. No mark is called cleared, filed or registered, and no ® is used.
+- **Performance cost** (ADR-0018 V3): none, by construction. It is a decision of naming.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions") and §76; items 431, 432, 435, 436, 440, 449, 470, 475 and 483. The coordinating session wrote this entry from the Founder session's report of your words, quoted word for word in it, with the second name left out. The words are yours, quoted word for word but for the second name; no person has reviewed this entry.
+- **Where it is written:** this sheet, and the list of items without rows in `docs/requirements/README.md`.
+
+### The TSA boot line under a hypervisor, and point 4 of ADR-0017 Amendment 3 (item 516): decided by the Founder session under item 440, 2026-12-08
+
+The Chief Researcher's ledger of 2026-12-05 (§5 and §6) found two places where ADR-0017 Amendment 3 and the kernel's boot line said more than AMD's guidance does. First, point 4 said that without AMD's microcode VERW clears nothing. AMD says only that the mitigation needs the microcode first. Second, under a hypervisor, the line called family 1Ah without VERW_CLEAR "NOT mitigated". A guest cannot tell a host without the microcode from a hypervisor that hides the bit. Lane A wrote the new text under TASKS item 292, and the coordinating session recommended it as written. The Founder session decided it under item 440. You were told at the end of its turn, and you may overturn it.
+
+| # | Question | Answer |
+|---|---|---|
+| 516, answered | Accept lane A's text for ADR-0017 Amendment 3's point 4: AMD's own claim in place of "clears nothing", the boot line's three cases, and the limit for family 1Ah outside AMD's model ranges? | **Yes, as written** |
+
+- **What it decides:**
+  - On AMD's family 1Ah, open to a variant and without VERW_CLEAR, under a hypervisor: the boot line says the mitigation cannot be confirmed, as the hypervisor may hide the bit, and that if the host lacks AMD's microcode, the remedy is the host's.
+  - Bare metal keeps "not mitigated" with its remedy, and family 19h keeps condition G's text.
+  - Only the words change. VERW, the system-wide word, the verdict and the proof are as item 482 decided.
+  - The limit is written in by name: a family-1Ah processor outside AMD's ranges that reports none of the bits gets VERW and a wrong verdict, which costs time and not protection.
+- **Tester words:** none. The line reaches the serial log only, not the alpha's page or START-HERE. If either ever shows it, its words come to the Founder session first (item 472).
+- **Performance cost** (ADR-0018 V3): none, by construction. One more bit in each processor's record, written once at boot.
+- **Checked against:**
+  - `CLAUDE.md` 7.10 §1 ("Discover and report capabilities truthfully"; "Require evidence for accuracy"), §24 and §58;
+  - ADR-0017 Amendment 3 and item 482's conditions F and G;
+  - the Chief Researcher's ledger, §4 to §6, at `c28fd72f`, which was read for it, and no AMD document.
+
+  Lane A wrote this entry from the coordinating session's message of 2026-12-08 reporting the Founder session's word. No person has reviewed it.
+- **Where it is written:** this sheet; ADR-0017 Amendment 3's point 4 and its note; the row A17-Am3; TASKS item 292.
+
+### Windows-built images may differ until Cargo changes (item 517): your words, 2026-12-09
+
+The Founder session asked you in its chat on 2026-12-09, after TASKS item 294 named why a package built on Windows has other bytes: "Accept that Windows-built images may differ until Cargo changes?"
+
+| # | Question | Answer |
+|---|---|---|
+| 517, answered | Accept that Windows-built images may differ until Cargo changes? | **"Yes, accept the limit"** |
+
+- **What it records:** TASKS item 32's scope, the same bytes whatever machine builds the images, narrows to Linux and macOS hosts.
+  - Windows hosts are outside it until a §15 toolchain upgrade shows that Cargo has changed. Cargo 0.101.0 hashes each path package's folder, relative to the workspace, as text with the host's separator, into the `-C metadata` it passes to the compiler (TASKS item 294).
+  - Release and tester images are built on Linux. A package built on Windows is for testing only, and nobody is given one.
+  - The kernel's source paths, which a Windows host writes with `\` (TASKS item 294's first cause), are deferred with it. Both causes are fixed together when Cargo changes.
+- **What it does not change:** item 32's approach; TASKS item 46's comparison of a Linux and a macOS host on every run; `package.yml`'s job that compares the hosts' packages. A report to Cargo upstream stays your choice, on your list at low priority, and no session posts one.
+- **Performance cost** (ADR-0018 V3): none, by construction. It is a limit of scope, and nothing is built.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions"; "Report verified completion"), §4, §15 and §75; TASKS items 31, 32, 46 and 253; the Founder session's rulings of 2026-12-09. Lane C wrote this entry from the coordinating session's report of your words, which are quoted word for word. The words are yours, quoted word for word; no person has reviewed this entry.
+- **Where it is written:** this sheet; TASKS items 32 and 294; SOURCE_PROVENANCE's entry for TASKS item 294; the scope changes in `docs/requirements/README.md`, and rows S75-05, S75-06 and S75-07.
+
+### CPU accounting's 10% clause "not measured", let through by the package's test alone (item 518): decided by the Founder session, 2026-12-09
+
+TASKS item 295's five full starts on GitHub's Mac came to the Founder session, which chose among lane A's remedies 2 to 4 on your behalf (item 440), as it decided items 477 and 478 for TASKS item 278.
+
+| # | Question | Answer |
+|---|---|---|
+| 518, answered | The CPU accounting proof's 10% clause ended "not measured" in two of five starts on GitHub's Mac: which remedy, 2, 3 or 4? | **4: the package's test alone lets it through, under three conditions; remedies 2 and 3 refused** |
+
+- **What was seen:** run 48214637904 (job 147999223314), five starts with 2 processors on one macOS arm64 runner. Three said "true" and two "not measured". Both of those had TASKS item 278's signs of a slow host earlier in the same boot. In the windows that held, the switch path was about 1% of a run; the windows that went over were 54% to 88% stalls, and 5 of the 8 went over, in clusters.
+- **Refused:** remedy 2, taking the measured switch path out of the unseen time, which would not have brought those windows under; and remedy 3, a third window before a 2 s window, where the windows over came in clusters. The 10% clause and the twentieth's limit stay as they are.
+- **The conditions:**
+    1. The kernel is unchanged; only xtask's `package-test` changes.
+    2. `package-test` accepts "within 10% not measured" only where the same line's 1% clause is true, its busy clause is true, and one of item 278's signs, read by the one function item 278 uses, comes earlier in the same boot. Anything else fails, "false" with a sign included.
+    3. `boot-test`, the boot matrix and the kernel-log check still fail "not measured".
+    4. It is shown as item 278's checks are: "not measured: CPU accounting" on the job's page and its last line, counted apart from the passes.
+    5. Seven host tests, each with a control, on lines written for them.
+    6. No new macOS control is pushed; the evidence on CI is the next batch's package jobs, each named.
+- **Built** by lane A in TASKS item 295's second part, on `claude/lane-a-r295-4`. Not on `main`.
+- **Performance cost** (ADR-0018 V3): none in the kernel. It is a rule of a test runner.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Report verified completion"), §72 and §76; items 440, 477 and 478. The check was made by the coordinating session and the Founder session. Lane A wrote this entry from the coordinating session's record of the Founder session's word. No person has reviewed it.
+- **Where it is written:** this sheet; TASKS item 295; and the list of items without rows in `docs/requirements/README.md`.
+
+### The product's name: Intuence, applied for and public (items 519 to 522): your words, 2026-12-09
+
+You told the Founder session in person on 2026-12-09, in four steps:
+
+1. "Attorney told, Intuence is available", and later: "they searched in Trademark registry and confirmed Intuence is available".
+2. "Yes, adopt it", in answer to "Adopt Intuence as the product name, going public only after the filing?"
+3. "Trademark Intuence is submitted to registry".
+4. "Yes, publish", in answer to "Publish Intuence and start the rename?", and then: "always refer and use Intuence Operating System instead Intuence OS".
+
+| # | Question | Answer |
+|---|---|---|
+| 519, answered | Adopt Intuence as the product name, going public only after the filing? | **"Yes, adopt it"** |
+| 520, answered | (your report, not a question) | **"Trademark Intuence is submitted to registry"** |
+| 521, answered | Publish Intuence and start the rename? | **"Yes, publish"** |
+| 522, answered | (your instruction, not a question) | **"always refer and use Intuence Operating System instead Intuence OS"** |
+
+- **What it records:**
+  - **519:** Intuence is the product's name, adopted after the attorney's search of the Trademark Registry found it available, in your words. Until item 521 it was kept out of the repository.
+  - **520:** an application for Intuence has been submitted to the registry. No application number is recorded here. The wordmark in pull request 319 was drawn after the application was submitted, so the application does not include it. What the application covers is not recorded here.
+  - **521:** the name is public from 2026-12-09. The rename runs as TASKS item 263 under item 432's contract, with TASKS item 215's tool, once the contract's changes for the new name are accepted. README, the roadmap's overview, `docs/ARCHITECTURE.md` and the banner already use it (pull requests 318 and 319).
+  - **522:** the product's full name is **Intuence Operating System**, and "Intuence OS" is never written. The editions stay Intuence Desktop and Intuence Server unless you say otherwise.
+- **What it does not change:**
+  - Item 515's second name stays out of the repository. Publishing this name releases no other.
+  - Nothing here claims a registration, and no registration symbol is used.
+  - History stays as written: past decision entries, your quoted words, archived directive revisions, logs, and the names in commits and branches.
+  - Until the rename lands, the repository's address, crates, paths and identifiers keep their present names, and no new text is written in the earlier names.
+  - Renaming the GitHub repository or organisation, domains and handles are your own acts (item 440 part 4(e)). No session does them.
+- **The wordmark** in `assets/branding` was drawn by an AI session, not by a designer.
+- **Performance cost** (ADR-0018 V3): none, by construction. It is a decision of naming.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions") and §76; items 431, 432, 435, 436, 440, 449, 470, 475, 483 and 515. The coordinating session wrote this entry from the Founder session's reports of your words, which are quoted word for word. The words are yours, quoted word for word; no person has reviewed this entry.
+- **Where it is written:** this sheet; README; the list of items without rows in `docs/requirements/README.md`. TASKS item 263 carries the rename when it starts.
+- **Carried out,** 2026-12-10: the rename's run, TASKS items 215 and 263, pull request 335, merged under item 441 as `dc90a72e`. The code, the documents and the bytes now use Intuence Operating System, under item 432's contract and the rulings of items 527 and 528. On 2026-12-11 the repository's description, its topic and the project board followed, on your word (item 538).
+
+### The formats' names and the repository's address (items 523 and 524): your words, 2026-12-10
+
+The Founder session put two points of the rename's contract (TASKS item 263) to you, and you answered it in person on 2026-12-10.
+
+| # | Question | Answer |
+|---|---|---|
+| 523, answered | Point 4 of the rename's contract: what are the native formats called after the rename? The Founder session recommended a set of names beginning with "i". | **"Brand-free names"** |
+| 524, answered | Point 9: which address does the repository take? The Founder session recommended `vighnesha-os/intuence`. | **"vighnesha-os/intuence"** |
+
+- **What it records:**
+  - **523:** the native formats get names that carry no product name, so a later rename of the product never changes a format again.
+    - It replaces item 461's set, which had replaced item 424 (6).
+    - Item 462 (3)'s rule for a new file type's extension falls with item 461. The new rule comes with the new set.
+    - The set is a new design, decided before the rename runs. The Chief Researcher gathers candidates checked against the public lists on the day, and the Founder session brings you a numbered recommendation.
+    - Until then, the rename's tool and its rehearsal take the formats' names as a parameter, and **the rename does not run on `main`**.
+  - **524:** the repository's address becomes `vighnesha-os/intuence`.
+    - You rename it yourself (item 440 part 4(e)), on a quiet `main` after batch 25 has landed. The pull request that changes the address in the tree follows at once.
+    - Neither `origins` nor `origin-os` is created again.
+- **What it does not change:**
+  - Today's formats, their names and their bytes stay as they are until the rename runs with the new set.
+  - Past decision entries stay as written, apart from the notes on items 461 and 462 (3) that point here.
+  - No session renames the repository or the organisation.
+- **Performance cost** (ADR-0018 V3): none, by construction. These are decisions of naming.
+- **Checked against:**
+  - `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions": ABI and format decisions are yours);
+  - items 424, 432, 440, 461, 462, 521 and 522.
+
+  The coordinating session wrote this entry from the Founder session's report of your answers, which are quoted word for word. The answers are yours, quoted word for word; no person has reviewed this entry.
+- **Where it is written:** this sheet; the list of items without rows in `docs/requirements/README.md` (523 as owed, with item 526). TASKS item 263 carries the rename, and the set is item 526.
+
+**Carried out (item 524), 2026-12-10:** you renamed the repository in two steps, to "Intuence" first, then to lower-case "intuence" by your choice when asked, as this item spells it. GitHub redirects both old names. The address pull request changed the live links, and this sheet and the QA reports keep the old address as records. The Founder session set the shared clone's `origin` once.
+
+**Carried out (item 523), 2026-12-10:** ADR-0001 Amendment 2 records item 526's set (pull request 333, `e367cfe8`), and the rename's run applied it (pull request 335, `dc90a72e`).
+
+### ADR-0022 Amendment 1: where the keyboard loan's record may be dropped (item 525): decided by the Founder session, 2026-12-10
+
+An independent AI reading of TASKS item 289's K3 fixes found that the code no longer matched one sentence of ADR-0022 I2. The Founder session decided the amendment on your behalf (item 440), as it decided items 501 to 509.
+
+| # | Question | Answer |
+|---|---|---|
+| 525, answered | ADR-0022 I2 says the kernel's record of a keyboard loan's object is dropped on the keyboard's thread. A loan that begins before that thread's round must close the ended loan's record itself (TASKS item 289, U1 (c)). Should I2's sentence say so? | **Yes, in the coordinating session's wording** |
+
+- **What it changes:**
+  - I2's sentence now reads that the record is dropped on the keyboard's thread, or, when a loan begins before the thread's round after the last loan's end, by the lender once its locks are released.
+  - ADR-0022 carries it as Amendment 1.
+- **Why:**
+  - Without that close, the ended loan's `readable` signal was never raised, and a program waiting on it slept for good.
+  - The lend already dropped a replaced record away from the thread before the fix (at `aac69892`), by overwriting it inside both of its locks with interrupts off. It now drops it after its locks, with interrupts on.
+- **What it keeps:** the substance of I2 and of P11. The interrupt handler never takes or drops a reference.
+  - It narrows where a record may be dropped, and does not reverse your yes (item 510) or items 501 to 509.
+- **The reading:** one AI agent, commissioned by the coordinating session, read the code by hand and ran nothing. It found no lost wake-up, double close, deadlock or copy fault. The Founder session read the same change and found nothing further. **No person has reviewed this change.**
+- **Performance cost** (ADR-0018 V3): None, by construction: each ended loan's record is closed once, by whichever of the thread's round and the next loan's lend takes it out, with the same store and wake (`close_record`). The lend's close runs at most once for each loan that begins before that round, after its locks are released. Nothing is added to the interrupt handler, the system-call entry, the scheduler's switch or the tick, so CL73 is unchanged.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Review sensitive boundaries independently"), §13 and §52; ADR-0022 I2, I4 and P11; items 440 and 501 to 510.
+- **Where it is written:** this sheet; ADR-0022's Amendment 1; the matrix's row A22-Am1 (`docs/requirements/adr-0022.md`); TASKS item 289's K3 entry.
+
+### The formats' brand-free set (item 526, yours; item 527, the Founder session's under item 440), 2026-12-10
+
+The Chief Researcher gathered candidates for item 523 and checked each against four public lists of file extensions and a web search, with its sources read on 2026-12-09 and 2026-12-10. The Founder session recommended the brief's set, with one change: `.drvpkg` for driver packages in place of the brief's `.driver`, because Apple's documentation uses `.driver` for Core Audio plug-in bundles. You were told why in the question, and answered it in person on 2026-12-10.
+
+| # | Question | Answer |
+|---|---|---|
+| 526, answered | Accept the brand-free set below for the native formats, with `.drvpkg` for driver packages? | **"Accept the set (Recommended)"** |
+| 527 (1), answered | The signatures' ML-DSA contexts? | `vnbf/1/<role>`, and the three roles that began "origin-" begin "system-", as the brief says. Decided by the Founder session under item 440 |
+| 527 (2), answered | How does a new native file type get its extension (item 462 (3)'s rule, which fell with item 461)? | As the brief's §4 says: no product name, at least four characters, in lower case, checked on the day against the four lists and a web search. Decided by the Founder session under item 440 |
+| 527 (3), answered | What are the container's tools and crates called? | They follow its letters: `vnbf-pack`, `vnbf-format`, `vnbf-merkle`, `vnbf-sig-1`. Decided by the Founder session under item 440 |
+| 527 (4), answered | Do OCBOR-1, OKC and OSS-1/OSS-1R lose the old letters too? | Yes. Lane C proposes names in the rename's rehearsal, checked as part (2) says, and the Founder session rules on them. Decided by the Founder session under item 440 |
+| 527 (5), answered | What are the types called for people? | Without a product name: Program, Shared Library, Application, Software Installer, Driver Package. Decided by the Founder session under item 440 |
+| 527 (6), answered | Where is the set written? | ADR-0001 Amendment 2, written by the rename, replaces Amendment 1's names in N1 to N3 and cites the brief, which comes to `docs/research` as its research. `CLAUDE.md` 7.11's table of formats uses the set, and its text comes to you first. Decided by the Founder session under item 440 |
+
+**The set:**
+
+| Profile | Today | The set |
+|---|---|---|
+| The container | ONBF | **VNBF**, "Verified Native Binary Format". Its header is `89 56 4E 42 46 0D 0A 1A` |
+| The magics and the label | `ONBFSIG1`, `ONBFKEY1`, `ONBFTKEY` | `VNBFSIG1`, `VNBFKEY1`, `VNBFTKEY`; the label `VNBF-MERKLE-1` |
+| EXE | `.ose` | `.program` |
+| LIB | `.osl` | `.shlib` |
+| APP | `.oapp` | `.sealedapp` |
+| PKG | `.osi` | `.installer` |
+| DRV | `.od` | `.drvpkg` |
+| KRN and SYS | `.onbf` | `.vnbf` |
+| SYM | `.osym` | `.syms` |
+| Interface sources | `.oidl` | `.iface` |
+
+- **What it keeps:**
+  - Every magic and header keeps its length, so no offset moves.
+  - `format_major` stays 1, because nothing has shipped.
+- **When:** the set is applied once, by the rename (TASKS item 263, under item 432's contract). Until then the code, the tests and the alpha's package use today's names.
+- **The four lists are incomplete,** as the brief's own controls show. So "no hit" is not proof that a name is unused, and each name also had a web search.
+- **Performance cost** (ADR-0018 V3): none, by construction. These are decisions of naming. Each magic keeps its length.
+- **Checked against:**
+  - `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions": format decisions are yours), and its table of native formats;
+  - ADR-0001 and its Amendment 1;
+  - items 424, 432, 440, 461, 462, 463 and 523.
+
+  The coordinating session wrote this entry from the Founder session's report, which quotes your answer word for word. The answer to 526 is yours, quoted word for word; no person has reviewed this entry.
+- **Where it is written:** this sheet; the matrix's list of items without rows, as owed until ADR-0001 Amendment 2 is in the tree. Rows A01-N1 to A01-N4 then name it.
+- **Carried out,** 2026-12-10: ADR-0001 Amendment 2 records the set and rulings 527 (1) to (6) (pull request 333, `e367cfe8`); its rows are A01-V1 to A01-V4. The rename's run applied them (pull request 335, `dc90a72e`).
+- **A count corrected, 2026-12-10:** 527 (1) says "the three roles" that began "origin-". There were four (roles 3 to 6): `system-driver-attest`, `system-kernel`, `system-release` and `system-boot-program`. The count was a slip, confirmed by the Founder session the same day. The ruling's text above is left as given.
+
+### The rename's rulings (item 528, the Founder session's under item 440), and IntuenceFS's magic (item 529, yours), 2026-12-10
+
+Lane C rehearsed the rename (TASKS item 263) on scratch copies, with item 526's set. It found points the set leaves open, and the Founder session ruled on them under item 440. The last one, IntuenceFS's on-disk magic, replaces your item 427, so it came to you.
+
+| # | Question | Answer |
+|---|---|---|
+| 528 (1), answered | In what order do the rename's records land? | `CLAUDE.md` 7.11 with its matrix rows first, in a pull request of its own (item 106), after your reading. Then the run's pull request, after batch 26, your renaming of the repository (item 524) and the address pull request. Decided by the Founder session under item 440 |
+| 528 (2), answered | What do OCBOR-1, OKC and OSS-1/OSS-1R become (item 527 (4))? | **VCBOR-1** ("the VNBF CBOR profile"), **VKC** ("Key Certificate") and **VSUITE-1 / VSUITE-1R**: lane C's proposal, with a web search on 2026-12-10. Item 527 (2)'s lists and its four-character minimum are for file extensions only, not for these names. Decided by the Founder session under item 440 |
+| 528 (3), answered | What does OIDL become? | The Chief Researcher checked candidates first, and part (9) names it. Decided by the Founder session under item 440 |
+| 528 (4), answered | What does the rename keep? | (a) the QA reports' package file names, as records of the files tested; (b) the AML oracle's lower-case side, which reads as the English word; (c) the public index's sentence on the earlier names, reworded by hand to name Arnava OS too; (e) the directive's quoted statements in the matrix, until 7.11. Decided by the Founder session under item 440 |
+| 528 (5), answered | What happens to the fixed-width bytes that hold the old name? | Brand-free, chosen by function: the GPT partitions' names "System A", "System B" and "Boot-proof scratch"; the IPC proof's text and fill; the disk pattern; the AML oracle's OEM ID and the RSI breadcrumb, never a company's or product's name, nor QEMU's "BOCHS " or "OEMID ". IntuenceFS keeps its name, and its magic goes brand-free by your word (item 529). Every changed label is remade once, with one AI review of them all. Decided by the Founder session under item 440 |
+| 528 (6), answered | May an identifier read as the name shortened to "OS" (item 522)? | No. `ORIGIN_OS_TYPES_CONTROL` becomes `OS_MEMORY_TYPES_CONTROL`, ADR-0002 Amendment 7's term. After the run, the name's gate refuses the shortened name everywhere, with no exceptions: in prose, in capitals with an underscore, and in lower case with one. Decided by the Founder session under item 440 |
+| 528 (7), answered | How is the old name's possessive written? | "The system's" by default, and "the project's" where the subject is the project's work. No article stands before the full name. Lane C reads by hand the cases in `docs/engineering`, `docs/research` and `SOURCE_PROVENANCE.md`. Decided by the Founder session under item 440 |
+| 528 (8), answered | The key certificate's signing context, `vnbf/1/okc` (errata O2)? | `vnbf/1/vkc`, following its name, remade with the other labels. Decided by the Founder session under item 440 |
+| 528 (9), answered | What is the interface language called? | **VIDL**, "Versioned Interface Definition Language", from the Chief Researcher's brief. Its crate and tool are `vidl`, and its label is `vidl.interface.v1`, followed by the same NUL. `oidl_rt` becomes `vidl_rt`, and `oidl-fingerprint 2` becomes `vidl-fingerprint 2`. IFDL was refused: it is FIDL with two letters swapped, and Fuchsia is a reference only under `CLAUDE.md` §3. Decided by the Founder session under item 440 |
+| 528 (10), answered | What are the interface names called? | `system.kernel`, `system.directory` and `system.core`, in place of `origin.kernel`, `origin.directory` and `origin.core`. They are hashed into the interfaces' IDs, so a later rename must never change one, for item 523's reason. Other identifiers follow the rename's rule 3. Decided by the Founder session under item 440 |
+| 528 (11), answered | How are the changed labels, fingerprints and IDs made? | Once, in the run's remake, with the other labels and one AI review of them all. Decided by the Founder session under item 440 |
+| 529, answered | IntuenceFS's 8-byte magic, in place of item 427's `ORIGINSF`? | **"NATIVEFS (Recommended)"** |
+
+- **What 529 changes:**
+  - Only the magic's eight bytes change, by an amendment to ADR-0006. No field, offset or CRC range moves.
+  - Version 0 never ships, so nothing migrates.
+  - The filesystem keeps the name IntuenceFS.
+  - Your second choice was VOLUMEFS.
+- **The checks behind it** (the Chief Researcher's brief of 2026-12-10, as you were told):
+  - file(1)'s 2,858 tests at offset 0;
+  - Wikipedia's lists of file signatures and of filesystems;
+  - a web search.
+
+  As with item 526, "no hit" is not proof that a name is unused.
+- **When:** all of these are applied once, by the rename (TASKS item 263, under item 432's contract). Until then, the code and the tests keep today's names and bytes.
+- **Performance cost** (ADR-0018 V3): none, by construction. These are decisions of naming, and each fixed field keeps its length.
+- **Checked against:**
+  - `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions") and §3;
+  - ADR-0001 and its Amendment 1, ADR-0002 Amendment 7, ADR-0006 Amendment 1 and ADR-0011;
+  - items 427, 432, 440, 461, 522, 523, 526 and 527.
+
+  The coordinating session wrote this entry from the Founder session's reports, which quote your answer to 529 word for word. The answer to 529 is yours, quoted word for word; no person has reviewed this entry.
+- **Where it is written:** this sheet, and the matrix's list of items without rows, as owed:
+  - 528 until ADR-0001 Amendment 2 is in the tree;
+  - 529 until ADR-0006 Amendment 2 is.
+- **Readings of 528 (5), 2026-12-10,** by the Founder session under item 440:
+  - the partitions' names: "User data" for the user-data partition, and "Boot-proof scratch" for the boot proof's scratch partition. "System B" is kept for ADR-0006's second deployment, when it is built;
+  - 528 (5) covers every fixed-width value that spells an earlier product name once decoded, not only text. Each takes a value chosen by function, listed in pull request 335's description, for example the frame proof's RAM pattern `MEMPAT` and the relocated test table's magic `RELOCTBL`;
+  - the boot banner, which the rename's tool reads inside its archive, says "Intuence Operating System" once, as display text (item 522).
+- **A reading of the rename's rules, 2026-12-10,** by the Founder session under item 440:
+  - the tester's file names are those the tool makes, and the package's ZIP follows the public name, `intuence-operating-system-…`;
+  - dated records are kept whole under both earlier names: `TASKS.md`, the QA reports and the review records, each with one dated head line pointing to the map of earlier names. The name's gate still checks their new or changed lines, and an open TASKS entry is updated when it is next worked on, not by the tool;
+  - living documents were renamed: `QA.md`, `CONTEXT_PROTOCOL.md`, the roadmap, `SOURCE_PROVENANCE.md`, ADR-0001, ADR-0013 and the requirements README.
+- **Carried out,** 2026-12-10: the rename's run, pull request 335, merged under item 441 as `dc90a72e`, applied 528 (1) to (11), the readings above, and item 529's `NATIVEFS`. AI reviews read the remade labels in TASKS item 263's rounds 13 to 15 (round 13's list had gaps, which round 14 filled). The dated note at the top of ADR-0006 records 529 (pull request 333, `e367cfe8`).
+- **What the reviews did not cover:** values that must match state outside the repository. The issue mirror's marker was one, and it stopped the mirror on `main` until TASKS item 300 mended it (pull request 337, `89dd6fe2`, 2026-12-11).
+
+### CPU accounting on one processor: each thread's run and wait against its processor's busy time (item 530): decided by the Founder session, 2026-12-10
+
+TASKS item 297's start on GitHub's Mac came to the Founder session, which chose among lane A's options on your behalf (item 440), as it decided item 518 for TASKS item 295.
+
+| # | Question | Answer |
+|---|---|---|
+| 530, answered | On a start with one processor, the CPU accounting proof's busy clause says "not run", so item 518's condition (b) can never hold there, and a start there whose 10% clause is "not measured" always fails the package's test: which option, 1, 2 or 3? | **2: on one processor, each thread's run and wait against its processor's busy time, which stands for (b); option 1 refused, option 3 the fallback only** |
+
+- **What was seen:** pull request 323's run 48452592434, attempt 1 (job 148832325802, at `b7b37f64`), the package's start on GitHub's Mac with one processor under QEMU's software processor. In both windows each thread ran unseen for 5.6% to 7.3% of its run, over the twentieth, and 65% to 94% of that was the host's stalls. Three of item 278's signs came earlier in the same boot. Attempt 2 passed with the clause measured.
+- **Refused:** option 1, more windows on one processor, on remedy 3's figures: the windows that went over came in clusters, and this boot went over in both. Option 3, amending item 518 to take "not run" on one processor, stays the fallback only. The 10% clause and the twentieth's limit stay as they are.
+- **The ruling:**
+    1. On one processor only, each thread's run and wait over the window come to the processor's busy time over it, each thread judged by itself, within a tick stated in the code and in the line as 10000000 ns. On two processors or more the busy clause is unchanged.
+    2. On a start with one processor, this clause, measured and true, stands for item 518's condition (b). The rest of item 518 is unchanged: (a), the 1% clause true; (c), a sign of a slow host before the line; its term 3, every boot of ours refusing "not measured"; and its term 4, "not measured" counted apart and never a pass.
+    3. The clause holds the scheduler's own accounts against one another; only the 10% clause holds them against the thread's own measure. That is the trade item 518 already took on two processors.
+    4. Five planted controls, each in a scratch copy, compiling and passing Clippy, none committed: C1 to C3 and C2b, and C4, end to end on a local start with one processor: the 10% clause forced "not measured" in both windows and one of item 278's signs planted before it, which the package's test lets through as "not measured: CPU accounting", counted apart, with the new clause true; with C2's under-count planted as well, refused; with the sign removed, refused.
+    5. Clearing under R3: one job of five starts with one processor on GitHub's Mac, on a control branch that never lands (`ci-control/t297`). Each start needs the new clause measured and true, the 1% clause true, and the package's test passing it. The 10% clause may read either way, but every "not measured" is counted and reported with its figures and the signs before it. If any start fails, the clearing fails and goes to the Founder session before any rerun, and the clause is never changed to fit. This is the Founder session's reading of R3 for this task only. It does not change R3 for a change to a timing clause itself.
+- **Built** by lane A in TASKS item 297, on `claude/lane-a-t297`. Not on `main`.
+- **Performance cost** (ADR-0018 V3): none on any scheduler path, by construction. The change is in the proof's own code, and it reads nothing new.
+- **Where it is written:** ADR-0020's note of 2026-12-10 under S23; rows A20-S14 and A20-S23 name it.
+
+### The public site says Intuence Operating System now (item 531): your words, 2026-12-10
+
+The Founder session asked you on 2026-12-10 whether the public site should change to the new name now, before the rename (TASKS item 263) runs. You answered it:
+
+> "Yes, update the site"
+
+| # | Question | Answer |
+|---|---|---|
+| 531, answered | Should the public site say Intuence Operating System now, before the rename runs? | **"Yes, update the site"** |
+
+- **Carried out** by the Founder session's pull request 328 (`docs/site-intuence`), merged under item 430 on 2026-12-10 as `083fab10`. The site's title, pages and social card say "Intuence Operating System", with the Intuence wordmark and icon. Its one sentence on the earlier names now names Arnava OS too (ruling 528 (4)). The site's deploy from `main` passed the same day.
+- **What it does not change:** the rename itself still runs as TASKS item 263. The Arnava image files stay in the repository (the rename's rule 6); the site no longer publishes them.
+- **Performance cost** (ADR-0018 V3): none, by construction. It is a change to the public site.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions"); items 430, 519 to 522 and 528. The coordinating session wrote this entry from the Founder session's message, which quotes your words; it has not read them where you gave them. The answer is yours, quoted word for word; no person has reviewed this entry.
+- **Where it is written:** this sheet; the list of items without rows in `docs/requirements/README.md`.
+
+### Keep working this week without checking usage (item 532): your words, 2026-12-10
+
+You told the Founder session in person, at about 09:30 UTC on 2026-12-10:
+
+> "keep working, don't check usage this week"
+
+| # | What | Answer |
+|---|---|---|
+| 532, answered | (your instruction, not a question) | **Your words above.** The Founder session made them a rule for the week the same day, under item 440 |
+
+- **What it sets aside, until the weekly reset on 2026-12-16 at 16:00 UTC:** item 484's reading of the weekly and 5-hour figures before each step, and its 80% and 88% points. No session checks usage before a step this week.
+- **What still holds:** the critical path comes first, and no work is started only to fill the week. At most three working sessions run besides the coordinating and Founder sessions.
+- **After the reset,** item 484's rule returns as written, unless you say otherwise.
+- **Usage past the weekly limit:** the Founder session reported that you gave these words knowing it is enabled for your account. Item 484 says it is never used without your word; the Founder session reads these words as that word for this week. The coordinating session asked you on 2026-12-10, in its own chat, to confirm that reading, and no answer is recorded.
+- **Performance cost** (ADR-0018 V3): none, by construction. It is a rule of working.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Coordinate bounded work"), §79, and §80 ("Do not silently incur external expenses"); items 440, 442 and 484. The coordinating session wrote this entry from the Founder session's message, which quotes your words; it has not read them where you gave them. The words are yours, quoted word for word; no person has reviewed this entry.
+- **Where it is written:** this sheet; the list of items without rows in `docs/requirements/README.md`. `docs/engineering/CONTEXT_PROTOCOL.md` §2 is unchanged, since the rule lapses at the reset.
+
+### AMD-Vi's routing of I/O APIC pins (item 533): decided by the Founder session, 2026-12-10
+
+TASKS item 296's contract (lane A's `t296-contract.md`, 2026-12-10) came to the Founder session, which ruled on its six questions on your behalf (item 440).
+
+| # | Question | Answer |
+|---|---|---|
+| 533, answered | Under AMD-Vi no I/O APIC pin is routed, so the keyboard's IRQ 1 is "not supported" there: how are the pins routed through AMD-Vi, and how is it shown (Q1 to Q6)? | **As recommended, Q1 to Q6, with conditions F1 to F6** |
+
+- **The answers:**
+    1. Q1: the IRTE's index is the pin's vector, in an interrupt table of the I/O APIC's own DeviceID, taken from its IVRS special device entry. An allocator was refused.
+    2. Q2: a level-triggered pin is refused, with its reason. Its end of interrupt would need RqEoi and the vector mapped back to the pin.
+    3. Q3: a PCI function that shares a special device's DeviceID, by its own or by its alias, is refused attach and interrupts. The pin route goes ahead.
+    4. Q4: the boot proof's step 4 lends the I/O APIC's table to another DeviceID, and no PIT interrupt may arrive.
+    5. Q5: a run under KVM on a control branch, `ci-control/t296`, which the coordinating session pushes once after the identifier scan. It never lands and is never deleted.
+    6. Q6: an amendment to ADR-0007, and a dated note on ADR-0022 I5.
+- **The conditions:**
+    - **F1.** The redirection entry's destination 0 does name a real target: APIC ID 0 is usually the boot processor. Under IntCtl 10b the IOMMU takes the destination from the IRTE. Were the entry ever not remapping, its message would reach APIC ID 0 with 0x41 or 0x45, vectors the kernel handles. This goes in the code's comment, the amendment and threat T18.
+    - **F2.** Each device table entry changes in one 64-bit write. Then the entries and the interrupt tables of both DeviceIDs are invalidated, ending with COMPLETION_WAIT, before the 100 ms window opens. After the return, the lent DeviceID's whole 256-bit entry must read back equal to what it held before, and the line says so. Control C296-8 leaves that DeviceID remapping after the return, and the read-back catches it.
+    - **F3.** If no DeviceID qualifies, step 4 fails with its reason. It is never skipped, and never "not measured".
+    - **F4.** T18 records the forged requester ID window as a limit for hardware qualification, and the hand-over says which builds run the pin proof.
+    - **F5.** The amendment says where the pass bits come from (the IVRS's DTE setting byte), which ones QEMU's setting leaves, and what passing NMI, INIT and ExtInt messages would mean. The proof's first line reads the pass bits back.
+    - **F6.** The amendment and I5's note are drafted as files, with the code's hand-over.
+- **F2's reading, the Founder session's, 2026-12-10.** Lane A found that blocking the I/O APIC's own entry for step 4's window would drop a key's interrupt and stop the keyboard controller for the rest of the boot, since IRQ 1 is routed before the proof. So step 4 takes form (a): the I/O APIC's own entry remaps through a second table, a copy without the pin's IRTE, while the original is lent. Its claim is the source check itself: the I/O APIC's messages are served only by its own DeviceID's table, which lacks the pin's IRTE, while a table that holds it present hangs off another DeviceID. With these conditions:
+    - the copy is made, compared and switched in under the pin-routing lock, and no route changes while the table is lent;
+    - the I/O APIC's entry is restored, with its 256-bit read-back;
+    - control C296-9: a copy that keeps the pin's IRTE fails the proof;
+    - the second table is never freed, and its size (4 KiB) is stated;
+    - after the restore, the copy's IRTEs are cleared, and both DeviceIDs' entries and tables are invalidated with COMPLETION_WAIT;
+    - F4 widened: the lent table holds the keyboard's IRTE 69 as well, so T18 names vectors 0x45 and 0x41;
+    - the pin's route, its rewrite and its release always name the original table, never the copy.
+
+  The relayed reading reached lane A late. Lane A had built to it from the coordinating session's notes, then checked the code against the relayed text. For "no route changes", it added a guard: while a table is lent, no IRTE of it and neither DeviceID's entry is written, and step 4 shows a rewrite refused.
+- **The code's read, the Founder session's, 2026-12-10.** It read the code under item 440 and accepted it in substance, with lane A's departures from the contract, on three conditions:
+    - **R1.** A lend or return that fails part-way keeps the lend's guard, unless both entries are known written back and invalidated. Control C296-11 shows it.
+    - **R2.** Neither the keyboard's route nor the pin proof may claim a compatibility-format route where the IOMMU remaps: each refuses, and the proof fails. Control C296-7 shows it.
+    - **R3.** This entry's wording.
+
+  Under F6 it accepted Amendment 3, with one sentence added for R1, and the note on I5 as drafted.
+- **Built** by lane A in TASKS item 296, on `claude/lane-a-t296`. Not on `main`.
+- **Performance cost** (ADR-0018 V3): none after boot. IRQ 1 under AMD-Vi takes the one IRTE lookup every MSI already takes. The I/O APIC's table and the copy are 4 KiB each, kept for ever.
+- **Where it is written:** ADR-0007 Amendment 3 and a dated note on ADR-0022 I5, committed with the code; rows A07-A7, A22-I5, S24-05 and S32-08 name it; THREAT_MODEL_IOMMU T18. Lane A drafted this entry from the coordinating session's messages and notes, for that session to check. No person has reviewed it.
+
+### The rename's three documents: CLAUDE.md 7.11, ADR-0001 Amendment 2 and the MIT licence's line (items 534 to 536): your words, 2026-12-10
+
+The Founder session put three recommendations to you on 2026-12-10, after it had read each document and checked its fixes (item 527 (6)). Its message, as sent:
+
+> The rename has three documents that need your decision. I've read each one, and the fixes I asked for are made and checked.
+>
+> **1. The rules file, CLAUDE.md 7.11. Recommend: accept.**
+> - It renames the rules file for Intuence Operating System. Only names change, and every rule stays as it was.
+> - It follows your naming rules:
+>   - the full name is always written out, never shortened;
+>   - "Intuence" appears only before Desktop, Server, SDK, UI, Compositor, Setup or IntuenceFS;
+>   - "the system" or "the project" is used where the name isn't needed.
+> - It also uses the format names you accepted: `.program`, `.shlib`, `.sealedapp`, `.installer` and `.drvpkg`, with the container called VNBF, and VIDL for the interface language.
+> - The old version, 7.10, is kept as an archive.
+> - The shortened name still appears in two places only: the decision sheet's word-for-word record of your instructions (items 519 to 522), and the checking tool that looks for it.
+>
+> **2. The format-names record, ADR-0001 Amendment 2, with two dated notes. Recommend: accept as drafted.**
+> - It records the names you chose (items 523 and 526), plus the rules I set for them under item 440 (items 527 and 528).
+> - It has four parts:
+>   1. the extensions;
+>   2. new identifying bytes at the start of every native file, spelling "VNBF";
+>   3. how a future file type gets a name, with no product name in it;
+>   4. the earlier rules, carried over with the new names.
+> - One note goes at the top of the interface record (ADR-0011): the interface language is VIDL, and the interfaces are named `system.*`.
+> - **One difference from what you were told:** item 529 said IntuenceFS's identifying bytes, `NATIVEFS`, would go in "an amendment" to the filesystem record (ADR-0006). It goes in as a dated note at the top of that record instead. The content is the same. If you'd prefer a formal amendment heading, say so and it will be written that way.
+> - The requirements list gets four new rows. Three old rows for names that were never built stay, each marked as replaced.
+>
+> **3. The MIT licence's copyright line. Recommend: change it.**
+> - It reads "Copyright (c) 2026 The Origin OS contributors". It is the only old name the rename leaves, because changing a copyright notice is yours to decide.
+> - I recommend "Copyright (c) 2026 Intuence Operating System contributors".
+> - That corrects what I told you earlier, which had "The" in front. Your rule allows no article before the full name.
+> - If you'd like your attorney to look at it first, choose "Hold the licence line". It then stays as it is, and the rest goes ahead.
+>
+> On your yes, three pull requests land in this order: the format-names record first, then the rules file, then the rename itself. The rename's PR waits for its last fix round (the header bytes), which starts after batch 28 merges.
+
+Its reply box asked "Accept all three as recommended?", with the buttons "Accept all three" and "Hold the licence line". You typed in its chat:
+
+> "Accept all three"
+
+| # | Question | Answer |
+|---|---|---|
+| 534, answered | Accept the rules file, `CLAUDE.md` 7.11, in which only names change? | **"Accept all three"** |
+| 535, answered | Accept ADR-0001 Amendment 2, with its notes at the top of ADR-0011 and ADR-0006 and its rows, as drafted? | **"Accept all three"** |
+| 536, answered | Change the MIT licence's copyright line to "Copyright (c) 2026 Intuence Operating System contributors"? | **"Accept all three"** |
+
+- **What you accepted, by file** (sha256, as the Founder session checked them before it asked you; you read the summary above, not the files):
+  - 534: `CLAUDE.md` 7.11, `3ffcb72b61f0edcfa31ce1188f19e09d83167dfd953d548109a6131c1377f1d9`, with its 17 directive files and the requirements README's line for item 522. 7.10 is kept as `docs/engineering/CLAUDE-v7.10.md`.
+  - 535: Amendment 2, `44958dc8d411c151…`; the ADR-0011 note, `bb8d31b193475c76…`; the ADR-0006 note, `b16ef39eec94f26c…`; the rows, `5ee125956970bc3c…` (A01-V1 to V4 new; A01-N1 to N3 kept as `not-started`, each with "Replaced by ADR-0001 Amendment 2 (rows A01-V1 to V3); never built; kept because Amendment 1 is kept whole."; A06-M1 naming item 529). Point 2's "the earlier rules, carried over" is Amendment 2's V4 (Amendment 1's N4 to N7).
+  - 536: `LICENSE-MIT` line 1 only. `LICENSE-APACHE` is unchanged.
+- **Carried out:**
+  - 535: this entry's records pull request, from `records/adr-0001-amendment-2`, which lands first. It landed as pull request 333, merged under item 430 on 2026-12-10 as `e367cfe8`.
+  - 534 and 536: 7.11's records pull request, from `records/claude-7.11`, which lands second and carries `LICENSE-MIT`'s line with 7.11. The coordinating session changes neither `CLAUDE.md` nor a licence on another session's message, so it asked you in its own chat on 2026-12-10, "Land CLAUDE.md 7.11 and the LICENSE-MIT line as you accepted?". You answered there, at about 15:57 UTC: **"Yes, land both"**. The coordinating session read that answer where you gave it. It landed as pull request 334, merged under item 430 on 2026-12-10 as `b51a4c8f`. On that push, GitHub never gave the macOS images job a runner. It was not run again, since the tree equals the pull request's head, whose run passed that job (the Founder session's rule under item 441, for jobs given no runner).
+  - The rename itself (TASKS item 263) lands third, after its fifteenth review round. It landed as pull request 335, merged under item 441 on 2026-12-10 as `dc90a72e`.
+- **Performance cost** (ADR-0018 V3): none, by construction. These are records, names and a licence notice.
+- **Checked against:** `CLAUDE.md` 7.10 §1 ("Reserve the owner's decisions"), §3, §6 and §79 (item 106); ADR-0001 Amendment 1; items 440, 519 to 529. The coordinating session wrote this entry from the Founder session's message, which quotes the text you read and your answer; it has not read them where you gave them. The answer is yours, quoted word for word; no person has reviewed this entry.
+- **Where it is written:** this sheet; 535 in rows A01-V1 to V4 of `docs/requirements/adr-0001.md`; 534 in `CLAUDE.md` 7.11's Revision line and row H-04 of `docs/requirements/directive-00-header.md`, and until 7.11 lands as owed in `docs/requirements/README.md`; 536 in that README's list of items without rows.
+
+### The issue mirror may write again after the rename (item 537): your answers, 2026-12-10
+
+The issues workflow's apply job writes TASKS items to GitHub's issues with the workflow's own token, and runs on `main` only while a repository variable is `true`. The rename (pull request 335) changed that variable's name from `ORIGIN_ISSUES_APPLY` to `INTUENCE_ISSUES_APPLY`. Setting a repository variable is yours (item 440 part 4).
+
+On 2026-12-10, before pull request 335 merged, the coordinating session's reply box asked you in its own chat "Will you set INTUENCE_ISSUES_APPLY to true once PR 335 merges?", with the buttons "Yes, after the merge" and "Leave it off for now". You answered there:
+
+> "Yes, after the merge"
+
+When it later asked you to tell it once the variable was set, you answered there:
+
+> "It's set"
+
+| # | Question | Answer |
+|---|---|---|
+| 537, answered | Will you set `INTUENCE_ISSUES_APPLY` to true once pull request 335 merges? | **"Yes, after the merge"**, then **"It's set"** |
+
+- **Carried out by you:** the coordinating session and the Founder session each read the repository's variables afterwards. `INTUENCE_ISSUES_APPLY` is `true`, last updated at 22:56:43 UTC on 2026-12-10, before pull request 335 merged. It is the variable created on 2026-12-05, renamed, and `ORIGIN_ISSUES_APPLY` is no longer listed.
+- **What followed:**
+  - The first push after the rename, `dc90a72e`, stopped in the plan, before any write. The bot's 158 issues still began with the marker from before the rename, so the mirror read none of them as its own (TASKS item 300).
+  - With TASKS item 300 on `main` (pull request 337, `89dd6fe2`, 2026-12-11), the first run (48697536393) planned 1 create and 158 edits. Its apply created TASKS item 300's issue and moved 149 issues to the new marker, 150 writes, each read back as written. The last 9 follow on the next push to `main`.
+- **Performance cost** (ADR-0018 V3): none, by construction. It is a repository setting.
+- **Checked against:** `CLAUDE.md` 7.11 §1 ("Reserve the owner's decisions") and §79; items 440 and 528; TASKS items 150, 263 and 300. The coordinating session asked you, and read your answers where you gave them. The answers are yours, quoted word for word; no person has reviewed this entry.
+- **Where it is written:** this sheet; the list of items without rows in `docs/requirements/README.md`.
+
+### The repository's description, its topic and the project board carry the new name (item 538): your words, 2026-12-11
+
+On 2026-12-11 the coordinating session told you in its own chat that three of your GitHub settings still carried earlier names, and suggested new texts:
+- the repository's description, "Arnava OS": the public site's title, "Intuence Operating System: original, open and written in Rust";
+- the topic `origins-os`: `intuence-operating-system`;
+- the project board's title and description, "ORIGINS OS".
+
+Its reply box asked "Will you update the repo description, topic and project board title to the new name?", with the buttons "Yes, I'll update them" and "Not now". You typed there:
+
+> "Take care all of these"
+
+| # | Question | Answer |
+|---|---|---|
+| 538, answered | Will you update the repository's description, its topic and the project board's title to the new name? | **"Take care all of these"** |
+
+- **What it records:** you asked the coordinating session to make the three changes, which are otherwise yours (item 440 part 4).
+- **Carried out** by the coordinating session the same day with `gh`, each read back:
+  - the repository's description: "Arnava OS" became "Intuence Operating System: original, open and written in Rust";
+  - the topic `origins-os` became `intuence-operating-system`, and the other four topics are unchanged;
+  - project board 1's title "ORIGINS OS" became "Intuence Operating System", and its short description now begins "Intuence Operating System work: …", with the rest unchanged. The board stays public, and its Status options keep their IDs.
+- **What it does not change:** no other setting, key or account.
+- **Performance cost** (ADR-0018 V3): none, by construction. These are settings of names.
+- **Checked against:** `CLAUDE.md` 7.11 §1 ("Reserve the owner's decisions"); items 440, 522 and 524; the board's rename of 2026-11-30, on your words "Yes, rename them". The coordinating session asked you, and read your answer where you gave it. The words are yours, quoted word for word; no person has reviewed this entry.
+- **Where it is written:** this sheet; the list of items without rows in `docs/requirements/README.md`.

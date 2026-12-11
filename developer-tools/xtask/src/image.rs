@@ -29,12 +29,12 @@
 //! gate reads the entry stub and fails if one of those instructions has gone ([`ENTRY`]).
 //!
 //! **And the per-call pin** (ADR-0005 B2; ADR-0011 L7; ADR-0017 Z9; task S4-2). The kernel
-//! accepts each call number of a pinned process only from its own offset of `origin.core`, and
+//! accepts each call number of a pinned process only from its own offset of `system.core`, and
 //! the decision is one function the kernel never inlines, [`PIN_FUNCTION`]. A `match` on the
 //! number written as comparisons is what the source says; whether the compiler kept it so is
 //! what the image says, so the gate reads that function ([`pin_problems`], the independent review
 //! of 2026-11-13, finding K4): one register is compared with each of the offsets the kernel
-//! carries for `origin.core`, every one of them as an immediate; the function has no indirect
+//! carries for `system.core`, every one of them as an immediate; the function has no indirect
 //! jump; and no memory operand indexed by a register stands before its first call, so no table
 //! is read at an index. A compiler that turned the `match` into a table of constants, or into a
 //! jump table, fails it.
@@ -50,7 +50,7 @@ use std::collections::BTreeMap;
 
 use crate::{Result, build_kernel, corestubs, llvm_tool, read_file, ring3};
 
-/// The function that holds the per-call pin: `pin::judge` for the kernel's own `origin.core`,
+/// The function that holds the per-call pin: `pin::judge` for the kernel's own `system.core`,
 /// never inlined (`framekernel/src/syscall.rs`).
 const PIN_FUNCTION: &str = "framekernel::syscall::pin_verdict";
 
@@ -68,9 +68,9 @@ const PREBUILT_SYMBOLS: &[&str] = &["memcpy", "memmove", "memset", "memcmp", "__
 /// run where the image holds them: each processor runs a copy once, before it has a
 /// scheduler. The trampoline's 64-bit part is read like any other function.
 const NOT_LONG_MODE: &[&str] = &[
-    "origin_ap_trampoline_start",
-    "origin_ap_trampoline_page",
-    "origin_ap_trampoline_32",
+    "intuence_ap_trampoline_start",
+    "intuence_ap_trampoline_page",
+    "intuence_ap_trampoline_32",
 ];
 
 /// How far back from an indirect jump the load of a table entry is looked for.
@@ -78,7 +78,7 @@ const WINDOW: usize = 8;
 
 /// The trap entry: every exception, interrupt and system call saves its registers here and
 /// calls the kernel's dispatcher (`framekernel/frame/src/cpu.rs`).
-const ENTRY: &str = "origin_frame::cpu::exception_saved";
+const ENTRY: &str = "intuence_frame::cpu::exception_saved";
 
 /// What the entry must run before that call, once the registers are saved (ADR-0017 Z2):
 /// each general-purpose register zeroed, and RBP by a conditional move, which no processor
@@ -127,11 +127,11 @@ struct Findings {
 /// prebuilt if it is a method of a primitive type (`<u128>::_fmt_inner`), which only the core
 /// libraries can define, or one of [`PREBUILT_SYMBOLS`].
 ///
-/// Every function defined in an Origin crate names that crate, so none is taken for prebuilt.
-/// The reverse can happen: a generic function of `core` that an Origin crate instantiates with
-/// `core`'s own types (`<&u8 as core::fmt::Debug>::fmt`) names no Origin crate and is counted
+/// Every function defined in one of the system's crates names that crate, so none is taken for prebuilt.
+/// The reverse can happen: a generic function of `core` that one of the system's crates instantiates with
+/// `core`'s own types (`<&u8 as core::fmt::Debug>::fmt`) names no Intuence Operating System crate and is counted
 /// with the libraries, though this build compiled it. That hides nothing: if the option
-/// stopped working, the functions that do name an Origin crate would fail the gate.
+/// stopped working, the functions that do name one of the system's crates would fail the gate.
 fn prebuilt(name: &str) -> bool {
     let crates = leading_crates(name);
     if crates.is_empty() {
@@ -513,7 +513,7 @@ fn indexed(instruction: &str) -> bool {
 }
 
 /// What is wrong with [`PIN_FUNCTION`] in `listing`, against `pins`, the offset of each call's
-/// `syscall` in `origin.core` as the kernel carries them.
+/// `syscall` in `system.core` as the kernel carries them.
 ///
 /// - The function is in the image under that name, with instructions.
 /// - One register is compared with every offset, each as an immediate (`cmp R, 0x45`). One and
@@ -546,7 +546,7 @@ pub(crate) fn pin_problems(listing: &str, pins: &BTreeMap<String, u64>) -> Vec<S
     }
     if pins.is_empty() {
         problems
-            .push("the kernel carries no offset of `origin.core`: nothing to look for".to_string());
+            .push("the kernel carries no offset of `system.core`: nothing to look for".to_string());
     }
     let mut compared: BTreeMap<&str, Vec<u64>> = BTreeMap::new();
     for instruction in &instructions {
@@ -562,7 +562,7 @@ pub(crate) fn pin_problems(listing: &str, pins: &BTreeMap<String, u64>) -> Vec<S
             .map(|(method, pin)| format!("{method} at {pin:#x}"))
             .collect();
         problems.push(format!(
-            "no one register of `{PIN_FUNCTION}` is compared with every offset of `origin.core` as an immediate; offsets compared nowhere: {}. Has the compiler turned the pin's `match` into something else?",
+            "no one register of `{PIN_FUNCTION}` is compared with every offset of `system.core` as an immediate; offsets compared nowhere: {}. Has the compiler turned the pin's `match` into something else?",
             if missing.is_empty() {
                 "none, but they are spread over registers".to_string()
             } else {
@@ -588,7 +588,7 @@ pub(crate) fn pin_problems(listing: &str, pins: &BTreeMap<String, u64>) -> Vec<S
 }
 
 /// Holds [`PIN_FUNCTION`] in `listing` to [`pin_problems`]'s rule, against the description of
-/// `origin.core` the kernel was built with (the default target directory's). Returns the line
+/// `system.core` the kernel was built with (the default target directory's). Returns the line
 /// it prints.
 fn pin_gate(listing: &str) -> Result<String> {
     let description = ring3::carried_dir(None).join(format!("{}.rs", ring3::CORE_NAME));
@@ -601,7 +601,7 @@ fn pin_gate(listing: &str) -> Result<String> {
         ));
     }
     Ok(format!(
-        "xtask: image gate: the per-call pin, `{PIN_FUNCTION}`: one register compared with each of origin.core's {} offsets as an immediate, no indirect jump, and no memory read at an index (ADR-0017 Z9; ADR-0011 L7)",
+        "xtask: image gate: the per-call pin, `{PIN_FUNCTION}`: one register compared with each of system.core's {} offsets as an immediate, no indirect jump, and no memory read at an index (ADR-0017 Z9; ADR-0011 L7)",
         table.pins.len()
     ))
 }
@@ -672,7 +672,7 @@ mod tests {
             "test byte ptr [rsp + 0x90], 0x3",
             "mov rdi, rsp",
             "cld",
-            "call 0xb9340 <origin_frame::cpu::dispatch>",
+            "call 0xb9340 <intuence_frame::cpu::dispatch>",
             "mov rsp, rax",
             "pop r15",
             "iretq",
@@ -726,7 +726,7 @@ mod tests {
         assert!(padded.problems.is_empty());
         // With no padding, the next function's first instruction follows it.
         let tight = read(&listing(&[
-            ("origin_frame::cpu::probe_recover", &["ret"]),
+            ("intuence_frame::cpu::probe_recover", &["ret"]),
             ("_start", &["xor ebp, ebp"]),
         ]));
         assert_eq!(tight.problems.len(), 1, "{:?}", tight.problems);
@@ -734,7 +734,10 @@ mod tests {
 
     #[test]
     fn a_return_at_the_end_of_a_section_fails() {
-        let found = read(&listing(&[("origin_frame::cpu::probe_recover", &["ret"])]));
+        let found = read(&listing(&[(
+            "intuence_frame::cpu::probe_recover",
+            &["ret"],
+        )]));
         assert_eq!(found.problems.len(), 1);
         assert!(found.problems[0].contains("has nothing after it"));
     }
@@ -742,12 +745,12 @@ mod tests {
     #[test]
     fn an_interrupt_return_is_held_to_the_same_rule() {
         let bare = read(&listing(&[(
-            "origin_frame::cpu::exception_saved",
+            "intuence_frame::cpu::exception_saved",
             &["swapgs", "iretq", "nop"],
         )]));
         assert_eq!(bare.problems.len(), 1, "{:?}", bare.problems);
         let hardened = read(&listing(&[(
-            "origin_frame::cpu::exception_saved",
+            "intuence_frame::cpu::exception_saved",
             &["swapgs", "iretq", "int3"],
         )]));
         assert!(hardened.problems.is_empty());
@@ -872,15 +875,15 @@ mod tests {
         let found = read(&listing(&[
             // Real-mode bytes read as 64-bit code: nonsense that happens to hold a return.
             (
-                "origin_ap_trampoline_start",
+                "intuence_ap_trampoline_start",
                 &["cli", "<unknown>", "ret", "lgdt [rsi]"],
             ),
-            ("origin_ap_trampoline_32", &["ret", "<unknown>"]),
-            ("origin_ap_trampoline_64", &["call rax", "ret", "hlt"]),
+            ("intuence_ap_trampoline_32", &["ret", "<unknown>"]),
+            ("intuence_ap_trampoline_64", &["call rax", "ret", "hlt"]),
             ("_start", &["ret", "int3"]),
         ]));
         assert_eq!(found.problems.len(), 1, "{:?}", found.problems);
-        assert!(found.problems[0].contains("origin_ap_trampoline_64"));
+        assert!(found.problems[0].contains("intuence_ap_trampoline_64"));
     }
 
     #[test]
@@ -960,14 +963,14 @@ mod tests {
         }
         for name in [
             "<framekernel::irq::MappedIoApic>::set_redirection",
-            "origin_frame::cpu::jump",
+            "intuence_frame::cpu::jump",
             "core::ptr::drop_in_place::<framekernel::process::Process>",
-            "<&origin_frame::vm::Error as core::fmt::Debug>::fmt",
+            "<&intuence_frame::vm::Error as core::fmt::Debug>::fmt",
             "<alloc::vec::Vec<framekernel::thread::Thread>>::push",
             "<[framekernel::thread::Thread]>::len",
-            "<u8 as origin_frame::port::Width>::read",
+            "<u8 as intuence_frame::port::Width>::read",
             "_start",
-            "origin_ap_trampoline_64",
+            "intuence_ap_trampoline_64",
             // An unmangled name nobody listed is ours until someone says otherwise.
             "__umodti3",
             "",

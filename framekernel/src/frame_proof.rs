@@ -1,6 +1,6 @@
 //! Boot proof of the first frame a program draws on the screen (ADR-0021 G2, G4 and G5; TASKS item 240):
 //! `tests/kernel/first-frame`, which the kernel carries in its image, is launched with the display, draws an
-//! ocean at dawn (`origin_rendering::first_frame`) and copies it to the screen. The kernel draws the same
+//! ocean at dawn (`intuence_rendering::first_frame`) and copies it to the screen. The kernel draws the same
 //! frame itself and compares it with what it reads from the display.
 //!
 //! The same program is launched three times:
@@ -25,7 +25,7 @@
 //! A machine whose display cannot be lent says why, and has nothing to prove; so does one whose screen is larger
 //! than [`MOST_PAGES`]. If the proof fails, the display is not lent in that boot (ADR-0013 R2).
 //!
-//! **The alpha's build** (`--cfg origin_alpha`, which `cargo xtask boot-alpha` gives) launches the program once
+//! **The alpha's build** (`--cfg intuence_alpha`, which `cargo xtask boot-alpha` gives) launches the program once
 //! more after the verdict, and lets its picture stay for a person to see (`show`). That is all the flag changes.
 #![forbid(unsafe_code)]
 
@@ -33,10 +33,10 @@ use alloc::vec::Vec;
 use core::cell::{Cell, RefCell};
 use core::fmt::{self, Write};
 
-use origin_abi::start::role;
-use origin_abi::{Error, Handle, ObjectType, rights};
-use origin_frame::display::{DisplayMemory, PixelOrder};
-use origin_frame::objref::ObjectRef;
+use intuence_abi::start::role;
+use intuence_abi::{Error, Handle, ObjectType, rights};
+use intuence_frame::display::{DisplayMemory, PixelOrder};
+use intuence_frame::objref::ObjectRef;
 
 use crate::console::{Console, LENDING};
 use crate::cpu::{self, CpuIndex};
@@ -69,6 +69,7 @@ const LAUNCHER: Limits = Limits {
     channels: 4,
     message_bytes: 64,
     debug_calls: false,
+    keyboard: false,
     memory: MemoryLimits::NONE,
     objects: ObjectLimits::NONE,
     // It never runs (ADR-0005 G5, G6).
@@ -85,6 +86,7 @@ fn run(pages: u64, threads: usize) -> ProgramLimits {
             channels: 0,
             message_bytes: 64,
             debug_calls: true,
+            keyboard: false,
             memory: MemoryLimits {
                 committed: usize::try_from(pages * crate::paging::PAGE).unwrap_or(0),
                 mappings: 2,
@@ -206,6 +208,7 @@ fn launch<'a>(
         bootstrap: Some(theirs),
         directory: None,
         display: lend.then_some(&to_child),
+        keyboard: None,
         args: &[],
         env: &[],
     };
@@ -422,7 +425,7 @@ fn without(
     let ok = none && ended && unchanged;
     let _ = writeln!(
         com1,
-        "origin-kernel: first frame: without the display the program had three entries in its start record and none for a display: {none}; it ended with its own code: {ended}; the console's screen was unchanged: {unchanged}{}",
+        "intuence-kernel: first frame: without the display the program had three entries in its start record and none for a display: {none}; it ended with its own code: {ended}; the console's screen was unchanged: {unchanged}{}",
         verdict(ok)
     );
     ok
@@ -448,7 +451,7 @@ fn cut_short(
     let ok = after && back;
     let _ = writeln!(
         com1,
-        "origin-kernel: first frame: a launch that failed after the display was lent: {after}; the console had the screen again: {back}{}",
+        "intuence-kernel: first frame: a launch that failed after the display was lent: {after}; the console had the screen again: {back}{}",
         verdict(ok)
     );
     ok
@@ -465,7 +468,11 @@ fn with(
     let drew = match draw(com1, memory, launcher, cpu, tsc_hz) {
         Ok(drew) => drew,
         Err(why) => {
-            let _ = writeln!(com1, "origin-kernel: first frame: {why}{}", verdict(false));
+            let _ = writeln!(
+                com1,
+                "intuence-kernel: first frame: {why}{}",
+                verdict(false)
+            );
             return false;
         }
     };
@@ -478,7 +485,7 @@ fn with(
     let [drawing, copying] = drew.micros;
     let _ = writeln!(
         com1,
-        "origin-kernel: first frame: {} drew it, with a fourth entry in its start record, the display, to map and nothing else: {}; {} pixels of {} by {} read from the screen, {} of them not the frame's{}, and {} words beside them not zero: {frame}; it ended with its own code and the display mapped: {ended}; the console had the screen again: {back}{}",
+        "intuence-kernel: first frame: {} drew it, with a fourth entry in its start record, the display, to map and nothing else: {}; {} pixels of {} by {} read from the screen, {} of them not the frame's{}, and {} words beside them not zero: {frame}; it ended with its own code and the display mapped: {ended}; the console had the screen again: {back}{}",
         FIRST_FRAME.name,
         drew.record,
         seen.pixels,
@@ -491,7 +498,7 @@ fn with(
     );
     let _ = writeln!(
         com1,
-        "origin-kernel: first frame: drawn in {drawing} us and copied to the screen in {copying} us (figures of this machine; no budget)"
+        "intuence-kernel: first frame: drawn in {drawing} us and copied to the screen in {copying} us (figures of this machine; no budget)"
     );
     ok
 }
@@ -544,7 +551,7 @@ pub(crate) fn prove(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz
         Err(why) => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: first frame: {why}; there is nothing to prove"
+                "intuence-kernel: first frame: {why}; there is nothing to prove"
             );
             return true;
         }
@@ -571,7 +578,7 @@ pub(crate) fn prove(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz
     let (heap_before, frames_before) = before.map_or((0, 0), |(h, f)| (h.bytes_in_use, f));
     let _ = writeln!(
         com1,
-        "origin-kernel: first frame: every launched process and all they held are gone: heap {heap_now} bytes (was {heap_before}), {frames_now} free frames (was {frames_before}){unsettled}{}",
+        "intuence-kernel: first frame: every launched process and all they held are gone: heap {heap_now} bytes (was {heap_before}), {frames_now} free frames (was {frames_before}){unsettled}{}",
         verdict(back)
     );
     let ok = ok && back;
@@ -584,15 +591,15 @@ pub(crate) fn prove(com1: &mut Console, cpus: &[CpuIndex], bsp: CpuIndex, tsc_hz
 // ------------------------------------------------------------------ the alpha's build
 
 /// Seconds the picture stays (the coordinating session's ruling on TASKS item 240's contract, Q2).
-#[cfg(origin_alpha)]
+#[cfg(intuence_alpha)]
 use crate::alpha_page::{PICTURE_SECONDS as STAYS, Picture};
 
 /// Launches the program once more, after the boot's verdict, and lets its picture stay for [`STAYS`] seconds
 /// (TASKS item 240). The boot processor's scheduler runs again for it and is then stopped, so the boot flow can
 /// halt. Nothing of the verdict changes, whatever comes of it.
-#[cfg(origin_alpha)]
+#[cfg(intuence_alpha)]
 pub(crate) fn show(
-    flow: origin_frame::trap::Pinned<'_>,
+    flow: intuence_frame::trap::Pinned<'_>,
     com1: &mut Console,
     proofs: crate::bootproof::Tally,
 ) -> Picture {
@@ -606,7 +613,7 @@ pub(crate) fn show(
     } else {
         Picture::Failed
     };
-    let _ = writeln!(com1, "origin-kernel: alpha: the picture: {picture}");
+    let _ = writeln!(com1, "intuence-kernel: alpha: the picture: {picture}");
     if started {
         // A processor that does not answer keeps the program's picture on the screen, and the last page comes
         // once it has answered, however long that takes (the review's finding 4). The other processors' idle
@@ -620,14 +627,14 @@ pub(crate) fn show(
 }
 
 /// The launch, on the boot processor, which every machine has.
-#[cfg(origin_alpha)]
+#[cfg(intuence_alpha)]
 fn shown(com1: &mut Console, tsc_hz: u64) -> Picture {
     let memory = match drawable() {
         Ok(memory) => memory,
         Err(why) => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: alpha: the picture was not drawn: {why}"
+                "intuence-kernel: alpha: the picture was not drawn: {why}"
             );
             return Picture::NotTested;
         }
@@ -635,7 +642,7 @@ fn shown(com1: &mut Console, tsc_hz: u64) -> Picture {
     let Some(launcher) = Process::proof(LAUNCHER, (0, 0), BOOT_PROOF_PRINCIPAL) else {
         let _ = writeln!(
             com1,
-            "origin-kernel: alpha: the picture was not drawn: no launcher for it"
+            "intuence-kernel: alpha: the picture was not drawn: no launcher for it"
         );
         return Picture::Failed;
     };
@@ -644,7 +651,7 @@ fn shown(com1: &mut Console, tsc_hz: u64) -> Picture {
         Err(why) => {
             let _ = writeln!(
                 com1,
-                "origin-kernel: alpha: the picture was not drawn: {why}"
+                "intuence-kernel: alpha: the picture was not drawn: {why}"
             );
             return Picture::Failed;
         }
@@ -652,7 +659,7 @@ fn shown(com1: &mut Console, tsc_hz: u64) -> Picture {
     let seen = drew.compared;
     let _ = writeln!(
         com1,
-        "origin-kernel: alpha: the picture is on the screen for {STAYS} s: {} pixels of {} by {} read back, {} of them not the frame's{}, and {} words beside them not zero",
+        "intuence-kernel: alpha: the picture is on the screen for {STAYS} s: {} pixels of {} by {} read back, {} of them not the frame's{}, and {} words beside them not zero",
         seen.pixels,
         memory.width(),
         memory.height(),
@@ -670,7 +677,7 @@ fn shown(com1: &mut Console, tsc_hz: u64) -> Picture {
     } else {
         let _ = writeln!(
             com1,
-            "origin-kernel: alpha: the picture stayed: {stayed}; the program ended as it must: {ended}; its end gave the console the screen: {back}"
+            "intuence-kernel: alpha: the picture stayed: {stayed}; the program ended as it must: {ended}; its end gave the console the screen: {back}"
         );
         Picture::Failed
     }

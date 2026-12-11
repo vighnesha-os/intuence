@@ -46,7 +46,7 @@ concurrency:
 env:
   # QEMU's software CPU on four shared processors is slower than on the development Mac, and the
   # default suits the Mac. A boot that hangs still fails.
-  ORIGIN_BOOT_TEST_TIMEOUT: 600
+  INTUENCE_BOOT_TEST_TIMEOUT: 600
 
 jobs:
   # Documents or code (owner item 430)? Every job but `check` waits for the answer, and is skipped
@@ -206,7 +206,7 @@ jobs:
   # pinned Kani and checks its bundle against the digest GitHub publishes. A standard runner,
   # free for a public repository (CLAUDE.md §80). One job for each package of the proof files, so
   # that none passes 120 minutes (the coordinating session's ruling of 2026-11-27, after the one
-  # job took 122), and `origin-frame`'s split by proof file (its ruling Q6 on TASKS item 154,
+  # job took 122), and `intuence-frame`'s split by proof file (its ruling Q6 on TASKS item 154,
   # which put that package's job near 120 minutes on an EPYC 7763): `cargo xtask kani-gate` holds
   # this list to the jobs `PROOF_FILES` names, and its host tests show that the jobs together run
   # every harness and every control once.
@@ -217,7 +217,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        job: [origin-frame-frames, origin-frame-heap, onbf-format, framekernel, origin-paging]
+        job: [intuence-frame-frames, intuence-frame-heap, vnbf-format, framekernel, intuence-paging]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
@@ -265,7 +265,7 @@ jobs:
       - run: cargo --locked xtask boot-matrix
       - name: The boots of a program file the loader must not take
         env:
-          ORIGIN_BOOT_TEST_ONLY: program
+          INTUENCE_BOOT_TEST_ONLY: program
         run: cargo --locked xtask boot-test
       # A failed boot's evidence (TASKS item 165): its serial log, the last screen boot-test read,
       # the QEMU command line and the line it failed on, under target/xtask/failed-boots, one
@@ -298,7 +298,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 180
     env:
-      ORIGIN_QEMU_ACCEL: kvm
+      INTUENCE_QEMU_ACCEL: kvm
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -323,9 +323,9 @@ jobs:
       - name: The processor as it is, nothing masked
         if: ${{ !cancelled() }}
         env:
-          ORIGIN_QEMU_CPU: host
-          ORIGIN_QEMU_SMP: 4
-          ORIGIN_BOOT_TEST_ONLY: kernel boot
+          INTUENCE_QEMU_CPU: host
+          INTUENCE_QEMU_SMP: 4
+          INTUENCE_BOOT_TEST_ONLY: kernel boot
         run: cargo --locked xtask boot-test
       # A failed boot's evidence (TASKS item 165): its serial log, the last screen boot-test read,
       # the QEMU command line and the line it failed on, under target/xtask/failed-boots, one
@@ -369,7 +369,7 @@ jobs:
       - name: Its zip holds the tables and a manifest
         shell: pwsh
         run: |
-          $zip = Get-ChildItem -LiteralPath "$env:RUNNER_TEMP" -Filter 'OriginFirmware-*.zip' | Select-Object -First 1
+          $zip = Get-ChildItem -LiteralPath "$env:RUNNER_TEMP" -Filter 'IntuenceFirmware-*.zip' | Select-Object -First 1
           if ($null -eq $zip) { throw 'no zip was written' }
           $out = Join-Path "$env:RUNNER_TEMP" 'unzipped'
           Expand-Archive -LiteralPath $zip.FullName -DestinationPath $out
@@ -420,9 +420,22 @@ jobs:
   # next, from its seeds, and must find its planted failure too.
   #
   # A crash or a timeout fails the job. It is a finding for the coordinating session, and the
-  # pull request does not merge until that session has read it; the minimized input is kept for
-  # 14 days. Fuzzing finds bugs and proves nothing: a job that passes says only that the inputs
-  # it reached did not fail (matrix row S73-12).
+  # pull request does not merge until that session has read it. Fuzzing finds bugs and proves
+  # nothing: a job that passes says only that the inputs it reached did not fail (matrix row
+  # S73-12).
+  #
+  # A finding's input never reaches this public log or a public artifact in the clear (TASKS
+  # item 290; the Chief Security Architect's FZ1 to FZ6 and FS1 to FS8). libFuzzer's, tmin's, the
+  # targets' and OpenSSL's own output goes to a hidden log under $RUNNER_TEMP, which no step
+  # uploads; xtask prints a finding's kind, its length and its sealed file's SHA-256. The input
+  # as found, and then its smallest form if tmin makes a smaller one within its bound, leave the
+  # runner only sealed to the owner's key, in target/fuzz/<target>/sealed, kept for 14 days and
+  # uploaded when the job fails or is cancelled. OpenSSL writes beside that folder, and a file
+  # moves into it only once checked. That folder is the only upload, and nothing is cached. The
+  # fuzz step's output is kept with tee, and the next step searches it for every input the run
+  # kept, the controls' among them, in every form, and for any panic (`cargo xtask fuzz audit`).
+  # fuzz.rs's tests hold this job, and this workflow's triggers and permissions, to an
+  # allow-list.
   #
   # cargo-fuzz is installed at the recorded release with `--locked` in every job, with no cache
   # action, so the workflow still uses only the two actions it pins. Four jobs at most run at
@@ -438,11 +451,11 @@ jobs:
       max-parallel: 4
       matrix:
         target:
-          - onbf_image
-          - onbf_image_built
+          - vnbf_image
+          - vnbf_image_built
           - loader_place
-          - ocbor
-          - ocbor_built
+          - vcbor
+          - vcbor_built
           - signature
           - signature_built
           - aml
@@ -455,6 +468,13 @@ jobs:
           - virtio
           - virtqueue
           - pci
+          - net_echo
+          - net_udp
+          - net_arp
+          - dhcp_frame
+          - dhcp_client
+          - tftp_packet
+          - tftp_download
     env:
       TARGET: ${{ matrix.target }}
     steps:
@@ -466,26 +486,32 @@ jobs:
       - name: Install cargo-fuzz 0.13.2
         run: cargo install --locked cargo-fuzz --version 0.13.2
       - name: Fuzz for 180 s, after the harness's tests and the control
-        run: cargo --locked xtask fuzz "$TARGET" --seconds 180
-      - name: Keep the minimized findings
-        if: failure()
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo --locked xtask fuzz "$TARGET" --seconds 180 2>&1 | tee "$RUNNER_TEMP/fuzz-job-output.txt"
+      - name: No input reached the log
+        if: always()
+        run: cargo --locked xtask fuzz audit "$RUNNER_TEMP/fuzz-job-output.txt"
+      - name: Keep the sealed findings
+        if: failure() || cancelled()
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fuzz-findings-${{ matrix.target }}
-          path: target/fuzz/${{ matrix.target }}/artifacts
-          if-no-files-found: warn
+          path: target/fuzz/${{ matrix.target }}/sealed
+          if-no-files-found: ignore
           retention-days: 14
           overwrite: true
       - name: The job left the checkout as committed
         run: bash .github/ci/checkout-unchanged.sh
 
-  # TASKS item 164 (ONBF §13 item 6): ONBF's two parsers compared, on the whole corpus and the
-  # full mutation sweep (tests/onbf-nversion/VERDICT.md). `cargo xtask check` runs the fast form;
+  # TASKS item 164 (VNBF §13 item 6): VNBF's two parsers compared, on the whole corpus and the
+  # full mutation sweep (tests/vnbf-nversion/VERDICT.md). `cargo xtask check` runs the fast form;
   # this job runs `--full`, and keeps the list of disagreements when it fails. A disagreement is a
   # specification bug, for the owner's errata, unless known-disagreements lists it.
-  onbf-nversion:
-    name: ONBF's two parsers compared (onbf-nversion --full)
+  vnbf-nversion:
+    name: VNBF's two parsers compared (vnbf-nversion --full)
     needs: changes
     if: ${{ needs.changes.outputs.documents != 'true' }}
     runs-on: ubuntu-24.04
@@ -496,14 +522,14 @@ jobs:
           persist-credentials: false
       - name: Install the pinned Rust toolchain
         run: bash .github/ci/install-rust.sh
-      - run: cargo --locked xtask onbf-nversion --full
+      - run: cargo --locked xtask vnbf-nversion --full
       - name: Keep the disagreements
         if: failure()
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: onbf-nversion-disagreements
-          path: target/onbf-nversion/disagreements-full.txt
+          name: vnbf-nversion-disagreements
+          path: target/vnbf-nversion/disagreements-full.txt
           if-no-files-found: warn
           retention-days: 14
           overwrite: true
@@ -522,7 +548,7 @@ jobs:
   # page names the package. `check` fails on any test that fails without coverage.
   #
   # The summary is a table of counts. The lcov files in the artifact name functions and lines:
-  # the session that writes `onbf-second` (ONBF §13 item 6, TASKS item 164) must not open them
+  # the session that writes `vnbf-second` (VNBF §13 item 6, TASKS item 164) must not open them
   # (ruling Q9).
   coverage:
     name: coverage of the host tests
@@ -604,8 +630,49 @@ jobs:
       - name: The job left the checkout as committed
         run: bash .github/ci/checkout-unchanged.sh
 
+  # TASKS item 214 (owner item 422): cargo-vet over every lock file in the tree, each against its
+  # store under supply-chain/: every crate vetted by an audit imported from five organisations, or
+  # listed as an exemption, with nothing audited in the system's name. `--locked --frozen` fetches no
+  # audit and reaches no network. Then a planted fault for each way the check could go blind,
+  # which must be caught. cargo-vet is a host-only tool, built here from its pinned crate and
+  # never installed on the development Mac.
+  audits:
+    name: audits (cargo-vet)
+    needs: changes
+    if: ${{ needs.changes.outputs.documents != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain
+        run: bash .github/ci/install-rust.sh
+      - name: Install the pinned cargo-vet
+        run: bash .github/ci/install-cargo-vet.sh
+      - name: Check that every crate is vetted by an imported audit or an exemption, and that each control is caught
+        run: cargo --locked xtask vet
+      - name: The report
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -f target/xtask/vet/summary.md ]; then
+            cat target/xtask/vet/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Keep what cargo-vet printed
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cargo-vet
+          path: target/xtask/vet
+          if-no-files-found: warn
+          retention-days: 14
+          overwrite: true
+      - name: The job left the checkout as committed
+        run: bash .github/ci/checkout-unchanged.sh
+
   # TASKS item 162 (owner item 378; ADR-0019, row A19-A3): ACPICA's acpiexec as an oracle for the
-  # AML interpreter. The job writes the oracle's blocks with origin-aml's results, downloads
+  # AML interpreter. The job writes the oracle's blocks with intuence-aml's results, downloads
   # ACPICA's release 20260930, checks it against the digest GitHub publishes for it (the
   # coordinating session's ruling Q2), builds acpiexec and runs it on the same blocks. Nothing of
   # ACPICA leaves the runner: it is unpacked under RUNNER_TEMP, outside the checkout, and nothing is
@@ -634,11 +701,11 @@ jobs:
           persist-credentials: false
       - name: Install the pinned Rust toolchain
         run: bash .github/ci/install-rust.sh
-      - name: Write the blocks, with origin-aml's results
+      - name: Write the blocks, with intuence-aml's results
         run: cargo --locked xtask aml-oracle write "$BLOCKS"
       - name: Build QEMU
         run: bash .github/ci/install-qemu.sh
-      - name: Write QEMU's own tables, with origin-aml's results
+      - name: Write QEMU's own tables, with intuence-aml's results
         run: cargo --locked xtask aml-oracle qemu "$BLOCKS"
       - name: Download ACPICA 20260930 and check it against the pinned digest
         run: |
@@ -664,7 +731,7 @@ jobs:
           echo "ACPIEXEC=$exe" >> "$GITHUB_ENV"
       - name: acpiexec on every block
         # Its help text gives -di as not running _STA or _INI at initialization, and -dr as not
-        # repairing a method's returned value. Origin's side does neither, so the comparison is of
+        # repairing a method's returned value. The system's side does neither, so the comparison is of
         # the two interpreters alone (the coordinating session's question Q-A). Each output is
         # kept beside its block, on the runner only.
         #
@@ -734,9 +801,10 @@ jobs:
       - windows-firmware-script
       - processors
       - fuzz
-      - onbf-nversion
+      - vnbf-nversion
       - coverage
       - supply-chain
+      - audits
       - aml-oracle
     if: ${{ always() }}
     runs-on: ubuntu-24.04

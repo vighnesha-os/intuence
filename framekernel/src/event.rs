@@ -14,10 +14,10 @@
 
 use core::sync::atomic::{AtomicU32, Ordering};
 
-use origin_abi::{Error, Handle, signals};
-use origin_frame::objref::ObjectRef;
-use origin_frame::sync::SpinLock;
-use origin_frame::sync::ports::Source;
+use intuence_abi::{Error, Handle, signals};
+use intuence_frame::objref::ObjectRef;
+use intuence_frame::sync::SpinLock;
+use intuence_frame::sync::ports::Source;
 
 use crate::cpu::without_interrupts;
 use crate::handles::{HandleTable, Need};

@@ -18,7 +18,7 @@
 
 use core::sync::atomic::{AtomicU64, Ordering};
 
-use origin_boot_info::{MemoryRegion, RegionKind};
+use intuence_boot_info::{MemoryRegion, RegionKind};
 
 /// The size of a page, as the start-up slots count them.
 const PAGE: u64 = 4096;

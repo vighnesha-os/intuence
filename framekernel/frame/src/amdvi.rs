@@ -726,6 +726,24 @@ pub fn msi_index(m: MsiMessage) -> Option<u16> {
     Some((m.data & 0x1FF) as u16)
 }
 
+/// The IRTE index of an I/O APIC pin under AMD-Vi (TASKS item 296; owner item 533, Q1 and
+/// Q2): the pin's vector, in the I/O APIC's own interrupt table. Its redirection entry stays in
+/// compatibility format with the index in its vector field and fixed delivery, so the message's
+/// data bits 10:8 are 0 and its bits 7:0 the index (Table 19, Figure 14). Refused: a vector below
+/// 16, which no redirection entry is given, and a level-triggered pin, whose end of interrupt
+/// needs RqEoi and the delivered vector mapped back to the pin (Table 20), which nothing builds yet.
+pub fn ioapic_pin_index(vector: u8, level: bool) -> Result<u16, &'static str> {
+    if level {
+        return Err(
+            "a level-triggered pin is not routed under AMD-Vi: its end of interrupt needs RqEoi and the vector mapped back to the pin, which nothing builds yet",
+        );
+    }
+    if vector < 16 {
+        return Err("vectors below 16 are reserved, and no redirection entry carries one");
+    }
+    Ok(u16::from(vector))
+}
+
 /// How much of the address space an IOMMU page invalidation covers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pages {
@@ -954,24 +972,26 @@ impl Event {
     }
 }
 
-/// What an event code means.
+/// What an event code means, in the project's own words (owner item 474, TASKS item 273). The
+/// fault line prints the code before it, so a reader can find the event in the specification by
+/// its code; the specification's own names for the events are not printed.
 pub fn event_name(code: u8) -> &'static str {
     match code {
-        event::ILLEGAL_DEV_TABLE_ENTRY => "illegal device table entry",
-        event::IO_PAGE_FAULT => "I/O page fault",
-        event::DEV_TAB_HARDWARE_ERROR => "device table hardware error",
-        event::PAGE_TAB_HARDWARE_ERROR => "page table hardware error",
-        event::ILLEGAL_COMMAND_ERROR => "illegal command",
-        event::COMMAND_HARDWARE_ERROR => "command buffer hardware error",
-        event::IOTLB_INV_TIMEOUT => "IOTLB invalidation timeout",
-        event::INVALID_DEVICE_REQUEST => "invalid device request",
-        event::INVALID_PPR_REQUEST => "invalid PPR request",
-        event::EVENT_COUNTER_ZERO => "event counter zero",
-        event::GUEST_EVENT_FAULT => "guest event fault",
-        event::VIOMMU_HARDWARE_ERROR => "vIOMMU hardware error",
-        event::RMP_PAGE_FAULT => "RMP page fault",
-        event::RMP_HARDWARE_ERROR => "RMP hardware error",
-        _ => "reserved event",
+        event::ILLEGAL_DEV_TABLE_ENTRY => "a device table entry the IOMMU could not use",
+        event::IO_PAGE_FAULT => "a device's page fault",
+        event::DEV_TAB_HARDWARE_ERROR => "a hardware error at the device table",
+        event::PAGE_TAB_HARDWARE_ERROR => "a hardware error at a page table",
+        event::ILLEGAL_COMMAND_ERROR => "a command the IOMMU could not run",
+        event::COMMAND_HARDWARE_ERROR => "a hardware error at the command buffer",
+        event::IOTLB_INV_TIMEOUT => "a device that did not confirm an invalidation in time",
+        event::INVALID_DEVICE_REQUEST => "a request that the device's table entry does not allow",
+        event::INVALID_PPR_REQUEST => "a device's page request refused",
+        event::EVENT_COUNTER_ZERO => "a counter of events that reached zero",
+        event::GUEST_EVENT_FAULT => "a fault for a guest of a virtual IOMMU",
+        event::VIOMMU_HARDWARE_ERROR => "a hardware error in a virtual IOMMU",
+        event::RMP_PAGE_FAULT => "an access that the reverse map table refused",
+        event::RMP_HARDWARE_ERROR => "a hardware error at the reverse map table",
+        _ => "an event this kernel does not know",
     }
 }
 
@@ -979,6 +999,27 @@ pub fn event_name(code: u8) -> &'static str {
 mod tests {
     use super::*;
     use std::collections::BTreeMap;
+
+    /// An I/O APIC pin's IRTE index is its vector, edge-triggered only (TASKS item 296, C296-5).
+    #[test]
+    fn a_level_triggered_pin_is_refused_under_amd_vi() {
+        assert_eq!(ioapic_pin_index(0x41, false), Ok(0x41));
+        assert_eq!(ioapic_pin_index(0x45, false), Ok(0x45));
+        assert_eq!(ioapic_pin_index(0xFF, false), Ok(0xFF));
+        assert_eq!(ioapic_pin_index(16, false), Ok(16));
+        assert!(ioapic_pin_index(0x41, true).is_err());
+        assert!(ioapic_pin_index(15, false).is_err());
+        assert!(ioapic_pin_index(0, false).is_err());
+        // The index selects the IRTE the redirection entry's message names: data bits 10:0.
+        for v in [16u8, 0x41, 0x45, 0xFF] {
+            let index = ioapic_pin_index(v, false).unwrap();
+            let m = MsiMessage {
+                address: INTERRUPT_HEAD,
+                data: u32::from(v),
+            };
+            assert_eq!(msi_index(m), Some(index));
+        }
+    }
 
     #[test]
     fn registers_and_capabilities_decode() {
@@ -1751,17 +1792,24 @@ mod tests {
         assert_eq!((ppr.write(), ppr.domain(), ppr.kind()), (None, None, None));
         assert_eq!(Event::decode(0, 0), None);
         assert_eq!(Event::decode(0x1234, 0x5678), None);
-        // Names: codes 9–14 as their own sections number them; 0 and 15 are reserved.
-        assert_eq!(event_name(9), "invalid PPR request");
-        assert_eq!(event_name(10), "event counter zero");
-        assert_eq!(event_name(14), "RMP hardware error");
+        // Names: codes 9–14 as their own sections number them; 0 and 15 have no meaning.
+        assert_eq!(event_name(9), "a device's page request refused");
+        assert_eq!(event_name(10), "a counter of events that reached zero");
+        assert_eq!(event_name(14), "a hardware error at the reverse map table");
         assert_eq!(
             (event_name(0), event_name(15)),
-            ("reserved event", "reserved event")
+            (
+                "an event this kernel does not know",
+                "an event this kernel does not know"
+            )
         );
         for code in 0..16 {
             assert!(!event_name(code).is_empty());
         }
+        // Every code from 1 to 14 has words of its own.
+        let named: std::collections::BTreeSet<_> = (1..15).map(event_name).collect();
+        assert_eq!(named.len(), 14);
+        assert!(!named.contains(event_name(0)));
         // Random entries never panic, and only an I/O page fault reports PR.
         let mut rng = crate::testing::Rng::new(0xE7);
         for _ in 0..crate::testing::cases(20_000) {
@@ -1775,6 +1823,49 @@ mod tests {
                     e.secure(),
                     event_name(e.code),
                 );
+            }
+        }
+    }
+
+    /// No event is printed under the specification's own name (owner item 474, TASKS item 273).
+    /// The test holds the 15 names that `event_name` printed before, as FNV-1a hashes of their
+    /// lower-case bytes and not as words: writing the words here would quote the specification
+    /// again, which item 474 does not allow. Every substring of every description is hashed, so an
+    /// old name is refused wherever it stands in one.
+    #[test]
+    fn no_event_is_printed_under_the_specification_s_name() {
+        const OLD: [u64; 15] = [
+            0x987a_3bfc_0fb2_3ca9,
+            0x39b6_f3b8_8a6c_c7e9,
+            0x1272_2a54_d1e2_d88f,
+            0x670d_a903_87e1_6f34,
+            0x9d57_0d84_4ee3_47b8,
+            0x65b3_8b9a_375e_43ce,
+            0x514e_6640_39a4_ce34,
+            0xc249_ec6e_fea5_8be3,
+            0x8924_0312_dae6_f05f,
+            0x6b01_ac88_5a38_554f,
+            0xbb26_9e06_22c3_ac8b,
+            0xb15f_e269_8e03_9b74,
+            0xfcbe_fb28_ca3d_78ab,
+            0xe362_1b91_bf37_5bc6,
+            0x837b_8a30_19e5_8ba5,
+        ];
+        let fnv = |bytes: &[u8]| {
+            bytes.iter().fold(0xcbf2_9ce4_8422_2325_u64, |hash, &byte| {
+                (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+            })
+        };
+        for code in 0..=u8::MAX {
+            let words = event_name(code).to_ascii_lowercase();
+            let bytes = words.as_bytes();
+            for start in 0..bytes.len() {
+                for end in start + 1..=bytes.len() {
+                    assert!(
+                        !OLD.contains(&fnv(&bytes[start..end])),
+                        "event {code:#x}: {words:?} holds an old name at {start}..{end}"
+                    );
+                }
             }
         }
     }

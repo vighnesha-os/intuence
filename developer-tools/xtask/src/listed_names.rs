@@ -10,12 +10,12 @@
 //!   would rest on which constructor a later task picks.
 //! - **The framework's raw write into a process's page** (task S4-2; the review of 2026-11-13,
 //!   finding K1). `UserSpace::write_frame` writes through the kernel's direct map into any frame
-//!   a space maps, `origin.core`'s shared frames among them. The kernel's way in is
+//!   a space maps, `system.core`'s shared frames among them. The kernel's way in is
 //!   `Process::write_page`, which refuses those. Only the wrapper's file, and proofs that hold a
 //!   bare space and no process, may name `write_frame`, until a rule in the framework holds it
 //!   (TASKS item 51).
 //! - **The private call numbers in ring 3** (CLAUDE.md §42; ADR-0011 L3 and N13). A program
-//!   reaches the kernel through `origin.core`'s imports and names no call number. `origin_abi`
+//!   reaches the kernel through `system.core`'s imports and names no call number. `intuence_abi`
 //!   has a public `syscall` module of the numbers, for the kernel and for proofs. A ring-3 file
 //!   may name it only if it is listed here.
 //!
@@ -98,6 +98,10 @@ const PROOF_PROCESS_FILES: &[(&str, &str)] = &[
         "the creator of the first-frame program's launches, which never runs",
     ),
     (
+        "framekernel/src/keyboard_proof.rs",
+        "the creator of the typed-keys program's launches, and the processes it is refused for, which never run",
+    ),
+    (
         "framekernel/src/ipc_proof/kernel_bound.rs",
         "the kernel-wide bound's creator and holder, which never run, and a process made only to be paid for and dropped",
     ),
@@ -107,15 +111,15 @@ const PROOF_PROCESS_FILES: &[(&str, &str)] = &[
 const RAW_WRITE_FILES: &[(&str, &str)] = &[
     (
         "framekernel/src/process.rs",
-        "`Process::write_page`, the kernel's one way into a process's pages, calls it after refusing a frame of `origin.core`",
+        "`Process::write_page`, the kernel's one way into a process's pages, calls it after refusing a frame of `system.core`",
     ),
     (
         "framekernel/src/aspace.rs",
-        "the address-space proofs hold a bare `UserSpace` and no process, and write into a page while a thread of it runs; none of their spaces maps `origin.core`",
+        "the address-space proofs hold a bare `UserSpace` and no process, and write into a page while a thread of it runs; none of their spaces maps `system.core`",
     ),
 ];
 
-/// The ring-3 files that may name `origin_abi::syscall`, and why.
+/// The ring-3 files that may name `intuence_abi::syscall`, and why.
 const CALL_NUMBER_FILES: &[(&str, &str)] = &[(
     "tests/kernel/pin-program/src/calls.rs",
     "the pin proof's interpreter maps a script's call number to the import of that call; the numbers are this program's on purpose, and the proof's scripts are written in them",
@@ -170,6 +174,14 @@ const IDENTIFIERS: &[Identifier] = &[
             (
                 "framekernel/src/frame_proof.rs",
                 "the first-frame proof lends it to the carried program that draws on it",
+            ),
+            (
+                "framekernel/src/keyboard_proof.rs",
+                "the keyboard proof lends it to the carried program it lends the keyboard, and to a process it refuses the keyboard",
+            ),
+            (
+                "framekernel/src/keyboard_proof/typed.rs",
+                "the typed build's part of the keyboard proof asks that it be refused to a process the secure attention key escaped from",
             ),
         ],
     },
@@ -232,6 +244,68 @@ const IDENTIFIERS: &[Identifier] = &[
             "the first touch of the page, which compared it",
         )],
     },
+    Identifier {
+        name: "lend_keyboard",
+        does: "gives a process every key typed while it holds the display (ADR-0022 I1, I2, KB2)",
+        files: &[
+            (
+                "framekernel/src/kbd.rs",
+                "defines it, and refuses a process that was not granted it or does not hold the display",
+            ),
+            (
+                "framekernel/src/keyboard_proof.rs",
+                "the keyboard proof lends it to its own program, and asks for its refusals",
+            ),
+            (
+                "framekernel/src/keyboard_proof/typed.rs",
+                "the typed build's part lends it to a second copy of the program, and asks that it be refused after the secure attention key",
+            ),
+        ],
+    },
+    Identifier {
+        name: "hold_thread",
+        does: "holds the keyboard thread's rounds off, so that a read can come before the round that follows it (TASKS item 289's U1)",
+        files: &[
+            (
+                "framekernel/src/kbd.rs",
+                "defines it, and keeps the held rounds' work",
+            ),
+            (
+                "framekernel/src/keyboard_proof.rs",
+                "the keyboard proof's reads that answer loan_ended before the round",
+            ),
+            (
+                "framekernel/src/keyboard_proof/typed.rs",
+                "the typed build's read of one key before the round",
+            ),
+        ],
+    },
+    Identifier {
+        name: "from_controller",
+        does: "writes a byte into the keyboard's core as if it were typed (ADR-0022 I5)",
+        files: &[
+            (
+                "framekernel/src/kbd.rs",
+                "defines it, under the core's lock",
+            ),
+            (
+                "framekernel/src/i8042.rs",
+                "IRQ 1's handler, with the byte the controller gave",
+            ),
+        ],
+    },
+    Identifier {
+        name: "write_key",
+        does: "writes a key into the keyboard's core (ADR-0022 I5, I7)",
+        files: &[
+            ("framekernel/src/keyboard.rs", "defines it"),
+            ("framekernel/src/keyboard/tests.rs", "the core's host tests"),
+            (
+                "framekernel/src/keystroke.rs",
+                "the step from a byte to a key, which only `kbd::from_controller` takes",
+            ),
+        ],
+    },
 ];
 
 /// Whether `tokens` name the framework's `thread_exit`: `cpu::thread_exit` as a path, or
@@ -287,12 +361,13 @@ fn names_raw_write(tokens: &[Token<'_>]) -> bool {
     })
 }
 
-/// Whether `tokens` name `origin_abi::syscall`: as a path, or among the items of a `use
-/// origin_abi::{…}` group at any depth.
+/// Whether `tokens` name `intuence_abi::syscall`: as a path, or among the items of a `use
+/// intuence_abi::{…}` group at any depth.
 fn names_call_numbers(tokens: &[Token<'_>]) -> bool {
     let colon = |t: Option<&Token<'_>>| t.is_some_and(|t| t.kind == Kind::Punct && t.text == ":");
     tokens.iter().enumerate().any(|(i, token)| {
-        if !token.is_ident("origin_abi") || !colon(tokens.get(i + 1)) || !colon(tokens.get(i + 2)) {
+        if !token.is_ident("intuence_abi") || !colon(tokens.get(i + 1)) || !colon(tokens.get(i + 2))
+        {
             return false;
         }
         match tokens.get(i + 3) {
@@ -382,7 +457,7 @@ pub(crate) fn gate() -> Result {
         names_proof_process,
     );
     found.extend(problems(
-        "`write_frame`, the framework's raw write into a page, which does not refuse `origin.core`'s frames (use `Process::write_page`)",
+        "`write_frame`, the framework's raw write into a page, which does not refuse `system.core`'s frames (use `Process::write_page`)",
         &kernel,
         RAW_WRITE_FILES,
         names_raw_write,
@@ -402,7 +477,7 @@ pub(crate) fn gate() -> Result {
         ));
     }
     found.extend(problems(
-        "`origin_abi::syscall`, the private call numbers (CLAUDE.md §42; ADR-0011 L3)",
+        "`intuence_abi::syscall`, the private call numbers (CLAUDE.md §42; ADR-0011 L3)",
         &ring3,
         CALL_NUMBER_FILES,
         names_call_numbers,

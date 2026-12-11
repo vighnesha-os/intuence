@@ -920,7 +920,7 @@ pub(crate) fn corpus() -> Vec<Case> {
                     "HG",
                     &[ret(load_table([
                         string("OEMT"),
-                        string("ORIGIN"),
+                        string("TSTOEM"),
                         string("AMLTEST "),
                         string(""),
                         string(""),
@@ -968,7 +968,7 @@ pub(crate) fn corpus() -> Vec<Case> {
                 i.host_mut().tables.push((
                     crate::TableKey {
                         signature: *b"OEMT",
-                        oem_id: *b"ORIGIN",
+                        oem_id: *b"TSTOEM",
                         oem_table_id: *b"AMLTEST ",
                     },
                     0x9000,
@@ -995,7 +995,7 @@ pub(crate) fn corpus() -> Vec<Case> {
                 assert_eq!(int(i, "O1"), 0);
                 assert_eq!(int(i, "O2"), 0);
                 assert_eq!(int(i, "O3"), u64::MAX);
-                assert_eq!(val(i, "O4"), s("Origin OS"));
+                assert_eq!(val(i, "O4"), s("Intuence Operating System"));
                 assert_eq!(int(i, "O5"), 2);
                 assert_eq!(int(i, "O6"), 9);
             },

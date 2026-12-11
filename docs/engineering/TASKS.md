@@ -1,5 +1,7 @@
 # Engineering backlog
 
+> 2026-12-09: the product's name became Intuence Operating System (owner items 519 to 522), and its formats took new names (owner items 523 and 526 to 529). Entries written before the rename keep the earlier names; [EARLIER_NAMES.md](EARLIER_NAMES.md) gives each one's new form.
+
 | | |
 |---|---|
 | Required by | CLAUDE.md §79 (persistent engineering memory) |
@@ -570,6 +572,9 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 102. **Classes and levels (ADR-0020 S12, S13). Plan P11, batch 10. Numbered by the coordinating session on 2026-11-20; not started; after batch 9.** Its files, invariants, tests and acceptance are in the build plan `docs/engineering/M3_SCHEDULING_PLAN.md`. Its large-machine round comes first.
 
 103. **CPU accounting (ADR-0020 S14). Plan P12, batch 10. Numbered by the coordinating session on 2026-11-20; not started; after batch 9.** Its files, invariants, tests and acceptance are in the build plan `docs/engineering/M3_SCHEDULING_PLAN.md`.
+    - **2026-12-08: built, and withdrawn from batch 22 as a finding.** Lane A built it, and it was cleared for batch 22. On 2026-12-07 the batch's package job "macOS, with Homebrew's QEMU" (run 47906521484, job 146932364403) failed its proof's check 2. The failed clause is "each one's wait the other's run within 1% and a tick": one processor, QEMU's software CPU, a gap of 52 ms. A second attempt of the same run passed. So the failure is intermittent, which fits a reading that leaves out each thread's wait still open when it is read.
+    - The Founder session ruled that a known false "degraded" does not reach `main`: PR 304 was closed unmerged, and its branch `land/batch-22` is kept. The fix is to the reading, never the tolerance. A control plants a long open wait at the reading; the old reading fails it and the new one passes. Before it is cleared again, five runs of that scenario on one CI macOS arm64 runner must each report CPU accounting as passed. Lane A takes it up after 2026-12-09 16:00Z; its build entry and records come with it.
+    - **2026-12-08: the fix.** Taken up early, when the Founder session opened the week's remaining allowance. Check 2 now reads every part still open at `T`'s clock, in the same hold of the queue's lock (`RunQueue::account_at_clock`, `RunQueue::times_at_clock`): each ready thread's open wait goes into its wait, the running thread's open stretch into its run and into the processor's busy time. The 1% and the tick are unchanged.
 
 104. **CPU quotas: shares and caps (ADR-0020 S15). Plan P13, batch 10. Numbered by the coordinating session on 2026-11-20; not started; after TASKS item 102.** Its files, invariants, tests and acceptance are in the build plan `docs/engineering/M3_SCHEDULING_PLAN.md`. Its large-machine round comes first.
 
@@ -766,7 +771,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **What:** a second parser of ONBF images, written from `docs/spec/ONBF.md` and its errata by a different session that does not read `onbf-format`, host-only, which must agree with the first on the whole corpus (the fuzz seeds, the malicious corpus and the images the build makes). A disagreement is a specification bug, settled in the errata.
     - **Why now:** ONBF v1.0 becomes final only after §13's tests pass, and item 6 had no TASKS item.
 165. **A failed boot in CI leaves its evidence (CLAUDE.md §1, role 26; §69). Numbered by the coordinating session on 2026-11-27; built the same day on `claude/t165-boot-evidence-d5f6cc`, to the contract the coordinating session ruled on (Q1 to Q8); not landed.**
-    - **Why:** on 2026-11-27 PR 79's real-CPU job failed one boot, "console: no UART at all", with "origin-kernel: boot refused" on the screen (run 45927890180). That boot has no serial port, and the job kept neither the screen nor the logs, so its cause cannot be read. Its rerun passed.
+    - **Why:** on 2026-11-27 PR 79's real-CPU job failed one boot, "console: no UART at all", with <!-- kept: verbatim, TASKS 215 -->"origin-kernel: boot refused"<!-- /kept --> on the screen (run 45927890180). That boot has no serial port, and the job kept neither the screen nor the logs, so its cause cannot be read. Its rerun passed.
     - **What:** every boot job keeps, when a boot fails, that boot's serial log and the last screen capture `boot-test` read, as an artifact of the job.
     - **Why that run kept nothing:** two things lost it.
       - The next step's kernel boot wrote over `target/xtask/screen.ppm`.
@@ -796,7 +801,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - Then it was 226,127 bytes of QEMU's redrawn command line, whose partial host paths no replacement could catch (`796c7f69`).
     - **CI's failing side, shown in run 45985725312** ("TASKS 165 CI control", finished at about 11:09 UTC on 2026-11-27).
       - **The run:** the owner said "Yes, push it", and the coordinating session pushed `ci-control/t165` at `35f466ef` (ruling Q7). It is one commit on `7d5d320c`: `ci.yml` trimmed to the three boot jobs, starting only on a push to that branch, with C1 planted. The coordinating session read the job logs and the artifact list, and downloaded nothing.
-      - **The failure:** all three jobs failed at the planted boot with `the screen shows "origin-kernel: sysfs: built /sys"; it showed:` and the screen's rows. Each job's log named `target/xtask/failed-boots/01-console--no-UART-at-all`.
+      - **The failure:** all three jobs failed at the planted boot with <!-- kept: verbatim, TASKS 215 -->`the screen shows "origin-kernel: sysfs: built /sys"; it showed:`<!-- /kept --> and the screen's rows. Each job's log named `target/xtask/failed-boots/01-console--no-UART-at-all`.
       - **The uploads:** each job's "Keep the failed boot's evidence" step succeeded and uploaded 4 files:
         - `failed-boots-software-cpu`, 54,939 bytes (job 140460719288);
         - `failed-boots-ubuntu-26.04`, 53,850 bytes (job 140460719849);
@@ -1100,6 +1105,9 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - no audit recorded in ORIGINS' name until a person performs one (item 422 (4));
       - cargo-audit is not added (item 422 (1)).
     - **First:** a contract. It settles the version, which audit sets are imported and why each is trusted, how many of the 40 crates they cover, how the Loom workspace's lock is given to the tool (as for item 212), and the negative controls: a crate with no audit, and an exemption removed.
+    - **The names in its locks** (owner item 514, decided by the Founder session under item 440 on 2026-12-07): `supply-chain/*/imports.lock` keeps the imported sets' reviewer fields and crates.io publisher entries exactly as cargo-vet writes them, and they are copied nowhere else, under seven conditions, Q14-1 to Q14-7, on the decision sheet. The identifier scan and the keeper's pre-push scan share one exception list, with a control (Q14-6), and the coordinating session reads the first lock in full before it is committed (Q14-7).
+    - **State:** the contract was ruled on 2026-12-07, with owner item 514 on the reviewers' names. Its code is built by lane C on `claude/lane-c-t214`, and its entry is under "Task contracts". The first stores with imports were committed on 2026-12-08, from CI's `--propose` run. `audits` ran on them the same day, on the control branch (run 48047486005): KV0 passed on all three stores, and KV1 to KV5 were each caught. The item lands at `08a3f7b9` with its merge of `main`, without the control commit.
+    - **Landed** on `main` on 2026-12-08, in batch 22c: PR 309, merge `d5930b5d`, on the Founder session's word (owner item 441). **No person has reviewed it.**
 
 213. **Whether the kick case's verdict sees the phase (TASKS item 207's controls C207-1 and C207-2; ADR-0013). Numbered by the coordinating session on 2026-11-30; lane A, batch 13.**
     - **Why:**
@@ -1131,6 +1139,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
       - **a development key file that already exists on a machine with the old magic:** made again, or converted once by the tool, and what the tool says. Nobody finds out when a build stops (the Founder session, item 463);
       - **the second parser's documents and the first side's contract,** changed by the same tool, without anyone opening the clean room's closed parts;
       - **the acronyms that item 461 leaves open:** OIDL, OCBOR-1, the Origin Key Certificates and OriginFS.
+    - **Landed** on `main` on 2026-12-10, as the rename's run with TASKS item 263: PR 335, merge `dc90a72e`, on the Founder session's word (owner item 441). The tool renamed the product to Intuence Operating System and the formats to item 526's set, under item 432's contract and the rulings of items 527 and 528. **No person has reviewed it.**
 
 216. **QEMU's ACPI tables through the AML oracle (TASKS item 162's step (b); owner item 378; row A19-A3). Numbered by the coordinating session on 2026-11-30; lane D, batch 13.**
     - **Why:** TASKS item 162's line names two kinds of input, the original encoder's definition blocks and QEMU's tables. The coordinating session ruled the tables a second step with a contract of its own, once the first had landed. Item 162 compares the encoder's blocks only.
@@ -1230,6 +1239,8 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 
 243. **The quick gates as one command, `cargo xtask quick-gates`. Numbered by the coordinating session on 2026-12-03; lane B, after TASKS item 222.**
     - **Why:** a piece reached the keeper after 11 of the 22 gates, with a crate whose tests `check` did not run. The list lives in a script outside the repository.
+    - **Gate 28, approved by the Founder session on 2026-12-05:** the fuzz harness's host tests (`cargo test --locked --manifest-path tests/fuzz/harness/Cargo.toml`). TASKS item 245 raised the boot information's version, which the generators write into images, from 0.8 to 0.9, and the corpus and the seeds were not written again. Every fuzz job of PR 271 failed, and `cargo xtask check` does not run the harness's tests. Since then `fence` (TASKS item 274) is the 29th, `icr` (TASKS item 281) the 30th and `tsa` (TASKS item 272) the 31st. Recorded by the coordinating session on 2026-12-07.
+    - **A line for the list's checks, with gate 28:** when a version that a generator writes into images changes, the same commit writes again, in this order, the malicious corpus, the seeds and the written inputs (`cargo run --locked --manifest-path tests/fuzz/Cargo.toml -p origin-fuzz-harness --example seeds -- tests/fuzz/seeds`), and the corpus's index (`write_corpus_index`), as the header of `tests/onbf-nversion/first/src/tests.rs` gives them. No `xtask` command runs the seeds (TASKS item 277).
 
 244. **A2: sealed memory objects, each page checked when it is first filled (ADR-0005 K5 and K6; CL66). Numbered by the coordinating session on 2026-12-03; lane A, after TASKS item 240; it lands after items 238 and 241.**
     - **What:** content that cannot change, with its root and page hashes from the boot information; a page that does not match is not mapped, and the process gets an integrity fault.
@@ -1247,6 +1258,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 
 248. **A6: the first signed `.ose` and its boot proof (exit test M6-2). Numbered by the coordinating session on 2026-12-03; after TASKS item 247.**
     - **What:** the program runs in ring 3. A bad signature, a changed page and an unlisted root are each refused, each planted and each seen by the proof. The signing key is a development key, and the proof's lines say so.
+    - **Its exit includes TASKS item 275,** the first program in the tester's package, so the two land together and the package's bytes change once (the Founder session's decision of 2026-12-05, under item 440).
 
 249. **A boot proof's cleanup that failed once (ADR-0013; CLAUDE.md §72). Numbered by the coordinating session on 2026-12-03; lane B.**
     - **Seen:** CI run 47005572473 on `main` at `44db5093`, in `boot-matrix` on QEMU's software processor with 2 processors. The affinity proof said that heap, frames and stacks had not come back 2 s after it ended; everything else in it was right. The same check passed in the 22 other boots of that job.
@@ -1310,6 +1322,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **Written on 2026-12-04** (`docs/ALPHA_TEST_GUIDE.md`), from the package's own texts at item 253's P3 (`40e7d6c8`). No person has followed it yet.
     - **Changed once on 2026-12-04, with everything that was open and could be closed:** QA's first report (item 258, `bc7a59f7`), the HCI Architect's ten points, and item 253's P4 texts at `16126a55`. New are the start on Windows; the Terminal before the double-click on a Mac; QA's two times, with the one Mac that they come from; what a start that cannot go on looks like; and the sentence on another network, which now names its one case, a QEMU command of the person's own. What it says of Safari, `certutil` and Smart App Control is from Apple's and Microsoft's own pages, read that day, and that Safari's setting includes archives is from Safari's settings on macOS 27.
     - **Changed a second time on 2026-12-04, for the package of batch 17** (`bf5825c4`, SHA-256 `319c2d17828a6f984fc829ec688a978ac1d4b2531b08a656c188e3131be76551`). Corrected is what a normal start shows on Linux: with KVM, "remapped I/O APIC" always fails, and "speculation controls" can fail too. The words are the HCI Architect's, and agree with `START-HERE.txt` and the last page. New is the line for a busy or slow computer (item 253's P5). "What has been tried" now follows QA's third report (`170ee1fb`) and run 47297710429 of `package.yml`. Its jobs are 144921260305 for macOS, 144921260319 for Windows Server 2025, 144921260437 for Linux with QEMU 11.1.3, and 144921260482 for Linux with Ubuntu's QEMU 8.2.2. They ran at `713ac07e`, GitHub's merge of `bf5825c4` with `main`, which has the same files. Each job made the package itself, so its SHA-256 is another one: the commit is in the package, and Windows makes other bytes. None of them opened its window.
+    - **Changed on 2026-12-07** for the Founder session's rulings on G1 and G2 (item 440): start only with the start file and keep QEMU's command, because the network check runs in the kernel; and the build trusts a public test key, so it is a snapshot and not a release (the CTO session's `603b2835`). Once TASKS item 288 lands, the network sentence is checked against what it builds.
     - **Open, each for its own moment:** a person's test; Windows 10 and 11, where nothing has been tried; the window on Linux; and the download's address and SHA-256, with the owner's word to publish.
 
 258. **QA: a build tested as a user meets it (item 456; CLAUDE.md §72, §76). Numbered by the coordinating session on 2026-12-03; lane D, beside its adversarial work: the list after TASKS item 256, the runs once item 253's package exists.**
@@ -1324,6 +1337,11 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **Decided by the Founder session on 2026-12-04, under owner item 440, after its own start of the same file:** it is ready for the owner's own start. Its reasons: a start as the texts describe it meets none of the four failed tests, and Linux and Windows are shown by GitHub's runs, which are named as GitHub's. This is not a decision to publish.
     - **The owner tried that file on 2026-12-04, as the first person to do so.** Both starts came to the result that the texts describe, and what the owner met is item 472. Of the eight steps "For a person", the Mac's sleep and the report form were left out for then.
     - **Next:** item 472 changes the package, so the whole list runs again on the new file. The file that `main` makes of batch 17 is therefore not tested by itself.
+    - **The fourth and fifth runs,** on 2026-12-05 and 2026-12-07, the whole list on macOS each time ([`QA_REPORT_ALPHA_4.md`](QA_REPORT_ALPHA_4.md), [`QA_REPORT_ALPHA_5.md`](QA_REPORT_ALPHA_5.md)): no pass. E2, E5, E11 and D9 on a large screen failed as before, and the fifth found no regression from batches 19 and 20.
+    - **Ruled on 2026-12-11** by the Founder session under owner item 440 (a dated note under that item in [`OWNER_DECISIONS.md`](OWNER_DECISIONS.md)):
+      - QA runs its whole list on macOS. On Linux and Windows, CI's package jobs count, as `QA.md`'s rule 3 now says, and the report and the tester's page say plainly that no person has run it there. No rental and no VirtualBox.
+      - Items 261 and 264 land first, and QA's driver becomes a tool in the repository (item 302).
+      - Then the sixth report, on the package `main` builds after them, named by its SHA-256 under the new names; then the Founder session's start from the tester's page alone; then the owner's.
 
 259. **The HCI Architect: how people and Arnava work together (item 456; CLAUDE.md §1, §22, §23, §50 to §53). Numbered by the coordinating session on 2026-12-03; a session of its own, documents only.**
     - **First, the alpha's screens,** on one page, before lane B builds item 255: the first page, the progress while it starts, the last page, and what is shown when something fails. In words, at a given size in characters. They must be possible with what exists: one font of 8 by 16 pixels with the printable ASCII characters, in text rows on the kernel's screen. **Written on 2026-12-03** (`docs/design/ALPHA_SCREENS.md`), and accepted the same day by the coordinating session and, for what it claims in public, by the Founder session. Nobody has tried it with people, and it is not built (item 255).
@@ -1347,12 +1365,15 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 260. **What comes after the alpha, on one page (item 456). Numbered by the coordinating session on 2026-12-03; the CTO session, once TASKS item 253's package exists and not before.**
     - **What:** typed input, then text and simple controls, then the installer onto a virtual disk, as the fewest tasks in order, with what each needs decided first.
     - **One thing the installer needs decided, for the owner:** a UEFI system partition is FAT32 (UEFI 2.11 §13.3), and its specification, with the long file names, is Microsoft's "EFI FAT32 File System Specification" 1.03. It opens with an agreement that binds whoever downloads, copies or uses it. The page says what it asks, in plain words, and what else is possible: ECMA-107 has no such terms but covers FAT12 and FAT16 with short names only, which may be enough for a bootable CD image and so for other virtual machine programs. Nothing of this is legal advice.
+    - **Written on 2026-12-07** (`docs/AFTER_THE_ALPHA.md`): seven tasks in order, each with what is decided first, and the FAT32 question for the owner with four alternatives and a recommendation. No person has reviewed it.
+    - **Ruled on 2026-12-07** by the Founder session under item 440 (owner items 488 to 495, its R260-1 to R260-8). The page is accepted as the plan after the alpha, with changes it now carries (the CTO session's blob `b0409f16`). The legal part of item 493, Microsoft's FAT32 agreement, is the owner's ("Waiting on the owner"). The one piece that starts now is the key-input ADR draft, ADR-0022, by the HCI Architect session; none of the seven tasks starts before its ADR is decided.
 
 261. **The IOMMU's check asks for a network card that a machine need not have (ADR-0013 R6; found by TASKS item 255's controls C255-26 and C255-27). Numbered by the coordinating session on 2026-12-03; lane A.**
     - **What is wrong:** the check "IOMMU proofs through NVMe" counts the interrupt entries of the NVMe controller and of the virtio network card together, and expects exactly two of the card's (`framekernel/src/storage.rs`, `routes.len() == nvme_routes + 2`). On a machine with an NVMe disk and no virtio network card it fails, and the verdict is "degraded", though nothing is wrong. R6 says that a machine with nothing to test says so and passes.
     - **What to do:** expect the card's two entries when its driver programmed them, and none when there is no such card. A card that is there and whose entries are missing must still fail. The line says which of the two it was.
     - **Tests:** a boot without a network card and one with a card of another kind, both with a whole verdict for this check; and a control that takes one of the card's entries away, which must fail.
     - **Why now:** the first real machine will have no virtio card. The alpha's virtual machine always has one, so no tester meets this.
+    - **Moved before the alpha** on 2026-12-11 by the Founder session under owner item 440: QA cannot pass while its test E2 fails. Lane A builds it first, then item 264.
 
 262. **A short form for the alpha's testers (`docs/ALPHA_PLAN.md`; TASKS item 257). Numbered by the coordinating session on 2026-12-04; the CTO session, after QA's report (item 258).**
     - **Why:** the bug form asks for what a tester cannot know: a clean checkout, the compiler's version and the commit by `git rev-parse`. Its field for output takes no attached file.
@@ -1361,6 +1382,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 
 263. **The repository becomes `vighnesha-os/arnava` (owner item 470). Numbered by the coordinating session on 2026-12-04; waits for the attorney's answer and the owner's go on the day.**
     - **2026-12-05, item 475:** the owner gave the go: to "Rename the repository to vighnesha-os/arnava once batch 18's second part has merged?" the owner answered "Yes, then". The attorney's answer on the name has not come yet: the owner reviewed and confirmed an application to register ARNAVA. The Founder session has asked the owner whether the rename waits for the attorney's result on availability, and this task is held until the owner answers. The alpha's next file no longer waits for it.
+    - **2026-12-07, item 483:** asked whether the rename waits for the trademark attorney's result, the owner answered "Yes, wait". This task waits for that result, and on the day for the owner's go, since the rename is a setting of the owner's account. If the attorney says no, the name is looked at again and nothing is renamed (item 470).
     - **Before:** no batch is in the middle of a merge, no run of CI that is needed is running, and each pull request that is open is noted. GitHub keeps issues, pull requests, stars and settings.
     - **The rename on GitHub** is an account setting. It needs the owner's go on that day, after the attorney's answer.
     - **At once after it, one pull request for the live addresses.** On `main` at `442bf578` they are in ten files: the four under `.github/ISSUE_TEMPLATE/`, `.github/workflows/public-index.yml`, `README.md`, `SECURITY.md`, and in `developer-tools/public-index/` `README.md`, `build.py` and `files.json`. Search again on the day, because the alpha's package and the testers' page may add more. The site is not published until `public-index.yml`'s test of the repository's name changes. The pull request changes a workflow, so it goes to the Founder session.
@@ -1368,6 +1390,15 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **After it:** the remote address of the shared clone, and so of every worktree; the links on the Sponsors page and the owner's profile (the Founder session); the site's new address in Google's Search Console, which is the owner's account; then every workflow on `main` is looked at, and each link of the live site.
     - **Never again a repository named `origins` or `origin-os`** on the account. That would end the forwarding.
     - **The alpha's package** printed no address of this repository when this entry was written (looked at on `5c76bde2`, 2026-12-04). From item 253's fourth part, its `START-HERE.txt` gives the address of the issues on GitHub, which is forwarded, and not the site's. A package made after the rename gives the new one. The testers' page (item 257) and the testers' form (item 262) hold the old address too, and the form's pull request takes the new one before it merges.
+    - **2026-12-10, round 15 of the product's rename (lane C, branch `claude/lane-c-t263`):** what round 14 missed, and two records the coordinating session asked for.
+        - **The container's magic was not renamed in round 14.** The header's constant, and five other places that spell the magic as byte literals or hex (the second parser's among them), kept the old acronym's letters. Round 14's gate read the names as text only, so it passed them. Its remakes ran generators that read that constant, so all 153 corpus and seed files still began with the old magic. An independent AI review of round 14's labels file found it.
+        - **What round 15 changed:** the tool now decodes byte lists, hex constants, hex text, escapes and joined strings, and searches binary files. A test holds every spelling of the magic in the tree to the header's. Fixed-width values and labels hashed into outputs became brand-free by function, by hand, and every output made from them was made again.
+        - **The research note's command block** (`docs/research/2026-11-12-first-bare-metal-boot.md`, the coordinating session's Q3): its marked region wraps the whole block. The four lines the run had changed, 183 and 185 to 187, are back as typed on 2026-11-12.
+        - **Round 14's report of 71 gate findings** also counted the archive `docs/engineering/CLAUDE-v7.10.md`, which that report did not name.
+        - No person has reviewed this round.
+    - **Landed** on `main` on 2026-12-10, with TASKS item 215's tool, after fifteen review rounds: PR 335, merge `dc90a72e`, on the Founder session's word (owner item 441). **No person has reviewed it.**
+    - **A lesson:** the review rounds read the tree, and none looked for values that must match state outside it. The issue mirror's marker was one. The first push after the merge stopped the mirror, safely and before any write, until TASKS item 300 mended it.
+    - **That push's other red job:** the software processor's boots failed at the runner's package mirror (`packages.microsoft.com`, 403), before any build or boot. They were not run again, since the tree equals the pull request's head, whose run passed them (the Founder session's rule under owner item 441).
 
 264. **The record says what a start was doing when it stopped (QA's finding 7 and test E5, `QA_REPORT_ALPHA_1.md`). Numbered by the coordinating session on 2026-12-04; lane A, with item 261: after the alpha, and before the first real machine.**
     - **What is wrong:** a check writes its lines when it ends. When one never ends, the last line of the record belongs to the check before it. The order is fixed, so a developer can work out which one it was, and the record alone does not say it. With 64 and with 96 MiB of memory, the checks that failed are named, and not that the memory was too little.
@@ -1375,6 +1406,8 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **Tests:** a check that never ends is the last one that the record names; the order of the lines is checked by the boot test; a boot with 96 MiB names the memory.
     - **What it must not change:** the figures that a check measures. A line is written before its clock starts.
     - **It does not hold up the alpha:** its start file always gives 512 MiB, and the testers' page says to close the window after 2 minutes without a new dot and to send the record.
+    - **Moved before the alpha** on 2026-12-11 by the Founder session under owner item 440: a tester's report of a fault is useful only if the record names what was running when the start stopped. Lane A builds it after item 261. Its plan comes to the coordinating session first, with any new words for page 2, since the screens' page is final.
+    - **Added to it the same day (the Founder session's ruling on QA's test D9):** on a screen larger than 1280 by 800 the alpha shows the kernel's lines instead of its pages, a limit the screens' page now publishes. There the result asks for a report without naming why. The record and the last page name the reason. The size limit itself stays: no larger picture of the log, and no change to the kernel for it.
 
 265. **A quick gate compiles the Kani proofs. Numbered by the coordinating session on 2026-12-04; lane C, after item 246's turns and on a word of its own.**
     - **Why:** the quick gates do not compile the proof harnesses. A change that breaks one, or that brings a warning into a proof file, is seen only by CI's jobs for Kani, after the batch is pushed.
@@ -1406,20 +1439,164 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
         - **Why no window is clean is not measured.** Probably one access to the PIT already takes longer than 20 us there: with the package's split interrupt controller it goes out of the virtual machine to QEMU, and GitHub's computers are virtual machines themselves. A tester's own Linux computer may be faster, and nobody has tried one.
     - **Open, for whoever gets the repair:** a budget that ends when more windows cannot help, for example because the least disturbed ones are all equally wide, with the RTC second still the judge of the rate. The 1,024 windows are there for machines of 65 processors on the software processor, where one in fifty is clean (item 66), so that case must stay as it is. The repair would save each KVM boot in CI 10 s too.
 
+273. **The IOMMU's event names in the project's own words (owner item 474; CLAUDE.md §3). Numbered by the coordinating session on 2026-12-05 and decided by the Founder session the same day; lane B, when the pace allows.**
+    - **What:** `event_name` in `framekernel/frame/src/amdvi.rs` prints each event type of AMD's IOMMU under the specification's own name. Each becomes a plain description of what the code does with it, printed with the event's type code, for example "event 0x2: a device's page fault", so a reader can still find it in AMD's document by its code.
+    - **How:** every proof, test, verdict, document or matcher that reads those words changes in the same commit. Field and table names written as identifiers stay. The new words are written from the code, not from AMD's document, which is quoted nowhere (owner item 474).
+    - **Control:** one old name planted, caught by a test that refuses each old name. It is code, so its merge goes to the Founder session.
+    - **Built** by lane B on 2026-12-07, on `claude/b21-lane-b-t273`, with the coordinating session's rulings Q1 to Q3 of that day. Its section is under "Task contracts", as "273."
+
+275. **The first program in the tester's package (`docs/ALPHA_PLAN.md`; ONBF §7.1). Numbered by the coordinating session on 2026-12-05 and decided by the Founder session the same day (item 440); with TASKS item 248, never before.**
+    - **What:** `\EFI\ORIGIN\FIRST.OSE` goes into the package that `cargo xtask package` makes, signed under the program role's test key with `package.rs`'s fixed hedge, so the package is the same bytes from every host. `package-test` expects the first program verified and listed again, which reverses the form without it that batch 18's second part gave the package. The tester's boot then runs the code-integrity and sealed-image proofs.
+    - **Rules:** the fixed hedge is for test keys only. Release signing with real keys stays hedged, FIPS 204 §3.4's default. No ADR changes.
+
+277. **The fuzz seeds' writer names a command that does not exist (TASKS item 144). Numbered by the coordinating session on 2026-12-06; in the records pull request after batch 19.**
+    - **What:** the header of `tests/fuzz/harness/examples/seeds.rs` said that `cargo xtask fuzz seeds` runs it. No such command exists. It is run with `cargo run --manifest-path tests/fuzz/Cargo.toml -p origin-fuzz-harness --example seeds -- tests/fuzz/seeds`, as `tests/onbf-nversion/first/src/tests.rs` gives it. Only the comment changes.
+
 279. **A framebuffer whose large pages span more than one MTRR type, on a machine in scope (Intel SDM §14.11.9; ADR-0021 Amendment 1; owner item 479). Numbered by the coordinating session on 2026-12-06. It has no owner until a machine in the declared scope exists.**
     - **The question.** The kernel maps the framebuffer with 2 MiB pages where it can. Intel SDM 325384-093 Vol. 3A §14.11.9 leaves the memory type undefined for a large page whose range the MTRRs give more than one type. What the kernel should do on such a machine is not decided.
     - **What triggers it.** On the first machine in scope, the boot prints "framebuffer memory type: the firmware's MTRRs make its N pages mixed, of more than one type; no effective type is claimed for them". `docs/hardware/FIRST_BOOT_CHECKLIST.md` lists that line among what the first boot must capture. Under QEMU the MTRRs are the hypervisor's: every boot so far has said "uncached", and no virtual machine settles this.
     - **Until then** the kernel reports the range and decides nothing more (ADR-0021 Amendment 1, "The MTRRs, reported, not relied on").
-282. **The tester's result line asks for a report only of a failure not expected on that computer (owner item 472; `docs/ALPHA_PLAN.md`). Numbered by the coordinating session on 2026-12-06, from the Founder session's note with batch 19's merge word; the HCI Architect, after batch 20.**
-    - **The finding.** The line says "1 FAILED. Please report it." even when the only failure is the speculation controls, which the detail line already marks "expected here" (`alpha_page.rs`, about line 531 at `9c2bf0aa`). A tester on a Mac is asked to report what the project expects.
-    - **What changes.** Only the advice after the count: a failure that every check marks "expected here" is not one the tester is asked to report, and the line says it was expected on this computer. Any other failure still asks for a report.
-    - **What stays.** Item 472's check, count and verdict. A "not measured" (TASKS item 278) is never counted as passed and keeps its own words. The words are HCI's draft, read by the coordinating session and then the Founder session before any code; none says a failure "is not a failure of Arnava".
-    - **Tests and gates.** Host tests of the line with no failure, only expected failures, one of each, only unexpected ones, and each with and without "not measured"; the quick gates; `package-test`, since the tester's markers change.
+282. **An expected failure keeps its "expected here" when the tester's result is mixed (owner item 472; `docs/ALPHA_PLAN.md`). Numbered by the coordinating session on 2026-12-06, from the Founder session's note with batch 19's merge word; corrected on 2026-12-07 by the Founder session's ruling, under item 440. The rule and the words are the HCI Architect's; lane B builds them after TASKS item 269.**
+    - **The finding as first written was wrong.** It said the line ends "1 FAILED. Please report it." when the only failure is the speculation controls. That line came from `package-test`'s deliberately reduced start, with no disk, no device protection and no second processor, where TASKS item 253's rule rightly removes every mark. On a whole machine, a failure that the machine expects already ends ", as expected here." (`expected_by`, `framekernel/src/alpha_page.rs` line 639 at `2643bb5a`; `Known::explains`, `alpha_page/known.rs` line 264).
+    - **The real case,** which the HCI Architect found: an expected failure beside a "not measured", or beside another failure, loses its mark. The tester then cannot tell which failure the project expects.
+    - **What changes.** A failed check keeps "(expected here)" whenever this machine expects it. TASKS item 253's four conditions still remove every mark: the machine not all there, a part not working, a check not run, a fact never collected. Every mixed result ends "Please report it."
+    - **The words,** HCI's, read by the coordinating session and ruled by the Founder session.
+      - Unchanged: "all 85 checks passed."; "84 of 85 checks passed. 1 not measured. Please report it."; "84 of 85 checks passed. 1 FAILED, as expected here."; "84 of 85 checks passed. 1 FAILED. Please report it."; "83 of 85 checks passed. 1 FAILED, 1 not measured. Please report it."
+      - New: "83 of 85 checks passed. 1 FAILED (expected here), 1 not measured. Please report it."; "83 of 85 checks passed. 2 FAILED (1 of them expected here). Please report it."; "82 of 85 checks passed. 2 FAILED (1 of them expected here), 1 not measured. Please report it."; and under KVM, "82 of 85 checks passed. 2 FAILED (expected here), 1 not measured. Please report it."
+    - **What stays.** Item 472's check, count and verdict; `EXPECTED` and `start.sh`'s match on it. A "not measured" (TASKS item 278) is never counted as passed and keeps its own words. No line says a failure "is not a failure of Arnava".
+    - **Tests and gates.** Host tests of each form above, and of each of item 253's four conditions; the page's rows counted against its limit; the quick gates; `package-test`, since the tester's markers may change.
+    - **Built** by lane B on 2026-12-07, on `claude/b21-lane-b-t282`, in the HCI Architect's words, with TASKS item 288's page part ("not checked"). It lands in the same batch as TASKS item 288. Its section is under "Task contracts", as "282."
 283. **The tool that opens issues from the backlog never opens one twice (CLAUDE.md §45, §79). Numbered by the coordinating session on 2026-12-06 and approved by the Founder session the same day; lane C, after its queue, with one independent AI review.**
     - **The finding.** On `main` at `9c2bf0aa`, run 47705612698 opened one issue each for TASKS items 274, 276, 278 and 279, then failed: GitHub "did not keep what was written" for item 279, and the next run "would write them again". The listing the tool reads showed that issue later. The likely cause is that GitHub's list lagged an issue created about 1.6 seconds before; that is the Founder session's reading of the live listing, not yet a test.
     - **What changes.** Before failing, the tool reads back again a bounded number of times, a few seconds apart. A write that still seems unkept is checked by reading the issue just created by its number, not only through the list. The tool never creates an issue for an item while an issue of its own with that item's marker exists, open, or closed other than as a duplicate.
     - **Control.** A planted listing that lags once: the run neither fails nor creates a second issue. Compiled and Clippy-clean, as a host test.
     - **Until it lands.** On `main`'s next run, if a second issue for item 279 appears, the coordinating session closes the newer one as a duplicate, by the Founder session's ruling, and reports its number.
+
+284. **Which of CLAUDE.md §1's roles each session holds (CLAUDE.md §1, "Define ownership and authority"; items 438 and 456). Numbered by the coordinating session on 2026-12-07, at the Founder session's request; in the records pull request after PR 286.**
+    - **Why.** The owner asked how many architects the coordinating session is. No record said: `CONTEXT_PROTOCOL.md` §1 gave each session's duties but not its §1 roles, and §1 asks for one accountable owner for each deliverable.
+    - **What it records.** A third column in that table, and rows for the R&D Lead, the Chief Researcher and the HCI Architect. The coordinating session holds roles 1, 2, 3, 19, 23, 28 and 51: §1's first sentence names the Chief Systems (51), Chief Operating System (1), Chief Kernel (3), Native SDK (19), Chief Security (16) and Chief Performance (23) Architects, the six through which §1 routes decisions, and a Principal Rust Systems Engineer, which is role 2's Principal Rust and Toolchain Engineer; its "Engineering Program Lead" is role 28. The Founder session's reading was 1, 3, 16, 23, 51 and 28; 2 and 19 are added because that sentence names them. Role 16 is held by the Chief Security Architect session, which the Founder session started on 2026-12-07, and so leaves the coordinating session's row. The Chief Researcher is role 27 under role 67's rules, as its ledger says; the HCI Architect is role 20 as the Founder session reads it, while item 456 made it a role of its own. A lane holds the roles of its piece in flight; no contract names them yet, so the table gives the coordinating session's reading of each piece's subject on 2026-12-07. The CEO, CTO, keeper and R&D Lead sessions' records name no role, and none is picked for them here.
+    - **What it does not do.** It gives no role to a session that had none, and changes no duty. The 50 roles no session held on 2026-12-07 are listed as such, by number.
+285. **Fuzz targets for the ring-0 network parsers that the boot's network proof runs (the Chief Security Architect's G1; CLAUDE.md §58, §72). Numbered by the coordinating session on 2026-12-07, from the Founder session's ruling of that day under item 440; lane D, after its QA run on `main` at `2643bb5a` and before QA's final pass on the alpha.**
+    - **The finding.** Every boot that finds a virtio-net card, the alpha's included, runs DHCP, ARP and TFTP in ring 0. The alpha's launcher pins QEMU's isolated user network (`restrict=on`), so as the package starts it the only peer is QEMU's own; a rewired VM puts any peer in reach of these parsers, and no fuzz target covers them. The Founder session accepted that residual by name for the alpha only.
+    - **What.** Targets for Ethernet, ARP, IPv4 and UDP in `framekernel/src/net.rs`, and for `dhcp.rs` and `tftp.rs`, on the existing harness and seeds, in CI's `fuzz` matrix. A crash found is fixed before the alpha goes out, as a TASKS item of its own owned by lane A.
+    - **Cleared on 2026-12-07,** after the Chief Security Architect approved its contract with conditions S1 to S8. They add the ICMP echo and IPv4 parsers by name, and one sequence target each for the DHCP and TFTP state machines. Checksums are corrected in the harness, never skipped in the kernel. There is one control per target, and no parser, launcher or kernel change. Its finding is SF-2. The hostile-peer model (TASKS item 23) still comes before any build meets a real network.
+286. **What the barriers on the kernel's paths cost, VERW among them (ADR-0017 Amendment 3, point 7; cost row CL71; CLAUDE.md §24, §53). Numbered by the coordinating session on 2026-12-07 for the R&D Lead's item 3; the R&D Lead, at the Founder session's start.**
+    - **What.** One VERW at the return to ring 3, at the NMI and machine-check exits and before HLT, with the other barriers ADR-0017 runs on those paths, timed on the processors CI's KVM hosts give. QEMU's software processor's figures do not count.
+    - **How.** On the R&D Lead's own branch, never merged: the hypothesis, the method, p50, p95 and p99 with the processor and the environment named, the cost and the risk. The figures reach CL71 through the coordinating session's records pull request; any production change that follows takes a number of its own.
+    - **Done** (the R&D Lead's report of 2026-12-07, accepted by the Founder session): every figure is `virt` (GitHub's runner, nested under Azure, one host per processor, the host's microcode unknown), and no person reviewed it. On the EPYC 7763 (family 19h, outside the declared hardware scope), VERW at the return to ring 3 adds 234 ns a return; on the EPYC 9V45 (family 1Ah) the guest reported no VERW_CLEAR, so the mitigation's cost there when active is not measured. The figures are in CL71. The report proposes no design change: moving where VERW runs would take its own number and an ADR-0017 amendment. The 9V45's missing VERW_CLEAR goes to the Chief Researcher's TSA fact check after the 2026-12-09 reset.
+287. **The whole repository read by the project's own AI sessions (owner item 487; CLAUDE.md §1, "Review sensitive boundaries independently"). Numbered by the coordinating session on 2026-12-07. The Founder session approved its contract the same day under item 440, with area E and condition C1: area B's findings on either ONBF parser or the N-version corpus are kept outside the repository until every clean-room task has ended. It starts the review sessions after 2026-12-09 16:00 UTC.**
+    - **Why.** One ultrareview run reads at most 500 files and 8,000 changed lines, and `main` holds about 535,000. Item 487 gives the one run to the root of trust, through draft PR 287, which is never merged. The rest goes to the project's sessions.
+    - **Areas.**
+      - A: the privileged core (`framekernel/frame`, `paging`, `syscalls` and the scheduler).
+      - E: the kernel's drivers and parsers in `framekernel/src`.
+      - B: boot and the formats (`boot/`, `runtime/`, `security/`, the signing tools and the N-version corpus).
+      - C: the SDK and the tools (`sdk/`, `services/`, `xtask`'s gates, `oidl`, the alpha package, the tests and CI).
+      - D: designs and documents against the code, read by the CTO session and the Chief Security Architect session.
+      - Units hold at most about 15,000 lines. The most exposed are read first.
+    - **A finding** gives its file and line at one pinned commit, a severity, its evidence and a concrete failure. A second reader tries to refute it, and the coordinating session reads each finding before it gets a TASKS number. The records go in `docs/engineering/REVIEW_2026-12-09/`, and security findings also go in the Chief Security Architect's register.
+    - **Read only.** No builds, no boots, no code changes, and no other system's source. No session reviews what it wrote. The records say that AI sessions did the review and that no person reviewed it, and they name any unit not read.
+
+288. **The network card's proof is held to QEMU's own network (the Chief Security Architect's G1, finding SF-1, ruling R1 to R6; ADR-0013 Amendment 4; CLAUDE.md §1's driver contract, §58). Numbered by the coordinating session on 2026-12-07, after the Founder session accepted that ruling under item 440; lane A, ahead of TASKS item 103, with cost row CL72.**
+    - **The finding.** The proof runs DHCP, ARP, ICMP and TFTP in ring 0 on whatever network the virtual machine has, and nothing checks that the network is QEMU's. Its ARP request goes out before the DHCP exchange (`framekernel/src/virtionet.rs` about line 1358 at `2643bb5a`).
+    - **What.** The exchange goes on only if the first DHCP OFFER is QEMU's user network's own plan: the address, mask and server that `virtionet.rs` already assumes, and a router that is that server or none, as `dhcp::parse` reads it (the Chief Security Architect's change to R1, 2026-12-07: QEMU's network under `restrict=on` offers no router). The ACK must match the OFFER the same way. Before that check the card sends only the DISCOVER and parses only Ethernet, IPv4, UDP and DHCP; the ARP exchange moves after it. On a mismatch, or with no OFFER in time, nothing more is sent, the card is reset and the reset read back before its memory is released, and the result is never counted as passed. The proof answers nothing it did not start. The check is not a security boundary (DS2).
+    - **How the verdict counts it** is ADR-0013 Amendment 5, accepted by the Founder session under item 440 on 2026-12-07 (decision sheet item 496): a mismatch is "not checked", never passed and never failed; no OFFER in time is failed. Its conditions: every boot of the default scenario must pass the network proof, so "not checked" fails `check_kernel_log` (N1); the line names nothing the peer sent (N2); on the tester's path the result ends "Please report it." (N3).
+    - **Tests.** Host tests of the check and of "nothing unsolicited"; a boot on QEMU's user network moved to 192.0.2.0/24 (RFC 5737); today's boot unchanged; controls C288-1 and C288-2, and C288-3, a planted misread of the offered address in the default scenario, whose boot must fail (N1); `package-test`. The alpha's page lines for it are lane B's, with TASKS item 282's words.
+    - **Before QA's final pass on the alpha,** this and TASKS item 285 have both landed.
+
+289. **Typed input from the keyboard: ADR-0022's K1 to K3 (owner items 501 to 509, and 510 for the Usage Tables' notice; ADR-0005 Amendment 14; CLAUDE.md §1 roles 14, 61 and 65, §52, §58). Numbered by the coordinating session on 2026-12-07, on the Founder session's word under item 440; cost row CL73, budget B27.**
+    - **What.** K1: the PS/2 decoder gives HID usages, the controller keeps translation on so that set 1 arrives, and Pause is decoded whole (two faults on `main` at `2643bb5a`), with its fuzz target in CI's matrix. K2: the queue, the loan and the escape's mark, as host tests and properties, with controls. K3: the kernel object, `keyboard_read`, the keyboard's thread, ADR-0005 Amendment 14's values and one `user-abi` step, and a boot proof in which a carried program receives keys that xtask types through QEMU, with controls.
+    - **Starts when all three hold:** the owner's word on item 510, which holds since 2026-12-07 ("Yes, use them"); a kernel lane free after TASKS item 288 (lane A's TASKS item 103 keeps its place unless another lane frees first); weekly usage below 80% (item 484).
+    - **Owed with K3, before any page mentions the chord (KB7):** how a person sends Control, Alt and Delete into QEMU's window on each host the launcher supports, a Mac keyboard included (Delete is Backspace there, and forward Delete needs fn). QA shows it on each host (TASKS item 258).
+    - **Review.** A sensitive batch (a new system call and an interrupt handler): one independent AI review, commissioned by the coordinating session. No person.
+    - **Landed** on `main` on 2026-12-10, in batch 26: PR 323, merge `0d9e16a2`, on the Founder session's word (owner item 441). It carried K1, K2 and K3, the AI review's fixes (U1 to U3), and ADR-0022 Amendment 1 (item 525).
+      - **Locally,** the first `boot-matrix` stopped on "not measured" (TASKS item 295's tally). Its rerun alone passed.
+      - **On CI,** the package run's macOS job read accounting "not measured" on attempt 1. Its failed jobs were rerun once on the Founder session's word, and attempt 2 passed every job.
+      - **Review:** an AI review (ultrareview, started by the owner); the Founder session's reading of K3's fixes (`aac69892..5833400e`) before batch 26; and an independent AI reading of U1. **No person has reviewed it.**
+
+290. **Fuzz findings stay private in public CI (the Chief Security Architect's ruling of 2026-12-07 on TASKS item 285's S4, finding SF-18; owner item 512; CLAUDE.md §1, "Protect diagnostic data", §58, §60, §72). Numbered by the coordinating session on 2026-12-07; lane C, after TASKS item 283, first in batch 22.**
+    - **The finding.** CI's `fuzz` job runs in public. When a target finds a crash, libFuzzer prints the input, in hex and in Base64 when it is short, and the harness's own assertions print field values, so a finding's input would be public before its fix lands.
+    - **What.** In CI the job's log carries only lines that xtask composes: the target, the kind of finding, the input's length, the sealed file's SHA-256 and counts (FZ1, FS3). The only upload is the input sealed with OpenSSL's `cms` (AuthEnvelopedData, AES-256-GCM and RSAES-OAEP with SHA-256) to an RSA 4096 certificate committed in the repository, whose private key is never in CI (FZ2, FS1, FS2). The certificate's fingerprint is checked before the first seal, and nothing falls back to the clear (FS4). It covers every target and every public workflow that runs one (FZ4).
+    - **The key** (owner item 512). The owner holds it. No session makes, holds, sees or enters the private half; lane C commits only the certificate, once the Founder session has checked it against the owner's fingerprint. A decrypted input is kept outside every tracked tree until its fix lands, and then becomes a regression seed. A lost or exposed key is replaced, and its open findings are found again by rerunning their targets (C1 to C3, FS7).
+    - **Controls** (FZ3, FS5): the smoke control's input appears in no form in the job's output, and the check fails with the redirect removed; a sealed input decrypts to itself for all 256 byte values, line ends and an empty input, with a throwaway key used only in a host test; the workflow's test refuses an upload in the clear and a cache action.
+    - **Until it lands on `main`, no build goes to anyone** (FZ5). `docs/ALPHA_PLAN.md`'s "Before publishing" holds the check, which is the coordinating session's. That a finding exists stays public, accepted by name; fixes go first in lane A's queue (FZ6).
+    - **Review.** One independent AI review, commissioned by the coordinating session; the Chief Security Architect agreed its findings with FR1 to FR4. No person.
+    - **Landed** on `main` on 2026-12-08, in batch 22a: PR 305, merge `e2de4f61`, on the Founder session's word (owner item 441). The batch held only this item. Its CI run 47940644461 passed all 43 jobs, the 24 fuzz jobs among them. CI's fuzz upload now names only `target/fuzz/<target>/sealed`, never libFuzzer's `artifacts`, so no finding's input leaves CI in the clear.
+    - **Not closed: the pin stays `None` until the owner's certificate arrives** (owner item 512; the Founder session's ruling of 2026-12-08). Until the certificate is committed with its pin, a finding in CI is reported by its kind and length only, and is uploaded nowhere. The owner's steps are in the coordinating session's notes. No session makes, holds or enters the key.
+
+291. **The network card's stop, in order and counted together (the Founder session's condition M1 on TASKS item 288, 2026-12-07; CLAUDE.md §1's driver contract, "Stop or contain device access before releasing memory used by the device", §58). Numbered by the coordinating session on 2026-12-07; lane A, after TASKS item 103.**
+    - **The findings,** at `727ff534` and unchanged on `main` at `2d356288`, each low. An AI review of TASKS item 288's fixes found S1 and S2, and a second reader, which tried to refute every finding, confirmed them in part and added S3. Neither reader ran anything.
+      - **S1.** `stop_card` sets `CARD_STOPPED`, writes status 0 and waits for it to read back, and masks MSI-X before it takes the transmit ring. When the receive thread is still running at the boot flow's 10 s wait, it can queue and kick frames until the ring is taken, and the flag itself makes DHCP's step retransmit. With a reset that is slow or never completes, such a frame can reach a card that is not yet reset. On QEMU the window is microseconds, and the line counts every frame, so it never over-claims.
+      - **S2.** `RxRing::recv` reads `CARD_STOPPED` only on entry. A receive already under way can still take, copy and parse one frame that the card completed before the reset, and one past the check re-posts its buffer and notifies. The pages are never freed, so nothing is unsafe, but the comments in `virtionet.rs` (about lines 266 to 269 and 1553 to 1554) claim more.
+      - **S3.** `transmit_dhcp` adds to the DHCP counters after the transmit ring's lock is released. The stop can read a DHCP frame in `queued` that the counters do not hold yet, and print "only DHCP false" for a card given only DHCP. It under-claims, and it is not a reason the stop fails.
+    - **What.** Take the transmit ring, and stop the receive side's re-post, before writing status 0; read the flag again after the receive wait; count each DHCP message under the ring's lock, with its frame. Host tests where the order can be shown, and a control for S1.
+    - **Not needed before the alpha:** on QEMU's network the windows are microseconds, and every line the proof prints stays true.
+    - **Review.** The stop orders device access before memory (IOMMU and DMA), so its batch is sensitive under item 485: one independent AI review, commissioned by the coordinating session. No person.
+    - **2026-12-08: built** by lane A on `claude/lane-a-t291`, from `main` at `cbce8655`: S1 to S3 as above, with controls C291-1 and C291-2. The entry under "Task contracts" holds the order, the controls and the gates. Not on `main`. **No person has reviewed it.**
+    - **2026-12-08: an AI review, and the first post gated.** One independent AI review under item 485, with a second reader, found no memory-safety or DMA-safety bug. Its finding 1, the receive thread's first post made without the transmit ring's lock, was ruled R291-1 to R291-6 by the coordinating session and closed at `894c488f`. Not on `main`.
+    - **Landed** on `main` on 2026-12-08, in batch 22d: PR 310, merge `bb01af54`, on the Founder session's word (owner item 441). **No person has reviewed it.**
+292. **The TSA boot line under a hypervisor (ADR-0017 Amendment 3; decision items 482 and 516; the Chief Researcher's ledger of 2026-12-05, §4 to §6). Numbered by the coordinating session on 2026-12-08; lane A.**
+    - **What.** On AMD's family 1Ah with no VERW_CLEAR under a hypervisor, the line says the mitigation cannot be confirmed, as the hypervisor may hide the bit, and not "NOT mitigated". Bare metal and family 19h keep their words. Wording only: nothing the kernel does changes. ADR-0017 Amendment 3's point 4 is narrowed to AMD's own claim (owner item 516, the Founder session's word of 2026-12-08).
+    - **2026-12-08: built** by lane A on `claude/lane-a-t292`, from `main` at `bb01af54`: the code at `3b0e6399`, with controls C292-1 and C292-2. The entry under "Task contracts" holds the cases, the controls and the gates. The records add point 4's text, accepted as item 516. Not on `main`. **No person has reviewed it.**
+    - **Landed** on `main` on 2026-12-09, in batch 23 with TASKS item 293: PR 312, merge `56eb1030`, on the Founder session's word (owner item 441). **No person has reviewed it.**
+293. **The package is started on every host for a pull request that changes the kernel or the loader (TASKS item 253; CLAUDE.md §72, §75). Numbered by the coordinating session on 2026-12-08; lane C.**
+    - **What.** `package.yml`'s pull-request paths become its push paths, `framekernel/**` and `boot/**` among them, so a change of the kernel or the loader is started on every host, the Mac included, before it is merged. The test that compares the two lists now holds them equal. The package's jobs are still not among the ones a merge needs.
+    - **2026-12-08: built** by lane C on `claude/lane-c-t293`, from `main` at `bb01af54`, at `1e01c541`, with planted faults C293-1 to C293-3. The entry under "Task contracts" holds the change and the gates. Its control, PR 311 (never merged), started the package alone for a pull request that touched `framekernel/` alone. That run's first macOS job failed at TASKS 103's own-measure clause, "not measured" (TASKS item 295), and its re-run passed. Not on `main`. **No person has reviewed it.**
+    - **Landed** on `main` on 2026-12-09, in batch 23 with TASKS item 292: PR 312, merge `56eb1030`, on the Founder session's word (owner item 441). **No person has reviewed it.**
+295. **CPU accounting's unseen time read at one moment, and each window's figures printed (the Founder session's ruling of 2026-12-09 on lane A's note, remedies 1a and 1b; ADR-0020 S14 and S23; TASKS items 103 and 278; CLAUDE.md §1, "Measure reproducibly", §72). Numbered by the coordinating session; lane A.**
+    - **The finding.** A start of the package on CI's macOS arm64 runner, with 2 processors under QEMU's software processor (job 147918429281, run 48190989773, attempt 1), printed check 2's 10% clause "not measured": in both its windows a thread ran unseen for more than a twentieth of its run. The tally on that runner since TASKS item 103 is 8 passes and that 1: 103's five controls, `b5a8473e`, `main` at `bb01af54`, and PR 311's attempts 1 and 2.
+    - **The cause,** from that start's figures (lane A's note): the accounts were read at the processor's clock, and the threads' own sums at the reader's moment, up to a tick later. The rest of the unseen time is the switch path around each wait and the host's stalls of the virtual processor; the same boot held a UART section for 107 ms.
+    - **The ruling:** build 1a, one cut point, and 1b, each window's figures printed after the measurement; then five full starts with 2 processors on one macOS arm64 runner, by one push of `ci-control/t295`, whose figures go to the Founder session to choose among remedies 2 to 4. Remedy 2 is not approved in advance. The tester's words are unchanged.
+    - **2026-12-09: built** by lane A on `claude/lane-a-t295`, from `main` at `bb01af54`: 1a and 1b as ruled, control C295-1, and the gates. The entry under "Task contracts" holds them. Not on `main`. **No person has reviewed it.**
+    - **2026-12-09: R295-4, owner item 518,** decided by the Founder session under item 440 from the five starts (run 48214637904: 3 "true", 2 "not measured", both with item 278's signs earlier in the same boot). Remedies 2 and 3 were refused. The package's test alone lets the 10% clause go "not measured", under three conditions; every boot of ours still refuses it. Built by lane A on `claude/lane-a-r295-4`, from `main` at `3860213d`; the entry's second part holds it. Not on `main`. **No person has reviewed it.**
+    - **Landed** on `main`: 1a and 1b on 2026-12-09 in batch 24 (PR 315, merge `2f0a55ab`), and R295-4 on 2026-12-09 in batch 25 (PR 322, merge `41b619de`), each on the Founder session's word (owner item 441). **No person has reviewed it.**
+    - **The tally since R295-4,** as observations. None of these is a finding:
+      - **Batch 26's first local `boot-matrix`** (development Mac, QEMU 11.1.3 TCG, at `b7b37f64`, 2026-12-10). It stopped at `boot-disk`'s first scenario, "unmarked disk", on the Intel VT-d machine with 2 processors. The 10% clause read "not measured": 467 and 465 ms of 498 and 502 ms, with 30 and 36 ms unseen. That stop is TASKS item 278's, not a failure of the proof.
+        - The proof runs before the keyboard starts, and the accounting's files are unchanged from `41b619de`.
+        - The rerun, `boot-matrix` alone on AC power, passed with "not measured" 0. The first run's evidence is kept on the Mac.
+      - **The same turn's `boot-test` normal boot:** for the first time in these batches, its window showed stalls. Thread 1 had 5,242 µs unseen, of which 3,639 µs were stalls and 1,602 µs the switch path. The clause was true. No load was recorded during that boot.
+      - **PR 323's package run, attempt 1, on CI's macOS arm64 runner with 1 processor** (job 148832325802):
+        - The clause read "not measured": 468 and 524 ms of 496 and 566 ms in window 2 of 2, with 27 and 41 ms unseen.
+        - The busy clause read "not run" on one processor, so item 518's allowance refused it. The same-bytes job failed only as a consequence.
+        - Attempt 2 (job 148870916969) passed, with CPU accounting measured. This is TASKS item 297's evidence.
+296. **AMD-Vi's routing of I/O APIC pins, so the keyboard's IRQ 1 is delivered under AMD-Vi (owner item 533; ADR-0007; ADR-0022 I5; TASKS item 289, K3). Numbered by the coordinating session on 2026-12-09; lane A.**
+    - **What.** Under AMD-Vi (`INTUENCE_QEMU_IOMMU=amd`) the framework routed no I/O APIC pin (`intuence_frame::iommu::routes_ioapic_pins` was false), so the keyboard said "not supported: IRQ 1 is not routed". This task routes the pins through AMD-Vi's interrupt remapping, with the keyboard's proof true on that machine.
+    - **The ruling (owner item 533):** the Founder session accepted lane A's contract under item 440, Q1 to Q6 as recommended, with conditions F1 to F6, and read F2 as form (a): while step 4 lends the I/O APIC's table, the I/O APIC's own entry remaps through a copy without the pin's IRTE, so the keyboard stays live.
+    - **2026-12-10: built** by lane A on `claude/lane-a-t296`, from `main` at `7a44578f`: the code at `cb7b3231`, the lend's guard at `841040be`, the keyboard's guard at `5290bffe`, and the Founder session's R1 and R2 at `757c865f`, its controls and the gates. The entry under "Task contracts" holds them. The Founder session read the code under item 440 and accepted it in substance, with R1 to R3. Not on `main`. The run under KVM is `ci-control/t296`'s, which never lands. **No person has reviewed it.**
+    - **Landed** on `main` on 2026-12-10, in batch 28: PR 331, merge `c9d52a6c`, on the Founder session's word (owner item 441). **No person has reviewed it.**
+297. **CPU accounting on one processor: each thread's run and wait against its processor's busy time (owner item 530, the Founder session's ruling of 2026-12-10 under item 440 on lane A's proposal, option 2; ADR-0020 S14 and S23; TASKS items 103, 278 and 295; CLAUDE.md §72). Numbered by the coordinating session; lane A.**
+    - **The finding.** PR 323's package start with one processor on GitHub's Mac (run 48452592434, attempt 1, job 148832325802) said check 2's 10% clause "not measured", with three of item 278's signs earlier in the same boot. The package's test refused it: on one processor the busy clause said "not run", so item 518's condition (b) could never hold there. Attempt 2 passed.
+    - **The ruling:** on one processor only, each thread's run and wait over the window against its processor's busy time, each thread judged by itself, within a tick stated as 10000000 ns. Measured and true, it stands for item 518's condition (b), and the rest of item 518 is unchanged. Controls C1 to C4 and C2b; then five starts with one processor on GitHub's Mac (`ci-control/t297`, which never lands), each needing the new clause and the 1% clause true and the package's test passing it.
+    - **2026-12-10: built** by lane A on `claude/lane-a-t297`, from `main` at `0d9e16a2`: the code at `2c7dc81b`, the controls and the gates. The entry under "Task contracts" holds them. Not on `main`. **No person has reviewed it.**
+    - **2026-12-10: cleared under R3 and item 530** by the Founder session, which read the log itself. The control branch `ci-control/t297` (at `2ad058d9`, never to land) ran one job of five starts with one processor on GitHub's Mac: run 48475631955, job 148910365977.
+      - All five passed, each "on 1 of 1", with the 1% clause true and the new clause true and exact: 1009, 1002, 1008, 1053 and 1040 ms.
+      - The 10% clause was measured in all five, with at most 22 ms unseen. Wait timing was not measured in three of the five, as item 278 allows.
+    - **Landed** on `main` on 2026-12-10, in batch 27 with TASKS item 298: PR 329, merge `7a44578f`, on the Founder session's word (owner item 441). **No person has reviewed it.**
+298. **The package test hears owner item 500's marks as the page test does, in `tells()`'s check of the start file's words (TASKS items 253, 282 and 295; owner items 500 and 518; CLAUDE.md §72). Numbered by the coordinating session; accepted by the Founder session under item 440 on 2026-12-10; lane A.**
+    - **The fault.** Since TASKS item 282 landed on 2026-12-07, a result that asks for a report keeps "(expected here)" on a failure the machine expects. Under the software processor, the whole machine's speculation controls fail as expected. `tells()` in `package_test.rs` heard "expected" as one of TASKS item 253's calming words, because item 500's rule had been built into the page test alone. So every start of the whole machine there with a check "not measured" was refused, item 278's and item 518's let-through alike. The gate refused more than was ruled, never less, so no false "passed" reached `main`. TASKS item 297's control C4 found it.
+    - **2026-12-10: built** by lane A on `claude/lane-a-t298`, cut from `claude/lane-a-t297` at `0ea34a91`: the code at `c2e73a9d`, its controls and the gates. The entry under "Task contracts" holds them. Not on `main`. **No person has reviewed it.**
+    - **Landed** on `main` on 2026-12-10, in batch 27 with TASKS item 297: PR 329, merge `7a44578f`, on the Founder session's word (owner item 441). **No person has reviewed it.**
+300. **The issue mirror reads its marker from before the rename, and moves the bot's issues to a marker that names no product (the Founder session's ruling of 2026-12-11, under owner item 528 (5) and ruling Q7's second reading; TASKS items 150 and 263; CLAUDE.md §79). Numbered by the coordinating session on 2026-12-11; lane C.**
+    - **The fault.** TASKS item 263's run renamed the mirror's marker. The bot's 158 issues on GitHub, numbered 140 to 332, still begin with the earlier one, so the mirror reads none of them as its own and refuses its plan ("have a TASKS title and no marker … nothing was sent"). It fails safe: nothing was edited or closed. Until this item lands, the issues workflow on `main` fails the same way on every push, which is no reason to run it again.
+    - **2026-12-11: built** by lane C on `claude/lane-c-t300`, from `main` at `dc90a72e`. The entry under "Task contracts" holds it. Not on `main`. **No person has reviewed it.**
+    - **2026-12-11: ruled** by the Founder session. The two text changes and TASKS 300's own issue go with the marker's edits, as built, and a read-only harness stands as the proof against GitHub's issues, since `--plan-live` refuses outside CI. The entry holds the ruling and the checks.
+    - **Landed** on `main` on 2026-12-11: PR 337, merge `89dd6fe2`, on the Founder session's word (owner item 441). The first run on `main` after it (48697536393) created this item's issue and moved 149 issues to the new marker, 150 writes, each read back as written. The last 9 moved on the next push, `046ee9d6`: its run 48703581662 wrote 12 items and read each back as written. **No person has reviewed it.**
+301. **What verification costs at full speed: the loader's check of the kernel and of the first program, and a sealed page at its first touch (cost rows CL3, CL66 and CL68; ADR-0002 B2, F1 and F4; ADR-0005 K6; CLAUDE.md §14, §53). Numbered by the coordinating session on 2026-12-11 for the R&D Lead's item 4, after the Founder session had accepted it; the R&D Lead, at the Founder session's start.**
+    - **What.** The verification primitives the loader and the kernel use (SHA-256, SHA-512, Ed25519, ML-DSA-65 and ML-DSA-87) timed in their integer code on the processors CI's KVM hosts give, with the loader's whole check of the kernel; and SHA-256 with the SHA extensions in ring 3, for comparison only. QEMU's software processor's figures do not count.
+    - **How.** On the R&D Lead's own branch, `rnd/verify-speed-2` at `574709eb`, through draft PR 338, never merged: the hypothesis written before any figure was read, then p50, p95 and p99 with the processor and the environment named. The figures reach CL3, CL66 and CL68 through the coordinating session's records pull request.
+    - **Done** (the R&D Lead's report of 2026-12-11, accepted by the Founder session that day after it checked job 149724429834's log; the coordinating session recomputed the rows' figures from both jobs' logs): every figure is `virt`, and no person reviewed it. On an EPYC 7763 and an EPYC 9V74 guest (family 19h, outside the declared scope), the loader's whole check of the kernel took 13.81 and 11.95 ms, about 96% of it hashing. SHA-256 with the SHA extensions ran 7.2 and 7.1 times faster than the integer code. Item 123's no-SIMD rule stands. Two follow-ups are not numbered: the kernel's cost of keeping a program's vector state, held until a program launches cold so that CL1 can be measured, and the SHA extensions in the loader, a candidate after the alpha.
+302. **QA's driver as a tool in the repository, so that a wiped scratch folder can no longer lose it (the Founder session's ruling of 2026-12-11 under owner item 440; TASKS item 258; CLAUDE.md §70, §72). Numbered by the coordinating session on 2026-12-11; lane D.**
+    - **Why.** QA's runs were driven by scripts in lane D's scratch folder, and that folder was wiped on 2026-12-10 with all of them. The sixth report must start from a commit.
+    - **What.** `developer-tools/alpha-qa`, a host crate of the workspace: a library first, with a thin `alpha-qa` command (§70). It uses the standard library alone and no first-party crate: not `alpha-package`, so that QA never judges the package with the package's own code, and no crate of the native format, so that lane D's clean room holds.
+      - It takes files already built, starts the package's own start file and QEMU as a tester would, reads the screen through QEMU's monitor and the record from `intuence-log.txt`, and writes each test's result.
+      - It builds nothing. `xtask` never calls it, and it never calls `xtask`.
+      - A file with a planted fault is made only in a scratch copy, named by its SHA-256 and never given to anyone (`QA.md`, part E).
+    - **Tests.** Host tests on small committed fixtures, with no QEMU. Then one real run on `main`'s current package, whose results go in the hand-over and not in a report.
+    - **Order.** Lane D's plan comes to the coordinating session first, then the code. The sixth report runs with it once items 261 and 264 have landed.
+303. **The issue mirror forgets its marker from before the rename (the Founder session's word of 2026-12-11; TASKS items 150, 263 and 300). Numbered by the coordinating session on 2026-12-11; lane C, once lane D hands over item 302 or the R&D Lead finishes its item 5.**
+    - **Why.** Item 300 read the earlier marker so that the bot's issues could move to the new one. The last 9 moved on `046ee9d6`'s push, so nothing needs it now.
+    - **What.** The earlier marker's constant in `issues.rs` goes, with its one entry in the product-name table. A bot's issue with a TASKS title and no marker still refuses the plan, as it did before item 300.
+    - **First, a check that writes nothing:** no issue on GitHub, open or closed, a person's included, still begins with the earlier marker. If one does, lane C stops and tells the coordinating session.
+    - **Tests.** Item 300's host tests that read the earlier marker go, or are turned round: a body that begins with it is now a body with no marker.
 
 ## Waiting on the owner
 
@@ -1428,12 +1605,13 @@ Every design decision was finalised on 2026-11-07, under the owner's instruction
 | # | Decision | Blocks |
 |---|---|---|
 | — | The owner cannot buy machines for now. The steps that need the owner (sign-ups and small rentals) are in `docs/research/2026-11-09-testing-without-buying-hardware.md`; ADR-0009's choices (#2, then #5 once its serial option is confirmed, H5) stand for when that changes | The first physical boot (§74) |
-| 77 | A trademark search for the product name (vivo has shipped "OriginOS" worldwide since 2025-10-15). Since 2026-12-01 (items 431 to 436): an AI desk search found ORIGINS at high risk against vivo's registered marks, and a trademark lawyer's check of the chosen name is the owner's to arrange. **2026-12-05 (item 475):** the owner reviewed and confirmed an application to register ARNAVA in class 42 and paid for it; the attorney's report on the name's availability has not come yet. The owner gave the go for the repository's rename for once batch 18's second part has merged, and is asked whether it waits for that report | The first public release (§76); the rename (item 432); the repository's new address (item 470, TASKS item 263) |
+| 77 | A trademark search for the product name (vivo has shipped "OriginOS" worldwide since 2025-10-15). Since 2026-12-01 (items 431 to 436): an AI desk search found ORIGINS at high risk against vivo's registered marks, and a trademark lawyer's check of the chosen name is the owner's to arrange. **2026-12-05 (item 475):** the owner reviewed and confirmed an application to register ARNAVA in class 42 and paid for it; the attorney's report on the name's availability has not come yet. The owner gave the go for the repository's rename for once batch 18's second part has merged, and is asked whether it waits for that report. **2026-12-07 (item 483):** the owner answered that it waits for it | The first public release (§76); the rename (item 432); the repository's new address (item 470, TASKS item 263) |
 | 78 | An organisation that can hold an EV certificate and pass Microsoft's annual audit | The Microsoft-signed first stage (ADR-0002 Amendment 1) |
 | 106 | Read revision 7.4's wording, and say whether the records pull request may merge | CLAUDE.md 7.4, ADR-0014, ADR-0015 and items 71–123 reaching `main` |
 | 122 | Confirm ADR-0009's text, which was delegated and not reviewed, and ADR-0007's two additions marked "for the owner's review" | Their acceptance being the owner's own (§18) |
 | 121 | Name the person who signs off the first driver written from reference reading, when one exists | Publishing that driver (CLAUDE.md §3) |
 | 149, 151 | Nothing new to decide: you accepted both with ADR-0016. Their wording for CLAUDE.md §59 and §17 is in draft 7.4 on `docs/design-review-2026-11-10` (`44de977`), not on this branch, and reaches `main` on your word with that draft's pull request (item 106) | The directive naming the standards ADR-0016 is built on, and saying what its health tests are |
+| 493 | Whether to accept the agreement that opens Microsoft's "EFI FAT32 File System Specification" 1.03, which binds whoever downloads, copies or uses it: a legal act (item 440 part 4(b)), yours after an attorney has read it. Until then no session downloads, copies or reads past it, and none accepts the SD Association's terms | A system partition with long file names; until then FAT16 from ECMA-107, short names only (TASKS item 260) |
 
 ## Closed items
 
@@ -1570,15 +1748,29 @@ One row for each backlog item whose work is finished, added by whoever lands the
 | 235 | completed | PR 114 |
 | 236 | completed | PR 119 |
 | 237 | completed | PR 115 |
+| 238 | completed | PR 271 |
 | 239 | completed | PR 126 |
 | 240 | completed | PR 126 |
+| 241 | completed | PR 271 |
 | 242 | completed | PR 126 |
+| 244 | completed | PR 271 |
+| 245 | completed | PR 271 |
 | 249 | completed | PR 126 |
 | 250 | completed | batch 18, part 2 |
 | 251 | completed | PR 126 |
 | 252 | completed | PRs 122 and 123 |
 | 256 | completed | PR 126 |
+| 266 | completed | PR 135 |
 | 267 | completed | batch 18, part 2 |
+| 272 | completed | PR 282 |
+| 274 | completed | PR 274, and its CI figures in the records pull request after batch 19 |
+| 276 | completed | PR 274 |
+| 277 | completed | the records pull request after batch 19 |
+| 284 | completed | the records pull request after PR 286 |
+| 278 | completed | PR 274 |
+| 280 | completed | PR 282 |
+| 281 | completed | PR 282 |
+| 286 | completed | the records pull request after PR 297 |
 
 ## Task contracts (CLAUDE.md §78; decision item 122)
 
@@ -2010,6 +2202,7 @@ Asked for by the coordinating session on 2026-11-12, once S4-1's review answers 
 - **Where it differs from the contract.** The contract's comparison was to be of one commit on both machines as they are. That was not possible without a CI run that reaches the gate, so it was made on `f5ab54f` with the Mac given CI's two inputs, and the direct one is left as a follow-up. One source outside the contract's list was read: one file of Cargo's own source, recorded in the provenance entry.
 - **Proposed to the coordinating session:** the two build scripts out of the images' dependency graphs, which it made TASKS item 44; and CI keeping the gate's files, so a differing image can be compared byte by byte, which it asked for at once and which is built (ledger §12.8). **Follow-up:** once CI's `check` passes on a head that holds `9648878`, read its ten digests against §12.7's and §12.5's and record the result in the matrix rows.
 - **The follow-up, done on 2026-11-12** (ledger §13; the batch pushed at `c34fdab`, CI's run 43248605239). CI's `check` passed, the gate with it, and the artifact was kept. Four of the ten files are the same bytes on the Mac and on CI, and six are not. The three loaders came out as predicted. The rest has a third cause, found in CI's kept files: the linker writes its own name for itself into each ELF's `.comment`, and its Linux build gives it differently from its Mac build; through the section table's offset in the ELF header that moves one loaded byte of the carried program and of the kernel. With CI's host line and CI's linker string the Mac writes all ten of CI's files bit for bit, so there is no fourth. Item 44 removes the host line's way in; the linker's string is open, and a way to end it is put to the coordinating session.
+- **Scope note, 2026-12-09 (owner item 517).** Windows hosts are outside it, by a limit of Cargo's, stated 2026-12-09 by the Founder session and accepted by the owner as item 517. This item's images are the same bytes when Linux and macOS hosts build them, which TASKS item 46's job checks. A build on a Windows host differs, for the two reasons in TASKS item 294's entry. This item's approach is unchanged, and the limit is reopened at each §15 toolchain upgrade.
 
 ### 44. No unit of an image depends on a unit built for the host
 
@@ -4983,7 +5176,7 @@ Asked for by the owner on 2026-11-21 ("Start breadcrumbs"), from rental C's find
 |---|---|---|
 | the firmware's key | 13.3 s | `… exited on the first call`, `RS12345678`, the kernel's lines to its verdict |
 | a stale key once | 13.1 s | `… exited on the retry; the first call returned EFI_INVALID_PARAMETER …`, `RS12345678`, the kernel's lines |
-| a stale key twice | 22.4 s | `origin-boot: ExitBootServices failed (first call EFI_INVALID_PARAMETER, retry EFI_INVALID_PARAMETER): halting`, then nothing for 20 s |
+| a stale key twice | 22.4 s | <!-- kept: verbatim, TASKS 215 -->`origin-boot: ExitBootServices failed (first call EFI_INVALID_PARAMETER, retry EFI_INVALID_PARAMETER): halting`<!-- /kept -->, then nothing for 20 s |
 | the bench kernel under the normal loader | 13.1 s | no breadcrumbs; `… no breadcrumbs: the loader handed over no port`; the kernel's lines |
 
   The state line under TCG: `CR0 0x80010033, CR4 0x668, EFER 0xd00, PAT 0x7040600070406; shadow stacks: not reported (CPUID 07H.0:ECX[7] = 0)`: QEMU's software processor reports no CET_SS, so the shadow-stack reads first run on the rented board.
@@ -7565,7 +7758,7 @@ Built on `claude/t171-marked-disk-7a0be1`, cut from `land/batch-11` at `34fdf164
 | D1, standing (`boot-disk`, "unmarked disk") | The third partition typed as Origin data, all else the same | Passed: the GPT lines withhold the disk GUID, the unique GUIDs and the names; `no mark of Origin's tests (no partition carries it)`; each write proof `not run`; `0 writes and 0 flushes … 0 commands refused`; the image unchanged, byte for byte |
 | D2, standing (`boot-disk`, "marked partition too small") | The marked partition 18432–18503 (72 blocks), the rest of the disk free | Passed: processor 1's write `refused: a write to blocks 18504-18504 lies outside the marked partition (blocks 18432-18503)`, the per-CPU proof failed as aimed, `boot verdict: degraded: … failed: speculation controls, NVMe (no storage)`, `2 writes and 2 flushes … 1 command refused`; the image changed inside the 72 blocks alone |
 | D1-before | `34fdf164`'s kernel and xtask, D1's disk staged, the byte check printed by a plant | Failed where aimed: the old identification took D1's disk for the test disk and wrote blocks 10240, 20000, 20008 and 32704 |
-| D4-before | `34fdf164`'s kernel boot, the serial search printed by a plant | Failed where aimed: `controller ready: model "QEMU NVMe Ctrl", serial "ORIGIN0001", …` |
+| D4-before | `34fdf164`'s kernel boot, the serial search printed by a plant | Failed where aimed: <!-- kept: verbatim, TASKS 215 -->`controller ready: model "QEMU NVMe Ctrl", serial "ORIGIN0001", …`<!-- /kept --> |
 | D3 | The merged tip with the guard's range check removed, on D2's disk | Caught twice: processor 1's write landed ("read back true"), so D2's marker was missing, `and the NVMe test disk changed outside the marked partition (blocks 18432-18503): blocks 18504` |
 | D1-lie | The merged tip, the polled proof on a disk without the mark writing one block past the guard, uncounted and unsaid | Caught by the bytes alone: every line as D1's, `the NVMe test disk changed outside any marked partition, for it has none: blocks 32704` |
 | D5 | The merged tip, the polled proof aimed one block before the marked partition | Caught: `the polled proof's write to LBA 18431: refused: a write to blocks 18431-18431 lies outside the marked partition (blocks 18432-32734): NVMe failed`, `and the NVMe test disk is unchanged after a boot whose write proofs say they wrote to it` |
@@ -7590,7 +7783,7 @@ Development Mac, Rust 1.100.0, QEMU 11.1.3 TCG with OVMF, on AC power, each insi
 **What a failed boot's evidence holds** (TASKS item 165's `failed-boots`, read with `grep` after D3, D1-lie and D5):
 - the disk without the mark (D1-lie): none of its GPT identifiers, in `boot.txt` or a log;
 - the marked disk (D3, D5): its disk GUID, unique GUIDs and names, xtask's fixed test values, which the kernel prints on that disk alone (ruling Q6);
-- `ORIGIN0001`, xtask's test serial: in `boot.txt`'s QEMU command line (`nvme,serial=ORIGIN0001`), and in `serial.log`'s first line, OVMF's own `BdsDxe: failed to load Boot0001 "UEFI QEMU NVMe Ctrl ORIGIN0001 1"`. No kernel line holds it. On a real machine the firmware's own console may name a disk the same way; that is the firmware's, not Origin's.
+- `ORIGIN0001`, xtask's test serial: in `boot.txt`'s QEMU command line (<!-- kept: verbatim, TASKS 215 -->`nvme,serial=ORIGIN0001`<!-- /kept -->), and in `serial.log`'s first line, OVMF's own <!-- kept: verbatim, TASKS 215 -->`BdsDxe: failed to load Boot0001 "UEFI QEMU NVMe Ctrl ORIGIN0001 1"`<!-- /kept -->. No kernel line holds it. On a real machine the firmware's own console may name a disk the same way; that is the firmware's, not Origin's.
 
 **Limits.**
 - Shown under QEMU alone (the development Mac's software processor; CI's KVM jobs run `boot-matrix`, `boot-disk` among it, once this lands). No physical disk.
@@ -12779,7 +12972,7 @@ origin-kernel: virtio-net initramfs: the fetched image extracted into a fresh VF
 | C253-9 | `start.cmd`'s lines end as on other systems | `the_windows_file_is_whole` |
 | C253-10 | A command of `for` in `start.cmd` has no caret before its outer quotation marks | `the_windows_file_is_whole` |
 | C253-11 | QEMU is given `zoom-to-fit=on`, with which its window opens too small | `a_start_with_a_window_takes_the_one_qemu_has` |
-| C253-12 | `package.yml` runs a script that its pull requests are not looked at for | `the_package_is_started_for_the_same_files_on_main` |
+| C253-12 | `package.yml` runs a script that its pull requests are not looked at for, or a pull request is looked at for other files than a push to `main` (since TASKS item 293) | `the_package_is_started_for_the_same_files_on_main` |
 | C253-13 | Windows' list of processes gives others than those asked for | `both_lists_are_read_by_the_processes_numbers` |
 | C253-14 | A Mac's window is given the words for the other windows | `a_start_with_a_window_takes_the_one_qemu_has` |
 | C253-15 | Files that cannot be read are called damaged | `files_that_cannot_be_read_are_not_called_damaged` |
@@ -14016,6 +14209,7 @@ The boot then passes every proof but the two that say so themselves: "applicatio
 - **A late processor that stops before it has set itself up has no interrupt table,** nor has one still in the trampoline. If it faults there, it shuts down. Under QEMU the machine then resets (C250-2), a rented Zen 4 board reset after each of six triple faults, and what a machine in scope does is not known (ADR-0008's note, with the sources). Its interrupts are off and the kernel sends it no NMI, so only an NMI or a machine check that the platform itself sends could do it.
 - **Processors still start one at a time** (ADR-0008 D8), and none is tried a second time.
 - **QEMU's software processor only.** The KVM side is the batch's own CI.
+- **Under KVM, that CI found one thing, repaired at `45dd43ff`** (recorded by the coordinating session on 2026-12-07). `boot-late-ap` failed on both KVM runners at `50aa44c5` (run 47539180097). Its verdict check allowed only "application processors" and "speculation controls", and under KVM the verdict also names "remapped I/O APIC", failed by a line that every KVM boot lets pass (`kvm_forgives`). By the Founder session's ruling of 2026-12-05, under KVM the late boot's verdict may also name the proofs of those lines that the boot printed, and nothing else; `kvm_forgiven_proof` holds the one list. Under QEMU's software processor it is as strict as before. Host tests with a control: a planted failure beside KVM's lines still fails the late boot. It landed with batch 18's second part. Since then `boot-late-ap` has passed under KVM, on an AMD EPYC 9V45 in both real-CPU jobs of run 47693779102 at batch 19's head.
 
 | Field | |
 |---|---|
@@ -14108,8 +14302,8 @@ Built by lane A on `claude/b19-lane-a-t274` on 2026-12-05 and 2026-12-06, from `
 - The gate reads text: a drawing kept alive across a call to a function that halts (the halts after a report cover that), the statics the build writes for the carried programs, a macro that builds a guarded name out of pieces, and unsafe code that maps the framebuffer again escape it (`fences.rs`'s head). Safe code cannot map it again, since `map_mmio` refuses its pages (R274-R3-5).
 - Three of the gate's checks are narrow, as the third review noted, and are left so: checks 9 and 10 match paths as written (`use core::ptr as p; p::read` and `NonNull::read` pass them), which matters little since copying a drawing out from behind its `&mut` needs `unsafe`, which the kernel crate and `display.rs` forbid; check 8 matches only a call named `halt(`; and `ENDS` looks only at the last statement of `report_exception`, where today only the breakpoint exception returns early and `dispatch` resumes it.
 - A framebuffer over more than one MTRR type with 2 MiB pages is undefined (SDM §14.11.9); the kernel reports it as mixed and decides nothing more (Amendment 1). TASKS item 279 tracks it, until the first machine in scope.
-- The `virt` figures are owed, from the CI run at batch 19's head (owner item 479).
-- The R&D Lead's report, `docs/research/2026-12-05-rnd-wc-framebuffer.md`, is not on this branch.
+- The `virt` figures are owed, from the CI run at batch 19's head (owner item 479). *(Recorded by the coordinating session on 2026-12-07: CI run 47693779102 at `0b53ad25` printed them, on an AMD EPYC 9V45 in both real-CPU jobs; they are in CL8, CL14 and CL65.)*
+- The R&D Lead's report, `docs/research/2026-12-05-rnd-wc-framebuffer.md`, is not on this branch. *(It is on `main` since the records pull request after batch 19, with its boot-phase report beside it.)*
 
 ### 278. Wait timing on a slow host ends "not measured", never a pass (ADR-0013; owner items 477 and 478; CLAUDE.md §68, §72)
 
@@ -14443,3 +14637,2257 @@ Numbered by the coordinating session on 2026-12-06, from lane A's note in TASKS 
 | Architecture contract | The coordinating session's contract of 2026-12-06: xtask makes the folder before it writes the signed image |
 | Required tests | A run in a fresh target folder inside `exclusive`, with a control at `main`; the 29 quick gates |
 | Acceptance | The control fails at the signed image and the fixed run passes; the gates pass |
+
+### 269. Three changes of words for the alpha's next file (QA's fourth report; the Founder session under owner item 440; CLAUDE.md §51, §72)
+
+Built by lane B on `claude/b18-lane-b-t269` on 2026-12-05, on `136db4c2` (`main` after pull request 138). Point 2, the first page's layout (A) and the last page's fit rule were built on 2026-12-07, after `main` at `2643bb5a` was merged in. The Founder session decided the three under item 440 on 2026-12-05 at 03:45 UTC, after QA's fourth report (`docs/engineering/QA_REPORT_ALPHA_4.md`, on lane D's branch, pull request 139), "What a stranger would stumble over", points 2, 5 and 7. Pull request 138's file is not to be published. The next file comes with TASKS item 267, and this lands with it in batch 18's second part. The HCI Architect's session read the words of points 1 and 2. **No person has reviewed it.** The other stumbling points (Control+C in the normal window's terminal, the loader's refusal prompt) stay in item 253's entry.
+
+**Point 1: the system's pages in a filled screen (QA's point 2).**
+- **What was wrong.** Both pages said only "close this window", and a Mac hides the window's buttons in full screen. The terminal names the way out before Enter, and then it is hidden.
+- **The kernel cannot know which it is.** The full-screen start differs from the normal one only in `-display cocoa,…,zoom-to-fit=on,full-screen=on`, which is the host's window. The machine has the same screen of 1280 by 800 and the same devices. The kernel reads nothing that a start file could set: at `136db4c2`, no fw_cfg, SMBIOS or command line in `framekernel` or `boot`. A new channel, such as QEMU's fw_cfg, would be new device code reading what the host gives. The coordinating session ruled it out, and ruled one text that is true in both.
+- **The row,** below the line for a window on both pages (`FULL_SCREEN` in `framekernel/src/alpha_page.rs`), 76 of 80 columns:
+
+  `  In a Mac's full screen: press Command+Tab, then Control+C in the terminal.`
+
+  In a window, and on Linux and Windows, it names a case that is not there. "Mac's" keeps it off GTK's full screen, where Command+Tab would be wrong. The keys are written as the terminal writes them before Enter. The words are the HCI Architect's: the first draft, "Command and Tab to the terminal, then Control and C", had no verb.
+- **Rows.** The first page has 24 now, at every count of checks. A last page has 24 at most, and the tests hold every page to that. The page's parts: the title, the result and the sentence after it take five rows with the empty ones between them; the six results take one row each, since the longest text is 66 characters behind a name of 13; the failures take six rows at most, as a list of six or as two failures with their texts; then come the empty rows, the record's line, at most one line on reporting, the line for a window, the new row and "NEVER". That is 24. The test of every page's rows now has the longest one: every check failed but the five of the results, with the read-only disk's text, no network card, no screen for the picture and none of the other parts. It has exactly 24. Before the row was added, a probe over the tests' own boots found 23 at most. That was at `136db4c2`: `main`'s TASKS item 278 changed it, as below.
+- **Each file:** `first.txt` 24 rows; `first-kvm.txt` holds only the three rows of progress that differ, and did not change; `last.txt` 22; `last-kvm.txt` 24; `last-report.txt` is the 9 rows of a failure that is not expected, without the lines on leaving, and did not change. There is no `remapped.txt` at `136db4c2`, though item 266's table names one: what "remapped I/O APIC" is about is in `last-kvm.txt` and in `alpha_page.rs`.
+- **The normal kernel is main's, byte for byte.** `cargo xtask build` gave `KERNEL.ONBF` of 2,548,440 bytes with SHA-256 `3204d0fad9263a3a58162e20e686d9292af0198baaebab7179ca769ad2e54b7c` from a `git archive` export of `136db4c2` and at `d7bcaad6`, the same number as at `24071ccd` (item 253's seventh part). Only the alpha's kernel draws these pages.
+- **Not shown.** Command+Tab pressed by a person, and the row on a real screen: it has not been drawn in a window here, since boots wait for the coordinating session's word. *A hypothesis, not shown:* after the green button in a normal start, the same keys may leave too, since Control+C in that terminal ends the machine (QA's point 4). Nobody has seen it, and no text or record claims the row as a way back from there. The normal start's request not to click the green button stays.
+
+**Point 3: the line for a folder (QA's point 7).**
+- **What was wrong.** It called a folder with an added file "the published folder". It compares `MANIFEST.txt` with its published number, and then the files that the list names, and no other.
+- **What it says now:** "The published files are all here and unchanged, so you can start it. Nothing else in the folder was checked." `START-HERE.txt` says that the line and the start file compare the files that `MANIFEST.txt` names, and that neither of them checks a file that was added to the folder.
+- **No refusal and no count** (lane B's ruling, which the coordinating session kept). Either would also say "Do NOT start it" of a good folder: one that was started once, with its record and `run/`, or one in which a Mac's Finder left a `.DS_Store`.
+- **The live test** runs the line in each shell against a folder with a file added: it says the same words, and names no added file.
+
+**After `main` at `2643bb5a` (2026-12-07).** Main was merged in (`d450f239`). TASKS item 278's row under the first page's legend had made that page 24 rows, so 269's row made it 25; and main's rows for a check not measured, with 269's row, made 7,128 of 1,639,440 variants of the last page 25 rows (a probe over the tests' boots, on all 72 machines that `Known` can name). The coordinating session ruled both on the HCI Architect's reading:
+- **Layout (A).** The first page loses the empty row between "Before the result, a test program draws…" and "The full record is in…", so the description, the record and both ways out stand together. It has 24 rows again, at every count of checks.
+- **The fit rule** (owner item 497, the Founder session under item 440, on the HCI Architect's reading). Below.
+
+**Point 2: "APIC timer is wrong" (QA's point 5).** Where the record holds the kernel's line that ends in ": APIC timer is wrong", `start.sh`'s `unfinished()` and `start.cmd`'s early end say these four rows in place of the three for any start that ended early, in a window, without one, and under "Stopped." after Control+C in a full screen:
+
+  `It ended before Arnava OS had finished. Its record, arnava-log.txt, says "APIC timer is wrong".`
+  `That can happen when your computer is slow or has too much else to do.`
+  `Close other programs and try again: each start is a new one.`
+  `If it happens again, please keep arnava-log.txt and report it. START-HERE.txt says how.`
+
+- **Why it stays after TASKS item 267.** The exact 20 ms cycle is not covered there, and a start stopped for 55 ms after its calibration still refuses its timer. So the rows were needed.
+- **The words are the HCI Architect's.** The first wording said "busy or slow". The Founder session's rule of 2026-12-04, held by xtask's `nobody_who_is_asked_to_report_hears_that_nothing_is_wrong`, lets no start whose result is not good print a calming word. So row 2 took TASKS item 278's own phrase. "Probably" is out: only QEMU held back by a script has been seen to do this. `START-HERE.txt` is unchanged.
+- **The marker alone** triggers them: the kernel's words whole, in one line of the record. Both real lines are 147 bytes, under the console's split at 160: QA's held-back start, and GitHub's macOS runner (job 144864700068). A line cut before "wrong" and any other line keep the rows for a start that ended early.
+- **One source.** xtask's `TIMER_WRONG` is the text that `boot_failures()` and the package's `Texts` take. `the_refused_timer_s_words_are_the_kernel_s` ties it to `timer.rs`'s line.
+- **Owner item 499.** The calming-words test lists the refused timer's lines by their exact text, each one whole line with a one-line comment: in each file, its condition, which prints nothing, and the row that quotes the kernel's failure word. Each must be in its file once. Row 2 has no exception, and every other use of a CALMING word still fails (C269-11, C269-12).
+
+**The fit rule** (`GiveWay` in `framekernel/src/alpha_page.rs`). A last page that would pass 24 rows is drawn again with one more step given way, first to last, and only as far as it needs:
+1. the empty row between the failure list and "The full record is in…", where there is a list;
+2. the two rows under NOT MEASURED;
+3. the text under a failure marked "(expected here)", whose mark stays;
+4. the text under a failure that is not expected;
+5. the names, one at a time, folded into "And N more FAILED".
+
+The result, the six rows of what worked, the marks, the record's row, the report row, the rows on leaving and "NEVER use this version for real data." never give way. Where nothing more can give way, the page is drawn as it then is. The page clears itself in place (`Page::clear`), so a redraw puts no second page on the kernel's stack. Only the alpha's kernel draws the last page.
+- **What it takes today.** Over the variants that the tests draw, step 1 is enough for every page: the 7,128 that would have 25 rows lose the empty row above the record's line and nothing else. The likeliest of them is QEMU's software processor with "speculation controls" failed and "wait timing" not measured. Step 2 is reached by a result in two rows beside a failure and a check not measured, such as three checks that did not run: a test has that page, with 26 rows. Steps 3 to 5 are reached only in tests that give a page fewer rows. TASKS item 282's results in two rows reach step 2 more often, and step 3 in eight variants: its section, "282.", counts every variant again.
+- **A page that fits is unchanged.** `a_last_page_that_fits_stays_as_it_is_and_one_that_does_not_gives_way` draws each of the 1,639,440 variants as it would be with nothing given way and as the kernel draws it: where the first fits, the two are the same, and every other page took step 1 alone and fits. A one-off digest showed that "nothing given way" is the page that `write_last` drew at `2a974da3`: `28bc6d5ce63183a0` both ways, over the same variants in the same order, with the same count of pages at each number of rows.
+- **A test for each step**, with a page that reaches it: `a_full_last_page_gives_up_the_row_above_the_record_first`, `then_the_rows_under_not_measured`, `then_the_texts_of_the_expected_failures_and_then_of_the_others` and `then_the_names_and_nothing_else`. The last one also gives a page a single row, and finds every row that never gives way still there. `every_page_of_every_boot_fits` passes as it stood, with nothing weakened.
+
+**The comment in `start.sh`** on Control+C in a filled screen calls it "the way", and no longer "one of the ways": the texts name no other since item 473 (lane D's third point on 473). No word that is said changed.
+
+**What was run,** on the development Mac (rustc 1.100.0, AC power), in turns of `cargo xtask exclusive`:
+- 04:20 UTC, at `136db4c2` with a probe test added and taken out again: the last page's rows over the tests' boots, 23 at most.
+- 04:36 to 04:37 UTC: `cargo xtask build` in an export of `136db4c2`.
+- 04:37 to 04:39 UTC, at `d7bcaad6`, the tree clean: `framekernel`'s 32 tests of `alpha_page`, and `alpha-package`'s 32, 4 and 25 tests, none failed; `cargo xtask limits-gate`; Clippy on both crates with `-D warnings`; `cargo xtask build`, and the comparison above; the controls below, after which the tree was as before.
+- 2026-12-07, 03:47 UTC, at `d450f239` with a probe test added and taken out again: both pages' rows over the tests' boots on all 72 machines that `Known` can name. The first page had 25 rows in every one; the last page had 25 in 7,128 of 1,639,440, and 24 at most in the rest.
+- 04:03 UTC, at `2a974da3`, with layout (A) and point 2's first words: `every_page_of_every_boot_fits` failed on a last page of 25 rows, and the calming-words test on "busy" and "wrong", as they had to before the fit rule and the new words. `alpha-package`'s tests and Clippy on it and on xtask passed.
+- 04:28 to 04:36 UTC, at `ea54f5af`, the tree clean: `framekernel`'s 40 tests of `alpha_page` in 11 s, and the test over every variant alone in 13 s (1,632,312 pages fit as they are, 7,128 gave way); all 738 of `framekernel`'s library tests, one ignored as on `main`; `alpha-package`'s 27, 34 and 4 tests; Clippy with `-D warnings` on the kernel's library and tests, on `alpha-package` and on xtask; the digest; C269-7 and C269-13 to C269-19. Of xtask's tests of `package_test` and `package`, the calming-words test failed: `start.cmd`'s label `:timer_wrong` was a fourth line with "wrong", which item 499 does not allow. The label is `:refused_timer` now (`da3c8152`), and nothing printed changed.
+- 04:46 to 04:51 UTC, at `da3c8152`, the tree clean: `alpha-package`'s 27, 34 and 4 tests and xtask's 23 tests of `package_test` and `package`, none failed; Clippy with `-D warnings` on both; C269-8 to C269-12 again, since their runs of xtask's tests at `ea54f5af` met a test that already failed; `cargo xtask build` here and in a `git archive` export of `main` at `2643bb5a`: `KERNEL.ONBF` of 2,656,120 bytes with SHA-256 `29843a775b0eb0bfe60f2bcd02d1093542021c72e60c0de160583ae7b2285ed0` in both, byte for byte; `cargo xtask package-test`: passed in 87 s, with QEMU 11.1.3. The package's own start file started it, and it finished with the kernel's result in 34.8 s; without its disk, its IOMMU and its second processor it asked for a report; a kernel with one byte changed was refused by the start file and by the loader.
+
+**Controls**, C269-1 to C269-6 each planted on `d7bcaad6`'s tree and taken out again; C269-7 and on in a `git archive` copy of the commit named in their row, compiled, with the copy found as it was after them:
+
+| Control | Planted | Found by |
+|---|---|---|
+| C269-1 | The last page without the row | `both_pages_name_the_way_out_of_a_mac_s_full_screen`, `every_page_of_every_boot_fits` (the longest page has 23), the two documents' tests and `a_failure_that_is_not_expected_is_to_be_reported`: 5 failed |
+| C269-2 | The first page's row above the line for a window | `both_pages_name_the_way_out_of_a_mac_s_full_screen` and `the_first_page_is_the_documents`: 2 failed |
+| C269-3 | The first draft's words, before the HCI Architect's reading | `both_pages_name_the_way_out_of_a_mac_s_full_screen`, the three documents' tests and `a_failure_that_is_not_expected_is_to_be_reported`: 5 failed |
+| C269-4 | One more empty row on every last page | `every_page_of_every_boot_fits`, the two documents' tests and `a_failure_that_is_not_expected_is_to_be_reported`: 4 failed |
+| C269-5 | The folder line's words as they were | `download::tests::nothing_calls_an_added_file_checked`: 1 failed |
+| C269-6 | `START-HERE.txt`'s two sentences as they were | `download::tests::nothing_calls_an_added_file_checked`: 1 failed |
+| C269-7 | Layout (A) taken out: the empty row above the record's line back on the first page (`ea54f5af`) | `every_page_of_every_boot_fits` and `the_first_page_is_the_documents`: 2 failed |
+| C269-8 | `start.sh` no longer reads the refused timer's marker (`da3c8152`) | `launcher::tests::a_refused_timer_has_rows_of_its_own_in_both_files`, and the calming-words test, which no longer finds the condition line once: 2 failed |
+| C269-9 | `start.cmd` no longer reads it (`da3c8152`) | `a_refused_timer_has_rows_of_its_own_in_both_files`, `the_windows_file_is_whole` and the calming-words test: 3 failed |
+| C269-10 | xtask's words for it, ": APIC timer wrong", unlike the kernel's (`da3c8152`) | `the_refused_timer_s_words_are_the_kernel_s`: 1 failed |
+| C269-11 | Owner item 499's control: "wrong" on one other printed line of `start.sh`, "Close other programs and try again if something went wrong: …" (`da3c8152`) | `nobody_who_is_asked_to_report_hears_that_nothing_is_wrong`: 1 failed. Clippy with `-D warnings` on xtask and on `alpha-package` passed with the plant |
+| C269-12 | The same on that line of `start.cmd` (`da3c8152`) | `nobody_who_is_asked_to_report_hears_that_nothing_is_wrong`: 1 failed. Clippy with `-D warnings` on xtask passed with the plant |
+| C269-13 | Step 1 never taken (`ea54f5af`) | The four steps' tests, the test over every variant and `a_check_not_measured_is_neither_a_dot_nor_an_x_and_asks_for_a_report`: 6 failed |
+| C269-14 | Step 1 taken on every page with a list, whether it fits or not (`ea54f5af`) | The test over every variant (no page gave way, and pages that fit changed), `every_page_of_every_boot_fits`, `the_last_page_is_the_documents`, the four steps' tests and four more of the last page's: 11 failed |
+| C269-15 | Steps 2 and 3 in the other order (`ea54f5af`) | `then_the_rows_under_not_measured` and `then_the_texts_of_the_expected_failures_and_then_of_the_others`: 2 failed |
+| C269-16 | The rows under NOT MEASURED never give way (`ea54f5af`) | `then_the_rows_under_not_measured`: 1 failed |
+| C269-17 | The texts under failures not expected give way with the expected ones, at step 3 (`ea54f5af`) | `then_the_texts_of_the_expected_failures_and_then_of_the_others`: 1 failed |
+| C269-18 | The names never fold: no step 5 (`ea54f5af`) | `then_the_names_and_nothing_else`: 1 failed |
+| C269-19 | A row that never gives way does: the record's row, once the names fold (`ea54f5af`) | `then_the_names_and_nothing_else`: 1 failed |
+
+**Not run, and not shown.**
+- No boot but `package-test`'s: not `boot-alpha`. The pages were compared as text, and not seen in a window.
+- The refused timer's rows ran in `start.sh` in each shell on the Mac. `start.cmd`'s are held as text: no Windows ran them.
+- Not on Linux or Windows, and not on GitHub.
+- No person has read the pages, the folder line or the refused timer's rows in use. No person has reviewed the change, and no AI reviewer read it; lane D reads it at the end.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 269 |
+| Objective | The alpha's next file says the way out of a Mac's full screen on its pages, calls no added file checked, says what a refused timer means, and fits every last page in 24 rows |
+| Source ownership | `framekernel/src/alpha_page.rs`, `alpha_page/{first,last,last-kvm}.txt` and the page tests; `docs/design/ALPHA_SCREENS.md`; `developer-tools/alpha-package/src/{download.rs,launcher.rs,START-HERE.txt,start.sh,start.cmd}` and `tests/{download_lines.rs,start_script.rs}`; xtask's `TIMER_WRONG` in `main.rs`, `package.rs`, and `package_test.rs`'s two tests |
+| Architecture contract | The coordinating session's rulings of 2026-12-05 and 2026-12-07; the Founder session's decisions under owner item 440, among them owner items 497 (the fit rule) and 499 (the refused timer's exceptions); `docs/design/ALPHA_SCREENS.md` |
+| Relevant specifications | None new |
+| Security invariants | No new `unsafe`, no new channel from the host to the kernel, and the normal kernel's image unchanged |
+| Performance constraints | None |
+| Required tests | A planted fault for each change, found by its test; a host test for each step of the fit rule with a page that reaches it, and one over every variant; no test fills a screen |
+| Acceptance | Every line of the texts for the person stays true; a last page that fits is unchanged; the controls are found; the normal kernel is main's, byte for byte; the gates and `package-test` pass |
+
+### 271. The issues tool reads GitHub back again before it calls a write lost (TASKS item 150; decision item 440)
+
+Built by lane C on `claude/b18-lane-c-t271` on 2026-12-05, from `main` at `136db4c2`, to the coordinating session's brief of that day. It lands with TASKS item 283, which takes it in as its first half (the coordinating session, 2026-12-07); item 283 made `READINGS` three, added a direct read to each reading, and rewrote the two tests of a lagging list below, so this entry's figures are those of `d4745064`. **No person has reviewed it.** One independent AI review read it together with TASKS item 283, as 283's entry says. No run against GitHub was made for it: the next real run is the Founder session's.
+
+**What went wrong.** The first run by hand created all 130 issues and went red on its read-back alone, which named the last two items written. `apply` had written them and the run read GitHub's list at once. A minute later the list showed both, each once. So the write was kept, and the list lagged behind it.
+
+**What changed** in `developer-tools/xtask/src/issues.rs`:
+- **Two readings.** After its last write, `--apply` waits one `PACE` (3 s) and reads GitHub's issues back. If a write is still missing, it waits one `PACE` more and reads again. Only a write that is missing from both readings fails the run, and the message now says "in 2 readings 3 s apart". `READINGS` holds the 2, and `read_back` does the readings.
+- **A run that wrote nothing** no longer reads GitHub back, and does not wait.
+- Nothing else changed. The plan, the writes, their pace and cap, the guard and the workflow are as they were.
+
+**What was shown,** on the development Mac with rustc 1.100.0, on 2026-12-05, against the tests' fake GitHub:
+- **The issues tests,** `cargo test -p xtask issues::` under the turn lock: 50 passed and none failed. Clippy found nothing.
+- **A list that lags for one reading is not called a loss** (`a_list_that_lags_for_one_reading_is_not_called_a_loss`). The fake leaves the two newest issues out of the first reading after the writes. The run reads again, finds them and passes, and the next run plans nothing.
+- **A list that lags for both readings fails the run** (`a_list_that_lags_for_every_reading_fails_the_run`), naming the two items, as the run on GitHub did. The next run, with the list caught up, writes nothing twice.
+- **A write that GitHub drops fails the run** after both readings, each after a pause of `PACE` (`a_write_github_did_not_keep_fails_the_run`, which had one reading before).
+- **The pace:** a run that writes 150 times pauses 149 times between its writes and once before it reads back, all of `PACE`.
+
+**Planted faults,** each written into `issues.rs` at `d4745064`, run once with the issues tests under the turn lock, and taken out again from the commit. Each was caught by every test named here:
+- **P1, an item left out of what is written:** `apply` counts its last change as written and never sends it. Ten tests failed, each with the run's own refusal "GitHub did not keep what was written for TASKS items …", among them `a_list_that_lags_for_one_reading_is_not_called_a_loss` and `a_second_run_plans_nothing`. The second reading does not hide a real loss.
+- **P2, one reading, as before this item:** `a_list_that_lags_for_one_reading_is_not_called_a_loss`, with `a_list_that_lags_for_every_reading_fails_the_run` and `a_write_github_did_not_keep_fails_the_run`.
+- **P3, no pause before a reading:** `a_list_that_lags_for_one_reading_is_not_called_a_loss`, `the_writes_are_paced_and_capped_and_the_next_run_finishes` and `a_write_github_did_not_keep_fails_the_run`.
+
+**Limits.**
+- **A list that lags for longer than both readings still fails the run,** about 6 s and the time of two readings. How long GitHub's list lags is not known: it was not measured, and on 2026-12-05 it was under a minute. A red run of that kind costs a run and nothing more, since the next run finds the issues and writes none of them twice, as the second test shows.
+- **The fake lags in one way only:** the two newest issues are missing from a listing. A list that shows an issue and then loses it again is not modelled.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 271 |
+| Objective | A list that lags behind a write is not called a lost write, and a lost write still fails the run |
+| Source ownership | `developer-tools/xtask/src/issues.rs` and its tests |
+| Architecture contract | TASKS item 150 and its rulings (Q1 to Q7); decision item 440 |
+| Relevant specifications | GitHub's REST documentation as TASKS item 150 read it on 2026-11-29. None new |
+| Security invariants | No new permission, token or write. The workflow file is unchanged, and the guard is too |
+| Performance constraints | At most 6 s more for a run that wrote something; none for one that wrote nothing |
+| Required tests | The issues tests and the planted faults above, and the whole `check` at the tip |
+| Acceptance | A list that lags for one reading passes; a list that lags for every reading fails and names the items; a write left out fails; the gates pass |
+
+### 283. The issues tool never opens an issue twice (TASKS items 150 and 271; decision item 440; CLAUDE.md §45, §79)
+
+Built by lane C on `claude/lane-c-t283` on 2026-12-07, from `main` at `2643bb5a` with TASKS item 271 merged in (`d186d7ba`), to the coordinating session's contract `t283-contract.md`, which the Founder session approved on 2026-12-06. It lands with 271. **No person has reviewed it.** One independent AI review, the coordinating session's, read 271 and 283 together. No run against GitHub was made for it.
+
+**What went wrong.** Three of `main`'s runs of the issues workflow created issues and then went red on their read-back alone: 47705612698 at `9c2bf0aa` (item 279), 47720792028 at `09fe5808` (item 283's own issue) and 47740415155 at `2643bb5a`. The last created three issues 3.6 s apart, at 03:11:17.2, 20.8 and 24.4 UTC. At 25.8 it said that GitHub "did not keep what was written for TASKS items 280, 281". `main` reads back once, with no pause, so that reading came 1.4 s after the last write and 5.0 s after the one before. Each time, a later run's list showed every issue, and no item had two. GitHub's list lags behind an issue made seconds before.
+
+**What changed** in `developer-tools/xtask/src/issues.rs`:
+- **A direct read.** In each reading after the writes, an issue the list leaves out, or shows without what was written, is read again by its number (`GET /repos/{repository}/issues/{number}`, `Api::find`). That reading stands in for the list's. A direct read that lacks the write still fails the run. `apply` now returns each item with the number of the issue it wrote.
+- **Three readings,** `PACE` (3 s) apart, in place of 271's two. They serve a create whose answer held no number, which only the list can confirm: about 9 s after the last write.
+- **Never twice.** Before it plans, each live run reads, by number, the issues past the highest number the list shows.
+  - **The search ends** after three numbers in a row that do not exist (404, `NOT_FOUND_IN_A_ROW`), not at the first. A discussion shares issues' numbers, and its number, or a hidden issue's, may answer 404 as well.
+  - **Passed over:** a deleted number (410), and an answer for another number or another repository (`repository_url`), as for an issue moved away.
+  - **What it finds** joins the plan, by the list's own rules (`read_entry`).
+  - **The bound:** at most `PROBES` (30) numbers. The run refuses before it writes only if the last of them is a live issue or pull request. Reaching it through deleted, moved or missing numbers ends the search. A number too high to count 30 past is refused.
+  - **Any other failure** of a direct read, such as a 403, 429 or 5xx, ends the run with that failure, before it writes in the search, and as an error, never as a lost write, in the read-back.
+  - **A run whose list is current** reads three numbers more.
+- **`gh`'s answer.** `Gh::find` reads "(HTTP 404)" and "(HTTP 410)" from the end of `gh`'s error. `gh` 2.103.3 printed "gh: Not Found (HTTP 404)" for an issue never made on 2026-12-07. GitHub's REST page "Get an issue", read the same day, gives 410 for a deleted issue and 301 for a moved one.
+
+**The review** (one independent AI agent, commissioned by the coordinating session on 2026-12-07, `t283-review-1.md`) found no important defect. Its rulings R1 to R4 are made in the commit after `2abeda57`:
+- **R1:** the search ends after three numbers not found, not one.
+- **R2:** deleted or moved numbers do not count toward the refusal.
+- **R3:** the five tests below, each with a planted fault.
+- **R4:** the overflow check, the repository check, "observed, not documented" in the documentation, the read-back's log line for a create with no number, the wording of `read_entry`'s errors, and the read counts below.
+
+**What was shown,** on the development Mac with rustc 1.100.0, on 2026-12-07, against the tests' fake GitHub:
+- **The issues tests** under the turn lock: 62 passed and none failed. Clippy found nothing, and `cargo fmt` is clean.
+- **The control** (`a_list_that_lags_for_every_reading_fails_nothing_and_doubles_nothing`). The fake's list leaves out the two newest issues in every reading the run makes, as on `main`. The run passes on its direct reads, after one reading. The next run's own list still lags. That run finds both issues past the end of the list, plans nothing, and makes no second issue: five issues, each for another item.
+- **The other new tests:**
+  - a list that lags only behind the last run;
+  - a deleted issue passed over in the search;
+  - a list too far behind, refused before any write;
+  - a create without a number, which rests on the list and still fails after three readings;
+  - `gh`'s words read as 404, 410 or neither;
+  - a direct read that stands only for its own number and repository;
+  - the review's (R3): a failed read in the search stops the run before any write; a failed read in the read-back is an error, not a lost write; one number not found does not end the search; 30 deleted numbers past the list do not refuse; a direct read that shows the write a reading late passes. R4's overflow check has its own: a number too high to read past is refused.
+- **271's tests,** with 283's figures. A list that lags for one reading is settled by direct reads in that reading. A write GitHub drops fails after three readings, each with a direct read that also lacks it.
+
+**Planted faults,** each written into `issues.rs`, run once with the issues tests in one turn of the lock, and taken out again from the commit. P1 to P8 ran at `c7377c5e` and again, with P9 to P15, at the commit after `2abeda57`: 15 of 15 caught. Each was caught by every test named for it:
+- **P1, no direct read:** both lag tests.
+- **P2, no search past the list:** the control, the lag behind the last run, the deleted issue, and the list too far behind.
+- **P3, a deleted issue ends the search:** the deleted-issue test.
+- **P4, any direct read taken as the write kept:** `a_write_github_did_not_keep_fails_the_run`.
+- **P5, an answer for another number taken:** `a_direct_read_stands_only_for_its_own_number`.
+- **P6, `gh`'s 404 not read:** `a_missing_issue_is_read_from_the_end_of_gh_s_words`.
+- **P7, a search at its bound that plans anyway:** the list too far behind.
+- **P8, no pause before a reading (271's half):** the one-reading lag test, the dropped write, and the pace.
+- **P9 and P10, a failed direct read taken as a number not found,** in the search and in the read-back: the two failed-read tests.
+- **P11, the search ends at the first 404:** the single number not found.
+- **P12, a deleted number counts toward the refusal:** the 30 deleted numbers.
+- **P13, a direct read that lacks the write ends the read-back at once:** the write shown a reading late.
+- **P14, no overflow check:** the number too high to read past.
+- **P15, an answer from another repository taken:** the direct read's own number and repository.
+
+**Limits.**
+- **That a direct read does not lag is GitHub's behaviour as seen,** not a promise in its documentation. If one does lag, the run fails as before, and the next run's search past the list still makes no second issue.
+- **The search past the list assumes** that the list leaves out only the newest issues, and never an older one while it shows a newer. A moved issue is answered with 301. Whether `gh` follows it was not tried; if it does not, the run fails with `gh`'s error.
+- **The fake lags in one way only:** the two newest issues are missing from a listing.
+- **Already on `main`, not fixed here** (the review's findings 3 and 5):
+  - a plan of more than `CAP` (150) changes can leave one of an item's changes for the next run, and the read-back then calls the item's write unkept;
+  - reading the list by pages can skip an entry if an older issue is deleted or moved while it is read, and the search past the list does not reach a number below the highest.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 283 |
+| Objective | A list that lags behind a just-created issue neither fails the run nor leads a later run to create a second issue |
+| Source ownership | `developer-tools/xtask/src/issues.rs` and its tests |
+| Architecture contract | The coordinating session's contract `t283-contract.md`, approved by the Founder session; TASKS items 150 and 271 |
+| Relevant specifications | GitHub's REST documentation, "Get an issue", read on 2026-12-07 |
+| Security invariants | No new permission, token or write; every new call is a GET. The workflow file and the guard are unchanged |
+| Performance constraints | Three GETs more for a run whose list is current, and at most `PROBES` (30). In the read-back, at most one direct read per issue in each of the three readings: with `CAP` (150) writes, at most 450 reads more, with the list's pages, against the job token's 1,000 requests an hour |
+| Required tests | The issues tests, the planted faults above, and the quick gates at the tip |
+| Acceptance | The control passes and makes no second issue; each planted fault is caught; the gates pass |
+
+### 285. Fuzz targets for the ring-0 network parsers the boot's proof runs (the Chief Security Architect's SF-2 and G1, conditions S1 to S8; CLAUDE.md §58, §72)
+
+Numbered by the coordinating session on 2026-12-07 and cleared under the Chief Security Architect's conditions S1 to S8, which override the contract's first part where they differ. Built by lane D on `claude/b21-lane-d-t285`, cut from `main` at `2643bb5a`. **No person has reviewed it.**
+
+**Why.** The alpha's network proof runs the kernel's own parsers in ring 0 on frames that QEMU's user network sends. Until this item no fuzz target reached them (the Chief Security Architect's finding G1, SF-2).
+
+**The targets** (`tests/fuzz/targets/`, over `tests/fuzz/harness/src/network.rs`, `dhcp.rs` and `tftp.rs`). Each calls the kernel's parsers through `framekernel`'s host build and copies none (S1):
+- **`net_echo`:** `EthFrame::parse`, `Ipv4Packet::parse` and `IcmpEcho::parse`, as the proof's echo waits call them.
+- **`net_udp`:** the same chain to `Udp::parse`, with its checksum over the pseudo-header.
+- **`net_arp`:** `Arp::parse`, and the proof's own ARP request's `answer_in`, as the ARP wait calls it.
+- **`dhcp_frame`:** `dhcp::message_in_frame`, then `dhcp::parse` on what it gives.
+- **`tftp_packet`:** `tftp::parse`, and a fresh `Download` given the same packet.
+- **`dhcp_client`:** the proof's order. The ARP wait runs frame by frame until an answer or a timeout. Then `dhcp::Client` is started and given each frame `message_in_frame` takes, and the harness acts on its answer as `dhcp_lease` does: a REQUEST is sent, a bound lease ends the run, and a NAK restarts with the input's next transaction ID until `restart` refuses.
+- **`tftp_download`:** `tftp::Download` given frames through `await_udp`'s chain (Ethernet, IPv4 from the gateway to the proof's address, UDP to the client port, a payload of at most 516 bytes), with the server's port fixed by the first datagram, as `fetch_tftp` does. It stops at the final block's acknowledgement or a failure.
+
+The two sequence targets read frames as records: a two-byte length, then the frame, and a length of zero for a timeout.
+
+**The checks.** Each run is judged by rules written in the harness from the RFCs and the modules' documentation, not imported: N1 to N6 (Ethernet, IPv4, ICMP, UDP, ARP; nothing panics), D1 to D5 (DHCP's frame, parse, states, messages sent and lease), T1 to T3 (TFTP's parse, download and data). Each of N2 to N6, D1 to D5 and T1 to T3 has a host test that a wrong answer fails it; N1, nothing panics, is what libFuzzer itself checks. D3's addresses are RFC 1122 §3.2.1.3's, written in the harness's own form. No target reaches T2's clauses for a complete or a failed download, since the proof hands such a download no further packet.
+
+**Checksums (S2).** An input's first byte is a mode. With its bit 0 set, the harness writes the right IPv4, ICMP and UDP checksums into the frame first, with its own RFC 1071 sum, so a mutation past a checksum still reaches the code behind it. A UDP checksum of zero is left zero, so both of `Udp::parse`'s paths stay reachable. The kernel is built as it always is: there is no `cfg(fuzzing)` in it, and no check is skipped.
+
+**Seeds (S5).** 31 files, written by `tests/fuzz/harness/examples/seeds_network.rs` from QEMU's user-network addresses (10.0.2.0/24), the MAC address xtask gives the virtual card (52:54:00:aa:bb:cc), and RFC 7042's documentation MACs for the gateway (00:00:5e:00:53:01) and for another client (00:00:5e:00:53:02). None is a capture. The seeds' check holds them to the example's output, and host tests check that each seed runs clean and reaches its target's last step.
+
+**Lists.** xtask's `fuzz.rs` (24 targets) and CI's fuzz matrix in `.github/workflows/ci.yml` list the seven after `pci`, in the same order. Lane D read `.github/workflows/ci.yml`'s fuzz job: each target runs `cargo xtask fuzz <target> --seconds 180` in a job of its own, after the harness's tests and the control `smoke_finds`.
+
+**What was run,** on the development Mac (rustc 1.100.0, cargo-fuzz 0.13.2 with `--sanitizer none`, AC power), each run inside `cargo xtask exclusive`, on 2026-12-07:
+- **Before the code commit:** the harness's host tests, with the 23 new ones, all passed; the seeds written by the example.
+- **Each target, at `137c57a2`,** from 05:50 to 06:14 UTC, run as CI runs it: `cargo xtask fuzz <target> --seconds 180`. Each run first ran the harness's 132 tests and the control `smoke_finds`, which found its crash. **No target found anything.**
+
+| Target | Executions in 180 s | Coverage at the end (`cov`, `ft`) | Corpus at the end |
+|---|---|---|---|
+| `net_echo` | 13,776,545 | 122, 149 | 36 inputs |
+| `net_udp` | 12,959,980 | 131, 194 | 47 inputs |
+| `net_arp` | 13,732,990 | 110, 130 | 43 inputs |
+| `dhcp_frame` | 11,784,156 | 432, 923 | 272 inputs |
+| `dhcp_client` | 7,234,048 | 611, 2,911 | 702 inputs |
+| `tftp_packet` | 13,562,899 | 87, 97 | 18 inputs |
+| `tftp_download` | 9,334,762 | 239, 1,162 | 261 inputs |
+
+- **The planted faults (S3),** from 06:14 to 06:31 UTC, in a scratch copy of `137c57a2` and never in the repository. Each plant was alone in the kernel's code. The kernel was built by `cargo xtask build`, and both Clippy runs passed with `-D warnings`: the host's (`--lib --tests`) and `x86_64-unknown-none`'s, with the carried programs that build made. Then the plant's own target ran from its committed seeds with CI's options for at most 180 s. A plant counts as found only when its own panic is the finding. The unplanted copy passed both Clippy runs first.
+
+| Plant | Target | Where it is, past the parser's first length or checksum check | Found after |
+|---|---|---|---|
+| P285-1 | `net_echo` | `IcmpEcho::parse`, after its checksum check: the echo data starts with a magic word | 16 s |
+| P285-2 | `net_udp` | `Udp::parse`, after its checksum check: the payload starts with the magic word | 14 s |
+| P285-3 | `net_arp` | `Arp::parse`, after its type and length checks: the sender's IPv4 address is the magic word | 13 s |
+| P285-4 | `dhcp_frame` | `dhcp::parse`, after the transaction ID is read: it is the magic word | 13 s |
+| P285-5 | `tftp_packet` | `tftp::parse`'s DATA branch, after its length checks: the data starts with the magic word | 11 s |
+| P285-6 | `dhcp_client` | `Client::on_receive`, an OFFER while selecting: the lease time is the magic word (second form), or 86,401 (third form) | second form 16 s, but see below; third form 1, 17 and 30 s at `5e30755e` |
+| P285-7 | `tftp_download` | `Download::on_packet`, block 2 taken: its data's bytes 4 to 8 are the magic word | 20 s; 26 s at `5e30755e` |
+
+- **P285-6's first form was not found.** Written as `lease_secs == Some(MAGIC)`, it ran the whole 180 s, 7,153,201 executions, and was not found. The likely cause is that the compiler makes that comparison one 8-byte compare holding the `Option`'s tag, which the fuzzer's comparison tracing cannot find in the input. This was not checked in the assembly. The second form, `lease_secs.unwrap_or(0) == MAGIC`, compares the lease time itself, at the same place. It was found in 16 s. Both runs' logs are kept in the scratch folder.
+- **P285-6's second form is too weak a control for one CI run.** After the review, the coordinating session had the two plants whose path the fixes changed run again at `5e30755e`, in a fresh scratch copy (turn 7, 10:13 to 10:18 UTC). P285-6 was not found. Six more runs with fixed libFuzzer seeds, at both trees (turn 8, 10:34 to 10:47 UTC), showed that the miss is the form's own variance and not the fixes': it was found with one seed of three at `5e30755e` and two of three at `137c57a2`. The kernel is the same in both, and every run started from the same coverage (`INITED cov: 315 ft: 541`, the four seeds). The coordinating session then set the bar: a find with each of seeds 1, 2 and 3 within 90 s on this Mac, because CI's runners are slower per thread. The third form, `lease_secs.unwrap_or(0) == 86_401` at the same place, is one byte of the OFFER's option 51 from the seeds' 86,400 (`00 01 51 80`). The seeds alone do not meet it: each run's `INITED` line came after they ran. At `5e30755e` (turn 9, 11:12 to 11:14 UTC), after the kernel built and both Clippy runs passed, it was found with all three seeds. All runs were on AC power, each with CI's options. Turn 8's times are executions divided by the run's rate, because its seed-1 runs' wall time held the fuzz target's build; turn 9 built the target first.
+
+| Form | Tree | libFuzzer seed | Result | Executions |
+|---|---|---|---|---|
+| second | `5e30755e` | 2112966801 (turn 7) | not found in 180 s | 7,535,002 |
+| second | `5e30755e` | 1 | not found in 180 s | 8,039,307 |
+| second | `5e30755e` | 2 | found after about 69 s | 3,008,597 |
+| second | `5e30755e` | 3 | not found in 180 s | 7,197,597 |
+| second | `137c57a2` | 1 | found after about 116 s | 4,818,503 |
+| second | `137c57a2` | 2 | not found in 180 s | 6,922,605 |
+| second | `137c57a2` | 3 | found in under 1 s | 15,247 |
+| third | `5e30755e` | 1 | found in 1 s | 26,372 |
+| third | `5e30755e` | 2 | found in 17 s | 958,071 |
+| third | `5e30755e` | 3 | found in 30 s | 1,543,796 |
+
+The third form shows that `dhcp_client` reaches the OFFER's handling past the client's checks and changes the lease it reads there. Unlike the four-byte plants, it does not show that the fuzzer finds a whole four-byte value at that place.
+
+**The plants' diffs** (the review's R4), against the kernel at `137c57a2`, which this item does not change. Each was applied alone, in the scratch copy only:
+
+**P285-1** (`net_echo`):
+
+```diff
+--- a/framekernel/src/net.rs
++++ b/framekernel/src/net.rs
+@@ -240,6 +240,9 @@
+         if header[1] != 0 || checksum(buf) != 0 {
+             return None;
+         }
++        if buf.len() >= 12 && u32::from_be_bytes([buf[8], buf[9], buf[10], buf[11]]) == 0x5432_3835 {
++            panic!("planted (P285-1)");
++        }
+         Some(Self {
+             kind,
+             identifier: u16::from_be_bytes([header[4], header[5]]),
+```
+
+**P285-2** (`net_udp`):
+
+```diff
+--- a/framekernel/src/net.rs
++++ b/framekernel/src/net.rs
+@@ -398,6 +398,9 @@
+         if stored != 0 && udp_checksum(src, dst, datagram) != 0 {
+             return None;
+         }
++        if length >= 12 && u32::from_be_bytes([buf[8], buf[9], buf[10], buf[11]]) == 0x5432_3835 {
++            panic!("planted (P285-2)");
++        }
+         Some(Self {
+             src_port: u16::from_be_bytes([header[0], header[1]]),
+             dst_port: u16::from_be_bytes([header[2], header[3]]),
+```
+
+**P285-3** (`net_arp`):
+
+```diff
+--- a/framekernel/src/net.rs
++++ b/framekernel/src/net.rs
+@@ -310,6 +310,9 @@
+         if htype != 1 || ptype != ethertype::IPV4 || b[4] != 6 || b[5] != 4 {
+             return None;
+         }
++        if u32::from_be_bytes([b[14], b[15], b[16], b[17]]) == 0x5432_3835 {
++            panic!("planted (P285-3)");
++        }
+         let mac = |at: usize| {
+             let mut m = [0u8; 6];
+             m.copy_from_slice(&b[at..at + 6]);
+```
+
+**P285-4** (`dhcp_frame`):
+
+```diff
+--- a/framekernel/src/dhcp.rs
++++ b/framekernel/src/dhcp.rs
+@@ -182,6 +182,9 @@
+     }
+     let xid = be32(msg, OFF_XID)?;
+     let your_address = ipv4(msg, OFF_YIADDR)?;
++    if xid == 0x5432_3835 {
++        panic!("planted (P285-4)");
++    }
+ 
+     let mut lease = Lease {
+         address: your_address,
+```
+
+**P285-5** (`tftp_packet`):
+
+```diff
+--- a/framekernel/src/tftp.rs
++++ b/framekernel/src/tftp.rs
+@@ -78,6 +78,12 @@
+         opcode::DATA => {
+             let block = u16::from_be_bytes([*buf.get(2)?, *buf.get(3)?]);
+             let data = buf.get(4..)?;
++            if data.len() <= BLOCK
++                && data.len() >= 4
++                && u32::from_be_bytes([data[0], data[1], data[2], data[3]]) == 0x5432_3835
++            {
++                panic!("planted (P285-5)");
++            }
+             (data.len() <= BLOCK).then_some(Packet::Data { block, data })
+         }
+         opcode::ERROR => {
+```
+
+**P285-6, first form** (`dhcp_client`), not found in 180 s:
+
+```diff
+--- a/framekernel/src/dhcp.rs
++++ b/framekernel/src/dhcp.rs
+@@ -368,6 +368,9 @@
+                 {
+                     return Action::Ignore;
+                 }
++                if reply.lease.lease_secs == Some(0x5432_3835) {
++                    panic!("planted (P285-6)");
++                }
+                 let xid = *xid;
+                 let packet = request(xid, self.mac, offered, server);
+                 self.state = State::Requesting {
+```
+
+**P285-6** (`dhcp_client`), the second form, found in 16 s:
+
+```diff
+--- a/framekernel/src/dhcp.rs
++++ b/framekernel/src/dhcp.rs
+@@ -368,6 +368,9 @@
+                 {
+                     return Action::Ignore;
+                 }
++                if reply.lease.lease_secs.unwrap_or(0) == 0x5432_3835 {
++                    panic!("planted (P285-6)");
++                }
+                 let xid = *xid;
+                 let packet = request(xid, self.mac, offered, server);
+                 self.state = State::Requesting {
+```
+
+**P285-6** (`dhcp_client`), the third form, found with seeds 1, 2 and 3 at `5e30755e`:
+
+```diff
+--- a/framekernel/src/dhcp.rs
++++ b/framekernel/src/dhcp.rs
+@@ -368,6 +368,9 @@
+                 {
+                     return Action::Ignore;
+                 }
++                if reply.lease.lease_secs.unwrap_or(0) == 86_401 {
++                    panic!("planted (P285-6)");
++                }
+                 let xid = *xid;
+                 let packet = request(xid, self.mac, offered, server);
+                 self.state = State::Requesting {
+```
+
+**P285-7** (`tftp_download`):
+
+```diff
+--- a/framekernel/src/tftp.rs
++++ b/framekernel/src/tftp.rs
+@@ -158,6 +158,12 @@
+                     .is_some_and(|n| n <= self.limit);
+                 if !fits {
+                     return self.fail(Failure::TooLarge);
++                }
++                if self.next == 2
++                    && data.len() >= 8
++                    && u32::from_be_bytes([data[4], data[5], data[6], data[7]]) == 0x5432_3835
++                {
++                    panic!("planted (P285-7)");
+                 }
+                 self.data.extend_from_slice(data);
+                 let last = data.len() < BLOCK;
+```
+
+- **The lint fix** (`1b7e2b0f`). Clippy on the harness refused two lines of `137c57a2`. One was an octal-looking byte string in a TFTP seed builder. The other was a `chunks_exact(4)` in `check_fields`' DNS check, which `dhcp_frame` and `dhcp_client` run on every message `parse` accepts. Both were rewritten to give the same bytes and the same addresses: the DNS check still takes every whole four bytes of every option 6, in order. At `1b7e2b0f`, from 06:30 to 06:31 UTC: the harness's Clippy (`--all-targets -D warnings`) passed, its 132 tests passed (gate 28's command), and the fuzz workspace's formatting passed. The target runs above were at `137c57a2`, before the lint fix. The DNS check's new form was first fuzzed in the runs after the review, below.
+
+**The review.** One AI session, independent of lane D, reviewed the branch at `f6caeb14` and found no important defect. The coordinating session's rulings R1 to R8 followed. Lane D's fixes are in `5e30755e` (the harness and the seeds) and the records commit after it:
+- **R1:** the other client's MAC in `dhcp_client`'s `seed-01` was xtask's MAC with its last bit flipped, which is not a documentation address. It is now RFC 7042's 00:00:5e:00:53:02, and the example wrote the seeds again. Only that seed changed.
+- **R2:** host tests that a wrong answer fails N2, N4, D3, D4 (two) and D5 (two). D3 to D5's checks became functions the tests call (`judge`, `check_restart`, `check_lease` and `check_unbound`). What the targets check did not change.
+- **R3:** matrix row S72-05 names `virtionet.rs`'s glue between the ring and the parsers as not fuzzed, and lists the targets in xtask's list.
+- **R4:** the plants' diffs, above.
+- **R5:** D3's address rule (`usable`) is written again from RFC 1122 §3.2.1.3, in the harness's own form. The runs below hold it to the kernel's on every OFFER and ACK they reach.
+- **R6:** this entry's account of the lint fix; `tftp.rs`'s module doc, on the clauses of T2 no target reaches; and the stale wording of the seeds check, xtask's `fuzz.rs` and the harness's `Cargo.toml`.
+- **R7:** the test helper `bound` picks its transaction ID as the target does, so its index stays in range.
+- **R8,** the other ways a finding's input could reach a CI log (an assertion's text, the `Debug` of `Action::Send` and `Lease`, and libFuzzer's own Base64), goes to TASKS item 290's FZ1. Nothing changes here.
+
+**What was run after the review,** at `5e30755e`, from 08:21 to 08:44 UTC on 2026-12-07, inside `exclusive`:
+- the harness's Clippy (`--all-targets -D warnings`) passed;
+- its 139 tests passed (gate 28's command);
+- the fuzz workspace's type check as cargo-fuzz builds it (`--cfg fuzzing`) passed;
+- xtask's 10 `fuzz::` tests passed.
+
+Each target then ran as CI runs it, `cargo xtask fuzz <target> --seconds 180`, after the harness's tests and the control `smoke_finds`, which found its crash every time. **No target found anything.**
+
+| Target | Executions in 180 s | Coverage at the end (`cov`, `ft`) | Corpus at the end |
+|---|---|---|---|
+| `net_echo` | 13,677,454 | 122, 151 | 38 inputs |
+| `net_udp` | 12,806,660 | 131, 196 | 47 inputs |
+| `net_arp` | 13,707,119 | 110, 130 | 39 inputs |
+| `dhcp_frame` | 11,541,504 | 432, 931 | 287 inputs |
+| `dhcp_client` | 7,212,919 | 619, 2,964 | 748 inputs |
+| `tftp_packet` | 13,485,631 | 87, 97 | 18 inputs |
+| `tftp_download` | 7,084,790 | 241, 1,203 | 310 inputs |
+
+After the review, the coordinating session had P285-6 and P285-7 run again at `5e30755e`, the two plants whose path the fixes changed; P285-1 to P285-5 were not run again. P285-7 was found in 26 s, 882,321 executions, by its own panic. P285-6's runs are with the plants, above: its third form meets S3.
+
+**Limits.**
+- Fuzzing finds bugs and proves nothing (S73-12). A target that found nothing says only that the inputs it reached did not fail.
+- Not fuzzed (S7): `tcp.rs`, `dns.rs`, `json.rs`, `deflate.rs`, `virtionet.rs`'s glue between the ring and the parsers, and the descriptors.
+- `dhcp_client` follows `main`'s order today: the ARP wait comes before DHCP. TASKS item 288 moves ARP after the DHCP OFFER's check. If it lands, one place in `dhcp::client` must move with it.
+- `xtask fuzz` prints a finding's minimized input in hex, and CI keeps it as an artifact for 14 days. On a public repository that would be a CI log S4 forbids before a fix. The Chief Security Architect ruled on 2026-12-07 that S4's trigger, a build given to anyone, has not happened, so the branch may be pushed; TASKS item 290 keeps CI's findings private, and no build is given to anyone before it lands. CI's own runs, with other random seeds, could find what these runs did not.
+- `developer-tools/public-index/files.json` is a reviewed allowlist, and the new files are not added to it. The coordinating session proposes them in a records pull request (owner item 419), without the seeds.
+- The Chief Security Architect's findings register, `SECURITY_FINDINGS.md`, came to `main` with pull request 290, after this branch's base. The Chief Security Architect moves SF-2; this entry gives the data, and lane D does not write the register.
+- The matrix's fuzzing row is S72-05. Its limitations name the network targets, and since the review (R3), `virtionet.rs`'s glue and the targets in xtask's list. S73-12 is not changed.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 285 |
+| Objective | Coverage-guided fuzz targets reach the ring-0 network parsers the alpha's proof runs, each alone and the DHCP client and TFTP download in the proof's order |
+| Source ownership | `tests/fuzz/harness/src/network.rs`, `dhcp.rs`, `tftp.rs`, `examples/seeds_network.rs`; `tests/fuzz/targets/` (seven files); `tests/fuzz/Cargo.toml`; `developer-tools/xtask/src/fuzz.rs`'s list; `.github/workflows/ci.yml`'s fuzz matrix |
+| Architecture contract | The coordinating session's `t285-contract.md` and the Chief Security Architect's conditions S1 to S8 |
+| Required tests | The harness's host tests; a planted fault for each target found within 180 s, each plant passing both Clippy runs; each target run inside `exclusive`; the 31 quick gates with gate 28; then CI |
+| Acceptance | Each plant found by its own target within 180 s; no target fails on the unplanted kernel, or any finding goes to lane A as a TASKS item of its own and stays private until fixed (S4) |
+
+### 288. The network card's proof goes on only on QEMU's own network (ADR-0013 R3 and Amendment 5; owner item 496; decision item 511; CLAUDE.md §31, §54, §72)
+
+Built by lane A on `claude/lane-a-t288` on 2026-12-07, cut from `main` at `2643bb5a`. Its commits: `124c9f07`, the tally's "not checked" set, first and alone, because lane B's TASKS item 282 builds on it; `1b85848a`, the code; `4e5740ee`, `boot-other-network`'s verdict check and the stop's comment for both DMA paths; `183e3d9d`, question 5; `d072f9a2`, the records at the first hand-over; `3d26cad3`, the review's rulings 1 to 6; then these records. It is the Chief Security Architect's finding SF-1. The contract is `t288-contract.md` in the coordination notes (R1 to R6), with the order and the exception for `announce` ruled by the coordinating session, and ADR-0013 Amendment 5 accepted as owner item 496 (N1 to N3, C288-3). It comes before TASKS item 103. One independent AI review, commissioned by the coordinating session, read the branch at `d072f9a2` and found no important defect; its rulings R1 to R7 (`t288-review-1.md`) are built in `3d26cad3` (below). **No person has reviewed it.**
+
+**Why.** The proof took a DHCP lease, resolved the gateway by ARP, pinged it and fetched a file by TFTP, whatever network the card was on. A machine started on another network (a bridge, a tester's own LAN) would have sent all of that to it, and answered nothing the proof needed to check.
+
+**What it does.**
+- **R1.** The exchange goes on only if the first OFFER the client takes is QEMU's plan: address 10.0.2.15, mask 255.255.255.0, server identifier (option 54) 10.0.2.2, and router (option 3) 10.0.2.2 or none; any other router is refused. The ACK must give the OFFER's address, mask and server, with the router 10.0.2.2 or none; an ACK with any other router ends the exchange under R2 (`qemunet::ack_matches`). While the REQUEST is out, every reply for its transaction is judged before the client sees it (`qemunet::while_requesting`, the review's ruling 1): an OFFER that passes `is_plan` with the taken OFFER's address, mask and server is passed over, as QEMU answers each retransmitted DISCOVER; any other OFFER, and an ACK that fails `ack_matches`, end the exchange under R2; a NAK starts it over, as before. The client alone would have passed over such an OFFER or ACK and ended the exchange as a plain failure after its retries. The router is `Lease::router` as `dhcp::parse` leaves it (`dhcp.rs:212`): an option shorter than 4 bytes reads as none (it is skipped, so an earlier router option would stay); a list gives its first address; a repeated option replaces the earlier one. No parser change; R4 makes these cases harmless, as the proof sends to its constant 10.0.2.2 alone and never to the router read. This is question 5, ruled (a) by the coordinating session and approved with the ACK's condition by the Chief Security Architect (its ruling's §7, records at `49917806`; decision item 511): QEMU's `restrict=on` network, which `package-test`'s tester starts, sends its OFFER with no router, as QEMU's own packet dump showed. Every later unicast goes to 10.0.2.2 alone. R1 is not a security boundary: a network that answers as QEMU's would pass it, so it says only that the proof is on the network it was written for.
+- **The order as built.** The DISCOVER (dropped on purpose, as before) and its retransmissions; each OFFER checked against the plan (`is_plan`) before anything else is sent; the REQUEST, then every reply judged against the OFFER (`while_requesting`), the ACK by `ack_matches`; the ARP request for 10.0.2.2 from the leased address; `announce`'s batch; the ping, then TFTP. Before the OFFER's check the card sends only DISCOVERs, and parses only Ethernet, IPv4, UDP and DHCP.
+- **The wake.** The boot flow no longer sends anything to wake the receive thread. Each DHCP message and the ARP request is queued without a kick, and the receive wait kicks the transmit queue inside its condition whenever frames are queued unkicked, whether or not a frame has arrived (the review's ruling 3: before it, a stream of frames that were dropped could hold queued DISCOVERs back), with interrupts off and under the wait queue's lock, before the thread registers, as `tx_kick_then_pending` already does. The MSI-X entry targets the thread's processor, so the OFFER's interrupt finds the thread registered. One new lock order: `NET_WAIT`'s waiters, then `TX`; nothing takes them the other way.
+- **R2.** When a reply is not the plan, or no OFFER comes in 4 attempts, nothing more is sent. The stop runs in one order (TASKS item 291, S1; `qemunet::stop_in_order`): it sets `CARD_STOPPED`; it takes the transmit ring and the setup out of their statics, reading the ring's counts in the same hold of its lock, so every send path finds no ring and returns false at once (a sender already asleep on a full ring finds none at its 2 s deadline), and the receive thread posts no buffer, as both of its posts, the first of every buffer and each re-post, publish only while the ring is there, under the same lock (`qemunet::post_while_ring`; R291-1); only then is the card reset (status 0, read back as `reset_completed` does) and both MSI-X entries masked and read back. The card is told nothing after the take. The receive thread reads `CARD_STOPPED` on entry and again after its wait (S2): a receive that reads it set takes no frame, and one whose read after its wait came just before the stop's store may still take one frame, which the card completed before the stop began; that frame's buffer is then held, never posted after the take. The rings' DMA pages are kept, as all of this driver's are. Bus mastering stays on when the reset read back 0 and the device broke no ring's rules (question 3): the bus-mastering proof after the drivers holds it on for every attached function. After a reset that did not read back 0, or a device fault, the stop clears it too, as the fallback for a card nothing drives does (the review's ruling 2), and the line says which.
+- **The thread that does not finish** (the review's ruling 4). When the boot flow's 10 s wait ends with the receive thread unfinished, wherever it was, the boot flow stops the card the same way, and the line, from `the receive thread did not finish in time`, ends "virtio-net failed". It is not held to DHCP alone: the thread may have gone on past a lease that was QEMU's plan. What holds after the stop depends on the card's DMA path, and `stop_card`'s comment names both: translated, the card stays confined by its IOMMU domain, which reaches only the pages mapped for it, and the reset card does no DMA; `DeviceDma::Direct`, only on a platform with no IOMMU at all, nothing confines the card, and what holds is the reset and pages that are never freed (`DeviceDma::page` keeps each page for ever, `dma.rs:61-64`). That rests on QEMU being trusted (AC1); the system model names the missing domain (SF-9, T6). One line says what happened, and names nothing the peer sent (N2); the interrupt and wake-up counts and the fault note are the kernel's own (the review's ruling 2):
+  - `origin-kernel: virtio-net: a DHCP reply is not QEMU's own network's; receive thread woken by the NIC's interrupt W (of I MSI-X interrupts); N frames queued, N DISCOVERs and 0 REQUESTs, only DHCP true; the card stopped: status 0 read back true, both MSI-X entries masked true, bus mastering left on; so this network was not checked: virtio-net not checked`
+  - "Queued" counts every frame given to the card's ring, kicked or not, as a device may read its ring without a kick (the review's ruling 3). Each DHCP message is counted with its frame, in the hold of the ring's lock that queues it, and the stop reads the three counts in the hold that takes the ring, so they agree (TASKS item 291, S3).
+  - With no OFFER, the same line from `no DHCP offer came in time`, ending `virtio-net failed`: that case stays a failure.
+  - A stop that does not hold ends `virtio-net failed` and says what it could not do, never that the network was not checked (the review's ruling 6): `; the stop did not hold, as the device broke a ring's rules, the card was given more than DHCP, status 0 did not read back, an MSI-X entry did not read back masked, bus mastering stayed on`, each part only if it is so. A device fault is noted after the counts (`; device fault: a ring's used index ran past the ring`).
+- **R2's stop applies to those two cases, and to a receive thread still unfinished when the boot flow's 10 s wait ends, wherever it was** (the review's ruling 4, above). Every other failure is as before: no random value, a refused NAK, no ACK after a matched OFFER, or ARP, ping or TFTP failing before that wait ends.
+- **R3.** `RxRing::recv` copies the 14-byte Ethernet header from device memory once, into the frame's own place, judges it there, and then copies only the rest (the review's ruling 5), so each byte is read from the device once. A frame addressed neither to the card's MAC nor to broadcast is handed back empty, which every step skips, without its body being copied; so is one that is not IPv4 until the exchange has bound (`qemunet::read_past_header`, a flag on `RxRing` set at the matching ACK), so ARP's replies are read only after it. The proof answers no echo request and no ARP request, and sends nothing to a port it did not open. **No ARP reply was needed or sent:** QEMU's network learns the card's MAC from its frames.
+- **The exception for `announce`** (ruled): its gratuitous broadcasts stay, transmits only, after the ACK matched, carrying only the leased 10.0.2.15 from the card's own MAC, at most one frame more than the ring, per batch, and at most `txproof::TRIES` (3) batches (the review's ruling 6). No reply to them is parsed.
+- **The verdict's fourth answer** (ADR-0013 Amendment 5). `Network::NotChecked` is recorded as `Tally::record_unchecked`: never passed, never failed, named apart, and the boot is degraded; on QEMU's software processor, which fails speculation controls on every boot: `degraded: 83 of 85 proofs passed; not checked: network card; failed: speculation controls`. A proof failed or not measured as well is listed only there.
+- **N1.** The words `not checked` are a failure in `cargo xtask`'s list, beside `not measured`, so every default-scenario boot (`boot-test`, `boot-matrix`, `package-test`'s starts and the rest) fails on them; `check_kernel_log` reads the log for them too. `package-test` keeps them among its failures.
+- **R5 (a).** `cargo xtask boot-other-network` is the boot-test machine with QEMU's user network at 192.0.2.0/24 (`-netdev user,…,net=192.0.2.0/24`), and `boot-matrix` runs it too (question 4). Its markers take R2's line in place of every line of the card's after the bring-up, with 0 REQUESTs and both reads true. Its check requires the verdict's "not checked" list to be the network card alone, and the card to be neither failed nor not measured; the rest of the verdict is the failure list's to judge, as on every machine. (It first wanted the verdict "84 of 85" exactly, which QEMU's software processor never gives; fixed in `4e5740ee`, with a host test.) It is the only boot that expects "not checked".
+- **N3.** The page's words for "not checked" are lane B's (TASKS item 282). This branch leaves `alpha_page.rs` alone (question 1): until 282's code lands, the page would count "not checked" as passed, so the two land in one batch.
+
+**How it is built.**
+- `framekernel/src/qemunet.rs`, new and host-compiled, forbids `unsafe`: QEMU's plan, `is_plan` and `ack_matches`; `while_requesting`, the judgement of a reply while the REQUEST is out; `addressed_to` and `read_past_header`, which read only a header's destination and type; what the ping and TFTP steps take from a frame; `Stop`, `Stopped`, `BusMastering` and the line.
+- `virtionet.rs`: the exchange's outcome (`Exchange`), the order, the kick from inside the wait, the header read once, R2's stop (`stop_card`, `mask_msix`, `CARD_STOPPED`), the stop of a thread that did not finish, and `Network::NotChecked`. `arp_sent` leaves the line's `consistent`.
+- `bootproof.rs`: `NOT_CHECKED`, `record_unchecked`, `unchecked`, `unchecked_ones`, and the verdict's list.
+- `xtask`: `settings.rs` and `emulator.rs` (the machine, set by the command alone, with no variable), `main.rs` (the command, its markers and check, the failure list and its message, `check_kernel_log`), `alpha.rs` (the verdict's list read apart).
+
+**The gates,** on the development Mac (QEMU 11.1.3's software processor, AC power, rustc 1.100.0), each step inside `cargo xtask exclusive` and under a time limit that stops its process group, the tree clean:
+- **At `183e3d9d`** (question 5's code), in one turn of the lock from 06:32 to 07:50 UTC:
+  - the 31 quick gates: all passed;
+  - `cargo xtask build`; the kernel's host tests, 742 passed and 1 ignored, and its doc tests, 3; xtask's host tests, 894 passed and 2 ignored;
+  - `boot-test` (R5 (b)): passed, 19 of 19 scenarios; the kernel boot's verdict "degraded: 84 of 85 proofs passed; failed: speculation controls", the failure of every boot under QEMU's software processor;
+  - `cargo xtask check`: passed, 3791 tests passed and 34 ignored;
+  - `boot-other-network` (R5 (a)): passed in 52 s. R2's line ended "virtio-net not checked", with 2 frames sent, 2 DISCOVERs and 0 REQUESTs, only DHCP, the status read back 0 and both MSI-X entries masked; the verdict was "degraded: 83 of 85 proofs passed; not checked: network card; failed: speculation controls";
+  - `boot-matrix` (question 4): passed in 3019 s, 53 verdicts. 47 were "84 of 85 proofs passed; failed: speculation controls"; one was the machine on another network's, as above; the other five were the scenarios' own expected failures (no device drivers, fewer processors, no storage, no random-number instructions). **The I/O APIC failure seen once at `6744afb4`** (Intel's IOMMU with 3 processors: IRTE 6 not present, 1 interrupt in 100 ms, a fault from source ID 0xffff with reason 0x22) did not come back. It was not diagnosed, by the coordinating session's ruling;
+  - `package-test`: passed in 61 s. The tester's start line runs QEMU's network with `restrict=on`, whose OFFER has no router, and the network proof passed there: the lease 10.0.2.15, ARP for 10.0.2.2, 4 of 4 echo replies, and TFTP's file identical to the embedded one. No network port of this computer was open at any of 30 looks.
+- **At `6744afb4`** (the code's first form, whose tree is `1b85848a`'s), from 05:01 to 05:33 UTC: the 31 quick gates, all passed; the kernel's host tests, 740 passed and 1 ignored, and its doc tests, 3; xtask's, 893 passed and 2 ignored; `boot-test`, passed, 19 of 19; `check`, 3788 passed and 34 ignored. Three boots failed, and each led to a change:
+  - `boot-other-network` failed on its own check, which wanted "84 of 85" exactly (fixed in `4e5740ee`);
+  - `boot-matrix` stopped at its third boot on the I/O APIC failure above (rerun at `183e3d9d`);
+  - `package-test` failed on "not checked" under `restrict=on` (question 5, built in `183e3d9d`).
+- **At `124c9f07` alone** (the tally's set, for lane B), from 05:37 to 05:39 UTC: `cargo xtask build`; the kernel's host tests, 733 passed and 1 ignored, and its doc tests, 3; Clippy on the kernel's library and tests and on its target, no warnings.
+
+**The controls,** at `183e3d9d`, 07:46 to 07:50 UTC, each in a fresh export. Each plant compiled and passed Clippy on the kernel's target and on xtask, after the export without a plant passed the same Clippy; `boot-other-network` had passed without a plant at the same commit at 06:55. They are written here and not in ADR-0013's table, which this branch does not edit (the coordinating session's word); the records PR may copy them there.
+
+| # | Planted | Must fail at | Result |
+|---|---|---|---|
+| C288-1 | R1's check removed: `qemunet::is_plan` takes any address but 0.0.0.0 (`qemunet.rs`) | `boot-other-network` | **Failed:** the card took 192.0.2.15, sent the REQUEST and then the ARP request for 10.0.2.2, and timed out after 2000 ms waiting for its reply: "consistent false: virtio-net failed" |
+| C288-2 | R2's reset skipped: `stop_card` writes no 0 to the device status (`virtionet.rs`) | `boot-other-network`, whose markers want "status 0 read back true" | **Failed:** "…; the card stopped: status 0 read back false, both MSI-X entries masked true: virtio-net failed" |
+| C288-3 | The OFFER's check reads 10.0.2.16 as the offered address, in the default boot (`virtionet.rs`) | `boot-test`'s kernel boot: "not checked" is a failure (N1) | **Failed:** "a proof could not check what it is for. The kernel says so of a network that is not QEMU's own, and our boots must check theirs (TASKS item 288)", with R2's line ending "virtio-net not checked" |
+
+The three failed the same way at `6744afb4` (05:29 to 05:32 UTC), but `boot-other-network` without a plant had failed there too, on its check, so C288-1 and C288-2 were run again here.
+
+**After the review's rulings, at `3d26cad3`** (the code's commit after them), the gates again on the same Mac under the same conditions, from 08:48 to 10:03 UTC: the 31 quick gates, all passed; the kernel's host tests, 745 passed and 1 ignored, and its doc tests, 3; xtask's, 894 passed and 2 ignored; `boot-test`, passed, 19 of 19, the kernel boot's verdict as before; `check`, 3794 passed and 34 ignored; `boot-other-network`, passed in 52 s, R2's line "…: a DHCP reply is not QEMU's own network's; receive thread woken by the NIC's interrupt 1 (of 1 MSI-X interrupts); 2 frames queued, 2 DISCOVERs and 0 REQUESTs, only DHCP true; the card stopped: status 0 read back true, both MSI-X entries masked true, bus mastering left on; so this network was not checked: virtio-net not checked" and the verdict as before; `boot-matrix`, passed in 3009 s, 53 verdicts: 45 "84 of 85 proofs passed; failed: speculation controls", two on the 65-processor machines (Intel's and AMD's IOMMU) that also failed scheduler fairness, which xtask forgives on an oversubscribed machine and names (ADR-0013), as on main's batch 20, the machine on another network's as above, and the scenarios' own five; the I/O APIC failure did not come back; `package-test`, passed in 62 s under `restrict=on`.
+
+**The controls after the rulings,** at `3d26cad3`, 10:03 to 10:08 UTC, each in a fresh export, each plant through the same Clippy as the export without a plant, which passed. C288-4's first plant (the first arm's guard dropped) left an unreachable pattern and did not pass Clippy, so it did not run; the plant below replaced it and ran alone, with the export without a plant, from 10:19 to 10:20 UTC.
+
+| Control | What it removes | Run | Result |
+|---|---|---|---|
+| C288-1 | As above | `boot-other-network` | **Failed,** as at `183e3d9d`: the card took 192.0.2.15 and went on; "virtio-net failed" |
+| C288-2 | As above; the reset is now skipped after `CARD_STOPPED` is set | `boot-other-network` | **Failed:** "…; the card stopped: status 0 read back false, both MSI-X entries masked true, bus mastering cleared; the stop did not hold, as status 0 did not read back: virtio-net failed". Bus mastering was cleared (the review's ruling 2). xtask ends the boot at "virtio-net failed", so the bus-mastering proof after the drivers did not print; by its code (`pcie.rs`, the loop over the functions) it would name the card's function as wrong, since the card is attached and its bit reads clear. That is not observed |
+| C288-3 | As above | `boot-test`'s kernel boot | **Failed,** as at `183e3d9d`, R2's line ending "virtio-net not checked" |
+| C288-4 | The review's ruling 1: while the REQUEST is out, an OFFER that differs falls to the last arm and is passed over (`qemunet.rs`) | `cargo test -p framekernel --lib -- qemunet` | **Failed:** `while_the_request_is_out_a_reply_that_differs_ends_the_exchange`, at an OFFER with another address, "GoOn" where "NotQemus" is wanted; 11 others passed |
+| Ruling 4's one-off, never committed | The boot flow waits 1 s for the receive thread, not 10 s | `boot-test`'s kernel boot | **Failed,** as it must, on R2's line: "…: the receive thread did not finish in time; receive thread woken by the NIC's interrupt 4 (of 7 MSI-X interrupts); 14 frames queued, 2 DISCOVERs and 1 REQUESTs, only DHCP false; the card stopped: status 0 read back true, both MSI-X entries masked true, bus mastering left on: virtio-net failed". The card was reset and both entries masked; the thread had passed QEMU's own lease, so it was not held to DHCP alone |
+
+**What they do not show.** R3's drop of a frame addressed to another card, and the proof's silence towards an echo or ARP request, are host tests only: QEMU's network sends the card neither. The ACK's own check (`ack_matches`) has host tests and no boot control: QEMU's ACK always matches its OFFER, and since `is_plan` fixes the address, mask and server for both, its equalities add nothing a test can tell apart today; they hold the ACK to the OFFER if the plan ever widens. The judgement while the REQUEST is out (the review's ruling 1) likewise has host tests and a host-test control (C288-4) and no boot control: QEMU sends no second OFFER that differs and no ACK that does not match; whether an equal second OFFER came after the REQUEST in these boots is not counted. Nothing ran under KVM or on a physical machine.
+
+**Performance cost (ADR-0018 V3):** CL72, once a boot and in the proof alone.
+
+**Review.** One independent AI review, commissioned by the coordinating session, read the branch at `d072f9a2` with git only: no important defect, four minor findings and three nits, ruled R1 to R7 by the coordinating session (`t288-review-1.md`) and built in `3d26cad3`. After the merge (`2d356288`), a second independent AI review read the fixes, `d072f9a2` to `727ff534`, and a second reader tried to refute each of its findings (the Founder session's condition M1, 2026-12-07). Of its five findings one was refuted, two were wordings of these records, corrected here, and two were low points in the stop; the second reader added a third. No line over-claims and nothing is unsafe for memory. The three are TASKS item 291. **No person has reviewed it.**
+
+**Limits.**
+- **R1 is not a security boundary.** A network that copies QEMU's plan passes it, and the proof then goes on as before.
+- **The check is QEMU's user network alone.** Any other machine, a physical one included, ends "not checked" or, with no DHCP server, "failed". Nothing was run on one.
+- **Nothing has run under KVM or on CI yet:** that is the batch head's CI.
+- **The page counts "not checked" as passed until TASKS item 282's code lands** (question 1).
+- **"No transmit before the check" rests on reading the code** (the review's ruling 7). R3's host test checks the parsers each step uses, not the receive loop that calls them; two readers, the building session and the review, have read the loop for it.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 288 |
+| Objective | The network card's proof sends nothing past the DHCP exchange on a network that is not QEMU's own, stops the card, and is never passed there |
+| Source ownership | `framekernel/src/{virtionet,qemunet,bootproof,kernel,lib}.rs`; `developer-tools/xtask/src/{main,alpha,settings,emulator,package_test}.rs`, `settings/tests.rs` |
+| Architecture contract | ADR-0013 R3 and Amendments 4 and 5 (owner item 496; decision item 511 for the router); ADR-0007's driver contract; ADR-0018 V3; `t288-contract.md` with questions 1 to 5 |
+| Relevant specifications | RFC 2131 and RFC 2132 through `dhcp.rs`; virtio 1.1 §2.1.2 through `reset_completed`. No QEMU source read; what `restrict=on` sends was read from QEMU's own packet dump, on a scratch copy |
+| Security invariants | No new `unsafe`. Before the check, DISCOVERs alone are sent. Nothing is sent in reply to the peer. A network not checked is never passed, and our boots fail on it |
+| Performance constraints | CL72: once a boot, in the proof alone |
+| Required tests | The host tests, R5 (a) and (b), C288-1 to C288-4 and ruling 4's one-off, the gates |
+| Acceptance | Each rule has a control that fails without it; R5 (a) and (b) pass; the gates pass |
+
+### 282. A failure expected here keeps its mark beside another, and a check not checked is never passed (owner items 472, 497, 500, 513 and 496's N3; TASKS item 288; CLAUDE.md §51, §72)
+
+Built by lane B on `claude/b21-lane-b-t282` on 2026-12-07, cut from TASKS item 269's `43d9349d`. The HCI Architect's words came from `claude/t282-words` (`790dc748`), merged as `83257fd7`. Lane A's tally for TASKS item 288 (`124c9f07`: `NOT_CHECKED`, `record_unchecked`, `unchecked`, `unchecked_ones` and the verdict's list) was merged with `git merge` as `0d677dbf`. `bootproof.rs` is not edited here. `main` at `50f7c189` (pull request 286) was merged as `d87ec579`. **It lands in the same batch as TASKS item 288, and the keeper refuses a batch head that has one without the other:** without 288's kernel part nothing records a check as not checked, and without this part such a boot would print "all 85 checks passed.". **No person has reviewed it**, and no AI reviewer read it.
+
+**The marks** (TASKS item 282, the HCI Architect's rule; `docs/design/ALPHA_SCREENS.md`, "An expected failure beside another one").
+- **What was wrong.** One switch decided both the mark on the rows and ", as expected here." in the result. Any other failure, or a check not measured, took every mark away, so a slow Mac's page said nothing of the failure that its first page had announced.
+- **What it does now.** `marked_by` says by which machine a failure may be marked: none where a part did not work, a check did not run or a check was not checked; a fact never collected expects nothing, as before. `expected_here` marks each failure that this machine expects. The result brackets them where it asks for a report: "(expected here)" when every failure is, "(N of them expected here)" when some are. `expected_by`, the good result's test, is unchanged, so the results that ask for no report are as they were. The eight forms of the HCI Architect's table, with KVM's two, are `the_result_marks_each_failure_that_is_expected_here`'s cases.
+- **Owner item 500.** "expected here" may stand only in those two forms, in the result or on a failure's row, of a result that ends "Please report it.". xtask's calming-words test takes out exactly those, and only on such a page (`unmarked`, `without_marks`); a bracket with anything but a count before "of them" is no mark. It reads a result that goes on in a second row as one line (`result_of`), since the new results are up to 103 columns with "  RESULT: " and may break "Please report it." in two.
+- **Two older tests asked for the old rule** and were changed to the ruled forms, as strong as before: `a_failure_that_is_not_expected_is_to_be_reported`'s last loop (the expected one keeps its mark beside one more failure, the other has none, and a disk or network that did not work still takes every mark away), and `a_check_not_measured_is_neither_a_dot_nor_an_x_and_asks_for_a_report` (the mark beside "not measured"; the rows under NOT MEASURED where the result takes one row, and given way at step 2 where it takes two).
+
+**A check not checked** (TASKS item 288's page part, owner item 496's N3, in the HCI Architect's words at `790dc748`).
+- **The first page** says "Its network check runs only on QEMU's own network." in place of "How long it takes depends on your computer.", and its legend's row is "A ? means not measured or not checked: see the result.". It has 24 rows, as before. The check's mark is `?`: neither a dot nor an X.
+- **The result** counts it apart, after "not measured" and before "did not run", never as passed, and asks for a report: "84 of 85 checks passed. 1 not checked. Please report it.". The row Network says "Not checked. Not QEMU's own network, so it sent nothing more.". The failure list names it in one row, "NOT CHECKED: network card", with no text under it; that row never gives way.
+- **Every mark goes** beside it: the package's whole machine was not there. So "speculation controls" on a Mac is not called expected on such a start, and the result is never one that asks for no report.
+- **Page 1's note** "One X is expected in this row." goes from every row once a check has ended not checked, when the `?` appears; every X stays. Before that the notes stand as they did. This is owner item 513: the Founder session's decision under item 440, in the HCI Architect's words, after lane B's first reading (the note kept) was put to them. `alpha_page/known.rs`'s `expects_in` is as it was before this item.
+- **xtask's alpha check** reads the verdict's "not checked" list as well (`verdict_listed`), and never as passed. Only TASKS item 288's boot on another network has one; the alpha package's boots never do.
+- **The test** `a_check_not_checked_is_never_passed_and_asks_for_a_report`: the mark, the first page's words, the result alone, beside a failure, beside "not measured" and before "did not run", the row Network, the one row with no text, and on four machines with no, one and both expected failures, never a result that asks for no report and never "expected" on the last page or the first, where every X stays (owner item 513); before the network card's check has ended, the first page's note stands. Every variant of the fit and calming tests is drawn again with the check not checked where it passed, and `results()` checks the NOT CHECKED row on each.
+
+**The fit rule, counted again** (TASKS item 269's `GiveWay`, owner item 497). Over 3,247,992 variants of the last page, those of TASKS item 269 and each again with the network card's check not checked where it passed, on the 72 machines that `Known` can name: 3,221,713 fit as they are, 21,501 give way at step 1, 4,770 at step 2 and 8 at step 3. None reaches step 4 or 5. Step 3's eight are one page: KVM whose processors offer every control, or a wrong mix, with the filter's check failed as expected beside "speculation controls" not expected. Its result takes two rows, and the filter's two rows of text give way while its mark stays. `then_the_texts_of_the_expected_failures_and_then_of_the_others` now has that page, at 26 rows whole and 23 drawn. The likeliest page that does not fit, QEMU's software processor with "speculation controls" expected and "wait timing" not measured, has 26 rows whole, and 23 after step 2.
+
+**The normal kernel.** `cargo xtask build` at `24af7b07` gave `KERNEL.ONBF` of 2,656,120 bytes with SHA-256 `d50921555123355e01fd01c7aae00a06953c686e557b36468aaaee3d7da1dace`; in a `git archive` export of lane A's `124c9f07`, 2,656,120 bytes with SHA-256 `7e8387ca3fef6c30c0925a8487de80cd2d1053cd529a5a15a3f1952799b71c08`. They are not the same bytes. In the two ELF files that they are packed from, every symbol has the same address and size; `.rodata` holds the same bytes in another order; `.text` differs only in 758 RIP-relative `leaq` displacements into `.rodata`, and `.rela.dyn` in relocations to it. None of the page's own strings is in either kernel. So the code is the same, and only where its read-only data lie differs. Why the order moved is not established.
+
+**What was run,** on the development Mac (rustc 1.100.0, AC power), in turns of `cargo xtask exclusive`:
+- 05:36 UTC, at `27e31053`: the kernel's tests did not compile (the variants test's counts were still arrays of two), and xtask's calming-words test failed on a result whose "Please report it." broke over two rows. Both fixed in `5f42c117`. C282-1 was found there already, by the calming-words test's check of the mark.
+- 06:23 to 06:29 UTC, at `24af7b07`, the tree clean: `framekernel`'s tests of `alpha_page` and `bootproof`, 55 passed and the two older tests above failed, as the rule they asked for had changed (changed in `cbc4ecf2`); the test over every variant printed the counts above and failed on its placeholder (pinned in `cbc4ecf2`); Clippy with `-D warnings` on the kernel's library and tests and on xtask; xtask's 39 tests of `package_test`, `package`, `alpha` and `limits`; `cargo xtask limits-gate`; the controls below; `cargo xtask build` here and in the export, as above; `cargo xtask package-test`: passed in 87 s, with QEMU 11.1.3.
+- The runs at the commit handed over are in the hand-over.
+
+**Controls,** each planted in a `git archive` copy of `24af7b07` (C282-5 of the commit that brought owner item 513), compiled, and Clippy-clean with `-D warnings`; the copy was found as it was after them:
+
+| Control | Planted | Found by |
+|---|---|---|
+| C282-1 | Owner item 500's: a result with a mark that ends "." and not "Please report it." | `nobody_who_is_asked_to_report_hears_that_nothing_is_wrong`, on the mark |
+| C282-2 | A check not checked marked with a dot on the first page | `a_check_not_checked_is_never_passed_and_asks_for_a_report` |
+| C282-3 | A check not checked counted as passed in the result | `a_check_not_checked_is_never_passed_and_asks_for_a_report` |
+| C282-4 | A result with a check not checked that asks for no report | `a_check_not_checked_is_never_passed_and_asks_for_a_report`, and the calming-words test's count of pages that ask |
+| C282-5 | Owner item 513's: page 1's note left beside its row with a check not checked (planted in a copy of the commit that brought item 513) | `a_check_not_checked_is_never_passed_and_asks_for_a_report` |
+
+In that copy the two older tests failed without a plant too, for the reason above; each control was found by a test that passed without it.
+
+**Not shown.** No boot on this branch records a check as not checked: TASKS item 288's kernel part does, in its own boot on another network. So the new words have been drawn by the host tests only, not on a screen. *(A)*, the HCI Architect's: that a person reads the brackets as part of a result that is still to be reported, and that "not checked" and "not measured" read as two different things that both ask for a report.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 282, with TASKS item 288's page part |
+| Objective | A failure that this machine expects keeps "(expected here)" beside any other, and a check not checked is never counted or marked as passed and asks for a report |
+| Source ownership | `framekernel/src/alpha_page.rs`, `alpha_page/known.rs`, `alpha_page/first.txt` and the page tests; `docs/design/ALPHA_SCREENS.md`; xtask's `alpha.rs` (the verdict's lists) and `package_test.rs`'s calming-words test. Not `bootproof.rs`, which is lane A's |
+| Architecture contract | The HCI Architect's words at `790dc748`, which the Founder session accepted under item 440 on 2026-12-07; owner items 497 (the fit rule), 500 (where "expected here" may stand) and 496 (ADR-0013 Amendment 5, N3); the coordinating session's rulings of 2026-12-07 |
+| Relevant specifications | None new |
+| Security invariants | No new `unsafe`, no new channel from the host to the kernel, nothing that a tester reads called passed that did not pass |
+| Performance constraints | None |
+| Required tests | Host tests of every result form and of a check not checked; every variant of the fit and calming tests again; a control for each, found by its test; no test fills a screen |
+| Acceptance | The ruled words; a check not checked never passed; every result that is not good asks for a report; the controls are found; the gates and `package-test` pass |
+
+### 273. The IOMMU's event names in the project's own words (owner item 474; CLAUDE.md §3)
+
+Built by lane B on `claude/b21-lane-b-t273` on 2026-12-07, cut from `main` at `be35127b`. It follows the coordinating session's contract of 2026-12-05 and the Founder session's two rulings of that day. It also follows the coordinating session's rulings of 2026-12-07 on lane B's three questions, Q1 to Q3, each as lane B recommended. **No person has reviewed it**, and no AI reviewer read it. It is code, so its merge goes to the Founder session.
+
+**What changed.**
+- **`event_name`** (`framekernel/frame/src/amdvi.rs`) gives each event code words of the project's own. They are written from what the code knows of each event, not from AMD's document:
+
+| Code | Words |
+|---|---|
+| 0x1 | a device table entry the IOMMU could not use |
+| 0x2 | a device's page fault |
+| 0x3 | a hardware error at the device table |
+| 0x4 | a hardware error at a page table |
+| 0x5 | a command the IOMMU could not run |
+| 0x6 | a hardware error at the command buffer |
+| 0x7 | a device that did not confirm an invalidation in time |
+| 0x8 | a request that the device's table entry does not allow |
+| 0x9 | a device's page request refused |
+| 0xA | a counter of events that reached zero |
+| 0xB | a fault for a guest of a virtual IOMMU |
+| 0xC | a hardware error in a virtual IOMMU |
+| 0xD | an access that the reverse map table refused |
+| 0xE | a hardware error at the reverse map table |
+| 0x0, 0xF | an event this kernel does not know |
+
+- **The fault line keeps its form,** "event 0x2 (words: cause)". It already printed the code before the name, so a reader finds the event in AMD's document by its code, as the Founder session's second ruling asks, and the code is not printed twice. The AMD-Vi boot's blocked DMA line now ends "event 0x2 (a device's page fault: page not present); consistent true", and xtask's marker for that boot (`amd_iommu_markers`) with it.
+- **Q1.** `iommu/amd.rs`'s reason when the IOMMU stops fetching commands now ends "(a command it could not run)", the words of event 0x5, in place of the specification's name for it.
+- **Q2.** Three records quoted the old names. In each, the name is now "…", with a dated note:
+  - `SOURCE_PROVENANCE.md`, in the AMD-Vi boot proof;
+  - the handoff of 2026-11-07;
+  - the research ledger's table of the check against AMD's document.
+
+  Nothing else that was printed is rewritten. Where prose uses the general term for a device's page fault, it stays, as ruled: in ADR-0007, `STATUS.md` and the doc comments.
+- **Names written as identifiers stay,** such as `event::IO_PAGE_FAULT`.
+
+**The tests.**
+- `events_decode` checks the words of codes 0x9, 0xA, 0xE, 0x0 and 0xF. It also checks that every code has words, and that codes 0x1 to 0xE have 14 different ones, none of them the words for an unknown code.
+- **Q3.** `no_event_is_printed_under_the_specification_s_name` holds the 15 names that `event_name` printed before, as FNV-1a hashes of their lower-case bytes and not as words. Its doc comment says why: the words would quote the specification again. It hashes every substring of the words of every code from 0 to 255 and refuses any that matches.
+
+**What was run,** on the development Mac (rustc 1.100.0, AC power), inside `cargo xtask exclusive`:
+- **08:02 to 08:05 UTC, at `51253873`** (the words, the name tests and the marker, before Q1 to Q3):
+  - `origin-frame`'s host tests: 477 passed, 1 ignored.
+  - Clippy with `-D warnings` on `origin-frame`'s library and tests, and on xtask.
+  - xtask's tests: 889 passed, 2 ignored.
+  - `ORIGIN_QEMU_IOMMU=amd cargo xtask boot-test`: 19 of 19 scenarios passed in 123 s. Its serial log holds "fault recorded: DeviceID 0x0010, access at 0x0, domain 0, event 0x2 (a device's page fault: page not present)" once.
+- The runs at the commit handed over are in the hand-over.
+
+**Control,** planted in a `git archive` copy of the commit that brought the test, compiled, and Clippy-clean with `-D warnings`:
+
+| Control | Planted | Found by |
+|---|---|---|
+| C273-1 | Event 0x2 printed under its old name again | `no_event_is_printed_under_the_specification_s_name` |
+
+**Limits.**
+- The hash test shows only that no description holds one of the 15 old names. It cannot show that the words are the project's own: that rests on how they were written.
+- Only QEMU's AMD IOMMU has printed a fault here, and only event 0x2. The other codes' words are drawn by host tests only.
+- No test or boot draws `iommu/amd.rs`'s reason: no boot makes the IOMMU stop fetching commands.
+- **(A)** That a reader finds an event in AMD's document by the code printed before its words.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 273 |
+| Objective | The IOMMU's events printed in the project's own words with their codes, and no name of AMD's document printed or quoted |
+| Source ownership | `framekernel/frame/src/amdvi.rs` (`event_name` and its tests), `framekernel/frame/src/iommu/amd.rs` (one reason), xtask's `amd_iommu_markers`; the three records under Q2 |
+| Architecture contract | Owner item 474; the coordinating session's contract of 2026-12-05; the Founder session's rulings of 2026-12-05; the coordinating session's rulings Q1 to Q3 of 2026-12-07 |
+| Relevant specifications | None read for it. AMD's document was not opened |
+| Security invariants | None changed: only printed words |
+| Performance constraints | None |
+| Required tests | The name tests; the test that refuses each old name, with its control; the AMD IOMMU boot that checks the marker; `package-test`; the 31 quick gates |
+| Acceptance | No old name printed or quoted; the control found; the AMD IOMMU boot, `package-test` and the gates pass |
+
+### 214. cargo-vet on CI, in imports-only mode (owner items 422 and 514; CLAUDE.md §4, §5 and §60; row S60-04)
+
+Assigned by the coordinating session to lane C under its contract (`t214-contract.md` in the coordination notes). Ruled on 2026-12-07 (`t214-ruling.md`): Q1 to Q13, with R1 to R5. Q14, the reviewers' names, is owner item 514, decided by the Founder session under item 440, with Q14-1 to Q14-7. Built on `claude/lane-c-t214`, on `main` at `2d356288`, 2026-12-07.
+
+**What was built.**
+- **`.github/ci/install-cargo-vet.sh`:** cargo-vet 0.10.3 from crates.io. Its crate is checked against a pinned SHA-256 before it is unpacked, and the tool is built from the lock it carries. It is installed on CI alone (item 422 (2)).
+- **`developer-tools/xtask/src/supply_chain/vet.rs`,** beside item 212's cargo-deny in `supply_chain.rs`:
+  - `cargo xtask vet` checks each of the three lock files against its own store, `supply-chain/repository/`, `supply-chain/fuzz/` and `supply-chain/loom/`, with `--locked --frozen`. So no audit is fetched and no network is reached. Then it runs the controls. It refuses outside GitHub Actions.
+  - `cargo xtask vet --propose` regenerates each store in a copy from the imports as they stand that day, notes each exemption, checks the copy as a pull request would, and reports the difference. It never writes the tree.
+  - `cargo xtask vet-gate`, in `check`, needs no cargo-vet. It is below.
+- **`supply_chain/vet/identifiers.rs`:** the one list of where a third party's name, e-mail address or crates.io account may stand (Q14-6), and the rule that reads it. Both `vet-gate` and the keeper's scan before a push use them.
+- **The stores:** for each of the three workspaces, `config.toml`, an `audits.toml` with no audit, and an `imports.lock`. Each crate is held to `safe-to-run`, since none ships. The fuzzers' and Loom's stores import the five sets ruled in Q3. The repository's has no third-party crate and imports none.
+- **`supply-chain/NOTICE.md`** (R1): each set, its address and its licence, Bytecode Alliance's LLVM exception among them. It also says where the reviewers' fields may stand and how a person named there may ask to be removed (Q14-3, Q14-4).
+- **`supply-chain/IDENTIFIER_EXCEPTIONS`:** four lines, each with the path pattern `supply-chain/*/imports.lock` and one key: `who`, `user-id`, `user-login` or `user-name`.
+- **`ci.yml`:** the job `audits`, named "audits (cargo-vet)". Its path rule is `supply-chain`'s: skipped for a change of documents only (R3). It is in `merge_rule.rs` and in `merge-rule`'s `needs:`.
+- **`advisories.yml`:** the job `audit-proposals`, named "audits proposed (cargo-vet)". It runs on the schedule and by hand, never on a pull request. It only reports: a difference does not fail it (Q10).
+
+**How a run is judged.** The judge reads cargo-vet's JSON report, never its exit code. cargo-vet 0.10.3 exits with 255 both when a crate is not vetted and on an error, and writes both to standard output, so anything but one JSON value is an error.
+- **A success** lists the crates vetted fully, partially and with exemptions. Together they must name every package of the lock from crates.io. cargo-vet vets each one whether or not it is built, so item 212's `NEVER_BUILT`, which is cargo-deny's, excuses none (since 2026-12-08, below).
+- **A failure** names each package and the criteria it lacks.
+
+These formats were read from cargo-vet's source at its tag `v0.10.3`. That is a host tool's file format, not operating-system code, so CLAUDE.md §3 does not apply. Nothing of it is copied.
+
+**The controls.** Each plants one fault in a copy, never in the tree, and is caught only when the report names what it expects. A control not caught fails the job.
+
+| Control | Fault | Expected |
+|---|---|---|
+| KV0 | none: the real check of all three stores | passes |
+| KV1 | `libfuzzer-sys`'s exemption taken out of the fuzzers' store | a failure naming `libfuzzer-sys` 0.4.13 |
+| KV2 | `loom`'s exemption taken out of Loom's store | a failure naming `loom` 0.7.2 |
+| KV3 | `smallvec` 0.6.13 added to `developer-tools/onbf-sign` in the repository's copy, relocked as item 212's K4 is | a failure naming `smallvec` 0.6.13 |
+| KV4 | the imported audits of `matchers` taken out of Loom's `imports.lock` | a failure naming `matchers` 0.2.0 |
+| KV5 | the `zcash` import taken out of the fuzzers' `config.toml` | an error: `imports.lock` no longer matches the imports |
+
+KV3 is not a Git crate, as the contract first proposed (Q12, ruled 2026-12-07 14:17Z). cargo-vet 0.10.3 counts a crate as third-party only if it comes from crates.io or its policy says so, so a Git dependency is never vetted. Git sources stay refused by `deny.toml` (`unknown-git = "deny"`, `allow-git = []`) and by item 212's own K3.
+
+**The gate.** `vet-gate` holds:
+- the version and digest in the installer and the provenance;
+- one store for each lock file, and no file in `supply-chain/` but the stores', the notice and the list;
+- each store's imports, by name and address, since `--locked` compares names alone;
+- no audit, wildcard audit or trust entry in any `audits.toml`;
+- each exemption at `safe-to-run`, with Q5's note, for a package in its lock, or for a crate in its lock at the version where an imported delta of that crate starts (below);
+- in each `imports.lock`, only the tables and fields Q14-7 allows, and `aggregated-from` only in the form cleared on 2026-12-08 (below);
+- `NOTICE.md`'s rows naming exactly the imported sets (R1);
+- the reviewers' fields only where `IDENTIFIER_EXCEPTIONS` allows them, judged over each listed file whole; an e-mail address anywhere else in `supply-chain/` is refused (Q14-6);
+- no path that list matches on the site's list, `developer-tools/public-index/files.json` (R5);
+- both jobs' texts, and the texts that KV3 and KV5 plant.
+
+It has 21 planted changes of its own, each named. Seven of them change the committed stores: an address in an imported note of one line and in one of several, an address in an `aggregated-from`, one that is not https, one with another query, an unknown key in an imported audit, and an exemption moved to a version no imported delta starts at. The identifier list has controls a to h, with a2 and g2 (Q14-6's agreed form).
+
+**What the job counts become (R3).** `main`'s CI run 47856958718, at `2d356288`, ran 43 jobs, so a full run now runs 44. A run for documents alone shows `audits` among its skipped jobs, as it shows `supply-chain`. The ruling's figures, 36 and 37, were older than batch 21.
+
+**The rename (R2).** The fuzzers' store names `origin-fuzz` and `origin-fuzz-harness` in its policies. The contract of the later rename (TASKS item 215's successor) must list `supply-chain/` among the files it renames, beside `deny.toml`. A policy for a crate not in the graph is refused by cargo-vet, so a miss shows.
+
+**The first stores (2026-12-08).**
+- **The control branch.** `ci-control/t214` was pushed at `c0bf25e6` with the Founder session's word. Advisories run 48026109140 failed before cargo-vet read anything: xtask wrote the options before the subcommand, which cargo-vet 0.10.3 refuses (`args_conflicts_with_subcommands`, its `src/cli.rs` line 21). `213fc206` writes every call as `cargo vet <subcommand> <options>`, and a host test holds each argument list.
+- **Run 48027768249,** at `213fc206`: both jobs passed. The proposal kept the repository's store as it was (no exemption, `imports.lock` unchanged), and proposed 9 exemptions for the fuzzers' store and 21 for Loom's. Its last step checked each proposed store with `--locked --frozen`, and each passed, so `--frozen` works.
+- **Its artifact,** `cargo-vet-proposed` (16153266634, 7,063 bytes), was downloaded on the owner's own word and read in full by the coordinating session (Q14-7).
+  - Every crate version its reports name is in the three locks. KV3's `smallvec` 0.6.13 and `maybe-uninit` 2.0.0 were not fetched: they come with `audits`.
+  - Its nine files are committed byte for byte. No one edited them.
+- **The counts:**
+
+| Store | Exemptions | Imported entries | Reviewers | Vetted fully, partly, by exemption |
+|---|---|---|---|---|
+| repository | 0 | 0 | 0 | no third-party crate |
+| fuzz | 9 | 10: bytecode-alliance 3, google 1, mozilla 6 | 5 | 1, 3, 6 |
+| loom | 21 | 27: bytecode-alliance 11, embark-studios 1, google 2, mozilla 12, zcash 1 | 13 | 9, 1, 20 |
+
+  One imported note names a person.
+- **Item 514, clarified 2026-12-08 by the Founder session:** imported notes included. Item 514 covers the imported audits' text exactly as cargo-vet writes it into `supply-chain/*/imports.lock`: `notes` as well as `who` and the publisher entries. Q14-1 (never edited), Q14-2 (copied nowhere) and Q14-6 (an e-mail address in `notes` still refused) stand. `NOTICE.md` says so (Q14-3).
+- **`aggregated-from`, cleared by the Founder session on 2026-12-08** under item 514's terms. It is allowed exactly as cargo-vet writes it, as one string holding an https address:
+  - no `@` anywhere;
+  - no fragment;
+  - no query but exactly `format=TEXT`, the form googlesource.com serves a file's text in.
+
+  Anything else in it, and any other key, is refused. `vet-gate` holds this, with its own test and with controls on the committed stores.
+- **Exemptions at older versions (the narrowed rule, accepted 2026-12-08).** cargo-vet's regeneration exempts some crates at an older base version, from which imported delta audits chain to the version the lock holds:
+  - fuzz: `find-msvc-tools` 0.1.0, `getrandom` 0.4.1, `r-efi` 5.2.0;
+  - loom: `find-msvc-tools` 0.1.0.
+
+  `vet-gate` lets an exemption stand at a version the lock does not hold only if the lock holds that crate from crates.io, and an imported delta of it in the same store's `imports.lock` starts at that version.
+- **The licences (G2, ruled (A) by the Founder session).** Each set's own audits file is under Apache-2.0, as `NOTICE.md`'s table says. Three sets are aggregates, and `NOTICE.md` lists each upstream file their entries come from, with its own licence as found:
+  - glean's is MPL-2.0;
+  - firefox's is not identified (NOASSERTION; the repository's default is MPL-2.0);
+  - ChromiumOS's states none.
+
+  The fallback is recorded there and below.
+- **Found before the fourth push.** On these stores, KV0's line for Loom would have failed on xtask's own rule, not cargo-vet's. `unread()` refused a vetted package that item 212's `NEVER_BUILT` lists as never built, and cargo-vet vets all three it lists for Loom: `aho-corasick` 1.1.5, `memchr` 2.8.3 and `valuable` 0.1.1. They are in run 48027768249's report, and two of them are exempted in the store. `--propose` judges the report's conclusion alone, so it did not show this.
+  - With the Founder session's approval, `unread()` no longer reads `NEVER_BUILT`, and every package of a lock from crates.io must be vetted.
+  - `NEVER_BUILT` is unchanged, for cargo-deny (item 212).
+
+**Evidence on the development Mac,** which has no cargo-vet:
+- **Turn 1c, at `4651983c`'s tree** (2026-12-07, 18:53 to 18:54 UTC, under `exclusive`, every step bounded):
+  - `xtask`'s 941 tests pass, 32 of them this module's;
+  - Clippy is clean on the binary and on all targets;
+  - `vet-gate`, `deny-gate`, `merge-rule-gate` and `provenance-gate` pass;
+  - `cargo xtask vet` refuses outside GitHub Actions and starts nothing.
+- **Three fixes before it,** from earlier tries of the same turn:
+  - one of item 212's tests planted a line at the end of `advisories.yml`, where `audit-proposals` now stands; it now plants it inside the cargo-deny job;
+  - two of Clippy's findings.
+- **Turn 2, at `543d273e`** (2026-12-07, after a wait for the machine, 19:56 to 19:59 UTC, the same way):
+  - `xtask`'s 941 tests pass, and Clippy is clean both ways;
+  - **24 planted faults in the module's own code,** C214-1 to C214-24, each in turn and then taken back. 22 built, passed Clippy and made the test their row names fail. C214-2 and C214-5 were refused by Clippy as first written (a loop over one element, and a binding left unused), so they did not run.
+- **Turn 2b, at `543d273e`** (19:59 to 20:22 UTC):
+  - C214-2 and C214-5, planted again so that Clippy accepts them, each made its test fail;
+  - the keeper's 31 quick gates passed, all at rc 0;
+  - `cargo xtask check` passed in 1,264 s.
+- **Three test cases came from writing the faults** (`543d273e`), each a fault the tests would have missed:
+  - the list with as many lines as it must hold, one key swapped;
+  - a `who` string with a backslash and no quote;
+  - a lock among the site list's images (R5).
+- **The quick gates ran again on the commit with these records.**
+- **Turn 4, at `213fc206`** (2026-12-08, 09:14 to 09:16 UTC):
+  - `xtask`'s 942 tests pass, and Clippy is clean both ways;
+  - C214-25 and C214-26 each made their test fail;
+  - the 31 quick gates passed.
+- **Turn 5, at the stores' commit** (2026-12-08, 09:46 to 09:48 UTC, the same way):
+  - `xtask`'s 944 tests pass, and Clippy is clean both ways;
+  - C214-8, changed with the rule, and C214-27 to C214-36 each made their test fail;
+  - the 31 quick gates passed.
+  - A first try, at the same change, failed one test: its expected key list lacked the fixture's new `aggregated-from`. The list was fixed.
+- **Turn 8, at the fix `08a3f7b9`** (2026-12-08, 10:07 to 10:08 UTC, the same way):
+  - `xtask`'s 944 tests pass, and Clippy is clean both ways;
+  - C214-4, changed with the rule, and C214-37 each made their test fail;
+  - the 31 quick gates passed.
+- **Turns 7 and 9, at the control commits** `e220b8ce` and `5dafa3b1`, which never land (2026-12-08, 10:00 to 10:01 and 11:10 to 11:11 UTC; failures recorded without stopping). Both gave the same counts:
+  - 28 of the 31 quick gates and 930 of `xtask`'s 944 tests pass;
+  - `gate-kani`, `gate-deny`, `gate-merge-rule` and 14 tests fail, each reading a job or text of `ci.yml` that the control removes;
+  - `e220b8ce` sat on the stores' commit, before the fix, and was not pushed. A first try of turn 9 was cut by its own time limit as the machine came free, and left nothing running.
+- **The quick gates ran again on the commit with these records.**
+
+| Fault | What it plants | The test it fails |
+|---|---|---|
+| C214-1 | The judge: cargo-vet's error not read as one | `an_error_gives_its_messages_and_the_related_ones` |
+| C214-2 | The judge: a success read from two of its three lists (Clippy refuses a loop over one) | `a_success_names_every_package_of_its_three_lists` |
+| C214-3 | The judge: a conclusion it does not know taken as a success | `anything_but_one_report_is_an_error` |
+| C214-4 | A vetted graph that leaves a locked package out passes | `a_vetted_graph_must_hold_every_locked_package_from_crates_io` |
+| C214-5 | A control caught by any failure, not the one it expects | `each_control_is_caught_only_by_what_it_expects` |
+| C214-6 | The guard lets any value of GITHUB_ACTIONS through | `the_run_refuses_outside_github_actions` |
+| C214-7 | An exemption's keys compared by count alone (other criteria pass) | `a_store_s_configuration_otherwise_is_refused` |
+| C214-8 | An exemption of a version the lock does not hold passes (since 2026-12-08: and that no imported delta starts at) | `a_store_s_configuration_otherwise_is_refused` |
+| C214-9 | The imports compared by name alone, as `--locked` does | `a_store_s_configuration_otherwise_is_refused` |
+| C214-10 | An audit after the empty `[audits]` passes | `a_store_s_audits_are_its_empty_table_and_nothing_else` |
+| C214-11 | A key Q14-7 does not allow, in a table it does, passes | `a_lock_of_imports_with_anything_else_is_refused` |
+| C214-12 | Audits of a set the store does not import pass | `a_lock_of_imports_with_anything_else_is_refused` |
+| C214-13 | A header's `*` stands for a dotted name too | `a_star_in_a_header_is_one_name_without_a_dot` |
+| C214-14 | A plant takes out only the first table its header matches (KV4 would keep the others) | `a_plant_takes_out_every_table_its_header_matches` |
+| C214-15 | The gate: a file in supply-chain/ that is no store's, the notice or the list passes | `the_vet_gate_catches_each_change` |
+| C214-16 | The gate: the identifier scan's refusals dropped | `the_vet_gate_catches_each_change` |
+| C214-17 | The gate: a lock on the site's list passes (R5) | `the_vet_gate_catches_each_change` |
+| C214-18 | The list's `*` matches an empty folder name | `a_pattern_s_star_is_one_folder_name_and_nothing_else` |
+| C214-19 | A one-line array of one string excepted | `a_one_line_array_holds_two_strings_or_more` |
+| C214-20 | A backslash allowed in an excepted string | `control_g_other_shapes_of_who_are_refused` |
+| C214-21 | The elements of an array that never closes excepted | `control_g_other_shapes_of_who_are_refused` |
+| C214-22 | Every path judged as if the list named it | `control_c_a_who_in_a_path_not_listed_is_refused` |
+| C214-23 | The list held to the entries' count, not the entries | `control_e_the_list_widened_or_malformed_is_refused` |
+| C214-24 | The site's images not read (R5) | `control_h_a_lock_on_the_site_s_list_is_refused` |
+| C214-25 | An option written before the subcommand, as at `c0bf25e6` | `each_cargo_vet_call_names_its_subcommand_before_any_option` |
+| C214-26 | The check's `--frozen` dropped | `each_cargo_vet_call_names_its_subcommand_before_any_option` |
+| C214-27 | A delta's end taken as its base | `an_exemption_at_an_older_version_stands_only_where_an_imported_delta_starts` |
+| C214-28 | A base of a crate the lock does not hold | `an_exemption_at_an_older_version_stands_only_where_an_imported_delta_starts` |
+| C214-29 | A base read from any table under `audits`, a wildcard audit's among them | `an_exemption_at_an_older_version_stands_only_where_an_imported_delta_starts` |
+| C214-30 | `aggregated-from`: an `@` allowed | `aggregated_from_is_an_https_address_and_nothing_else` |
+| C214-31 | `aggregated-from`: http allowed | `aggregated_from_is_an_https_address_and_nothing_else` |
+| C214-32 | `aggregated-from`: a fragment allowed | `aggregated_from_is_an_https_address_and_nothing_else` |
+| C214-33 | `aggregated-from`: a query that only starts with `format=TEXT` allowed | `aggregated_from_is_an_https_address_and_nothing_else` |
+| C214-34 | `aggregated-from`'s value not checked | `aggregated_from_is_an_https_address_and_nothing_else` |
+| C214-35 | `aggregated-from`: a host without a dot allowed | `aggregated_from_is_an_https_address_and_nothing_else` |
+| C214-36 | `aggregated-from`: a space allowed | `aggregated_from_is_an_https_address_and_nothing_else` |
+| C214-37 | A package item 212's `NEVER_BUILT` lists, left unvetted, passes | `a_vetted_graph_must_hold_every_locked_package_from_crates_io` |
+
+**KV0 to KV5 on CI (2026-12-08).** `ci.yml` runs on a pull request and on a push to `main` alone. A pull request from the branch would not have run it, since the branch conflicted with `main` and GitHub made no merge ref. So, by the Founder session's ruling (option 1), a control commit that never lands, `5dafa3b1`, keeps `ci.yml`'s job `audits` alone and runs it on a push to `ci-control/t214`:
+- It sits on `08a3f7b9`, the fix of `unread()` above.
+- The job's steps are its own. Its `needs:` and `if:` are dropped, since they read a job that is not in that file.
+- **Run 48047486005,** job "audits (cargo-vet)": success, each of its 8 lines as it must be, as read by the coordinating session.
+
+| Control | Expected | Run 48047486005 |
+|---|---|---|
+| KV0, repository | passes | passed: no third-party package |
+| KV0, fuzz | passes | passed: 10 third-party packages vetted |
+| KV0, loom | passes | passed: 30 third-party packages vetted |
+| KV1 | a failure naming `libfuzzer-sys` 0.4.13 | caught |
+| KV2 | a failure naming `loom` 0.7.2 | caught |
+| KV3 | a failure naming `smallvec` 0.6.13 | caught |
+| KV4 | a failure naming `matchers` 0.2.0 | caught |
+| KV5 | an error: `imports.lock` no longer matches the imports | caught: "imports.lock is out-of-date" |
+
+- The coordinating session cleared the item's KV acceptance at `08a3f7b9` on 2026-12-08.
+- KV3's relock is the run's only fetch beyond the locks, on CI alone, as ruled on 2026-12-07 (`smallvec` 0.6.13, with `maybe-uninit` 2.0.0 allowed). Neither is built.
+- **The records:**
+  - the provenance names each imported set with the date of its import, 2026-12-08, under cargo-vet's entry;
+  - row S60-04 (dependency inventory) gains the stores and `vet-gate`. Its state stays `built`, since this records who reviewed each host-only crate, and no one inventory yet lists every dependency of every shipped artifact, tool and firmware.
+
+**Still to come:** the merge of `main` into the branch, and the gates at its head, `cargo xtask check` among them. The item lands at `08a3f7b9` with that merge. The control commit never lands.
+
+`NOTICE.md` links the LLVM exception's text, in wasmtime's `LICENSE` at a fixed commit, rather than copying it. The Apache License 2.0's text is in the repository's `LICENSE-APACHE`.
+
+**Limits.**
+- **An exemption at an older base version trusts a version ORIGINS never builds.** That base is unaudited. The version built rests on it, plus the imported delta audits from it. That is more review than exempting the version built outright, but it is not an audit of the whole crate.
+- **The aggregated licences (L2).** Some entries in the `mozilla` and `google` aggregates come from upstream files under MPL-2.0 or with no stated licence. Entries that people outside those organisations wrote under MPL-2.0 may not have been the aggregator's to relicense. The Founder session accepted that risk on 2026-12-08, for data that only CI reads and nothing of which ships.
+- **The fallback (L3).** If a rights holder objects, or the owner or the attorney rules otherwise, the `mozilla` and `google` imports are dropped. That takes:
+  - a regeneration, by a new `--propose` run;
+  - the owner's word on its download;
+  - another reading before the commit.
+
+  `NOTICE.md`'s private route also takes licence objections.
+- **cargo-vet 0.10.3 is not the newest tag.** `v0.10.4` is on GitHub alone, with no crates.io checksum to pin (Q1).
+- **`--no-minimize-exemptions` is passed but unread** in 0.10.3, and `check` never prunes exemptions. `checkout-unchanged.sh` holds the stores as committed.
+- **cargo-vet's own dependencies were not read crate by crate.** They are pinned through the one digest.
+- **No audit is in ORIGINS' name** (item 422 (4)). A person's audit is a later decision, and each would remove an exemption.
+- **A daily run that fails opens no issue.** GitHub stops a schedule after 60 days without activity in a public repository.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 214 |
+| Objective | cargo-vet on CI over every lock file, with imported audits only and every uncovered crate a listed exemption |
+| Source ownership | `developer-tools/xtask/src/supply_chain/vet.rs`, `vet/identifiers.rs`, `vet/tests.rs`; `supply-chain/`; `.github/ci/install-cargo-vet.sh`; the `audits` job in `ci.yml` and `audit-proposals` in `advisories.yml`; one line each in `supply_chain.rs`, `main.rs`, `merge_rule.rs` and `issues.rs` |
+| Architecture contract | `t214-contract.md`, as ruled on 2026-12-07; owner items 422 and 514 |
+| Specifications | cargo-vet 0.10.3's formats, from its source at its tag and its book |
+| Required dependencies | TASKS item 212, whose module and workspaces it uses |
+| Security invariants | Nothing fetched on a pull request; no audit in ORIGINS' name; no third party's name outside the listed fields of `imports.lock`; cargo-vet never on the development Mac |
+| Performance constraints | None: CI jobs only, and nothing that ships changes (ADR-0018 V3) |
+| Required tests | The module's host tests; `vet-gate` and its plants; KV0 to KV5 on CI; the 31 quick gates; `cargo xtask check` |
+| Acceptance | The host tests and gates pass; on the control branch, KV0 passes and KV1 to KV5 are each caught |
+
+### 290. A fuzz finding leaves no copy of its input in a public place (owner item 512; CLAUDE.md §60, §72)
+
+Numbered by the coordinating session on 2026-12-07, on the Chief Security Architect's ruling of the same day (conditions FZ1 to FZ6). Lane C's scheme (S1 to S10) was approved by that session with conditions FS1 to FS8. Built by lane C on `claude/lane-c-t290`, cut from `main` at `be35127b`. An AI review commissioned by the coordinating session read it at `dde0f467`; its rulings R1 to R13 and the Chief Security Architect's conditions FR1 to FR4 (`t290-review-1.md` in that session's notes folder) are met in the commits after. An AI re-read of those fixes at `adfde695` gave rulings RR1 to RR8, which the Founder agreed with conditions C1 and C2 and the Chief Security Architect with an addition to C1's search (`t290-handover-2.md`); they are met in the commits after `adfde695`. The coordinating session's rulings on that hand-over (the workflow's top level, with the Chief Security Architect's §12, and a test of a replay stopped at its bound) are met in the commit after `fd4a7ce7`. **No person has reviewed it.**
+
+**Why.** The repository, CI's logs and CI's artifacts are public. Until this change, a finding printed its input: libFuzzer writes a failing input as a list of bytes and as Base64, the harnesses' assertions print what they compared, and the fuzz job uploaded `artifacts/` as it was. An input that crashes one of the kernel's parsers is the start of an exploit, so it must not be public before its fix. That a finding exists stays public (FZ6).
+
+**The change.**
+- **Hidden output (FZ1, FS3).** `cargo xtask fuzz` sends the output of every program it starts that sees an input to a hidden log. These are libFuzzer's runs, `tmin`, the control's replay and OpenSSL. In CI the log is `$RUNNER_TEMP/fuzz-hidden/<target>.log`, which no step uploads; elsewhere it is under the target directory.
+  - Only lines that xtask writes reach the job's log: the target, a finding's kind and length, the sealed file's name and SHA-256, and the run count, read from libFuzzer's numbered field `stat::number_of_executed_units` and nothing else.
+  - `cargo fuzz build` still prints, since it compiles and runs nothing.
+  - In CI, `replay` is refused.
+  - **No message names a finding's file (RR1, C1).** A message, an error or a printed line names a folder or a sealed name (`<target>-<n>.p7m`), never a path made from a finding's file name, its hash or its bytes. A copy of a finding that fails names the folder it was copying into. The whole tool was searched for such a path in a `format!`, a print, a `.display()` or `{:?}`, and an `unwrap` or `expect`: three were found and fixed, the failed copy's, the replay request's and a committed seed's.
+- **Sealing (FZ2; owner item 512; FS1, FS2, FS4; R1, R2, FR1, FR2).** Each finding is sealed to the recipient certificate `tests/fuzz/findings-recipient.pem`, the public half of a key the owner makes and holds: first as it was found, then in its smallest form.
+  - **The order (R2).** Every input of a run is sealed as found before `tmin` starts on any of them. Then each is minimized with the run's own `-timeout` and `-rss_limit_mb`, within 120 s by the clock, after which `tmin` is stopped with everything beneath it. A host test holds `tmin`'s command to both limits and to that bound, and another that nothing `tmin` started is left running once it is stopped (RR4). Its smallest form is sealed too, as `<target>-<n>-smallest.p7m`, if it is smaller. Each line is printed as it is made, so a job that ends meanwhile still shows what it sealed.
+  - **Minimizing.** `cargo fuzz tmin` writes its smaller forms into `tests/fuzz/artifacts/<target>/`, whatever folder the input is in. On `main`, xtask looked for them beside the input, never found them, and reported the input as found. Now the forms that one call of `tmin` made, and only those, are moved beside the input, and the audit searches both places (R8). A form another input left is never taken for this one's, and a move never overwrites a file: it takes a free name (R8).
+  - The seal is `openssl cms -encrypt -binary -outform DER -aes-256-gcm -recip <certificate>`, with the key carried by RSAES-OAEP with SHA-256 and MGF1-SHA-256. The `-keyopt` options follow `-recip`, as OpenSSL 4.1.0 requires, and a host test holds the order. The input goes by path.
+  - **OpenSSL writes beside the uploaded folder (FR2).** It writes into `target/fuzz/<target>/sealing/`, on the same file system as `sealed/`. The file is renamed into `sealed/` only once its check has passed, so that folder never holds a file half written or unchecked. A test holds that the file checked is the one in `sealing/` (RR5).
+  - **The certificate is checked first.** That happens before OpenSSL is looked for and before anything is fetched or built (R13). The file must be exactly one `CERTIFICATE` block and whitespace; anything else, a key block included, stops the run (R1 (a)). Then the certificate is checked against the SHA-256 pinned in `fuzz/seal.rs`; its subject, one common name, `fuzz findings recipient`; its issuer, the same name; its key, RSA of at least 4096 bits; and its extensions. These must be basicConstraints `CA:FALSE` and keyUsage `keyEncipherment`, both critical, as the owner's command makes them, with only the key identifiers beside them. A certificate that fails any of these stops the run.
+  - **OpenSSL is given what was checked (R1 (c), FR1).** The run seals to a copy written from the checked DER, `target/fuzz/checked-recipient.pem`, not to the committed file.
+  - A certificate past its end date still seals and opens, on the OpenSSL that runs xtask's tests. The end date is a reminder to review the key; the key changes only by the owner's steps.
+  - **Each seal is checked (R1 (b)).** After each seal, xtask reads the file's DER. It refuses anything but one AuthEnvelopedData of that shape for one recipient, whose `rid` names the pinned certificate's issuer and serial number. Those two are public, so this check alone would pass another key under the same pair; R1 (c) is what closes that.
+  - A seal that fails or is refused leaves no file in either folder. Nothing falls back to the input as it is.
+  - Until the owner's certificate is committed with its pin, a finding is reported by its kind and length and is uploaded nowhere.
+- **A control's other failures (R5, R9).** A target's control that stops on a timeout, a lack of memory or a leak, not on a crash, has found something in the harness it shares with the target. That input is kept with the target's findings, sealed and reported as one. The target's sealed folder is emptied before a control's finding is sealed into it. Both replays of a control's crash, on the control and on the target, carry the run's `-timeout` and `-rss_limit_mb` and are stopped at 120 s by the clock; a replay stopped there is a finding of the harness, sealed and reported as these are (RR3). A host test stops each replay in turn, with a runner that notes what it is given, and holds the crash kept as the target's, reported, and named by no file, by the audit's own search. No message says that an input "goes to" anyone: only what is named as sealed leaves the machine, and a CI runner is discarded with its job.
+- **The audit (FZ3 (a), FS5 (a), R4, R6, R7, R8).** `cargo xtask fuzz audit <job output>` searches what `tee` kept of the fuzz step for four things:
+  - libFuzzer's own words, `ERROR: libFuzzer` among them, matched without the process number libFuzzer prints before it (R6);
+  - the words of a Rust panic or assertion (`panicked at`, `assertion failed`, `` assertion `left ``, and the `left:` and `right:` lines), since a harness's assertion prints its input in its own `Debug` form, which no list of forms covers (R4);
+  - libFuzzer's name for an input's file, whatever the input: `crash-`, `leak-`, `timeout-`, `oom-`, `slow-unit-` or `minimized-from-` followed by 40 hex digits (RR1);
+  - every input the run kept, in each of these forms: the bytes themselves; hex in either case; the two lines libFuzzer prints for the unit it stopped on, its `0x4f,0x0,` list and its ASCII line (a backslash or a double quote with a backslash before it, any other unprintable byte as three octal digits), each held by a test to the lines a local run printed for a made-up input; Base64 with and without its padding; Rust's `escape_ascii`; the decimal list that `Debug` prints; the input's SHA-256; and the SHA-1 in libFuzzer's name for its file, read from that name whatever follows it (R7, R8). Four earlier forms followed no printer and are gone: `\xNN` escapes alone, and `\xNN`, `\xN` or octal escapes beside printable text.
+  - The inputs are the control `smoke_finds`'s crash, which every run keeps, `mldsa65_finds`'s in the `mldsa65` job, and each finding with its minimized forms, a `slow-unit-` file among them, in the work folders and in `tests/fuzz/artifacts/<target>/` (R8).
+  - The harness's own tests run without `--nocapture`, their output kept by the test runner, so a passing run prints no panic (R4).
+  - CI runs the audit after the fuzz step, whether that step passed or failed.
+  - A run whose control kept no input fails the audit, since then nothing would show that the redirect held.
+- **The job (FZ3 (c), FZ4, FS4, R2, R3, FR3).** `ci.yml`'s fuzz job:
+  - runs xtask under `bash` with `pipefail`, into `tee`;
+  - runs the audit with `if: always()`;
+  - uploads only `target/fuzz/<target>/sealed`, when the job fails or is cancelled (R2), and caches nothing.
+  - **The allow-list (R3, RR2).** A host test holds the job to it. The job ends at the next line indented two spaces that starts a key; a comment line, a blank line or a line of spaces does not end it.
+    - its `uses:` are exactly the pinned checkout and the pinned upload-artifact;
+    - its one upload step is exactly as committed;
+    - its commands are exactly its five, in order, its only shell is `bash`, and the fuzz step itself runs under `shell: bash` (the Chief Security Architect's §12);
+    - no line names `gh`, `curl`, `wget` or another program that sends files;
+    - nothing names a cache, a container or a service;
+    - its own keys are exactly the eight it holds: `name`, `needs`, `if`, `runs-on`, `timeout-minutes`, `strategy`, `env` and `steps`; its `env` is `TARGET` alone; and a step's keys are only `name`, `if`, `continue-on-error`, `uses`, `with`, `run` and `shell`. So `defaults:`, a step's `working-directory:` or `env:`, and any other variable are refused (RR2, §12).
+  - **The frame (FR3).** Another host test holds the workflow's frame:
+    - its triggers are exactly `pull_request` and `push` to `main`, with no `pull_request_target` or `workflow_run`;
+    - its top-level permissions are `contents: read` alone. Only `changes`, `processors` and `merge-rule` hold a `permissions` key, each exactly `contents: read` and `actions: read`, to look up the last passing run. Any other job's is refused, the fuzz job's among them (RR7; FR3 (a), the Chief Security Architect's ruling).
+    - every checkout has `persist-credentials: false`;
+    - its top-level keys are exactly today's (`name`, `on`, `permissions`, `concurrency`, `env`, `jobs`), and its `env` is `ORIGIN_BOOT_TEST_TIMEOUT: 600` alone, since a top-level `defaults:` or variable reaches the fuzz job (§12).
+  - A third holds that no other workflow, and no other job of `ci.yml`, runs a fuzzer or reaches what one leaves. The session read every workflow.
+- **Records.**
+  - `.gitignore` ignores `fuzz-findings/`, where the owner's steps put the sealed findings they fetch (FS6).
+  - `verify.sh` records the OpenSSL at each place xtask looks (P7), and `host_tools.rs`'s G1 list names OpenSSL.
+- **The owner's steps** (P3, P4, FS2, FS6, FS7) are in the coordinating session's notes folder, `t290-owner-steps.md`. They cover:
+  - making the key, with the Founder session's commands copied exactly;
+  - fetching only this repository's own runs;
+  - checking a sealed file's hash;
+  - opening it by hand in macOS's Terminal;
+  - replacing a lost or exposed key.
+
+**What was run,** on the development Mac (macOS 27.0.1, Apple M1 Max, AC power, rustc 1.100.0, cargo-fuzz 0.13.2, OpenSSL 4.1.0 at `/opt/homebrew/bin/openssl`) on 2026-12-07, each turn inside `cargo xtask exclusive`. Every key used was a throwaway key, none of them the owner's, and none is committed (FR4):
+- the host tests' keys are made by OpenSSL under `target/xtask/fuzz-seal-tests/`, with one 4096-bit key serving every certificate of that size in a test run (R11), and stay there until the next run makes them again;
+- each trial run's key was made in that turn's folder in the session's temporary scratch folder, and deleted when the turn ended.
+- **Earlier turns** found four faults, each fixed before the turns below:
+  - the certificate's key size was read from the outer SEQUENCE, not the RSAPublicKey inside it (three tests failed);
+  - two Clippy findings, `manual_is_multiple_of` and `double_ended_iterator_last`;
+  - the trial certificate lacked the owner's extensions, so the run was refused before anything ran (kept below as D4a).
+- **Turn 4** (10:14 to 10:24 UTC, at a work-in-progress commit `55fb0a6a`) passed as turn 5 did, but D4 sealed the 87-byte crash as found. `tmin` had made a 16-byte form under `tests/fuzz/artifacts/spcr/`, where xtask did not look. The fix is the minimizing described above.
+- **Turn 5** (10:27 to 10:52 UTC, at `cffc1230`, whose tree is the code commit's, `af011c40`; only the message changed):
+  - xtask's `fuzz::` tests, 31 passed. Clippy on xtask, alone and with all targets, gave no warnings.
+  - Controls C290-1 to C290-14 each passed Clippy and failed the tests named in the table below. C290-15 failed Clippy as first planted (an unused parameter) and was planted again in turn 6.
+  - **D1, D2:** `cargo xtask fuzz spcr --seconds 5` and `cargo xtask fuzz mldsa65 --seconds 5`, as committed. Neither found anything (`spcr`: 461907 executions). The audit passed on each output: 2 inputs kept, the control's among them, none of their 21 forms and none of libFuzzer's words in the output.
+  - **D3:** `spcr` with C290-1 (the redirect taken away). The audit failed. It found five of libFuzzer's own phrases, and the control's input as Base64, as libFuzzer's `0x` list and as the SHA-1 in its file's name.
+  - **D4a:** a certificate made without the owner's two extensions, pinned for the run. The run stopped before anything was built: "… is not an end entity whose key only enciphers keys …".
+  - **D4:** a certificate made by the owner's command with a throwaway key and pinned for the run alone, and a planted finding in `spcr` (any input of 16 bytes or more fails). Clippy passed on xtask and on the fuzz workspace with the plants. The run failed, as planted, and its log said "1: a crash, 16 bytes, sealed as spcr-1.p7m, SHA-256 e4a8292f…". `openssl cms -decrypt` with the throwaway key opened the sealed file to 16 bytes, equal to `tmin`'s smallest form. The audit passed: 10 inputs kept (the control's, `mldsa65_finds`'s, the crash and seven forms), 125 forms, none in the output. The seven forms were moved beside the crash; the seven turn 4 left stayed where they were.
+  - xtask's host tests: 910 passed, 2 ignored. `verify.sh`: PASS 22, FAIL 0, INFO 6.
+- **Turn 6** (ended 11:16 UTC, at the code commit `af011c40`): C290-15, planted again, passed Clippy and failed `tmin_s_forms_are_moved_beside_their_input_and_no_other_is_taken`; the tree was clean after it. The 31 quick gates all passed. `verify.sh` gave PASS 22, FAIL 0, INFO 6; its record is the commit after the code (`49ea8542`).
+- **Turn 8** (15:50 to 16:27 UTC, at `858b3310`: the review's fixes, `e75b0b6d`, with `main` at `2d356288` merged; the tree was moved to the merge before the turn took the lock):
+  - xtask's `fuzz::` tests, 43 passed. Clippy on xtask, alone and with all targets, and on the fuzz workspace, gave no warnings.
+  - Controls C290-1 to C290-34 each passed Clippy and failed the tests named in the table below.
+  - **D1, D2:** `cargo xtask fuzz spcr --seconds 5` and `cargo xtask fuzz mldsa65 --seconds 5`, as committed. Neither found anything. The audit passed on each output: 9 inputs kept, the control's among them, none of their 95 forms, none of libFuzzer's words and no panic in the output.
+  - **D3:** `spcr` with C290-1 (the redirect taken away). The audit failed on libFuzzer's own words: `INFO: Seed:`, `ERROR: libFuzzer`, `SUMMARY: libFuzzer`, `Test unit written to` and more.
+  - **D4:** a certificate made by the owner's command with a throwaway key and pinned for the run alone, and a planted finding in `spcr`. Clippy passed with the plants. The run failed, as planted: "a crash, 87 bytes, sealed as spcr-1.p7m" and "its smallest form, 16 bytes, sealed as spcr-1-smallest.p7m". The copy of the certificate given to OpenSSL hashed to the pin (FR1), and nothing was left in the staging folder (FR2). The crash's seal was written before `tmin` made its first form (R2). Each sealed file opened with the throwaway key to the input it names. The audit passed: 18 inputs kept, 194 forms, none in the output.
+  - **D4k:** the same certificate with its key block before it. The run stopped before anything was built: "… is not exactly one PEM certificate and whitespace: nothing is sealed" (R1 (a)).
+  - **D5 was stopped.** Its plant, a loop in the harness's `mldsa.rs`, failed Clippy. The script went on regardless, into the harness's host tests, which reached the loop and have no time limit. The coordinating session found it at 16:25 UTC. The turn was stopped by its process group, and the plant and the throwaway key were removed.
+- **Turn 8b** (16:29 to 16:31 UTC, at `858b3310`). Each step ran under a time limit that stops its whole process group, and a failed Clippy stopped the step before any run.
+  - **D5:** the plant stood in the control's own target, `tests/fuzz/targets/mldsa65_finds.rs`, where an input of 16 bytes or more never ends. The harness's host tests never build that file. Clippy passed on xtask and on the fuzz workspace with it. The control stopped on libFuzzer's timeout, and the run failed: "FINDING in mldsa65's harness: its control mldsa65_finds stopped … on a timeout, not on a crash", "a timeout, 3311 bytes, sealed as mldsa65-1.p7m". `tmin` found no smaller form. The sealed file opened with the throwaway key to the timeout's input. The audit passed: 19 inputs kept, 205 forms, none in the output (R5).
+  - xtask's host tests: 942 passed, 2 ignored. `verify.sh`: PASS 22, FAIL 0, INFO 6; its record is the commit `a2c91bd8`.
+- **Turn 10** (17:31 UTC, at `9b9d0736`, the re-read's fixes before their first compile; it waited 37 minutes for the machine): the tests did not compile. One test bound `copy` twice, a path and then the file's text. Fixed in `cd699f51`.
+- **Turn 11** (18:13 to 18:21 UTC, at `cd699f51`, the re-read's fixes with their records). Every step ran under a time limit that stops its whole process group, and a failed gate stopped the turn.
+  - The `fuzz::` tests: 47 passed. Clippy on xtask, alone and with all targets, and on the fuzz workspace: clean.
+  - Controls C290-1 to C290-48 each passed Clippy and failed the tests named in the table below. The turn checked C290-35 to C290-48 against their rows itself.
+  - **D1, D2,** as committed: the audit passed, with 10 inputs kept and 106 forms searched for `spcr`, and 9 and 95 for `mldsa65`. In D2, `mldsa65_finds`'s crash was replayed on the control and on the target, each with the run's limits and under its bound, and showed the plant's message.
+  - **D3,** the redirect taken away: the audit failed on libFuzzer's own words, on a panic's words, and on libFuzzer's name for a file.
+  - **D4,** a planted finding sealed to a throwaway certificate pinned for the run: sealed as found (87 bytes) and in its smallest form (16 bytes). Each seal opened equal to its input, the checked copy hashed to the pin, nothing was left in `sealing/`, and the audit passed.
+  - **D5,** `mldsa65_finds` stopped on a timeout: "a timeout, 3311 bytes, sealed as mldsa65-1.p7m", reported as a finding of the harness. `tmin` found no smaller form. The seal opened equal to the input, and the audit passed.
+  - xtask's host tests: 943 passed and 3 failed, all of them `host-tools-gate`'s. Its list of the functions that may start a fuzz target (`FUZZ_RUNS`, decision item 365) still named `minimize`, where `tmin`'s command no longer is. The next commit names `tmin_command` in its place; what item 365 allows is unchanged.
+
+| Control | Planted | Tests that failed |
+|---|---|---|
+| C290-1 | The hidden log's redirect taken away | `a_child_s_output_goes_to_the_hidden_log_and_nowhere_else`, `a_seal_that_fails_leaves_nothing_to_upload` |
+| C290-2 | AES-256-CBC in place of GCM | the round trip, the expired certificate's, the argument order's and the upload test, and since the review's fixes `a_seal_to_another_certificate_is_refused_and_removed`, `each_input_is_sealed_as_found_before_tmin_starts` and `openssl_writes_beside_the_uploaded_folder_and_the_file_moves_in_once_checked` |
+| C290-3 | RSAES-PKCS1-v1_5 padding in place of OAEP | the same seven |
+| C290-4 | Any DER taken as sealed | `only_the_ruled_structure_counts_as_sealed`, `a_seal_to_another_certificate_is_refused_and_removed` |
+| C290-5 | The pin not compared | `the_recipient_is_held_to_its_pin_its_subject_and_its_size`, `the_checked_certificate_is_what_openssl_is_given`, `a_wrong_pin_stops_the_run_before_openssl_is_looked_for` |
+| C290-6 | A failed seal copies the input into `sealed` | `only_a_sealed_file_is_left_to_upload_and_its_line_shows_no_input` |
+| C290-7 | libFuzzer's list searched as `0x4f,` padded | `libfuzzer_s_forms_are_the_ones_it_prints` |
+| C290-8 | `ci.yml` uploads `artifacts` | `ci_uploads_only_sealed_inputs_caches_nothing_and_audits_its_log` |
+| C290-9 | `ci.yml` caches `target/fuzz` | the same |
+| C290-10 | The audit not run when the fuzz step fails | the same |
+| C290-11 | A certificate that may sign, or be a CA, taken | `the_recipient_is_held_to_its_pin_its_subject_and_its_size` |
+| C290-12 | The `check` job runs a fuzzer | `only_ci_s_fuzz_job_fuzzes` |
+| C290-13 | `-in` and `-out` before `-recip` | `the_seal_s_arguments_are_in_the_working_order` |
+| C290-14 | The issuer not held to the subject | `a_recipient_issued_by_another_name_is_refused` |
+| C290-15 | The forms beside the input taken too, as on `main` | `tmin_s_forms_are_moved_beside_their_input_and_no_other_is_taken` |
+| C290-16 | Text before the certificate's block taken (R1 (a)) | `the_pem_is_one_certificate_and_whitespace_alone`, `the_checked_certificate_is_what_openssl_is_given` |
+| C290-17 | A seal for another recipient taken (R1 (b)) | `a_seal_to_another_certificate_is_refused_and_removed` |
+| C290-18 | OpenSSL given the committed file, not the checked copy (FR1) | `the_checked_certificate_is_what_openssl_is_given` |
+| C290-19 | OpenSSL writing straight into `sealed/` (FR2) | `openssl_writes_beside_the_uploaded_folder_and_the_file_moves_in_once_checked` |
+| C290-20 | `tmin` run before the inputs are sealed as found (R2) | `each_input_is_sealed_as_found_before_tmin_starts` |
+| C290-21 | `tmin`'s bound a thousand times too long (R2) | `tmin_is_stopped_at_its_bound_with_what_it_started` |
+| C290-22 | The upload on failure only, not on cancel (R2) | `ci_uploads_only_sealed_inputs_caches_nothing_and_audits_its_log` |
+| C290-23 | A cache action under another name in the fuzz job (R3) | the same |
+| C290-24 | A quoted upload of another path (R3) | the same |
+| C290-25 | `gh release upload` in the fuzz job (R3) | the same |
+| C290-26 | Panic words not searched (R4) | `a_panic_s_words_are_found`, `a_panic_that_reaches_the_job_s_output_fails_the_audit` |
+| C290-27 | `ERROR: libFuzzer` searched with its `==` (R6) | `libfuzzer_s_own_words_are_found` |
+| C290-28 | A move that overwrites (R8) | `tmin_s_forms_are_moved_beside_their_input_and_no_other_is_taken` |
+| C290-29 | The fuzz folder's `artifacts` not searched (R8) | `what_tmin_left_in_the_fuzz_folder_is_searched_too` |
+| C290-30 | The target's sealed folder not emptied for a control's finding (R9) | `a_control_s_findings_are_kept_as_the_target_s_and_its_sealed_folder_emptied` |
+| C290-31 | OpenSSL looked for before the pin is checked (R13) | `a_wrong_pin_stops_the_run_before_openssl_is_looked_for` |
+| C290-32 | A `pull_request_target` trigger (FR3) | `ci_runs_on_pull_requests_and_main_alone_and_reads_only` |
+| C290-33 | A job with `permissions: write-all` (FR3) | the same |
+| C290-34 | libFuzzer's ASCII line without the backslash before a double quote (R7) | `libfuzzer_s_forms_are_the_ones_it_prints` |
+| C290-35 | A failed copy of a finding names the file it was copying to, as before the re-read (RR1, C1) | `a_failed_copy_of_a_finding_names_no_file_of_it`: the audit's own leak search fails on its output |
+| C290-36 | libFuzzer's name for a file not searched in the job's log (RR1) | `a_name_libfuzzer_gives_an_input_s_file_is_found` |
+| C290-37 | The fuzz job ended at any line not indented past two spaces, as before (RR2, C2) | `ci_uploads_only_sealed_inputs_caches_nothing_and_audits_its_log` |
+| C290-38 | The job's own keys not held to its eight (RR2) | the same |
+| C290-39 | A step's keys not held to the list (RR2) | the same |
+| C290-40 | A replay of a control's crash without `-rss_limit_mb` (RR3) | `a_control_s_replays_carry_the_run_s_limits` |
+| C290-41 | `tmin` without `-timeout` (RR4) | `tmin_runs_with_the_run_s_limits_through_bounded` |
+| C290-42 | `tmin`'s bound 7200 s (RR4) | the same |
+| C290-43 | `bounded` stopping its child alone, leaving the child's own children running (RR4) | `tmin_is_stopped_at_its_bound_with_what_it_started` |
+| C290-44 | The file renamed into `sealed/` first and checked there (RR5) | `openssl_writes_beside_the_uploaded_folder_and_the_file_moves_in_once_checked` |
+| C290-45 | The checked copy written to the run's own file whatever path the caller gives (RR6) | `the_checked_certificate_is_what_openssl_is_given` |
+| C290-46 | Any job allowed a `permissions` key (RR7) | `ci_runs_on_pull_requests_and_main_alone_and_reads_only` |
+| C290-47 | The three jobs allowed any scope that reads (RR7) | the same |
+| C290-48 | A second upload of `target` after an indented comment at the fuzz job's end, in `ci.yml` (C2) | `ci_uploads_only_sealed_inputs_caches_nothing_and_audits_its_log` |
+| C290-49 | A control's replay stopped at its bound taken as one that ended (RR3) | `a_replay_stopped_at_its_bound_is_a_finding_kept_and_reported` |
+| C290-50 | The target's replay stopped at its bound taken as one that ended (RR3) | the same |
+| C290-51 | A stopped replay reported without its crash kept as the target's (RR3) | the same |
+| C290-52 | The workflow's top-level keys not held (§12) | `ci_runs_on_pull_requests_and_main_alone_and_reads_only` |
+| C290-53 | The workflow's environment not held (§12) | the same |
+| C290-54 | The fuzz step not held to `shell: bash` (§12) | `ci_uploads_only_sealed_inputs_caches_nothing_and_audits_its_log` |
+| C290-55 | The fuzz job's environment not held (RR2, §12) | the same |
+
+**Limits.**
+- **No certificate is committed yet.** Until the owner's is, nothing is sealed or uploaded. CI has sealed nothing, and the round trips here used throwaway keys.
+- **The audit's search.** It does not search for a form under 8 bytes, which would be found by chance, or for a form it does not know.
+- **What the audit sees.** It sees only the fuzz step's output, as `tee` kept it. A failing harness test prints its panic there and fails the audit too, though it runs committed inputs, not found ones. The step after it, `checkout-unchanged.sh`, prints `git status` and `git diff` when it fails; nothing the run writes lands outside the folders `.gitignore` names (`target/`, `tests/fuzz/artifacts/`, `tests/fuzz/corpus/`) or the runner's temporary folder, so neither names an input (RR8).
+- **R5 is held by D5 alone.** No host test reaches a target's control: D5, a run, shows a control's timeout sealed and reported (RR8).
+- **`bounded` in a run is held by reading.** `minimize`, `report_by` and `control_replays` take the runner that stops a child at its bound, and the tests give them one that notes what it is given. That a run gives them `bounded` is two lines, `report`'s and the control stage's, read and not tested.
+- **`verify.sh`'s fuzz section** runs the smoke targets and keeps some of libFuzzer's output in its report, on a machine with cargo-fuzz. CI's `toolchain` job installs no cargo-fuzz, so there it records only that it is missing. The FZ4 test fails if any job but the fuzz job names cargo-fuzz.
+- **CI has not run this branch.** OpenSSL 3.0.13's output first meets `sealed_shape` in batch 22's CI `check` job, which runs xtask's tests on the runner; that job also shows whether it seals to a certificate past its end date. The batch's merge request names the seal tests as passing there, not skipped (RR8).
+- **`VERIFICATION.md` is the Mac's (R12).** It records OpenSSL 4.1.0 at `/opt/homebrew/bin/openssl`. The runner's 3.0.13 at `/usr/bin/openssl` is stated only in `verify.sh`'s comments until CI runs.
+- **FZ5.** Item 455's check is the coordinating session's.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 290 |
+| Objective | A fuzz finding in a public CI run leaves no copy of its input in any public place, and still reaches the fix's owner |
+| Source ownership | `developer-tools/xtask/src/fuzz.rs`, `fuzz/seal.rs`, `fuzz/seal/tests.rs`, `fuzz/audit.rs`; `ci.yml`'s fuzz job; `.gitignore`; one line of `host_tools.rs`; `verify.sh`'s OpenSSL record and `VERIFICATION.md` made by it |
+| Architecture contract | The coordinating session's `t290-contract.md` (FZ1 to FZ6), owner item 512, and the Chief Security Architect's FS1 to FS8 |
+| Required tests | xtask's `fuzz::` tests; controls C290-1 to C290-34, each passing Clippy; `cargo xtask fuzz` with the audit: with and without the redirect; with a planted finding sealed as found and in its smallest form, and opened; with a certificate that lacks the owner's extensions; with a key block before the certificate; and with a control that times out. Also the 31 quick gates |
+| Acceptance | Every control fails as planted; the audit passes on the committed code and fails without the redirect; the gates pass |
+
+### 103. CPU accounting from the TSC at every switch (ADR-0020 S14; plan P12)
+
+Built by lane A on `claude/lane-a-t103`, cut from `main` at `2643bb5a`, on 2026-12-07, under the coordinating session's contract (`t103-contract.md`) and owner item 484's usage rule.
+- It follows the coordinating session's rulings of 2026-12-07 on lane A's three questions (`t103-questions.md`), written here as the contract asks.
+- No person has reviewed it. As shared kernel scheduling code, it belongs on TASKS item 225's list for the first human review.
+
+**The rulings.**
+- **Q1, yes.** Source ownership grows by two files beyond `sched.rs` and `runqueue.rs`:
+  - `threads.rs`, for the `Account` field in `threads::State` only. It is charged under the record locks the switch already takes, and an exiting thread is charged inside `on_exit`'s closure.
+  - `process.rs`, for two `AtomicU64` sums, run and scaled run, added with Relaxed ordering at a user thread's switch-out. The reason stands beside them: each is a counter read alone, with no other data published through it.
+  - Ready-wait starts stay in `runqueue.rs`, and a move's source part rides in `Departed`.
+- **Q2, yes, with (d1).** One RDTSC on the wake path, only when the woken thread's queue is the waker's own. A wake-up from another processor stays unstamped, marked by a bit, until the owner's next scheduling event.
+  - **A limit:** a pull closes the source's part at the source's last own reading, so a move can lose up to one tick of the thread's wait.
+  - (d1)'s RDTSC is part of the accounting's cost, so CL55 names it beside the switch's.
+  - The signatures of `wake`, `push`, `depart` and `arrive` stay; `cargo xtask loom` ran all the same.
+- **Q3, yes to checks 1 to 5, on two conditions.**
+  - Check 2 is a timing check. It was tried on the large machines under QEMU's software processor, in `boot-matrix` and in a round of its own beside spinning shells (below). Where its premise cannot hold on a slow host it would end "not measured", as TASKS item 278 rules, never as a pass. Its premise held on every machine tried, the large ones under load included, so the proof had no "not measured" case: check 2 passed or failed the boot. The review's R-F1 added one (below).
+  - The process sums are host-tested only. That is a limit: a boot check of them would come from a user program in the proof, later.
+- **Q4, (a): the thread record grows from 128 to 192 bytes.** The account's 48 bytes found no room in the record's two 64-byte lines. `threads.rs`'s assert says 192, with the reason beside it, and keeps its history; no field moved and no `repr` changed (R1, R2).
+  - ADR-0020 has a dated note under S14 that changes no decision (R5). The older records that say 128 stay as history: ADR-0020's note of 2026-11-22, TASKS' entries for 92, 93 and 98, and SOURCE_PROVENANCE's line on the pin count.
+  - Two comments in origin-sync's `threads.rs` tests said the kernel asserts 128 bytes; they now say it did, and that it is 192 since this item. Comments only.
+  - CL55 names the record's extra line beside (d1)'s RDTSC (R4).
+  - `try_update` replaces two `fetch_update` calls of this item's own code, which Rust 1.100.0 deprecates (R6). `cargo xtask loom` printed no warning at `origin_sync`'s `models.rs:1036`, which R6 asked to report and leave: its `take` calls `fetch_update` on Loom's `AtomicU32` (`models.rs:263`), and the gate shows the models' build and runs Clippy with `-D warnings`.
+  - `cargo xtask check` stopped at the Loom control `run_queue_wake_readies_nobody`, whose text spanned the spot in `RunQueue::wake` where this item put the ready-wait stamp. Its `from` and `to` now carry the two new lines and the plant is unchanged (`12db761d`); with it `cargo xtask loom` passed all 96 models and caught all 148 controls.
+
+**What it builds.**
+- **One clock per processor.** Each run queue keeps its processor's own TSC reading, set by `RunQueue::begin` from one RDTSC at the start of every scheduling event (`sched::with_queue`) and never lowered. Every time below is a difference of two readings of one processor's clock (N10). The queue's first event is its start.
+- **At every switch** (`RunQueue::account_switch`, inside `switch` and `preempt_for_wake`), the stretch since the running context switched in goes to the processor's busy or idle time, and is kept as the last stretch.
+  - Under the queue's lock and the outgoing record's lock, the one the switch already takes for the FPU save, `with_queue` charges it to the thread's `Account`: run time, run time scaled by the capacity the queue noted at its last tick (`scaled_time`, in 128 bits), and a voluntary or involuntary switch by how the switch was made (`Leave`: the tick and a reschedule are involuntary; a yield, a sleep, a block and an exit voluntary).
+  - The same charge goes to the thread's process, if it has one, by a saturating compare-and-swap on each of the two sums (`Process::charge_cpu`, which is `runqueue::CpuSums::add`).
+  - An exiting thread is charged inside `on_exit`'s closure, before its record can be given back, under this processor's threads table lock as well. A spawn starts its record's account at zero.
+- **Ready-wait** (from becoming ready to running, on one processor):
+  - What a processor makes ready in its own scheduling event (a sleeper that falls due, a preempted thread that stays ready) waits from its clock.
+  - What is made ready outside the owner's scheduling events (a wake-up, a spawn, an arrival) is marked unstamped, and the owner stamps it at its next event. Only a wake-up by the owner itself is stamped at once, by (d1): a spawn or a move the owner makes onto its own queue waits for its next event as one from elsewhere does (the review's R-F5).
+  - A switch-in closes the incoming thread's wait into what its slot owes, and `follow_thread` settles that into its record under the lock it already takes.
+  - A move closes the source's part at the source's clock and carries it, with the moves made so far, in `Departed`. The destination adds one move and opens its own part. Two processors' readings are never subtracted.
+- **Capacity** is read at each tick (`capacity::current`) and kept in the queue, so the switch path makes no call across crates. A change of capacity reaches scaled time at most one tick late: a stretch is scaled wholly by the capacity noted last before it closed (R-F6).
+- **Overflow:** every counter adds with saturation, and `Times::whole` checks its arithmetic. The choice is written beside each. A thread's counters last centuries; a process's sums, over all its threads' processors, reach `u64`'s largest after about 124 days at 768 processors of 2.25 GHz, and stay there (R-F4 (a)).
+- **Nothing new on the switch path takes a lock or allocates.** The charges ride under the locks the switch already holds. The process's two sums are compare-and-swap loops on words that every processor running its threads writes, under the queue's lock: their cost under contention is unmeasured (CL55; R-F4 (b)).
+- **Readers:** `sched::accounts_on` and `sched::times_on`, for the kernel's proof only. No program can read a counter in this task (the contract; S14's rights wait for ADR-0011's accounting interface).
+
+**The record's layout (Q4, R2),** measured on the kernel's target (`x86_64-unknown-none`, rustc 1.100.0) from deliberate type errors in a scratch export of the commit, in which the record's and the spin lock's fields were made public so that `offset_of!` could name them (never committed). `State` is 144 bytes, aligned to 8: `fpu` at 0 (24 bytes), `stack` at 24 (56), `user` at 80 (8), `ending` at 88 (8), `account` at 96 (48). The record is 192 bytes, aligned to 64; `Record` and `SpinLock` have Rust's default representation. In it: `location` at 0; the spin lock at 8, its `State` at 8 and its lock flag at 152; `generation` at 160, `pins` at 164, `hard` at 168, `movable` at 172 and `balanced` at 173.
+- So the account takes bytes 104 to 151, across the record's second and third lines.
+- The lock flag, the generation, the pin count, the hard affinity and the two flags are now in the third line. In the 128-byte record they came after a 96-byte `State` and so were in the second line (by the same placement; the base's offsets were not measured, only its sizes, 128 and 96). The compiler's layout moved them, not the source. A switch touches three lines of the record where it touched two.
+- No reordering in this item (R2). R4's trends (below) cannot show what touching a third line costs: QEMU's software processor models no cache, so they show the extra instructions only, and the context switch came to the base's within its spread. The line's cost is owed to hardware, with B25 (CL55).
+
+**Memory (Q4, R3).**
+- **Each processor, the thread records.** A `threads::Processor` is 6,400 bytes; its block of 32 records is 6,208 (32 × 192 and the block's own 64), 2,048 bytes more than with 128-byte records. The boot processor's is in the kernel's image, in `.bss`; each other processor's is an element of the threads table's one heap allocation (ADR-0008 Amendment 1, D1).
+- **Each processor, the run queue.** The queue's accounting state (`runqueue::Accounting`, in `sched::QUEUES`' per-CPU table) is 448 bytes: the 16 slots' ready-wait starts (128) and owed parts (256), and the clock, start, running stretch, last stretch, busy and idle sums, capacity and unstamped mask (64 with padding). Lane A's figure for the coordinating session's ruling on R3 left this out.
+- **Measured at boot.** The boot line "CPU indexes" (`origin_frame::smp`, `smp.rs:979`) gives the bytes per index of the 32 per-CPU tables together: 8,688 at `2643bb5a`, and 11,184 at this item's head on all 62 boots of `boot-matrix` that print it, from 1 to 67 processors, none holding a processor back: 2,496 more, the 2,048 of the records and the 448 of the queue. On the 67-processor machine that is 66 × 11,184 = 738,144 bytes for the processors other than the boot processor.
+- **At the most processors the kernel accepts.** No count is compiled in; the bound is the kernel stacks' region's address space, 262,144 processors (`origin_frame::stack::MAX_PROCESSORS`). There the 32 tables would take 262,143 × 11,184 bytes, 2.73 GiB (2.12 GiB before this item; lane A's earlier figure, 2.62 GiB, left out the queue's 448 bytes, 112 MiB at the bound). The threads table's share is one contiguous run of physical frames, 262,143 × 6,400 bytes, 1.56 GiB: this item raises it by half, from 1.06 GiB.
+- **When the tables do not fit.** The heap has no bound of its own: a large allocation is a first-fit run of physical frames (`FrameAllocator::allocate_run`). `PerCpu::size_with` (`percpu.rs:185`) sizes each table for the largest count whose memory `try_reserve_exact` can have, and keeps at least the boot processor's index. The processors past the fewest any table holds stay in firmware, counted and named by the same boot line's "held back:" part (`smp.rs:979`; ADR-0008 Amendment 1, D3). So the worst this item can cause on a machine without the memory is processors held back, never a failed boot (the coordinating session's ruling on R3's figures, which rests on this path and not on the figure). No machine near that count was booted; the largest had 67 processors.
+
+**The proof "CPU accounting"** (Report, after "scheduling classes", the 86th check), on a processor other than the boot processor where there is one (`accounting_proof.rs`):
+1. **Every stretch is charged once.** On every processor online, busy time, idle time and the running context's open stretch come exactly to its clock less its start, all its own readings, read under its own queue's lock. It holds by construction wherever `account_switch` adds each stretch it closes to busy or idle time, so it catches only a broken `account_switch` (C103-1), not a switch that forgets to charge the thread (R-F3): check 2's third clause does.
+2. **Each one's wait is the other's run, and each one's run is its own measure.** Two equal threads that never yield share one processor for 1 s. Each one's ready-wait comes to the other's run time within 1% of their runs and one tick. Each one's run time comes to its own measure within 10%: the sum of the steps between its successive TSC readings shorter than a quarter of a tick. That second relation is ADR-0020 S23's row for this proof, which lane A's Q3 had left out; it was added before any gate ran (`9b9ed27d`). Since the review (R-F1, R-F3), the second and a third relation are judged over a window of 1 s measured as the difference of two readings, each in one hold of the queue's lock: a thread's steps left out of its measure, less its waits, are time it ran unseen, and where that passes a twentieth of its run the window runs again, once, and then the second relation is not measured; and the processor's busy time over the window comes to the two runs within a tick, a clause not run on one processor, where the boot flow shares it.
+3. **Switches are counted by kind.** Both threads were preempted, and a thread that yielded 20 times beside them gave the processor up at least 20 times by its own act.
+4. **Moves are counted.** With two processors taking part in moves, a movable thread moved 4 times between the boot processor and the first other has 4 moves in its account. On one processor the line says so and the case is not run (ADR-0013 R6).
+5. **B25.** The accounting steps of a switch (the clock, a charge, a settle and the process's two sums, through `CpuSums` as the kernel adds them, with nothing contending) are timed in a loop of 4,096 rounds and printed against B25's 20 ns, a trend that judges nothing.
+
+A failure ends its line ": scheduler failed", a boot failure under QEMU, forgiven on no machine. Where no clause is false and neither window could measure the second relation, the line ends ": CPU accounting not measured", and the verdict lists it so (TASKS item 278), which fails every boot of ours. xtask's markers require every outcome true on every machine of `boot-test` and `boot-matrix`.
+
+**Host tests** (`runqueue::tests::accounting`, nine since the review): a move closes the source's part and opens the destination's, with clocks 9×10¹² apart; moves before a switch-in add up part by part; a preempted thread waits exactly while the other runs; a thread made ready elsewhere waits from its owner's next stamp; every stretch is charged once and a process's sums are its threads' charges; `Times::whole` is true only when every stretch is charged; a charge counts its kind and scales without loss; and, since the review (R-F3), a process's sums (`CpuSums`, the code `Process::charge_cpu` runs) add each charge and saturate, and four threads adding at once lose nothing. The host model of the switch adds through `CpuSums` too.
+
+**The large-machine round** (2026-12-07, 15:29 to 15:43 UTC, at `12db761d`). The 65-processor machine and the 67-processor sparse one were each booted twice idle and twice beside three spinning shells on the Mac, under QEMU's software processor, the trial the ruling on Q3 asks of a timing check. It ran in turn B after `boot-matrix`, which boots the same two machines once each, and not before the gates: turn A, which would have run it first, stopped at the build on the record's size (Q4). All eight boots passed.
+- **Check 2 held on all eight.** Each thread's wait came to the other's run within 1% and a tick, with runs from 478 to 521 ms. Each one's run came to its own measure within 10%: the widest was 495 ms against 475 ms measured, about 4%.
+- **None said "not measured".**
+- **Check 1 held:** every processor's stretches came to its clock, on 65 of 65 and 67 of 67.
+- **B25's loop** printed 88 to 377 ns, a trend.
+- **Scheduler fairness failed on five of the eight boots,** and xtask forgives it on these two machines, which are oversubscribed and named (ADR-0013). That proof is not this item's. No round at the base ran beside this one, so whether this item's steps change how often it fails there is not known.
+
+**The trends (R4),** which claim nothing. `boot-test`'s kernel boot ran three times at the base `2643bb5a` and three at `12db761d`, alternating, each in its own fresh export and target. It ran on 2026-12-07, 15:46 to 15:51 UTC, on the development Mac (QEMU 11.1.3 TCG, AC power), right after the round.
+
+| Line | Base `2643bb5a` | Head `12db761d` |
+|---|---|---|
+| Context switch, a yield ping-pong of 3 contexts | 1,844, 1,922 and 1,790 ns | 1,847, 1,847 and 2,058 ns |
+| IPC ping-pong round trip between two processors | 73,222, 77,021 and 75,097 ns | 68,045, 68,771 and 83,523 ns |
+| Wait queues' ping-pong, woken by IPI | 22, 20 and 21 µs | 25, 28 and 23 µs |
+| Ports: 30 round trips by two processes | 164, 140 and 139 µs | 142, 145 and 159 µs |
+| B25: accounting at a switch | (none) | 90, 88 and 89 ns |
+| Bytes per CPU index ("CPU indexes") | 8,688 | 11,184 |
+
+- **Context switch and IPC.** The medians are 1,844 and 1,847 ns, and 75,097 and 68,771 ns. No difference shows beyond each side's own spread.
+- **Wait queues.** The ping-pong was slower in all three runs at the head (23 to 28 µs) than in all three at the base (20 to 22 µs). Three runs a side under QEMU's software processor cannot say whether that is this item's. It is named here as a trend to watch on hardware beside B25, not as a measured cost.
+- **Ports** show no difference.
+- The base's boots passed 84 of 85 proofs, the head's 85 of 86 (the 86th is this item's); each failed only "speculation controls".
+
+**Gates** at `12db761d` (QEMU 11.1.3 TCG on the development Mac, on AC power, 2026-12-07, 14:02 to 15:46 UTC, in one turn of `cargo xtask exclusive`), each at its first run with no failed-boots unless said:
+- The keeper's 31 quick gates: all passed.
+- The compile turn: the build; the kernel's library tests, 739 passed, 0 failed, 1 ignored; its doc tests, 3 passed.
+- `cargo xtask check`: passed, 3,783 tests passed, 0 failed, 34 ignored.
+- `cargo xtask loom`: all 96 models passed and all 148 negative controls were caught (195 model runs).
+- `cargo xtask boot-test`: 19 of 19 scenarios; the kernel boot's verdict "85 of 86 proofs passed; failed: speculation controls", as at the base (whose own boot passed 84 of 85: the trends, above).
+- `cargo xtask boot-matrix`: passed, in 51 minutes. The CPU accounting line ended true on every machine, from 1 to 67 processors, and check 2 held on each; none said "not measured". Fairness was forgiven once, on the 65-processor machine, which names itself oversubscribed (65 guest processors on 10 host threads; ADR-0013). No `failed-boots`.
+- `cargo xtask package-test`: passed, with the count at 86; the start without disk, device protection and second processor asked for a report, as it must.
+
+**Controls** (also in ADR-0013). Each plant is an edit to a scratch export, never to the tree, and each built and passed both Clippy runs before it was judged. They ran on 2026-12-07, 15:43 to 15:46 UTC, Rust 1.100.0, QEMU 11.1.3 TCG on the development Mac, on AC power, at `12db761d`, in one fresh export. Without a plant the export passed both Clippy runs, the run queue's seven accounting tests and the kernel boot (its line "on 2 of 2 … ended true").
+
+| Control | Planted | Result |
+|---|---|---|
+| C103-1 | A stretch of slot 0, the boot or idle flow, while it is not idle is charged to neither busy nor idle time (`RunQueue::account_switch`) | The kernel boot's line said "every processor's busy, idle and running stretch its clock since its start on 1 of 2": scheduler failed, and `boot-test` failed. The seven accounting host tests passed with it, so the boot is this plant's only catch |
+| h1 | A move carries only what was owed before, without closing the source's part of the wait (`RunQueue::depart`) | Exactly `a_move_closes_the_source_s_part_and_opens_the_destination_s` and `moves_before_a_switch_in_add_up_part_by_part` failed, "5 passed; 2 failed" |
+| h2 | A move's count is 1, not one more than the moves carried (`RunQueue::arrive`) | Exactly `every_stretch_is_charged_once_and_a_process_sums_its_threads` and `moves_before_a_switch_in_add_up_part_by_part` failed, "5 passed; 2 failed" |
+| h3 | A preempted thread that stays ready does not start its wait at its switch-out (`RunQueue::account_switch`) | Exactly `a_preempted_thread_waits_while_the_other_runs` failed, "6 passed; 1 failed" |
+| h4 | A wake-up stamps its thread at once, with the clock of the owner's last event, in place of marking it unstamped (`RunQueue::wake`) | Exactly `a_thread_made_ready_elsewhere_waits_from_its_owner_s_next_stamp` failed, "6 passed; 1 failed" |
+| h5 | A charge hands the process its run time where its scaled time belongs (`Account::charge`) | Exactly `a_charge_counts_its_leave_and_scales_without_loss` and `every_stretch_is_charged_once_and_a_process_sums_its_threads` failed, "5 passed; 2 failed" |
+| h6 | A processor's times leave out the running context's open stretch (`Times::whole`) | Exactly `every_stretch_is_charged_once_and_a_process_sums_its_threads` and `times_are_whole_only_when_every_stretch_is_charged` failed, "5 passed; 2 failed" |
+| h7 | Scaled time in 64 bits, saturating where 128 bits would not (`scaled_time`) | Exactly `a_charge_counts_its_leave_and_scales_without_loss` failed, "6 passed; 1 failed" |
+
+**The merge with `main` at `2d356288`** (route 1, the coordinating session's third condition on clearing this item, 2026-12-07): git's own merge, the records of both sides kept, nothing rebased. Batch 21's verdict texts counted 85 proofs; with this item's they count 86. That is 17 texts: four in `bootproof.rs`'s test of a proof not checked, two in xtask's `alpha.rs` tests, and eleven in xtask's `main.rs` tests of the network not checked (TASKS item 288). The last page's test (TASKS item 282) counts 3,286,008 pages, not 3,247,992: 72 machines and 33 findings, now with 1,383 tallies, not 1,367, which is 16 more for the one more proof (4 tallies, each again not measured and again not checked). All 38,016 more fit as they are, and the steps that give way count as before. `PROGRESS.md` was regenerated. The merge's gates are in lane A's hand-over.
+
+**The review's findings, R-F1 to R-F6** (one independent AI review of `d92b3cfb`, with a second reader that tried to refute each finding; the coordinating session's rulings, 2026-12-07), fixed at `2f50cc62`, a commit on the merge:
+- **R-F1, a flake.** Check 2's 10% clause counted the host's steal (steps of a quarter tick or more) in a thread's run but not in its own measure. The clause is now judged over a window of 1 s, the difference of two readings, each taken in one hold of `T`'s queue lock (the two accounts and the processor's times together, `sched::accounts_on`). Each thread sums the steps it leaves out of its measure; less its waits over the window, that is time it ran unseen. Where that passes a twentieth of its run, the window runs again, once, and if it is so again the clause is "not measured" and the line ends ": CPU accounting not measured" (TASKS item 278), never a pass. A false clause still ends it ": scheduler failed". The first clause stays as it was, over the threads' lives.
+- **R-F2.** Every thread the proof spawns, the mover included, is counted as soon as its spawn succeeds, and `stop()` waits for all of them, in any order. One still running at the end of the boot flow's patience is left with `STOP` set, and the line says "ended false (a thread of the proof's still runs, told to stop and left so)".
+- **R-F3.** Check 1 holds by construction and catches only a broken `account_switch` (C103-1); the entry and ADR-0013 say so. A process's two sums are now `runqueue::CpuSums`, which `Process::charge_cpu` calls, so the run queue's host tests reach the code the kernel runs: two tests added, one for saturation and one with four threads adding at once. Check 2 gained a third clause: `T`'s busy time over the window comes to the two threads' runs within a tick, which catches a switch that does not charge its thread (s1). It is not run with one processor, where the boot flow shares `T`. The exit's charge and the sums have no reader yet (Limits).
+- **R-F4.** (a) The overflow sentence gives the real bound: a process's sums saturate after about 124 days at 768 processors of 2.25 GHz, and never wrap. (b) CL55 and ADR-0020's note under S14 name the sums' two compare-and-swap loops, under the queue's lock, as an unmeasured cost, a trend to watch on hardware; B25's loop says it adds to them with nothing contending. (c) The lock sentences name the queue's lock, and the threads table's lock at an exit.
+- **R-F5, R-F6.** The comments are corrected: a spawn or a move onto the owner's own queue waits, unstamped, for its next event, and only a wake-up by the owner is stamped at once; "charged nothing" is now "charges no pass" (the stride pass); a stretch is scaled by the capacity noted last before it closed.
+
+**Gates** at `2f50cc62` (QEMU 11.1.3 TCG on the development Mac, on AC power, 2026-12-07, 17:25 to 17:50 UTC, in one turn of `cargo xtask exclusive`, with the controls and the round after them in the same turn), each at its first run with no failed-boots:
+- The keeper's 31 quick gates: all passed.
+- The compile turn: the build; the kernel's library tests, 762 passed, 0 failed, 1 ignored; its doc tests, 3 passed.
+- `cargo xtask check`: passed, 3,830 tests passed, 0 failed, 34 ignored. Within it, `loom`'s 96 models passed and its 148 negative controls were caught, and the 14 doc-test controls were caught.
+- `cargo xtask boot-test`: 19 of 19 scenarios; the kernel boot's verdict "85 of 86 proofs passed; failed: speculation controls", as on `main`. Its line: check 2 measured in window 1 of 2, time run unseen 1 and 1 ms, the processor's busy time 1,000 ms against runs of 1,000 ms, ended true.
+- `cargo xtask boot-other-network`: passed.
+- `cargo xtask package-test`: passed, with the count at 86.
+- `boot-matrix` did not run again here; it last ran at `12db761d` (above).
+
+**Controls** at `2f50cc62` (also in ADR-0013), 2026-12-07, 17:50 to 17:57 UTC, in one fresh export, as before. Without a plant the export passed both Clippy runs, the nine accounting host tests and the kernel boot ("window 1 of 2 … ended true"). C103-1 failed the kernel boot as before ("on 1 of 2": scheduler failed), and h1 to h7 each failed the same host tests as before, now of nine ("7 passed; 2 failed" or "8 passed; 1 failed"). The new ones:
+
+| Control | Planted | Result |
+|---|---|---|
+| g1 | Check 2's threads hold the processor 20 ms, outside their own measure, after each 100 ms of it, as a host that took their virtual processor would (`spinner`) | The 10% clause said "not measured" in window 2 of 2 (time run unseen 48 and 51 ms of runs of 502 and 498 ms), the line ended ": CPU accounting not measured", and `boot-test` failed with TASKS item 278's message. Neither "failed" nor "passed". Its first clause and its busy-time clause held |
+| s1 | A preemption charges its thread no run time, while the processor's busy time still has it (`sched::with_queue`) | The busy-time clause was false (999 ms against runs of 0 ms), and the line ended ": scheduler failed". Check 2's first clause was false too, and its 10% clause, with runs of 0 ms, said "not measured": the false clauses win over it in the kernel's outcome. `boot-test` failed, with TASKS item 278's message, which xtask gives first wherever a line says "not measured". So the busy-time clause is not this plant's only catch |
+| m1 | The mover is given up right after its spawn and naming (`moves`) | Check 4 failed ("moved 0 times, counted 0": scheduler failed), and the line said "ended true": the mover, counted at its spawn, was waited for |
+| l1 | Check 2's first thread goes on for 7 s after it is told to stop, past the boot flow's patience of 5 s (`spinner`) | The line said "ended false (a thread of the proof's still runs, told to stop and left so): scheduler failed", and `boot-test` failed |
+| h8 | A process's sum wraps where it should saturate (`CpuSums::add`) | Exactly `a_process_sums_each_charge_and_saturates` failed, "8 passed; 1 failed" |
+| h9 | A process's sum is read, then written, in two steps, not one compare-and-swap (`CpuSums::add`) | Exactly `a_process_sums_charges_added_on_several_processors_at_once` failed, "8 passed; 1 failed" |
+
+Each plant built and passed both Clippy runs before it was judged.
+
+**The round at `2f50cc62`.** The 65-processor machine and the 67-processor sparse one, each booted twice idle and twice beside three spinning shells, as at `12db761d`: 2026-12-07, 17:57 to 18:08 UTC, in the same turn, after the controls, at load averages of 16 to 39. Six of the eight boots reached the proof, and it passed on all six:
+- Check 2 was measured on all six. Each thread's wait came to the other's run within 1% and a tick. Time run unseen was 3 to 11 ms a thread, against a limit of about 25 ms, and the busy-time clause held (989 to 1,000 ms). One boot, the 65-processor machine's second beside the shells, was measured in its second window: in its first, a thread ran unseen for more than a twentieth of its run.
+- Check 1 held on 65 of 65 and 67 of 67 processors.
+- The other two, both the sparse machine's boots beside the shells, ended before the proof: at serial lines 67 and 70, before any processor but the boot processor started. The first ended in TASKS item 266's check of a late APIC timer ("late under a hypervisor, rate right"), the second in the clock's proof ("one RTC second … too uncertain to confirm within 1 %: clock failed"). Neither check is this item's, and neither failed in the round at `12db761d`, whose boots beside the shells ran at load averages of 31 to 41.
+- Those two boots ran again, as runs 3 and 4, in a turn of their own (18:09 to 18:13 UTC) beside the same three shells. Both passed, measured in window 1, with 17 and 16 ms and 10 and 10 ms run unseen.
+- No boot said "not measured".
+- Scheduler fairness, which is not this item's proof, failed on the four idle boots, and xtask forgave it on these two named machines, as before.
+
+**B25** printed 106 to 279 ns in this turn's boots (212 ns in `boot-test`), against 88 to 90 ns at `12db761d`. Its loop now adds to both of a process's sums through `CpuSums`, as the kernel does, where before it added to one; under QEMU's software processor a compare-and-swap costs much more than on hardware. A trend, judging nothing (CL55).
+
+
+**Check 2's reading at the clock** (the coordinating session's finding of 2026-12-07; the Founder session's ruling R3: fix the reading, not the tolerance), fixed at `a2dfffc5`, a commit on the merge of `main` at `3fa03097` (`2421180d`, route 1: git's own merge; `PROGRESS.md`, its one conflict, regenerated; `TASKS.md` merged by git, with the coordinating session's two bullets under the item kept):
+- **The finding.** On CI's macOS arm64 runner, one processor under QEMU's software CPU, check 2's first clause was false in batch 22's package job: "ran 531 and 599 ms, waited 547 and 532 ms", a gap of 52 ms against a tolerance of about 11. On one processor the boot flow takes the reading on `T` itself, with both threads ready. A reading of their closed parts and what they owe left out the wait each still had open: for the thread that ran first, the other's whole last slice, which a slow host stretches far past a tick.
+- **The fix.** `sched::accounts_on` now closes, in the same hold of the queue's lock and at the queue's clock, every part still open: a ready, stamped thread's wait since its stamp goes into its wait, and the running thread's stretch since its switch-in into its run, its scaled run and the processor's busy time (`RunQueue::open`, `RunQueue::account_at_clock`, `Account::with_open`, `RunQueue::times_at_clock`). On two or more processors the running thread's open stretch and the waiter's open wait are the same stretch, and both now count it where before both left it out, so what such a reading compares is unchanged. The 1% and the tick are unchanged. Check 1 still reads `times()`.
+- **Three host tests**, making twelve: three threads taking turns, read at every tick (each one's wait the idle flow's first stretch and the others' runs; the processor's busy time the three runs); the finding's sequence, where the closed parts alone miss the other's 500; and a reading mid-slice on a processor at half capacity.
+
+**Gates** at `a2dfffc5` (QEMU 11.1.3 TCG on the development Mac, on AC power, 2026-12-08, 09:17 to 09:42 UTC, in one turn of `cargo xtask exclusive`, with the controls after them in the same turn), each at its first run with no failed-boots:
+- The keeper's 31 quick gates: all passed.
+- The compile turn: the build; the kernel's library tests, 765 passed, 0 failed, 1 ignored; its doc tests, 3 passed; xtask's tests, 947 passed, 0 failed, 2 ignored.
+- `cargo xtask check`: passed, 3,871 tests passed, 0 failed, 34 ignored. Within it, `loom`'s 96 models passed and its 148 negative controls were caught, and the 14 doc-test controls were caught.
+- `cargo xtask boot-test`: 19 of 19 scenarios; the kernel boot's verdict "85 of 86 proofs passed; failed: speculation controls", as on `main`. Its line: on CPU 1, "ran 499 and 499 ms, waited 499 and 499 ms", measured in window 1 of 2 with 1 and 1 ms run unseen, the processor's busy time 990 ms against runs of 990 ms, moved 4 times and counted 4, on 2 of 2, ended true.
+- `cargo xtask package-test`: passed, its start without the test disk, the IOMMU and the second processor among its starts. That start's line was not kept.
+- R-F1 to R-F6 hold as at `2f50cc62`: the windows, the count of spawns, the busy-time clause and the sums are unchanged, and the busy-time clause now compares busy time and runs that are both closed at the clock.
+
+**Controls** at `a2dfffc5` (also in ADR-0013), 2026-12-08, 09:42 to 09:46 UTC, in one fresh export, the kernel boot alone on one processor (`ORIGIN_QEMU_SMP=1`), as CI's macOS runner has it. Without a plant the export passed both Clippy runs, the twelve accounting host tests and the boot ("ran 505 and 530 ms, waited 531 and 506 ms"). The reading's control is o1 with and without h10: the old reading fails it and the new one passes.
+
+| Control | Planted | Result |
+|---|---|---|
+| h10 | The old reading: a thread's closed parts and what it owes, without its open parts (`RunQueue::account_at_clock`) | Exactly the three new tests failed, "9 passed; 3 failed". On one processor the boot passed with it ("ran 511 and 523 ms, waited 513 and 512 ms"): on this host a slice is about a tick, and the wait it leaves open is inside the tolerance. On CI's slower macOS runner it was 52 ms once |
+| o1 | Check 2's threads hold their processor with interrupts off for six ticks (60 ms) at a time, measuring their own run throughout (`spinner`). Every slice is that long, so at the boot flow's reading on one processor the thread that ran first has a whole slice of the other's open in its wait | With the new reading the boot passed: "ran 600 and 600 ms, waited 600 and 600 ms", measured in window 1, time run unseen 0 and 0 ms |
+| o1 and h10 | Both | The first clause was false: "ran 600 and 600 ms, waited 540 and 600 ms", one thread's wait 60 ms short, a slice. The line ended ": scheduler failed", and `boot-test` failed |
+
+Each plant built and passed both Clippy runs before it was judged.
+
+**The macOS confirmation** (R3) is the coordinating session's: a control commit that never lands, on top of these records, keeps package.yml's macOS job alone and has package-test start the package without its three parts five times, one after another, each printing its line of CPU accounting. All five must say CPU accounting passed; "not measured" is not a pass. Until then the fix is proved by its controls on this Mac only.
+
+**Limits.**
+- **Not measured on hardware.** QEMU's software processor and, once the batch lands, CI's KVM guests only. A20-S14 is `built`, never `done`, until a declared machine runs it.
+- **A move can lose up to one tick of the thread's wait** (Q2): a pull closes the source's part at the source's last own reading.
+- **A spawn or a move** is stamped at the target's next event, up to a tick later, whoever made it, the target itself included: a spawn sends no IPI, and only a wake-up on the waker's own queue is stamped at once (R-F5).
+- **Capacity** reaches scaled time at most one tick late. Under QEMU every processor reports full capacity, so scaled time equals run time at boot; the host tests carry the scaling.
+- **Interrupt time is not split out** (S14, at M3): an interrupt is charged to the context it interrupted.
+- **The process sums are host-tested only** (Q3), through the kernel's own `CpuSums` (R-F3). A boot check would need a user program in the proof. Neither the exit's charge nor the sums have a reader in the kernel yet.
+- **No reading interface** for programs (ADR-0011). Only the kernel reads the counters.
+- **B25** is a trend, and its loop times the steps `with_queue` adds, not `account_switch`'s own additions inside `switch`, nor (d1)'s RDTSC on the wake path, nor the process sums' loops under contention (R-F4 (b)).
+- **"Not measured."** Check 2's own measure is not judged where a thread ran unseen for more than a twentieth of its run in both windows (R-F1): that fails every boot of ours (TASKS item 278). None said it here: on the round at `2f50cc62`, every boot that reached the proof measured it, one in its second window.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 103 (plan P12) |
+| Objective | ADR-0020 S14: at every switch, the outgoing thread charged its run time and its capacity-scaled run time by its processor's own TSC; per thread, ready-wait in parts per processor, voluntary and involuntary switches and moves; per processor, busy and idle time; per process, its threads' sums |
+| Source ownership | `framekernel/src/runqueue.rs`, `sched.rs`, `threads.rs` (`State.account`), `process.rs` (the two sums), `accounting_proof.rs`, `bootproof.rs`, `lib.rs`, `alpha_page/tests.rs` (the count); `framekernel/frame/sync/src/lib.rs` (a comment, R-F3); xtask's `main.rs` (markers), `alpha.rs` (the count) and `loom.rs` (one control's text, which follows `wake`); the records named in the records' commit |
+| Architecture contract | ADR-0020 S14, S23 and N10; ADR-0013 R1 (b), R6. No ABI or format change |
+| Security invariants | No counter readable outside the kernel; counter arithmetic saturating or checked, the choice written beside it; nothing new on the switch path takes a lock or allocates |
+| Performance constraints | B25 (20 ns, CL55), a trend. One RDTSC per scheduling event and one on a local wake-up |
+| Acceptance | The proof on every `boot-test` and `boot-matrix` machine, check 2 tried on the large machines first; C103-1 and the host-test plants caught; `package-test` with the count at 86. Met at `12db761d`, under QEMU only: the proof on every machine of `boot-test` and `boot-matrix`, check 2 on the large machines in `boot-matrix` and in the round; C103-1 and h1 to h7 caught; `package-test` with the count at 86. The review's R-F1 to R-F6 fixed at `2f50cc62`, on the merge, with its gates passed there and controls g1, s1, m1, l1, h8 and h9 caught (the section above). No person has reviewed it |
+
+### 291. The network card's stop, in order and counted together (the Founder session's condition M1 on TASKS item 288; ADR-0013 R3 and Amendment 5; CLAUDE.md §1's driver contract, §31, §58, §72)
+
+Built by lane A on `claude/lane-a-t291` on 2026-12-08, cut from `main` at `cbce8655`, under the coordinating session's contract (`t291-contract.md`, S1 to S3) and the Founder session's usage rule for the week. Its commits: `b122ee34`, the code with TASKS item 288's R2 bullet; `4d977085`, the first records; `894c488f`, the review's ruling R291-1 to R291-4 (below); then these records. One independent AI review under item 485, with a second reader that tried to refute each finding, read it at `b122ee34` and `4d977085` (below). **No person has reviewed it.**
+
+**What it does.**
+- **S1, the order.** `stop_card` runs its steps through `qemunet::stop_in_order`, which has one order. It marks the card stopped (`CARD_STOPPED`). It then takes the transmit ring and the setup out of their statics, reading the ring's counts in the same hold of its lock. Only then does it write status 0 and read the reset back, and mask both MSI-X entries and read them back. Before, the reset and the masks came first and the take last, so a receive thread still running at the boot flow's 10 s wait could queue and kick frames until the take.
+  - Both of the receive side's posts go through `qemunet::post_while_ring`: its first, of the eight buffers (`post_first`), and each re-post of a buffer it has read. In one hold of `TX`'s lock, and only while the ring is there, it makes the buffers available and notifies the card once (since `894c488f`, R291-1; before it, the first post took no lock). So a buffer is posted before the take, and so before the reset, or not at all. A thread whose first post finds the ring gone posts nothing, frees nothing, leaves `RX_ARMED` 0 and ends as one that found no setup does; a receive whose re-post finds it gone keeps the buffer held and returns no frame.
+  - The card is told nothing after the take: no send finds a ring, and no buffer is posted. The reset, its read-back, the MSI-X masks and the bus-mastering rule are as before (R2; TASKS item 288's ruling 2).
+- **S2, the receive reads the stop again.** `RxRing::recv` reads `CARD_STOPPED` on entry, as before, and again after its wait. A receive that reads it set takes no frame. One whose read after its wait came just before the stop's store may still take one frame, which the card completed before the stop began; that frame's buffer is then held, never posted after the take. The comments at `CARD_STOPPED` and on `stop_card`, and TASKS item 288's R2 bullet, now say exactly that.
+- **S3, the counts together.** The transmit ring counts its frames, and among them the DHCP DISCOVERs and REQUESTs, in one `qemunet::Sent`. Each message is counted with its frame in the hold of the lock that queues it (`TxRing::enqueue`, through `transmit_counted`; `transmit_dhcp` passes its kind). The stop reads the three counts in the hold that takes the ring, so "only DHCP" compares counts of one moment. The statics `DHCP_DISCOVERS` and `DHCP_REQUESTS` are gone. The stop's line is unchanged.
+
+**Tests.** Three host tests in `qemunet.rs`:
+- `the_stop_takes_the_rings_before_it_resets_the_card`: a stand-in card records the steps, which must be mark, take, reset, mask; the take empties it.
+- `a_dhcp_message_is_counted_with_its_frame`: after each frame queued, the frames counted are the frames queued, and the DHCP counts are the DHCP messages among them.
+- `a_post_after_the_take_publishes_nothing` (R291-2): a stand-in lock records whether it is held, and a stand-in available ring checks that each push and the notify come inside the hold. The first post and a re-post publish while the ring is there; after the take neither publishes or notifies anything.
+
+The two call sites of `post_while_ring` in `virtionet.rs`, and the second read, are not host-tested: `virtionet.rs` is built for the kernel's target alone, and on QEMU their windows are microseconds. They rest on reading the code: the building session's and the review's.
+
+**The controls,** at `b122ee34`, 13:18 to 13:20 UTC, in a fresh export under W's `cargo xtask exclusive`. Each plant passed Clippy with `-D warnings` on the host (`--lib --tests`) and on the kernel's target before it was judged. The export without a plant passed qemunet's 14 tests.
+
+| Control | Planted | Result |
+|---|---|---|
+| C291-1 (S1) | The old order in `stop_in_order`, the code the kernel runs: reset and mask before the take | 13 passed and 1 failed, exactly `the_stop_takes_the_rings_before_it_resets_the_card`. No boot can catch it on QEMU, where the reset reads back at once |
+| C291-2 (S3) | `Sent::queued` counts the frame and not its DHCP kind, as the counters lagged the frame before | 13 passed and 1 failed, exactly `a_dhcp_message_is_counted_with_its_frame`. `boot-other-network` with it failed on the kernel's own path: "2 frames queued, 0 DISCOVERs and 0 REQUESTs, only DHCP false; the card stopped: status 0 read back true, both MSI-X entries masked true, bus mastering left on; the stop did not hold, as the card was given more than DHCP: virtio-net failed" |
+
+S2 has no control: its window cannot be opened on QEMU without a plant inside the wait, and the contract asks for controls of S1 and S3.
+
+**The controls of the review's ruling** (R291-3), at `894c488f`, 14:00 to 14:01 UTC, in a fresh export under W's `cargo xtask exclusive`. Each plant is in the shared gate `qemunet::post_while_ring`, the code both posts run, and passed Clippy with `-D warnings` on the host (`--lib --tests`) and on the kernel's target. The export without a plant passed both Clippy runs and qemunet's 15 tests.
+
+| Control | Planted | Result |
+|---|---|---|
+| C291-3a | The old first post: the buffers pushed and the card notified with no lock and no check of the ring | 14 passed and 1 failed, exactly `a_post_after_the_take_publishes_nothing`, at its first post: "pushed outside the lock" |
+| C291-3b | Under the lock, but without the check that the ring is still there | 14 passed and 1 failed, exactly `a_post_after_the_take_publishes_nothing`, at the first post after the take |
+
+No boot can catch either plant: the window needs the stop to fall between the thread's copy of the setup and its first post, and a reset card ignores a post.
+
+**The gates,** at `b122ee34`, on the development Mac (QEMU 11.1.3's software processor, AC power, rustc 1.100.0), in one turn of the lock from 13:20 UTC, each step under a time limit that stops its process group, the tree clean throughout:
+- the 31 quick gates (the keeper's script): all passed, in 47 s;
+- `cargo xtask build`; the kernel's host tests, 767 passed and 1 ignored, and its doc tests, 3; xtask's host tests, 947 passed and 2 ignored;
+- `cargo xtask check`: passed in 1171 s, 3873 passed and 34 ignored;
+- `boot-test`: passed, 19 of 19 scenarios, the kernel boot's verdict as before ("85 of 86 proofs passed; failed: speculation controls", the failure expected under QEMU's software processor);
+- `boot-other-network`: passed in 53 s, the stop's line "…: a DHCP reply is not QEMU's own network's; receive thread woken by the NIC's interrupt 1 (of 1 MSI-X interrupts); 2 frames queued, 2 DISCOVERs and 0 REQUESTs, only DHCP true; the card stopped: status 0 read back true, both MSI-X entries masked true, bus mastering left on; so this network was not checked: virtio-net not checked", and the verdict "84 of 86 proofs passed; not checked: network card; failed: speculation controls";
+- `package-test`: passed in 85 s.
+
+`boot-matrix` was not run: this item changes the network card's proof alone, which every machine of `boot-test` and `boot-other-network` runs; the batch head's CI runs the matrix.
+
+**The gates after the ruling,** at `894c488f`, on the same Mac under the same conditions, in one turn of the lock from 14:01 to 14:26 UTC:
+- the 31 quick gates: all passed, in 40 s;
+- `cargo xtask build`; the kernel's host tests, 768 passed and 1 ignored, and its doc tests, 3; xtask's host tests, 947 passed and 2 ignored;
+- `cargo xtask check`: passed in 1155 s, 3874 passed and 34 ignored;
+- `boot-test`: passed, 19 of 19 scenarios, the kernel boot's verdict as before ("85 of 86 proofs passed; failed: speculation controls");
+- `boot-other-network`: passed in 54 s, with the same stop line and the verdict "84 of 86 proofs passed; not checked: network card; failed: speculation controls";
+- `package-test`: passed in 85 s.
+
+**Performance cost (ADR-0018 V3):** within CL72, whose row now names the two additions: one lock of the transmit ring for each post of the receive thread, its first and each re-post, and one more test of the stop's flag after each wait. The proof alone runs them, once a boot.
+
+**Review.** One independent AI review under item 485, commissioned by the coordinating session, given the code and the contract and not lane A's conclusions; then a second reader that tried to refute each finding. Both read the repository at `b122ee34` and `4d977085` with git only, and built and ran nothing.
+- **No memory-safety or DMA-safety bug.** Found sound: the lock order, the re-post against the take, no send after the take, S3's counts, and the reset, MSI-X and bus-mastering rules.
+- **Finding 1 (low), closed:** the receive thread's first post made its eight buffers available and notified the card without the transmit ring's lock, so a stop at the boot flow's 10 s deadline could fall between the thread's copy of the setup and that post, against the contract's "nothing more is sent after the ring is taken". Six texts claimed otherwise. Ruled R291-1 to R291-6 by the coordinating session and built in `894c488f`: the gate above, its host test, its controls, and the six texts naming both posts.
+- **Finding 2:** the one frame taken after the store was refuted as a defect, as it is disclosed; "never posted again" was too strong and now reads "never posted after the take", in its three places.
+- **Finding 3 (a nit, disclosed):** the S1 test shows the order of calls on a stand-in; R291-2's test now drives the posts' gate, and the second read stays unexercised.
+- No second round (R291-6): the fix did not grow past the first post's gate. The coordinating session reads its diff.
+
+**Limits.**
+- **Under QEMU's software processor only,** on this Mac; CI's KVM guests once a batch carries it. No physical machine (§74).
+- **The windows S1 and S2 close are microseconds on QEMU,** and nothing measured shows them, before or after. The order rests on the host test of `stop_in_order` and on reading the code.
+- **One frame may still be taken after the stop began** (S2): by a receive whose read after its wait came just before the store. The card completed it before the stop began, and it is parsed as any frame is. That is the window left, written as it is.
+- **The DMA pages stay allocated,** as all of this driver's are (`DeviceDma::page`).
+- **The first post was ungated until the review** (its finding 1). R291-1 closed it at `894c488f`. Its controls plant in the shared gate, `post_while_ring`; a call site in `virtionet.rs` that went around it would not be caught on the host, as that file is built for the kernel's target alone, and no boot can open the window, as the stop must fall between the thread's copy of the setup and its post, and a reset card ignores a post. The two call sites rest on reading the code.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 291 |
+| Objective | The stop that R2 and TASKS item 288's ruling 4 apply to the card is complete before the card can be told anything more, and the stop line's counts are read together |
+| Source ownership | `framekernel/src/virtionet.rs`, `framekernel/src/qemunet.rs` and their tests; the records (TASKS, SOURCE_PROVENANCE, the requirements row A13-Am5, the cost ledger's CL72) |
+| Architecture contract | ADR-0013 R3 and Amendment 5; ADR-0007's driver contract; CLAUDE.md §1's driver contract; `t291-contract.md`. No ABI or format change |
+| Relevant specifications | virtio 1.1 §2.1.2 through `reset_completed`, unchanged. None newly read |
+| Security invariants | No new `unsafe`. Nothing more is sent after the ring is taken. No line claims more than happened. The DMA pages stay allocated as today |
+| Performance constraints | Within CL72: once a boot, in the proof alone |
+| Required tests | The three host tests; C291-1, C291-2, C291-3a and C291-3b, each Clippy-clean and reaching its own path; the gates above |
+| Acceptance | Each control fails without its fix; `boot-test`, `boot-other-network` and `package-test` pass; the gates pass. Met at `b122ee34`, and at `894c488f` after the review's ruling, under QEMU only. No person has reviewed it |
+
+### 292. The TSA boot line under a hypervisor (ADR-0017 Amendment 3; decision items 482 and 516; the Chief Researcher's ledger of 2026-12-05, §4 to §6; CLAUDE.md §1's "Report verified completion", §24, §58)
+
+Built by lane A on `claude/lane-a-t292` on 2026-12-08, cut from `main` at `bb01af54`, under the coordinating session's contract (`t292-contract.md`) and the Founder session's usage rule for the week. Its commits:
+- `3b0e6399`, the code and its tests;
+- then these records, with ADR-0017 Amendment 3's point 4 and its note, and owner item 516's entry in the decision sheet.
+
+**No person has reviewed it.**
+
+**Why.** On AMD's family 1Ah, a processor open to a variant of TSA that does not report VERW_CLEAR got the line "NOT mitigated" under a hypervisor too. The Chief Researcher's ledger (§5 and §6, read at `c28fd72f` with `git show`) found that AMD's documents support only "not reported" there. A guest sees what its hypervisor chooses to show. It cannot tell a host without AMD's microcode from a hypervisor that hides the bit, and AMD gives a guest no other test. No AMD document and no other system's code was read for this item.
+
+**What it does.** Wording only.
+- **The cases:**
+  - **Family 1Ah under a hypervisor** (CPUID.01H:ECX[31]), open to a variant, with no VERW_CLEAR: the boot line's TSA part ends `VERW_CLEAR not reported: cannot be confirmed, as the hypervisor may hide the bit; VERW executed all the same; if the host lacks AMD's microcode, the remedy is the host's`.
+  - **Family 1Ah on bare metal:** keeps "NOT mitigated" and its remedy, the machine's firmware or AMD's microcode.
+  - **Family 19h:** keeps condition G's text, hypervisor or not.
+  - **A processor that reports VERW_CLEAR, or is open to nothing:** reads as before.
+- **How:** `speculation::Tsa` keeps the hypervisor bit (`hosted`), and the recorded plan holds it in bit 37. `kernel.rs`'s `prove_speculation` prints the line from each processor's record, so the bit has to survive it.
+- **Unchanged:**
+  - which processors execute VERW;
+  - the system-wide word;
+  - `mitigated()`;
+  - `Lack::VerwClear`;
+  - the "speculation controls" proof and its verdict;
+  - the alpha page's rows, which come from the recorded controls and not from this line.
+- **Where the line shows:** the serial log only, the tester's log file. ALPHA_SCREENS and START-HERE do not carry it, so no tester words went to item 472.
+
+**Tests.** Four host tests in `speculation.rs`, one for each case, each reading the line through the record as the kernel prints it:
+- `tsa_on_family_1ah_under_a_hypervisor_without_the_bit_cannot_be_confirmed`: the new words, never "NOT mitigated", for three sets of open variants. What the kernel does is the same as on bare metal. That covers which variants are open, VERW, `mitigated()`, the word from the boot processor and from another, and the lack of VERW_CLEAR.
+- `tsa_on_family_1ah_on_bare_metal_without_the_bit_is_not_mitigated`.
+- `tsa_on_family_1ah_with_the_bit_is_the_same_under_a_hypervisor`, and open to nothing either way.
+- `tsa_on_family_19h_keeps_condition_g_under_a_hypervisor`.
+
+`tsa_survives_its_record` now covers both sides of the hypervisor bit.
+
+The hypervisor bit already changes other facts of the plan, such as LFENCE's, so the tests compare only TSA's.
+
+**The controls,** at `3b0e6399`, 23:53 to 23:54 UTC on 2026-12-08, in a fresh export under W's `cargo xtask exclusive`.
+- Each plant passed Clippy with `-D warnings` on the host (`--lib --tests`) and on the kernel's target. Each log shows origin-frame checked again.
+- The export without a plant passed the 20 speculation tests.
+
+| Control | Planted | Result |
+|---|---|---|
+| C292-1 | The hypervisor bit ignored in the line's words: the old wording | 19 passed and 1 failed, exactly `tsa_on_family_1ah_under_a_hypervisor_without_the_bit_cannot_be_confirmed` |
+| C292-2 | The hypervisor bit not kept in the record, from which the line is printed | 18 passed and 2 failed, exactly that test and `tsa_survives_its_record` |
+
+**The gates,** at `3b0e6399`. They ran on the development Mac (QEMU 11.1.3's software processor, AC power, rustc 1.100.0), in one turn of the lock from 23:54 UTC on 2026-12-08 to 00:19 UTC on 2026-12-09. Each step ran under a time limit that stops its process group, and the tree stayed clean throughout.
+- **Quick gates:** all 31 passed (the keeper's script), in 45 s.
+- **Build:** `cargo xtask build` passed.
+- **Host tests:** the kernel's 768 passed and 1 ignored, and its 3 doc tests passed; origin-frame's 482 passed and 1 ignored; xtask's 982 passed and 2 ignored.
+- **`cargo xtask check`:** passed in 1178 s, with 3913 passed and 34 ignored.
+- **`boot-test`:** passed, 19 of 19 scenarios. The kernel boot's verdict is as before: "85 of 86 proofs passed; failed: speculation controls", the failure expected under QEMU's software processor. Its seven speculation lines read "TSA: open to nothing", so no boot here prints the new words.
+- **`package-test`:** passed in 88 s.
+
+`boot-matrix` was not run: this item changes words that no machine on this Mac prints. The batch head's CI runs the matrix, and its KVM guests on AMD's family 1Ah are where the new words show.
+
+**Performance cost (ADR-0018 V3):** none. There is one more bit in each processor's record, written once at boot, and nothing on the exit, idle or switch paths.
+
+**Limits.**
+- **Under QEMU's software processor only,** on this Mac. CI's KVM guests on AMD's processors show the new words once a batch carries the item. No physical machine (§74).
+- **What a guest's line can say.** Under a hypervisor that hides VERW_CLEAR from a host that has AMD's microcode, the line says "cannot be confirmed", which is true. It cannot say more, and the proof still fails there, as condition F expects.
+- **Family 1Ah outside AMD's ranges.** The kernel decides by the bits, not by the model ranges AMD lists (models 00h to 4Fh and 60h to 7Fh). Suppose a family-1Ah processor outside them reports none of the three "not vulnerable" bits and no VERW_CLEAR. It is read as open to every variant: it executes VERW and gets the line above. That is a wrong verdict, and a cost in time, but not a gap in protection. AMD does not say what such a processor reports, and whether one exists is not known (the ledger, §6 item 3).
+- **ADR-0017 Amendment 3's point 4.** Lane A drafted the text, and the Founder session accepted it as written on 2026-12-08, through the coordinating session (owner item 516, under item 440). It now says that AMD's mitigation needs AMD's microcode first, in place of "without AMD's microcode, VERW clears nothing", which was stronger than AMD's words (the ledger, §6 item 1). It also gives the boot line's three cases, and this limit.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 292 |
+| Objective | The TSA boot line says only what the kernel can know: under a hypervisor, family 1Ah's missing VERW_CLEAR cannot be confirmed |
+| Source ownership | `framekernel/frame/src/speculation.rs` and its host tests; ADR-0017 Amendment 3's point 4 (item 516); the records (TASKS, SOURCE_PROVENANCE, the row A17-Am3, item 516's entry in OWNER_DECISIONS) |
+| Architecture contract | ADR-0017 Amendment 3, decision items 482 and 516; `t292-contract.md`. No ABI or format change |
+| Relevant specifications | The Chief Researcher's ledger, §4 to §6, at `c28fd72f`. No AMD document was read |
+| Security invariants | No new `unsafe` and no asm. Nothing the kernel does changes, and the verdict is never "protected" where the processor has not said it can be |
+| Performance constraints | None: the record only |
+| Required tests | The four host tests; C292-1 and C292-2, each Clippy-clean; the gates above |
+| Acceptance | C292-1 fails exactly the new test, and the gates pass, under QEMU only. No person has reviewed it |
+
+### 293. The package is started on every host for a pull request that changes the kernel or the loader (TASKS item 253; CLAUDE.md §72, §75)
+
+Assigned by the coordinating session to lane C on 2026-12-08 (`t293-contract.md` in the coordination notes). Ruled by the Founder session the same day: option (a), the test's change, and the control's shape. Built on `claude/lane-c-t293`, from `main` at `bb01af54`.
+
+**Why.** `package.yml` started its jobs for a pull request only when the package's own files changed, and for a push to `main` also when `framekernel/**` or `boot/**` did. Its comment said that any other change of the kernel was booted on the package's machine by `boot-alpha`, part of `boot-matrix`. That holds on Linux alone. `boot-matrix` runs on ci.yml's Linux runners, so a kernel change was first started with macOS's, Windows' and Ubuntu's QEMU, and its package's bytes compared between hosts, after its merge. Batch 22d (TASKS item 291) needed the control branch `ci-control/t291` for the macOS host's timing (the Founder session's R3). No ruling had chosen the narrow list: item 253's rulings of 2026-12-03 are about the boot partition and the package's name.
+
+**What changed.**
+- **`package.yml`:** the pull request's list gains `framekernel/**` and `boot/**`, so the two lists are the same 21 paths. Both comments say why. The jobs stay out of the merge rule: a slow macOS runner delays their result, and the merge waits only on the keeper's reading.
+- **`package_test.rs`:** `the_package_is_started_for_the_same_files_on_main` holds the two lists equal, in the same order, and its failure names what only one list has. Row C253-12 says so. Its other two checks are unchanged: every file named exists, and every script the workflow runs is named.
+
+**The cost** (runs 48067056459, 48047299768 and 47856958624): about 20 runner-minutes a run, of which about 4.5 are on macOS, and 6 to 10 minutes from start to end when runners are free. GitHub's standard runners are free for this public repository (§80). A kernel pull request now runs the package once more than before, and once more for each push to it; a newer push cancels the older run.
+
+**The control** (the Founder session's condition): a draft pull request, never merged, whose diff touches `framekernel/` alone, must start `package.yml`.
+- `ci-control/t293-base`: this item's commit, and one commit that only takes ci.yml's `pull_request` trigger away, so that the control's pull request starts this workflow and not every job of ci.yml.
+- `ci-control/t293`: that, and one comment line in a file under `framekernel/`.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 293 |
+| Objective | A pull request that changes the kernel or the loader starts the package on every host before its merge |
+| Source ownership | `.github/workflows/package.yml`; the one test in `developer-tools/xtask/src/package_test.rs`; row C253-12 |
+| Architecture contract | `t293-contract.md`, ruled on 2026-12-08 |
+| Required dependencies | TASKS item 253's workflow and test |
+| Security invariants | The workflow keeps `contents: read`, no secret, no upload and no cache; nothing is published |
+| Performance constraints | None in what ships: CI only (ADR-0018 V3) |
+| Required tests | The changed test and its planted faults; the 31 quick gates; `xtask`'s tests; Clippy both ways; `cargo xtask check`; the control's pull request on GitHub |
+| Acceptance | The two lists are equal and the test holds them so; the control's pull request starts `package.yml` |
+
+### 294. Why a package made on Windows has other bytes, and the limit that follows (owner item 517; TASKS items 31, 32, 46 and 253; CLAUDE.md §4, §15, §75)
+
+Assigned by the coordinating session to lane C on 2026-12-08 (`t293-contract.md` in the coordination notes). TASKS item 253's P4 and QA's third report had recorded that the package CI builds on Windows has other bytes than the one Linux and macOS build from the same commit, and allowed it, since nobody is given a file built there. No record stated why. The Founder session ruled on 2026-12-09, and the owner accepted the limit below as item 517.
+
+**What was found.** Two inputs reach the images on a Windows host and on no other.
+- **First cause: the kernel's source paths.** The kernel holds 35 paths of workspace source files, the locations its panics report. They are relative, and the compiler writes them with the host's separator, `\` on Windows. The loader holds none.
+- **Second cause: Cargo's `-C metadata`.** Cargo 0.101.0, the Cargo that Rust 1.100.0 ships, hashes each path package's folder relative to the workspace root as text into the `-C metadata` value it passes to the compiler (its `src/workspace/source_id.rs`, lines 554–573, and `src/compiler/build_runner/compilation_files.rs`, 743–890).
+  - On Windows that text holds `\`, so all 28 crates of the two images get other values. The one crate whose folder has no separator takes in its dependencies' values.
+  - Linux and macOS give the same values. Their text is the same; the compiler's `host:` line is left out for a crate built for another target (907–946); and compiler flags, the path remaps among them, are not hashed (868–878).
+
+**How it was found.**
+- **On CI, on a branch that never lands** (`ci-control/t294`, pushed by the coordinating session on the Founder session's word). `package.yml`'s package job on each host printed each entry's SHA-256, the SHA-256 of each 4-KiB piece of each entry, the metadata Cargo passed for each crate of the two images, and the images' text runs that look like paths. Runs 48191718933 (at `4df73c33`, Linux and Windows) and 48193308627 (at `28a6071b`, the three hosts). The logs were read with `gh` and compared by script, and nothing was downloaded. They held paths and hashes only.
+  - Linux and macOS made the same file, every entry the same.
+  - Windows made another. Three of its eleven entries differ, each the same size as on Linux: the loader in 45 of its 57 pieces, the kernel in 553 of its 672, and `MANIFEST.txt`, which holds their digests.
+  - The metadata is the same on Linux and macOS for all 28 crates, and differs on Windows for all 28.
+  - In the kernel, 35 paths written with `/` on Linux are written with `\` on Windows. No other text in either image comes from the host.
+- **From documents, then Cargo's source.** The rustc book and the Cargo Book at 1.100.0 say what `-C metadata` is used for, but not what Cargo puts in it. So Cargo's source was read on the web, at the tag Rust 1.100.0 ships, as §4 toolchain infrastructure. SOURCE_PROVENANCE's entry for this item lists each file. Nothing of it was carried into ORIGINS.
+- **On the development Mac, the mechanism shown** (the Founder session's condition, by TASKS item 32's method). At `bb01af54`, in one `cargo xtask exclusive` with no push, `cargo --locked xtask package` was run with a stand-in in the compiler's place.
+  - The stand-in was put there by Cargo's `build.rustc`, from a configuration file above a scratch tree, and that file was removed at the end. It passes every command to the pinned `rustc` and changes nothing but the `-C metadata` value of the compilations that name a target: 41 of the 74.
+  - **Passed through unchanged:** the same file as an ordinary build, whose bytes are CI's Linux and macOS bytes in every piece of both images. Two ordinary builds gave the same file.
+  - **Each value replaced by another of the same length, as Windows' are:**
+    - the loader differs in 38 of its 57 pieces, and the kernel in 335 of its 672;
+    - every one of them is a piece that Windows also moves;
+    - 33 of the loader's 57 pieces are then Windows' own bytes.
+  - **The same, with the compilations for the host changed too** (69 of the 74): the same file, byte for byte. No crate built for the host reaches the images, as TASKS item 44 holds.
+  - **Four characters appended to each value:**
+    - the loader differs in 45 of 57 pieces, the same 45 as on Windows, and 53 of its 57 pieces are then Windows' own bytes;
+    - the kernel differs in 609 of 672 pieces, of which 536 are among Windows' 553.
+  - **So a change of the metadata alone moves both images' bytes broadly, at the same sizes, as Windows does.**
+    - With same-length values it moves them only in pieces that Windows also moves. How many move depends on the values.
+    - The kernel pieces that Windows moves beyond the stand-in include the first cause's paths, which the stand-in does not change. That was not checked piece by piece.
+  - **Also seen, not counted:** an earlier build with Cargo's internal variable `__CARGO_DEFAULT_LIB_METADATA` set.
+    - Cargo mixes the variable into every crate's metadata. That build moved the loader in 3 pieces and the kernel in 419, all among Windows'.
+    - It is not a change of the metadata alone, because the variable also changes executables' file names.
+
+**The limit** (owner item 517; recorded against TASKS items 31 and 32).
+- Images are the same bytes when Linux and macOS hosts build them, which TASKS item 46's job and `package.yml`'s comparison of the hosts' packages check.
+- A build on a Windows host differs, because of the second cause above.
+- Release and tester images are built on Linux. A package built on Windows is for testing only, and nobody is given one.
+- **The first cause is deferred with it.** When a Cargo whose metadata does not follow the host's separator arrives, both causes are fixed together.
+  - The known fix for the first cause is one `--remap-path-prefix` per workspace source folder, on a Windows host only, from the folder's `\` form to its `/` form. The flag is stable, it matches plain text, and Cargo does not hash it.
+  - The paths are relative and hold nothing private.
+- It is reopened at each §15 toolchain upgrade, to see whether Cargo still hashes the path text.
+- **Not done:** `xtask` calling the compiler for the images itself. The Founder session ruled it out.
+- **Upstream:** no report was made, and no session posts one; it is the owner's choice, on the owner's list at low priority. GitHub's API was searched with GET requests on 2026-12-09. rust-lang/cargo has two open issues near it:
+  - rust-lang/cargo issue 8140, on a `-C metadata` that differs with the operating system that builds;
+  - rust-lang/cargo issue 15122, on path packages outside the workspace.
+  Neither names the separator.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 294 |
+| Objective | Name the input that gives a package built on Windows other bytes; then make the bytes equal, or record why they cannot be, against TASKS item 31's reproducibility |
+| Source ownership | The control branch's workflow lines, never landing. Records: this entry, TASKS item 32's scope note, SOURCE_PROVENANCE's `xtask` row and its entry, and owner item 517's entry; for item 517 alone, the requirements README's scope changes and rows S75-05, S75-06 and S75-07 |
+| Architecture contract | `t293-contract.md` of 2026-12-08; the Founder session's rulings of 2026-12-09; owner item 517 |
+| Relevant specifications | The rustc book and the Cargo Book at 1.100.0; Cargo 0.101.0's source, as §4 infrastructure |
+| Required dependencies | TASKS items 32, 46 and 253 |
+| Security invariants | Nothing downloaded and nothing published. The control branch never lands. The logs held paths and hashes only. No Cargo code is in ORIGINS |
+| Performance constraints | None: records only |
+| Required tests | None in the code. The control runs and the Mac's builds above; the 31 quick gates and the identifier scan on this commit |
+| Acceptance | The inputs named and the mechanism shown, then the limit recorded with the owner's item. Met on 2026-12-09 |
+
+**Known limits.**
+- The mechanism was shown on the Mac with a stand-in. Building on Windows with the metadata held to Linux's values would need a changed Cargo.
+- The first cause's share of the kernel's pieces is reasoned, not measured.
+- `package.yml`'s comment that Windows' "bytes may differ" and TASKS item 253's P4 stand as written: both are true, and this entry gives the cause.
+- No person has reviewed this entry.
+
+### 295. CPU accounting's unseen time read at one moment, and each window's figures (the Founder session's ruling of 2026-12-09, remedies 1a and 1b; ADR-0020 S14 and S23; TASKS items 103 and 278; CLAUDE.md §72)
+
+Built by lane A on `claude/lane-a-t295` on 2026-12-09, cut from `main` at `bb01af54`, under the Founder session's ruling as the coordinating session recorded it (`t292-handover.md`, "TASKS 295 ruled"). Its commits: `e750db1c`, the code; `f2494e94`, the switch detector read from the thread's own account; the records commit that holds this entry. Not on `main`. **One AI session wrote it, and no person has reviewed it.**
+
+**What it does.**
+- **1a, one cut point.** Check 2 reads both threads' accounts in one hold of `T`'s queue lock, every open part closed at `T`'s clock (`sched::accounts_on`, as TASKS item 103 left it). Each spinner now publishes, at each step it leaves out of its own measure, its sums after that step and the step's two readings, with its latest reading, in one hold of a spin lock taken with interrupts off; at every other step it writes its latest reading alone. The proof cuts each thread's sums at the same clock (`accounting_window::Checkpoint::at`):
+  - if the thread has not read its TSC since the clock, the step open since its latest reading counts as left out up to the clock, and as held by a switch;
+  - if it has, and its last step left out ended before the clock, its own measure runs to the clock;
+  - if the clock falls inside that step, only the step's part up to the clock counts, and the step is not yet counted as one;
+  - if that step began after the clock, the sums at the clock are not known: the proof reads again a tick later, up to 8 times, and then takes the sums as published, as before, and the window's line says how many of its readings were cut.
+
+  So each of a window's two readings is of one moment, and a thread's time left out less its waits is its run less its own measure, nothing of a step still open at the reading. The 1% and busy-time clauses read the accounts alone, as before: the cut changes neither, and their markers are unchanged.
+- **1b, each window's figures.** After the proof's threads have stopped and its line is printed, one line for each window it measured, at most 2: `origin-kernel: scheduler: CPU accounting: window n of 2, in microseconds:` and, for each thread, its run and own measure, the steps it left out and how many held a switch, its switches away, and its unseen time split into the switch path (the steps with a switch less its waits) and stalls (the steps with none), each with its share of the unseen time. A step held a switch away from the thread where its own account's count of switches away (voluntary and involuntary, read through `sched::accounts_on` on `T` at each step it leaves out) moved since the step it left out before, whoever ran instead. The line judges nothing, and no word in it is one the boot's checks read.
+- **A first detector, replaced before the records.** At `e750db1c` a step held a switch where the other thread's latest reading or the boot flow's turns moved during it. The package's one-processor start in the gate turn below showed that blind: another context on CPU 0 ran about four quanta during the window, and those waits read as stalls (in the gate turn at `e750db1c` below: the switch path −39585 and −29434 µs, stalls 40079 and 30062 µs, for unseen times of 493 and 628 µs that the cut had right). The second code commit reads the thread's own count instead.
+- **Where it lives.** The arithmetic is in `framekernel/src/accounting_window.rs`, built for the host and the kernel alike, which forbids `unsafe`; `accounting_proof.rs` keeps the threads, the readings and the lines.
+
+**Tests.** Five host tests in `accounting_window.rs`:
+- `the_sums_are_cut_at_the_clock`: each of the four cases above, against figures worked by hand.
+- `one_cut_point_makes_unseen_the_run_its_measure_missed`: a stand-in processor on which two spinners take turns of 10 000 ticks, a switch path of 120 and 80 ticks, a stall of 3000 ticks in each of one spinner's turns, and the proof reading 6000 ticks after the first clock and 1500 after the last. Each thread's unseen time is exactly its run less its own measure, and the switch path plus stalls; 20 switches each; the switch path within a reading's step of 20 times 200 ticks, the stalls of 20 times 3000.
+- `the_cut_leaves_the_runs_and_busy_time_as_the_accounts_give_them`: the runs and the busy time are the accounts' own.
+- `the_line_gives_each_figure_in_microseconds`: the line, word for word, at 1 GHz, under 480 bytes, with no word a check reads as a verdict.
+- `unseen_too_long_is_a_twentieth_of_a_run`, as before.
+
+The kernel's two halves, the spinner's publication and the proof's readings, are not host-tested: they run on the kernel's target alone, and rest on the boot's own runs below.
+
+**The control,** at `e750db1c`, 01:23 to 01:24 UTC, and again at `f2494e94`, 02:01 to 02:02 UTC, with the same result, each in a fresh export under W's `cargo xtask exclusive`. The plant passed Clippy with `-D warnings` on the host (`--lib --tests`) and on the kernel's target, where the proof calls the planted function. The export without a plant: the five window tests and the run queue's 92 passed.
+
+| Control | Planted | Result |
+|---|---|---|
+| C295-1 | The old arithmetic in `Checkpoint::at`, the function the proof's readings call: the sums as last published, the clock ignored | 3 passed and 2 failed, exactly `the_sums_are_cut_at_the_clock` and `one_cut_point_makes_unseen_the_run_its_measure_missed`, the second at thread 2's unseen time, 4000 ticks against its run less its measure, 8501: the 4500 ticks by which the reader came later after one clock than the other. The run queue's 92 tests, the 1% and busy-time clauses' arithmetic, passed with the plant too |
+
+**The gates,** on the development Mac (QEMU 11.1.3's software processor, AC power, rustc 1.100.0), each in one turn of the lock, each step under a time limit that stops its process group, the tree clean throughout:
+- at `e750db1c`, 01:31 to 01:56 UTC: the 31 quick gates (the keeper's script), all passed, in 47 s; `cargo xtask build`; the kernel's host tests, 773 passed and 1 ignored, and its doc tests, 3; `origin-frame`'s, 478 passed and 1 ignored; xtask's, 982 passed and 2 ignored; `cargo xtask check`, passed in 1167 s, 3914 passed and 34 ignored; `boot-test`, passed, 19 of 19 scenarios; `package-test`, passed in 87 s;
+- at `f2494e94`, 02:02 to 02:27 UTC: the same steps with the same counts; the quick gates in 41 s, `check` in 1160 s, `boot-test` 19 of 19, `package-test` in 86 s.
+
+**What the boots printed.** The proof's markers are unchanged: its line says "true" of each clause, nothing was "not measured", and the kernel boot's verdict is as before ("85 of 86 proofs passed; failed: speculation controls", the failure expected under QEMU's software processor).
+- The kernel boot, 2 processors, at `f2494e94`: window 1 of 2 only. Each thread left out 50 steps, all 50 with a switch, and was switched away 50 times; unseen 1063 and 1113 µs, all of it the switch path, no stalls; both readings cut at the clock, after 1 retry. The line is 457 bytes (455 at `e750db1c`).
+- The package's one-processor start at `f2494e94`: 51 steps left out, all with a switch, and 51 switches away, for each thread; unseen 792 and 921 µs, all of it the switch path; both readings cut, with no retry.
+- The same start at `e750db1c`, with the first detector: unseen 493 and 628 µs, the split wrong as above.
+
+`boot-matrix` was not run: this item changes the accounting proof alone, which `boot-test`'s kernel boot and `package-test`'s starts run; the batch head's CI runs the matrix.
+
+**Serial bytes and their cost.** Each window adds one line, at most two a boot: the kernel boot's was 457 bytes and its end, the test's 468. CI's macOS arm64 runner sent a UART section of at most 16 bytes in 104 µs on average in the failing job (86 µs without its 107 ms section), so a line costs about 2.6 to 3.1 ms and two about 6.2 ms there. A one-processor start of the package on that runner took 28 to 36 s in TASKS item 103's controls, so the lines add about 0.02% to it. The retries add a tick each where a reading cannot be cut.
+
+**Review.** AI review: none; the Founder session read the cut and its publication at 4650a644. No person has reviewed this change.
+
+**Performance cost (ADR-0018 V3):** none on any scheduler path, by construction: the change is in the proof's own code. The spinners add two loads to each step and a spin lock to each step they leave out; the proof adds a tick for each reading taken again, and the lines.
+
+**Known limits.**
+- A thread switched away inside a step shorter than the bound (a wait under a quarter of a tick) has the next step it leaves out counted as held by a switch.
+- An interrupt's handler that holds `T` for at least the bound is a stall, as is a host's stall of the virtual processor: the line does not tell them apart.
+- A step open at a reading counts as held by a switch. Where it ends with none, as at a tick that switched nothing, one window's switch path is its length larger and the next one's that much smaller; the two together are right.
+- The switch path is below zero where waits too short to be left out were counted in the own measure.
+- The five runs on CI, the ruling's evidence for choosing among remedies 2 to 4, were not run here: the coordinating session pushed `ci-control/t295`, and the second part below holds their figures.
+
+**Second part: R295-4, the 10% clause "not measured" let through by the package's test alone (owner item 518).** Ruled by the Founder session on 2026-12-09 under item 440, as items 477 and 478 were for TASKS item 278, and numbered by the coordinating session, which recorded the terms (`t295-handover.md`, "R295-4"). Built by lane A on `claude/lane-a-r295-4`, cut from `main` at `3860213d`; the code is `723d05da`.
+
+**The five starts.** `ci-control/t295` at `1d0b3ef7` (run 48214637904, job 147999223314, one attempt): five full starts with 2 processors, one after another, on one macOS arm64 runner. Runs 2 to 4 said "true"; runs 1 and 5 said "not measured". Both of those carry item 278's signs of a slow host earlier in the same boot: APIC-timer runs late under a hypervisor and measured again (in run 5, runs 1 to 3, the longest gap 109 ms), and timed waits run again after a stalled run. The Founder session read the log itself.
+
+**Why remedies 2 and 3 were refused.** In the windows that held, the switch path was about 1% of a run; the windows that went over were 54% to 88% stalls, and 5 of the 8 windows went over, in clusters.
+- Remedy 2, taking the measured switch path out of the unseen time, would remove about 1% of a run where the time over was mostly the host's stalls: it would not have brought those windows under.
+- Remedy 3, a third window before a 2 s window, adds boot time where the windows over came in clusters: the next window is as likely to stall.
+- The 10% clause and the twentieth's limit stay as they are.
+
+**The tally on that runner.** The package's jobs since TASKS item 103: 9 passed and 1 failed (job 147918429281). The five starts: 3 "true" and 2 "not measured", both with a sign. "Not measured" is never a pass.
+
+**What it does,** in `developer-tools/xtask/src/package_test.rs` alone:
+- The start's scenario holds the 10% clause's marker up to its verdict, `" ms), each one's run its own measure within 10% "`, in place of the boots' `"… within 10% true ("`.
+- `accounting_clause`, called first in `unmeasured`, reads the proof's line. "true" passes. "not measured" passes only where (a) the same line's 1% clause says "true", (b) its busy time says "true", and (c) `slow_host_shown`, the one function item 278 uses, finds a sign in the record before that line. Anything else fails, "false" with a sign included.
+- It is then told of as item 278's checks are: "not measured: CPU accounting, in N of its starts" on the last line and on the job's page, and the kernel's own result counts it apart from the passes. The tester's words are the kernel's `UNMEASURED_TEXT`, which names no check, unchanged.
+- The kernel, `boot-test`, the boot matrix and the kernel-log check are unchanged: their scenario keeps "true" in the marker and the words "not measured" among its failures.
+
+**Tests.** Seven host tests in `package_test.rs`, on lines written for them, none copied from a CI log:
+- `accounting_not_measured_is_let_through_with_a_sign_before_it`: with a stalled window or a late APIC timer before the line; `unmeasured` names "CPU accounting" and the last line says it; the start's scenario holds the shorter marker and not the boots'.
+- `accounting_not_measured_without_a_sign_is_refused`.
+- `accounting_not_measured_with_its_sign_only_after_it_is_refused`: `slow_host_shown` finds the sign in the record, and the clause is still refused.
+- `accounting_not_measured_with_its_hundredth_clause_false_is_refused`.
+- `accounting_not_measured_with_its_busy_clause_false_is_refused`.
+- `accounting_false_with_a_sign_is_refused`.
+- `the_boots_still_refuse_accounting_not_measured`: every boot's scenario, under both processors, holds the "true" marker and refuses the line by `verdict_so_far`; the kernel's markers (`accounting_markers`, for 1 and 2 processors) hold this file's words.
+
+**The controls,** C1 to C7, at `723d05da`, 15:35 to 15:38 UTC, in a fresh export under W's `cargo xtask exclusive`: each plant compiles and passes Clippy (xtask, all targets), and the eight tests (the seven and item 278's) pass unplanted.
+- C1, the clause refused always: only the first test fails.
+- C2, no sign needed: the tests without a sign and with the sign only after it fail.
+- C3, a sign anywhere in the record, as for item 278's checks: only the test with the sign after the line fails.
+- C4, the 1% clause not read, and C5, the busy time not read: each fails its own test alone.
+- C6, a clause that failed taken as not measured: only `accounting_false_with_a_sign_is_refused` fails.
+- C7, the boots' marker in `main.rs` cut as the start's is: only `the_boots_still_refuse_accounting_not_measured` fails.
+
+**The gates,** at `723d05da`, 15:38 to 16:04 UTC, on the development Mac (QEMU 11.1.3's software processor, AC power, rustc 1.100.0), in one turn of the lock, each step under a time limit that stops its process group, the tree clean throughout. The boots were held until 16:00:30 UTC, the coordinating session's usage guard:
+- the 31 quick gates (the keeper's script), all passed, in 41 s;
+- `cargo xtask build`;
+- the kernel's host tests, 773 passed and 1 ignored, and its doc tests, 3;
+- `origin-frame`'s, 482 passed and 1 ignored;
+- xtask's, 989 passed and 2 ignored (the seven new tests among them);
+- `cargo xtask check`, passed in 1178 s, 3925 passed and 34 ignored;
+- `boot-test`, passed, 19 of 19 scenarios;
+- `package-test`, passed in 87 s. Its starts' accounting clauses said "true", and nothing was "not measured".
+
+**Review.** AI review: none so far. No person has reviewed this change.
+
+**Performance cost (ADR-0018 V3):** none in the kernel; the package's test reads one more line of each start's record.
+
+**Known limits.**
+- A start with one processor has no busy clause ("not run"), so a "not measured" there is refused: condition (b) cannot hold. The package's start without its second processor is one. TASKS item 297 (owner item 530) gives such a start a clause of its own, each thread's run and wait against the busy time, which stands for (b) there.
+- 1b's line counts a step held by a switch wholly as switch path, so its shares of the path are an upper bound: in run 5's second window, thread 2's came to 1692 µs a switch, in a boot whose UART's worst section was 146 ms.
+- The evidence on CI is the next batch's package jobs, each named; no macOS control is pushed for this part.
+- Missed here, and found by TASKS item 297's control C4: on a start of the whole machine under the software processor, the let-through was refused after `accounting_clause` let it through, because `tells()` heard the "(expected here)" that TASKS item 282 keeps beside a check not measured. The seven host tests used result lines with no mark, and the gates' starts said "true", so the let-through never ran end to end. TASKS item 298 applies owner item 500's rule there.
+
+### 289, K1. Keys as usages, Pause decoded whole, and the US layout above the kernel (ADR-0022 I3, I5, KB9 to KB11; owner items 501 to 510; CLAUDE.md §56, §72)
+
+Built by lane B on `claude/lane-b-t289-k1`, cut from `main` at `be35127b`, to `t289-plan.md` and the coordinating session's rulings on its Q1 to Q17 (2026-12-07). **No person has reviewed it.**
+
+**The two faults on `main`.**
+- `i8042.rs` cleared the first port's translation bit, so the kernel would have received the keyboard's own scan code set (set 2 on most keyboards) while `ps2.rs` decodes set 1.
+- `ps2.rs` dropped `E1` and then decoded the bytes after it as keys of their own: Pause gave a press and a release of Left Control and two unknown keys.
+
+**The change.**
+- **`framekernel/src/ps2.rs`,** rewritten.
+  - Each key names its usage on page 0x07 (`Key::usage`). An event is a key and whether it went down; the modifiers, the layout and characters are above the kernel (ADR-0022 I3).
+  - Pause is one key: a press at the third byte of `E1 1D 45`, and a release at the sixth, `E1 9D C5` (Q3). The break follows set 1's rule that a break is its make with bit 7 set. Control and Pause, `E0 46`, is the same key.
+  - A byte or sequence that names no key gives no event and is counted (`Decoder::unknown`, saturating). A prefix where a key's byte was due ends the broken sequence, which is counted once, and starts its own. The decoder holds at most the byte after `E1` (I5, KB11).
+  - New keys, each from Microsoft's table: Num Lock, Scroll Lock, Print Screen (`E0 37`, and `54` under Alt), the keypad's digits, `.`, `*`, `-` and `+`, F11 and F12, the non-US backslash, both GUI keys and Application. The keypad's Enter (`E0 1C`, 0x58) and `/` (`E0 35`, 0x54) have usages of their own (Q16).
+  - Not supported, so counted as unknown: F13 to F24, the keypad's `=`, Power, the Brazilian and Japanese keys, and the bytes some keyboards send around the grey keys (see the deviation below). Microsoft's table lists two usages, 0x32 and Lang5, whose codes it also gives to another key, and those two are left out.
+  - No `Debug` on `Key` or `Event` outside `cfg(test)` (Q5, KB9); `Decoder`'s own `Debug` prints its count and nothing it holds.
+- **`framekernel/src/ps2/tests.rs`,** new, with every key written a second time by usage, independently of the tables.
+- **`runtime/keys` (`origin-keys`),** new (Q1): `no_std`, `forbid(unsafe_code)`, no dependency. `to_char(usage, modifiers, caps_lock)` is the US layout `ps2.rs` held before, now taking a usage and ADR-0022's modifiers byte. The kernel's tests type through it as a dev-dependency; the kernel's image does not link it.
+- **`framekernel/src/i8042.rs`:** the configuration turns translation on and keeps the first port's interrupt off until K3.
+- **`developer-tools/xtask/src/main.rs`:** `origin-keys` among `FREESTANDING_LIBS`. It is `no_std`, without `alloc` and free of panic paths, so `check` runs Clippy on the host and on both freestanding targets, its tests and the no-panic check, and the coverage gate, which places every workspace member, finds it placed. The plan had it host-only until a program linked it; the coverage gate needs a place for it now, and this is the strictest one.
+- **`framekernel/src/lib.rs`:** its list of modules no longer says `ps2` holds the US layout.
+- **`Cargo.toml`, `framekernel/Cargo.toml`, `Cargo.lock`:** the new crate.
+
+**Sources** (Q16, Q17), read on 2026-12-07 in memory, with no copy and no scratch extract kept:
+- **The USB HID Usage Tables 1.7** (USB-IF, dated 2026-01-27). USB-IF's document page was read as text in the built-in browser, and the document's PDF in memory by a Python process, never saved and never opened as an address in the browser: 441 pages, 4,528,416 bytes, SHA-256 `65e85bd8cb146a7ee5c905bf5ab0a12a6d6925d1c866bad609a772fbdfeb8df5`. Its notice, on its fifth page, allows reproduction for internal use and use as reasonably necessary to implement the tables, and forbids republishing them. §10, the keyboard and keypad page, is on its pages 90 to 95. Only usage numbers are in the code (item 510).
+- **Microsoft's "Keyboard Input Overview",** Win32 documentation on Microsoft Learn: the page is dated 2025-07-14, and its source, in the `MicrosoftDocs/win32` repository, was last changed in commit `3aee48ac3f48`. The repository licenses its documentation CC BY 4.0. Its scan code table gives each usage's set-1 make code; Pause's `E1 1D 45`, Control and Pause's `E0 46`, Print Screen's `E0 37` and Alt and Print Screen's `54` are in its notes. `ps2.rs`'s head and SOURCE_PROVENANCE attribute it.
+- **The source of the tables before K1:** 2026-11-08's entry says only "authored from the published set-1 assignments", and names no document, so none is recorded. Checked against Microsoft's table, every code they held names the key the table gives it, except that they read `E0 1C` and `E0 35` as the main block's Enter and `/`, where the table gives the keypad's.
+- No other operating system's input code was read, and no other source.
+
+**A deviation from Q16, ruled.** Q16 said the bytes some keyboards send around the grey keys (an `E0 2A` or `E0 AA` before an arrow under Num Lock, for example) are dropped uncounted. Neither document names them, so K1 has no source to name them from. They stay counted as unknown, as any other sequence no key here has; `a_broken_sequence_is_counted_and_the_next_prefix_starts_afresh` shows `E0 2A` counted once and giving nothing. Dropping them uncounted needs a source that names them. **The coordinating session's ruling (2026-12-07):** they stay counted as unknown, which replaces Q16's bullet, and it is recorded as a limit below.
+
+**What was run.** On the development Mac (rustc 1.100.0, QEMU 11.1.3's software processor, AC power), each turn inside `cargo xtask exclusive`, the tree clean.
+- **At `56d8b08b`** (10:24 to 10:34 UTC): `origin-keys`' 6 tests and its Clippy passed. `boot-test` passed, 19 of 19 scenarios, 113 s; the i8042 line is unchanged ("config 0x77; self-test 0x55 (want 0x55), keyboard port test 0x00 (want 0x00)"), and the verdict is TCG's usual one, failed: speculation controls. `package-test` passed, 87 s, a kernel with one byte changed refused. The 31 quick gates passed. One host test failed: `every_key_and_no_other_gives_its_usage` fed the break of every code that names no key, and the breaks of 0x60 and 0x61 are `E0` and `E1`, the prefixes. That failure stopped `check` part way. The test was wrong, not the decoder: `0732b936` leaves those two breaks out, as set 1 has none.
+- **At `0732b936`** (10:52 to 11:12 UTC): `ps2`'s 12 tests passed. `check` passed, 1134 s: 3786 tests passed and 34 ignored, the kernel library's 736 passed and 1 ignored among them; for `origin-keys`, Clippy on the host and on both freestanding targets, its tests, and the no-panic check ("references 0 external symbols"). `target/xtask/KERNEL.ONBF`, rebuilt by `check`, is the same as at `56d8b08b` (SHA-256 `977f01bae0687a91d7647b9ed1ed5e6f53699f2918242771d850cc13e4a225fb`, 2,656,120 bytes): the change after the boots was a test file only. The 31 quick gates passed.
+- **Controls,** in a fresh `git archive` of `0732b936` with a target folder of their own, after the unplanted copy passed `ps2`'s tests (12 of 12); each plant passed the kernel's host Clippy, and the copy matched the commit again afterwards:
+
+| Control | Plant | Result |
+|---|---|---|
+| C289-1 | `Key::A`'s usage 0x04 changed to 0x05 | **Failed,** 2 tests: `every_key_and_no_other_gives_its_usage` (`[1e]`), and `caps_lock_affects_letters_not_digits` through the layout |
+| C289-2 | The byte after `E1` decoded as a key of its own again, as on `main` | **Failed,** 3 tests: `pause_is_one_key_and_none_of_its_bytes_is_another`, `every_key_and_no_other_gives_its_usage` (`[e1, 1d, 45]`) and `a_broken_sequence_is_counted_and_the_next_prefix_starts_afresh` |
+
+**Limits.**
+- No keystroke from a real or emulated keyboard reaches the decoder yet: the interrupt stays off until K3. Translation is shown only by K3's boot proof, when QEMU's typed keys arrive as set 1.
+- The fuzz target and control C289-3 wait for TASKS items 285 and 290 to reach `main` (Q8), as K1's second hand-over.
+- No image links `origin-keys` yet; K3's program is the first.
+- The bytes some keyboards send around the grey keys and Print Screen (an `E0 2A` or `E0 AA`, for example) are counted as unknown, as the ruling above has it. K3's proof must not require the unknown count to be 0 after the grey keys or Print Screen.
+- `i8042.rs` writes the configuration before the controller's self-test and does not read it back after it. K3's acceptance reads it back after the self-test, and its proof fails if translation is off or the first port's interrupt is in the wrong state (the coordinating session's ruling, 2026-12-07).
+- Its files reach `developer-tools/public-index/files.json` in the coordinating session's records pull request (Q1).
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 289, part K1 |
+| Objective | The PS/2 decoder gives HID usages and decodes Pause whole; the controller keeps translation on; the US layout lives above the kernel |
+| Source ownership | `framekernel/src/ps2.rs`, `framekernel/src/ps2/tests.rs`, `framekernel/src/i8042.rs`, `runtime/keys` |
+| Architecture contract | ADR-0022 I3, I5, KB9 to KB11; `t289-plan.md` and the coordinating session's rulings |
+| Required tests | Every key and no other gives its usage; Pause whole; every state at rest within two bytes; the soak; the layout's tests; controls C289-1 and C289-2 |
+| Acceptance | The tests and the 31 quick gates pass; each control fails the test named for it |
+
+### 289, K2. The keyboard's queue, its loans and the secure attention key's mark, on the host (ADR-0022 I2, I4, I6, I7, P11, KB5, KB9; owner items 501 to 509; CLAUDE.md §52, §72)
+
+Built by lane B on `claude/lane-b-t289-k2`, cut from K1's head `7e78b815`, to `t289-plan.md`'s K2 and the coordinating session's rulings (Q2 and Q6, and those on K1's hand-over). **No person has reviewed it.** No kernel path calls it yet: K3 makes it live.
+
+**The change.** New files, and the module's line in `framekernel/src/lib.rs` (Q2: a `pub` module of the kernel's library, as `ps2` is).
+- **`framekernel/src/keyboard.rs`:** `Keyboard<CAP>`, a pure core with no interrupt, no object, no lock and no allocation. K3 keeps one, with `CAPACITY` (64), in one `SpinLock` taken only with interrupts off. What K3 calls:
+  - `write_key(usage, pressed, time)`, the handler's one write: `Queued`, `Dropped`, `Withheld` (to nobody, not a drop), `NotLent`, `Chord(the loan it ended)` or `ChordKey` (the chord's Delete repeated or released);
+  - `read(loan, out)`: a number of events, `ShouldWait` or `LoanEnded`;
+  - `readable(loan)`: what the loan's `readable` signal must be, for the thread to set;
+  - `may_lend(holder, escaped)`, which both lenders ask, `begin_loan`, `end_loan`, `move_mark(holder, flag)` and `take_notice`;
+  - `present`, `mark`, `dropped` and `queued`.
+- **`framekernel/src/keyboard/queue.rs`:** `Queue<CAP>`, a ring made once that never allocates and writes over every slot when it is emptied; `Event` and `Kind`, and `Event::to_bytes`, I3's 16 bytes of version 1 with every byte written, `reserved` included.
+- **`framekernel/src/keyboard/keys.rs`:** `Keys`, a set of page 0x07's usages in 256 bits, and its modifiers byte.
+- **`framekernel/src/keyboard/tests.rs`:** the host tests below.
+- The plan named a file `keyboard/loan.rs`. The loan is two fields of `Keyboard`, so there is no such file; the records' set is `keys.rs` instead.
+
+**How each rule is kept.**
+- **I7, the drop rule.** *D* is the number of keys in the present loan's record `held`: pressed during the loan, the press queued or read, the release not yet queued. A press is queued only if the queue has *D* + 2 free places. A repeat is queued only if it has *D* + 1 and is less than half full. A release of a key in `held` is always queued, since the rule keeps its place. So the free places never fall below *D*, and *D* stops at 63 with 64 places. A dropped press goes into a second record, `lost`, until its release, and that release and the key's repeats are dropped too. Every drop is counted (saturating), and the next event queued carries the flag.
+- **I6, the loan's own record.** `held` and `lost` are cleared when a loan begins. A release or repeat of a key the present loan never saw pressed goes to nobody (`Withheld`). The modifiers byte is read from `held`, so it counts only this loan's keys.
+- **I5, repeats.** A make code for a key already down is a repeat: the keyboard sends the same byte for both, and the core's record of every key tells them apart.
+- **I4 and KB5, the chord.** A third record, `down`, holds every key the decoder gives, lent or not. The chord is a press of Delete Forward (0x4C) that is not a repeat, while either Control and either Alt are in `down`. It is looked for before any loan, queue or drop decision, so it is caught with a full queue and across a hand-over. In that one call, which K3 makes inside the handler's section, the present loan ends, the queue is emptied, and the holder's process ID is put in the mark's one place. The chord's Delete never enters a queue, and nor do its repeats or its release.
+- **P11, the refusals.** `may_lend` refuses a process whose flag is set, refuses the process in the mark's place, and refuses everyone while the place holds a mark. `begin_loan` asks it first. The second rule is covered by the third; it is kept as P11 words it, so that the escaped process's refusal in the window does not rest on the rule for everyone else (control 10 below shows the second rule holding alone). `move_mark` sets the process's flag, through the thread's closure, and only then clears the place. Ending a loan that has ended changes nothing.
+- **I1, `readable`.** Raised while the present loan's queue holds an event, and for good once the loan has ended; never raised for a loan not yet begun.
+- **P11, numbers only.** The core holds the loan number and the holder's process ID, never a reference.
+- **KB9.** `Keys`, `Event` and `Kind` have `Debug` only under `cfg(test)`. `Queue`'s and `Keyboard`'s own `Debug` print counts and the loan, never a key.
+
+**The tests.** Each K2 item of ADR-0022's "Tests and controls" has a test: the bound of 64; *D* capped at 63, from every *D* from 0 to 63 at the real capacity, with every counted release queued; the flag on the next event only; the queue emptied at a loan's end and the old read answering `LoanEnded`; `readable` raised while an event is queued and after the end, and not otherwise; a key held across a loan's start going to nobody; the modifiers byte; the chord's Delete never queued, caught across a hand-over and with a full queue; the window refused, and ending the loan again leaving the same state; two escapes, both refused; the escaped process closing its display before the thread runs, then every lend refused until the mark moves; an ended loan's `readable` never changing while the next holder types; the event's 16 bytes; and `Keyboard`'s `Debug` naming no key.
+
+**The drop rule as a property, and a deviation from Q6.** Q6 set the bound: a queue of 4 (so *D* stops at 3), three keys, the symbols press, repeat and release of each, "read one" and "read all", every sequence up to length 6, 1.77 million. The keyboard sends the same byte for a press and a repeat, and the core decides which it is, so press and repeat of one key are one input. The test's symbols are the core's own inputs: each key's make and break, "read one" and "read all", 8 symbols, every sequence up to length 7, 2,396,744 sequences. Every sequence of Q6's symbols up to length 6 is among them. The keys are A, B and Left Shift, a modifier, so the modifiers byte is checked in every sequence. After each step it checks: the free places are at least *D*; each key's events go press, repeats, release; a counted key's release is never dropped; the flag is on the first event after a drop and on no other; the modifiers byte; and `readable`.
+
+**Controls** (ADR-0022's numbers), each planted in a `git archive` copy, Clippy-clean, and caught by its K2 test:
+- 4, the per-loan record removed: a loan begins with the last loan's records;
+- 5, the chord's filter removed: Control, Alt and Delete are three keys like any others;
+- 6, the escaped process's refusals removed: its flag and its own rule in the window;
+- 7, the mark set later, when the thread asks for the notice, outside the handler's section;
+- 9, the mark not moved onto the process: its place cleared with no flag set;
+- 10, lends not refused while the place holds an unmoved mark (only the escaped process is);
+- 11, the queue not emptied at a loan's end;
+- 12, the drop order changed: a press takes any free place.
+
+**Limits.**
+- No caller yet; no boot runs it. The objects, the signal, the thread, the process's flag, the display's taking back, the console's line and the interrupt are K3's.
+- If a key's break byte is lost before it reaches the decoder, the key stays in `down`. Its next make is then taken as a repeat, which goes to nobody under a loan that never saw it pressed, until a break comes. A Control or Alt left in `down` that way makes Alt and Delete, or Control and Delete, the chord.
+- Loan numbers run from 1 to 2^64 − 1; past that a lend is refused (`Exhausted`).
+- No Loom model and no Kani proof: the core has no atomic and no lock, and no Kani work is unassigned.
+
+**What was run.** On the development Mac (rustc 1.100.0, AC power), each turn inside `cargo xtask exclusive`, the tree clean.
+- **At `71556199`** (from 11:48 UTC): the keyboard's 19 tests passed, the property in 714 ms. The kernel's host Clippy refused one line of the tests, `manual_is_multiple_of` at `tests.rs:163`, so the turn was stopped by its process group before `check`. `19b99c53` writes both of the tests' `% 2 == 0` as `is_multiple_of(2)`, and changes nothing else.
+- **At `19b99c53`** (12:10 to 12:31 UTC): the keyboard's 19 tests passed in 0.72 s; the property held over 2,396,744 sequences in 713 ms. The kernel's host Clippy passed. `check` passed, 1159 s: 3805 tests passed and 34 ignored (K1's 3786 and K2's 19), the kernel library's 755 passed and 1 ignored among them; the kernel's Clippy on the host and on `x86_64-unknown-none`; the N-version check agreed. `target/xtask/KERNEL.ONBF`, rebuilt by `check`, is the same as K1's (SHA-256 `977f01bae0687a91d7647b9ed1ed5e6f53699f2918242771d850cc13e4a225fb`, 2,656,120 bytes), since nothing in the kernel calls the core yet. The 31 quick gates passed.
+- **Controls,** in a fresh `git archive` of `19b99c53` with a target folder of their own, after the unplanted copy passed the keyboard's tests (19 of 19); each plant passed the kernel's host Clippy, except control 7's first plant (below), and the copy matched the commit again afterwards:
+
+| Control | Plant | Result |
+|---|---|---|
+| 4 | `held` and `lost` not cleared when a loan begins | **Failed,** 2 tests: `a_key_held_across_a_loans_start_goes_to_nobody` (the release `Queued`, not `Withheld`) and `the_modifiers_byte_counts_only_this_loans_keys` (Shift, from the last loan, in the byte) |
+| 5 | The chord's check removed from `write_key`, with its two key lists and `chord_held` | **Failed,** 6 tests: the chord's three, the window's, the two escapes' and the unmoved mark's (Delete `Queued` or `Dropped`, not `Chord`) |
+| 6 | `may_lend`'s first two rules removed | **Failed,** 3 tests: the window's, the two escapes' and the unmoved mark's (the escaped process lent after the mark moved) |
+| 7 | The mark set in `take_notice`, not in the chord's call | **Failed,** 4 tests: the window's (`!k.may_lend(P1, false)`, line 468), the unmoved mark's, and two of the chord's (no mark after the chord). The first plant left a variable unused, and the kernel's host Clippy refused it. The corrected plant (`if ended.is_some()` in the chord's call; `take_notice` sets the mark from a notice that names a holder) passed the kernel's host Clippy and failed the same 4 tests, at 14:02 UTC |
+| 9 | `move_mark` clears the place without setting the flag | **Failed,** 3 tests: the window's, the two escapes' and the unmoved mark's (the escaped process lent once the place was clear) |
+| 10 | `may_lend`'s third rule removed | **Failed,** 2 tests: the window's at line 470, after its lines 468 and 469 held (the escaped process still refused, by the second rule alone, and another process lent), and the unmoved mark's |
+| 11 | The queue not emptied when a loan ends | **Failed,** 5 tests: the loan's end, the key held across a loan, the modifiers byte, and two of the chord's (events left in the queue) |
+| 12 | The drop rule's press check made "any free place" | **Failed,** 2 tests: `d_stops_at_63_and_every_counted_release_fits` and the property `the_drop_rule_holds_for_every_sequence_at_capacity_4` |
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 289, part K2 |
+| Objective | The keyboard's queue, loans, records and the chord's mark, as a pure core that K3 makes live |
+| Source ownership | `framekernel/src/keyboard.rs`, `framekernel/src/keyboard/` |
+| Architecture contract | ADR-0022 I2, I4, I6, I7, P11, KB5, KB9; `t289-plan.md` and the coordinating session's rulings |
+| Required tests | ADR-0022's K2 tests, the drop rule as a property over every sequence to the stated bound, and controls 4, 5, 6, 7, 9, 10, 11 and 12 |
+| Acceptance | The tests, the kernel's Clippy on the host and the target, `check` and the 31 quick gates pass; each control fails the test named for it |
+
+### 289, K3. The keyboard as an object: its interrupt, its thread, `keyboard_read`, the loan and the boot proof (ADR-0022 I1 to I7, P10, P11, KB1 to KB13; ADR-0005 Amendment 14; owner items 501 to 510; CLAUDE.md §31, §52, §56, §72)
+
+Built by lane B on `claude/lane-b-t289-k3`, cut from K2's merge `45a363de` and brought up to `main` `bb01af54` by git's own merge (`61e4a294`), to `t289-plan.md`'s K3 and the coordinating session's rulings: K3's first note (points 1 to 6, 2026-12-07 16:30Z), Q4, Q7, Q10 to Q15, Q12's one program (2026-12-08 23:46Z) and the OIDL count (2026-12-08 23:55Z). **No person has reviewed it.** The coordinating session commissions one AI review of K1, K2 and K3 at this hand-over.
+
+**The change.**
+- **The ABI step to `user-abi` 0.10** (ADR-0005 Amendment 14): in `origin.kernel.oidl` the object type `keyboard` (8), the rights `keyboard_rights` (`read | wait`), the start record's role `keyboard` (8), the status `loan_ended` (-15), the struct `key_event` (I3's 16 bytes), `keyboard_read_sizes` and the call `keyboard_read` (21), with `keyboard_read_max` = 64; the lock, the generated `types.rs` (kernel and `sdk/directory`) and server; `runtime/abi`; `origin-version.toml` and its generated copy; `origin.core`'s 22 stubs (21 that return: 13 followed by the next stub, 7 by the linker's `int3`, the last by the page's rest, recounted from the linked image); the OIDL tool's tests, xtask's `corestubs` tests, the core pin's step and `pin-program`.
+- **The OIDL generator and its rules, for this alone (the ruling on the count):** `keyboard_read_sizes` is `@since(0.10)`, so the generated client holds its `events` as an `Option`. `result_count` (`developer-tools/oidl/src/codegen/rust.rs`) now fails the call with the client's existing error for a malformed reply, `CallError::Protocol(WireError::Size)`, when that count is absent, never 0. `sema.rs` refuses a `@count` field newer than its method (`BadCount`), which at major 0 nothing else refused. Every generated file in the repository is byte-identical (the interface gate); over the four libraries the generator writes for its tests, the old and the new generator differ in one line of 46 files, `keyboard_read`'s own count, which did not compile before. The OIDL tool has no version of its own, so no version rule applies.
+- **The kernel** (`kbd.rs`, new): the core and the decoder under one `SpinLock` taken only with interrupts off; one object for each loan (`Object::Keyboard`, which `wait_one` and `object_wait_async` watch through `readable`); the thread, made with `spawn` and a `WaitQueue`; the lender `lend_keyboard`, which refuses a process without the stand-in capability (`Limits::keyboard`, point 3), one that does not hold the display's open loan (KB2), and one `may_lend` refuses (P11); `keyboard_read` (`syscall.rs`), a 1 KiB stack buffer filled under the lock and copied out after it. `keystroke.rs` (new) is the handler's pure step, with T1 (point 1): a prefix byte while the decoder holds part of a key forgets every key down (`Keyboard::forget_down`, the one method K3 adds to K2's core).
+- **The interrupt:** `origin_frame::cpu`'s `KEYBOARD_VECTOR` (0x45), its stub and IDT line; `irq.rs`'s routing of a pin to the boot processor, taken out of the PIT proofs with their markers unchanged; `i8042.rs` keeps its `Controller` in a static, routes IRQ 1 (with the MADT's override), turns the first port's interrupt on with translation and reads the configuration back. Port 2 stays disabled (point 5). Under AMD-Vi the pin is not routed, and the proof says so.
+- **Elsewhere, within Q10:** `display.rs` ends the keyboard's loan inside `take_back`'s close (KB1) and refuses an escaped process; `launch.rs` gives role 8 and refuses a keyboard entry that is not a keyboard's loan (S13); `process.rs` holds the escaped flag and the stand-in; `kernel.rs` and `bootproof.rs` put the I8042 row and a new Keyboard row after `HardwareCapacity` and before `Pcie`. The proofs number 87.
+- **The proof:** `keyboard_proof.rs` (counted) and `tests/kernel/typed-keys`, carried in the kernel's image, which reaches the kernel only through `origin.core`. The typed part, `keyboard_proof/typed.rs`, is only in the kernel built with `--cfg origin_typed_keys` (Q4), which `cargo xtask boot-typed-keys` builds into `target/typed-keys` and boots; `boot-test` runs it as its own scenario. F1 holds the flag to its files; F2 keeps its text "typed keys boot" out of every other image. xtask types with QEMU's `sendkey` through its own second monitor (`second_monitor.rs`'s `send`) at four log lines (`Looks::typed`): the sequence, x held, the chord, and one key left unread.
+- **One program, not two (Q12):** the launch whose keyboard entry names no loan uses typed-keys' own image, through the same `start_program` path with a real start record whose keyboard entry is an event's handle. Q12's reason for a second program, that the script interpreter takes no start record, is met by a Rust image. The proof checks `wrong_type`, that no loan was made and the mark did not move (`kbd::quiet`), the event alone again, the heap and the free frames between two settles, and the launcher's handle count; typed-keys' own launch follows and works. The first typed boots found two faults of the proof's own: the launcher had no room for the event (`Limit`, so the launch was never made), and the count then found 272 bytes that were the launcher's own handle table, which keeps the room of its first handle (four slots and the free list). The launcher may now make the one event, its table is grown before the count by a handle granted and closed, and `prove`'s own count still takes that room back with the launcher.
+- **Each clause reads its own path (the coordinating session's rule on C4 and C11):** the held key's clause fails on any event of x the new holder reads, and the chord's clause compares the rest (`004ded1d`). A last step (`3a1a4055`): typed-keys, given the argument `unread`, reads nothing after it is ready; xtask types y while it holds the keyboard; the kernel takes the display back with y queued; the next holder's first read must be told to wait, and it must read nothing of y. The keyboard's thread tells the holder its loan ended before it writes the secure attention key's line, so the typed part waits for that line (`kbd::ESCAPES_SAID`) before its own, and the two stay whole.
+
+**Measured** (the typed boot on the development Mac, QEMU TCG, two processors): x's hand-over to the next holder began 77 ms and 53 ms after the press in two boots, within the hold of 3,000 ms (Q15); the typed sequence read 24 events in order. Q7: `keyboard_read`'s static call chain reaches 2,752 bytes below the call's entry, its own frame 1,120 bytes, against the thread's 16 KiB stack (`llvm-objdump` over the kernel's image: 340 indirect calls not followed, and drop glue's cycles cut, so a lower bound). The typed scenario adds to `boot-test` one boot, 38.3 to 39.1 s here, and the typed kernel's Clippy and build in a target of its own; `boot-typed-keys` took 62 to 63 s with that target warm. CI's own figure comes from its first run. Budget B27 and CL73 have no figure (Limits).
+
+**What was run.** Inside `xtask exclusive`, under Rust 1.100.0 on the development Mac with QEMU 11.1.3 TCG and OVMF. At `3a1a4055`: xtask's typed tests and its Clippy, the kernel's host tests and its Clippy for the host, and `cargo xtask boot-typed-keys` (the boot 39.1 s) passed. At `ef744dbb`, the OIDL tool's tests with the codegen and sema tests, and the controls in their first run. **The gates at `bc8c1267`**, in one turn (02:36Z to 03:57Z): the 31 quick gates (39 s), `cargo xtask build`, the kernel's library and doc tests, `cargo xtask check` (1,214 s), `boot-test` with the typed scenario (153 s; the typed boot 38.5 s), `ORIGIN_QEMU_IOMMU=amd boot-test` (119 s; the keyboard not supported and nothing typed), `boot-legacy-free` (34 s), `boot-matrix` (3,166 s) and `package-test` (64 s) all passed. The normal kernel boot's verdict is the typed one's, "degraded: 86 of 87 proofs passed; failed: speculation controls", which xtask accepts under TCG. Two earlier turns stopped: at `00c29250` on rustfmt (36 places in K1 to K3's lines, formatted at `4a137854`), and at `31b62e6a` in `check`, at the kernel's Clippy for its own target (`unnecessary_mut_passed` on the normal build's stand-in for the typed keys, fixed at `bc8c1267`). After the gates, the AMD test and these records: rustfmt, xtask's tests and Clippy, the 31 quick gates and the test's control at the final head, named in the hand-over.
+
+**Controls**, each planted in a `git archive` copy with its own target, and each Clippy-clean (the typed boot's first step is the kernel's Clippy for its target; the host controls ran the crate's Clippy with `-D warnings`). The first run was at `ef744dbb`; the later ones at the commits named.
+
+| Control | Plant | Caught by |
+|---|---|---|
+| T1 | `keystroke.rs`'s clear removed: a prefix byte inside a key no longer forgets the keys down | **Failed,** 2 host tests: `only_a_prefix_inside_a_key_clears` and `a_break_lost_inside_a_sequence_leaves_no_control_down` |
+| Codegen | The absent count read as `unwrap_or(0)` | **Failed,** the codegen test `a_count_the_reply_may_lack_fails_the_call_when_absent` |
+| Sema | The rule removed: a `@count` field newer than its method | **Failed,** `every_malformed_definition_is_refused_for_the_right_reason` at its new case (the library at 0.2) |
+| Q12 | The launch's keyboard entry accepts any handle (`launch.rs`) | **Failed,** the refusals' clause "failed with wrong_type: false": the launch was made (`None`) |
+| 1 | The lender's check of the stand-in right removed | **Failed,** "refused to a process with the display and without the right: false" |
+| 2 | The lender's check of the display's open holder removed | **Failed,** "to one with the right and without the display: false" |
+| 2b | `display.rs` names `lend_keyboard` | **Refused** by the names gate (`cargo xtask names-gate`); it builds and passes Clippy |
+| 3 | `display.rs` names `from_controller` | **Refused** by the names gate; it builds and passes Clippy |
+| 4 | The loan's `held` set to the keys down, not emptied, when a loan begins | At `ef744dbb`, **failed** by the chord's clause only: x's release reached the new holder and the chord's comparison held every event. The held key's clause did not read the events, so it was strengthened (`004ded1d`): it fails on any event of x the new holder reads, and the chord's clause compares the rest. At `004ded1d` and again at `3a1a4055`, **failed** by the held key's clause alone ("it read no release of x: false"); the chord's clause and the unread step's clause true. |
+| 5 | The chord's filter removed: Delete reaches the holder | **Failed,** the chord's clause, then "lent neither the display nor the keyboard again" and "ended with its own code" (no escape). The same at `004ded1d`, with the held key's clause true |
+| 6 | The refusal of the escaped process removed | **Failed,** "it is lent neither the display nor the keyboard again: false" |
+| 8 | One keyboard object kept for every loan, the first loan's | At `ef744dbb` its plant failed the kernel's Clippy (`result_large_err` on its closure) and never booted; rewritten (`map_err(drop)`) and run at `004ded1d`: **failed,** two clauses of the second loan's line, "the new holder's first read was told to wait, and it read no release of x: false" and the chord's |
+| 11 | The queue not emptied when a loan ends | At `ef744dbb`, **passed the boot**: no loan ended with an event queued. The coordinating session ruled a step for it, a loan that ends with y still queued (`3a1a4055`). At `3a1a4055`, **failed** by that step's own clause alone: "the next holder's first read was told to wait, and it read nothing of y: false", every other part true. K2's host tests are its second catcher (5 tests) |
+| 13 | B's usage made 0x06 | **Failed,** the typed sequence's first clause, "a, b, shift with c, return, delete and keypad enter, in order, each pressed then released, shift's bit on c: false"; the burst's clause true |
+| 14 | Translation cleared in the controller's configuration (both writes) | **Failed,** i8042's read-back (0x36, translation off): "i8042 failed" |
+
+**Limits.**
+- **T2:** the controller's error bits are not read. The only vendor sheet found that describes the status register (Microchip DS00003583E) limits its use, so the second port stays disabled and a byte that arrives with an error is decoded like any other (point 5).
+- **T3:** a keyboard's self-test result after it is plugged in again is, under translation, a byte the decoder cannot tell from Left Shift's break.
+- **A lost break with nothing after it inside a key is not seen:** that key stays down until its next break, and Control or Alt left down that way can make the chord with a later Delete.
+- **A held key that repeats after a resynchronisation** is a press again, since the record that made it a repeat is gone: its holder sees a second press before the release.
+- **The way back:** a key sent while the display is on its way back is not typed by the proof. xtask cannot type into that window, which lasts as long as the kernel takes; K2's host test covers the core's side.
+- **Under AMD-Vi the keyboard is "not supported"** (`INTUENCE_QEMU_IOMMU=amd`): IRQ 1 is not routed, because the framework routes no I/O APIC pin through AMD-Vi yet (`intuence_frame::iommu::routes_ioapic_pins` is false there; ADR-0007: the I/O APIC's device table entry blocks its fixed interrupts until it is given an interrupt table of its own). It is not the MADT's override, which `irq.rs` reads the same way under both IOMMUs. The keyboard proof says "not supported: IRQ 1 is not routed", and the typed scenario, whose lines xtask chooses from the machine's description, types nothing there. On a machine that routes IRQ 1 the same answer fails the typed boot: `only_a_machine_that_cannot_route_irq_1_boots_without_typing`, added at the coordinating session's question, with a control (the scenario's splice planted out). Until TASKS item 296 (not started) routes the I/O APIC's pins under AMD-Vi. *2026-12-10:* TASKS item 296 routes them, not yet on `main`. Under AMD-Vi the keyboard's IRQ 1 goes through IRTE 69, and the typed boot types there; `every_machine_that_routes_irq_1_boots_typing` replaces the test named here, since no machine of `boot-test`'s now leaves IRQ 1 unrouted.
+- **The capability is a stand-in** (`Limits::keyboard`) until ONBF manifests carry capabilities; only the boot proof grants it.
+- **The scheduler stops after the proofs,** so nothing is lent after them; the alpha uses the normal kernel and lends no keyboard.
+- QEMU only (`emu`); CI's KVM guests run it once it lands. No physical machine.
+- **No figure against B27:** see CL73.
+- **KB7's text is owed** (Q14): how a person sends the chord into QEMU's window. The alpha's launcher picks cocoa, gtk or sdl (`start.sh`) and gtk or sdl with no monitor (`start.cmd`); no page mentions the chord until the Founder session decides the amendment.
+- **The testers' page note** (HCI and lane B) is owed with KB7.
+- **The system-call model's rows Y1 to Y9** are lane B's draft (Q13); the Chief Security Architect confirms them.
+
+**The review and its fixes (2026-12-09).** AI review (ultrareview), started by the owner, 2026-12-09: 3 findings (1 normal, 2 nits), all confirmed by the Founder session and fixed in `011ee787` (U1), `f40b78aa` (U2 and U3) and `7a8e375b` (the OIDL erratum). Built by lane B on `claude/lane-b-t289-k3` from `aac69892`, to the coordinating session's brief. **No person has reviewed this change.** The Founder session reads its diff, and the coordinating session commissions one independent AI reading of U1's fix and its concurrency.
+- **U1 (normal), a lost wake-up.** At `aac69892` `kbd::read` set `readable` from what the core held and dropped the "raised now" answer. A read that raised it woke nobody, and the thread's round then found it raised and woke nobody either: (a) a read that took part of the queue before the round, and (b) a read that answered `loan_ended` before it. The fix, of the two the review allowed: **a read only ever lowers `readable`**, and every raise is the thread's (`kbd.rs`). Why this one: every change that can raise it already wakes the thread (the interrupt after it queues, and every loan's end), so the round that raises it is never missed; and the system call then wakes no one and sends no processor an interrupt, which keeps CL73's "nothing on the system-call entry" true. The other fix, a notify from the read, would put wake-ups and their interrupts on that path. One more path to the same loss was found while fixing it, and closed in the same commit: **(c)** a loan that begins before the thread's round replaced the ended loan's record, so nothing ever raised that object's `readable` (`lend_keyboard` overwrote `RECORD`). It was there at `aac69892` too, and the fix needs it closed, since only a round or this raises an ended loan's signal now. `lend_keyboard` now closes the replaced record as the round does (`close_record`).
+- **How it is shown.** The keyboard proof can hold the thread's rounds off (`kbd::hold_thread`, set under the record's lock, which a round holds while it reads the state; a held round keeps its work; the names gate lists who may name it). Every boot where the keyboard is up runs (b) and (c) through `object_wait_async`, `keyboard_read` and `port_wait` in typed-keys, given the argument `before-end`: its read answers `loan_ended` before any round, and its binding must fire, for (b) once the rounds are let go, and for (c) at the next loan's beginning, before any round. The typed boot adds step 5, (a): z is typed while the rounds are held, typed-keys (`before-key`) reads its press with the release still queued, and its binding must fire once the rounds are let go.
+- **U2 (nit).** Call 21's text said a capacity above `keyboard_read_max` is refused; the decoder clamps it, as OIDL.md §10 says for every result vector. Matched to `channel_read` (call 7), whose byte and handle buffers are clamped the same way and whose text promises no refusal: call 21's text now says the capacity is clamped, `invalid_args` is for 0 alone, and the kernel's dead check is gone, with a compile-time check that the clamp's bound is the core's queue's. The test goes through call 21's decoder with 65, `u64::MAX`, 64, 1 and 0, and through call 7's with `u64::MAX` and 65 (`keyboard_read_takes_a_capacity_above_its_bound_as_the_bound_as_channel_read_does`). A ring-3 program cannot pass either value: the client sets the capacity from its buffer, and no program may name a call number. `user-abi` 0.10 has not shipped, and the lock is unchanged (its text is not in the fingerprint).
+- **U3 (nit).** `keyboard_read` writes the events' bytes into one 1 KiB stack buffer and copies them out in one copy, as `copy_out_handles` does; a fault after events were taken loses them, to this caller only, as before.
+- **The OIDL.md erratum:** §4.4's `@count` row says the field is not newer than its method, which `sema.rs` has refused since K3, and that a reply without it is malformed, as the generated clients already treat it. The Founder session's correction under item 440; no owner item.
+- **Records:** TASKS item 296 (not started) named in K3's AMD lines here and in A22-I5; Y9; the provenance rows of `typed-keys` and `origin-syscalls`.
+
+**What was run for the fixes.** Inside `xtask exclusive`, under Rust 1.100.0 on the development Mac with QEMU 11.1.3 TCG and OVMF. On the working tree before the commits (16:03Z to 16:05Z): rustfmt, the syscalls crate's tests (15 passed) and Clippy, xtask's tests (985 passed) and Clippy, the kernel's host tests (797 passed) and Clippy, and `cargo xtask build`. At the erratum's commit (16:06Z to 16:08Z): `cargo xtask boot-typed-keys` (the typed boot 39.3 s, with (a), (b) and (c) true) and the normal kernel boot (31.6 s, with (b) and (c) true) passed. The whole list of gates runs at the head that carries these records, and the hand-over names it and its results.
+
+**Their controls,** each planted in a `git archive` copy with its own target, each Clippy-clean:
+
+| Control | Plant | Caught by |
+|---|---|---|
+| U1 | `read` raises `readable` as at `aac69892`, and `lend_keyboard` drops a replaced record as at `aac69892` | **Failed,** the typed boot at (a): "was woken through its port by that round: false", where xtask stops. On the normal kernel boot, which has no (a): (b) "woken through its port by that round: false" and (c) "by that beginning: false", the rest true |
+| U1c | Only `lend_keyboard`'s close of a replaced record removed | **Failed,** (c) alone: "was woken through its port by that beginning: false"; (a) and (b) true |
+| U2 | The decoder's clamp for a result buffer widened to twice its bound | **Failed,** the call-21 test at 65, which reached the kernel as 65 events and 1,040 bytes |
+| U3 | The one copy's fill takes the events from the end of the buffer | **Failed,** both clauses of the typed sequence's line, in order and at once |
+
+**Independent AI reading** of U1's concurrency (one agent, commissioned by the coordinating session; read by hand at `5833400e`, nothing run), 2026-12-09: no lost wake-up, double close, deadlock or copy fault found. It found one departure from ADR-0022 I2's text, recorded as that ADR's Amendment 1 (decision item 525), and three nits: two fixed in comments, and one that needs no change. The amendment and the three comments are in `0357ba06`. The Founder session (AI) read `aac69892..5833400e` and found nothing further. No person has reviewed this change.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 289, part K3 |
+| Objective | The keyboard live: IRQ 1, its thread, one object per loan, `keyboard_read`, the lender, the escape's mark through the holder, T1, and the counted proof with its typed scenario |
+| Source ownership | `framekernel/src/kbd.rs`, `keystroke.rs`, `keyboard_proof.rs` and their folders; `tests/kernel/typed-keys`; `developer-tools/xtask/src/typed_keys.rs`; Q10's lines in the shared files; for the count's ruling alone, `developer-tools/oidl/src/codegen/rust.rs`, `sema.rs` and their tests |
+| Architecture contract | ADR-0022 I1 to I7, P10, P11, KB1 to KB13; ADR-0005 Amendment 14; `t289-plan.md` and the coordinating session's rulings |
+| Relevant specifications | ADR-0022's sources for the controller and the scan codes (K1's entry); QEMU's manual for `sendkey` |
+| Required dependencies | K1 and K2; `user-abi` 0.10 |
+| Security invariants | One holder, the display's; no copy or send of the handle; the chord never queued; no loan after an escape; the queue emptied at a loan's end |
+| Performance constraints | B27 (100 µs at p99, a hypothesis); nothing on the switch, the tick or the system-call entry (CL73) |
+| Required tests | T1's host test; the codegen and sema tests; the counted proof and the typed scenario; controls 1, 2, 3, 4, 5, 6, 8, 11, 13, 14, T1, Q12, the codegen's and the sema's; for the review's fixes, the proof's reads before the thread's round ((a) in the typed boot, (b) and (c) in every boot), the test through call 21's decoder, and controls U1, U1c, U2 and U3 |
+| Actual deliverables | The files above, the records named in this entry |
+| Acceptance | The host tests, the kernel's Clippy, `check`, `boot-test` with the typed scenario, `ORIGIN_QEMU_IOMMU=amd boot-test`, `boot-legacy-free`, `boot-matrix`, `package-test` and the 31 quick gates pass; each control is caught |
+
+### 296. AMD-Vi's routing of I/O APIC pins, so the keyboard's IRQ 1 is delivered under AMD-Vi (owner item 533; ADR-0007 I8, A7 and Amendment 3; ADR-0022 I5; TASKS item 289, K3; CLAUDE.md §32, §56, §72)
+
+Numbered by the coordinating session on 2026-12-09. Contract (`t296-contract.md`) ruled by the Founder session under item 440 as owner item 533 (2026-12-10): Q1 to Q6 as recommended, with conditions F1 to F6, and F2 read as form (a). Built by lane A on `claude/lane-a-t296`, cut from `main` at `7a44578f`; the code is `cb7b3231`, with the lend's guard at `841040be`, the keyboard's guard at `5290bffe`, and R1 and R2 at `757c865f`. Not on `main`. **No person has reviewed it.**
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 296 |
+| Objective | Under AMD-Vi, the I/O APIC's pins routed through an interrupt table of the I/O APIC's own DeviceID, so the keyboard's IRQ 1 is delivered and the typed boot types there |
+| Source ownership | `framekernel/frame/src/ivrs.rs`, `amdvi.rs`, `iommu.rs`, `iommu/amd.rs`; `framekernel/src/irq.rs`, `ioapic.rs`; in `developer-tools/xtask/src/`, `main.rs`'s `amd_iommu_markers`, `amd_pin_markers`, `kvm_markers`, `kvm_amd_pin_markers`, `is_pin_limit` and their tests, and `typed_keys.rs`'s test |
+| Architecture contract | ADR-0007 I8 and A7, and its Amendment 3 (this task); ADR-0022 I5 and its dated note (this task); owner item 533 |
+| Relevant specifications | AMD IOMMU specification 48882 Rev 3.11 (the owner's copy, read in memory; item 474: section numbers and paraphrase only): §2.2.2.1 and Tables 7, 9 and 10; §2.2.2.2; §2.2.5, Table 19; §2.2.5.1, Table 20; §2.2.5.2 and the processing steps; §2.4.1, §2.4.2, §2.4.5; §2.5.3 with Table 44; §2.5.9 with Table 64; chapter 5, Tables 107 to 109 |
+| Required dependencies | TASKS items 289 (K3) and 297/298 (`main` at `7a44578f`) |
+| Security invariants | The I/O APIC's DMA stays blocked; only its own DeviceID reaches its table; a PCI function sharing a special DeviceID is refused; the redirection entry carries only an index; the pass bits are the firmware's, read back; no new `unsafe` |
+| Performance constraints | None on any path after boot: IRQ 1 takes the IRTE lookup every MSI already takes; `sched.rs`, `runqueue.rs` and `shootdown.rs` unchanged |
+| Required tests | Host tests for the IVRS lookups, the index rule and the indexed redirection entry; xtask's marker tests; controls C296-1 to C296-11, each in a scratch copy, compiling and passing Clippy, never committed; then `ci-control/t296` under KVM |
+| Actual deliverables | The files above, and the records this entry names |
+| Acceptance | The host tests, the controls, the kernel's Clippy, the 31 quick gates, `check`, `boot-test`, `INTUENCE_QEMU_IOMMU=amd boot-test`, `boot-matrix` and `package-test`; then `ci-control/t296`'s KVM boots |
+
+**The contract and its ruling.** Lane A's contract (`t296-contract.md`, 2026-12-10) put six questions. The Founder session accepted all six as recommended, under item 440, as owner item 533, with conditions F1 to F6. Its reading of F2 (form (a)) came later the same day, on lane A's report that blocking the I/O APIC's own entry for step 4 would stop the keyboard. The relay of that reading reached lane A only at about 10:47 UTC. Lane A had already built form (a) from the coordinating session's notes (10:14 UTC). It then checked the code against the relayed text, and added the guard below for condition 1's "no route may change in the window". The Founder session then read the code at `97f5dab7` under item 440 and accepted it in substance, on three conditions: R1 and R2 below, and R3 for item 533's entry. Under F6 it accepted the amendment to ADR-0007 (Amendment 3), with one sentence added for R1, and the note on ADR-0022 I5 as drafted. Both are committed here.
+
+**What it does.**
+- **The I/O APIC's DeviceID** comes from its IVRS special device entry, the one of the I/O APIC variety whose handle is the pin's I/O APIC ID in the MADT (`Ivrs::io_apic`). None, or one listed twice, refuses the route, and no DeviceID is guessed. The route is also refused when the IOMMU is not running or is in a segment other than 0.
+- **Its device table entry** keeps DMA blocked and remaps fixed interrupts through a 256-entry table of its own (IntCtl 10b), kept for ever. The pass bits stay as the IVRS's setting gives them.
+- **The IRTE's index is the vector** (`amdvi::ioapic_pin_index`): the PIT's IRQ 0 is IRTE 65 and the keyboard's IRQ 1 is IRTE 69. A level-triggered pin, a vector below 16 or an index in use is refused.
+- **The redirection entry** stays in compatibility format (`ioapic::IndexedEntry`): fixed delivery, physical destination 0, the index in its vector field. Under IntCtl 10b the destination field is unused; APIC ID 0 were it passed (F1).
+- **A PCI function** whose DeviceID or alias is a special device's is refused attach and interrupts (`Ivrs::function`).
+- **`routes_ioapic_pins`** is now `remapping()`, under either IOMMU. `PinRoute` carries a `PinEntry`, VT-d's or AMD-Vi's; `rewrite_pin`, `release_pin` and the pin's read-back serve both, and always name the original table.
+  - **No compatibility-format route where the IOMMU remaps** (`5290bffe`, and R2 at `757c865f`). Where interrupts are remapped and `routes_ioapic_pins` is false, `route_keyboard` refuses ("the IOMMU remaps interrupts, but routes no I/O APIC pin") and `prove_remapped` fails ("… so the PIT's pin stays masked: I/O APIC failed"). Neither can happen while `routes_ioapic_pins` is `remapping()`, so no boot line changes; C296-7, which splits the two, shows both. Without remapping, the proof's line is as before, byte for byte.
+  - `alpha.rs`'s `protection` (translation and pin routing both on) follows `routes_ioapic_pins` unchanged, so it is now true under AMD-Vi too. No machine of the package's runs AMD-Vi, so no package result changes.
+- **The pin proof under AMD-Vi** (`irq.rs`). The VT-d lines are unchanged byte for byte.
+  - Step 1 reads back the redirection entry, the IRTE, and the device table entry with its pass bits against the IVRS's setting (F5).
+  - Step 2 is as under VT-d.
+  - Step 3 makes IRTE 65 not present.
+  - Step 4 lends the table (form (a)). The DeviceID lent to is the first above the I/O APIC's, then below, that no table of the kernel names, that is no special device's and no IOMMU's, and whose entry is still bring-up's. The copy, one 4 KiB page made at the first lend and kept, is written without IRTE 65, compared and switched in under the AMD-Vi lock, which serialises pin routing. The I/O APIC's entry then names the copy and the other DeviceID's names the table. **While the table is lent no route changes:** `write_irte` refuses any IRTE of the lent table, and `interrupt_table` and `attach` refuse to write either DeviceID's entry, until the table returns. The step tries one change, the pin's IRTE rewritten as it stands, and that rewrite must be refused. Each change is one 64-bit write, and both DeviceIDs' entries and tables are invalidated, ending with COMPLETION_WAIT, before the window opens. The return writes both back the same way and invalidates them. Then the copy is cleared and both are invalidated again. Both whole entries read back against their words before the lend. No DeviceID that qualifies fails the step (F3). **A lend or return that fails part-way keeps the lend, and with it the guard** (R1), until both entries are known written back and invalidated. A failed return leaves the pin's release refused for the rest of the boot. A lend whose write-back fails is recorded as a lend, and one whose write-back completes clears the copy.
+  - Step 5 is as under VT-d.
+- **xtask:**
+  - The AMD-Vi markers hold the pin proof and the keyboard's route through IRTE 69, in place of "not supported".
+  - QEMU 11.1.3 prints no stderr line for the I/O APIC's refused messages, so none is pinned; the NVMe probe's line for devid 0x10 stays.
+  - `kvm_amd_pin_markers` and `is_pin_limit` extend VT-d's KVM allowance to steps 3 and 4. A line is forgiven only where the interrupts came through, nothing was recorded, and everything else held: both entries restored, the copy cleared, the interrupts back.
+  - The typed scenario types under both IOMMUs. `every_machine_that_routes_irq_1_boots_typing` replaces K3's `only_a_machine_that_cannot_route_irq_1_boots_without_typing`, since no machine of `boot-test`'s now leaves IRQ 1 unrouted.
+
+**What the first boots showed (U1, U2).** QEMU 11.1.3 remaps the I/O APIC's messages by DeviceID 0x00A0 and the entry's bits 7:0: the typed boot typed through IRTE 69. QEMU records no interrupt fault for them, and prints no stderr line for their refusal.
+
+**Tests.**
+- `ivrs.rs`: `an_io_apic_s_device_id_is_its_one_special_entry`, `an_io_apic_listed_twice_is_refused`, `special_device_ids_are_known` and `a_function_with_the_io_apic_s_device_id_is_refused`.
+- `amdvi.rs`: `a_level_triggered_pin_is_refused_under_amd_vi`.
+- `ioapic.rs`: `an_indexed_entry_selects_the_irte_its_vector_names` and `indexed_entry_refusals`.
+- `main.rs`: `the_amd_markers_replace_every_vt_d_one` (changed), `kvm_forgives_the_amd_vi_probes_only_when_all_else_held` and `the_kvm_markers_replace_the_two_amd_vi_pin_steps`.
+- `typed_keys.rs`: `every_machine_that_routes_irq_1_boots_typing`.
+- The lend's own steps have no host test, since they write the device table; the boot and controls C296-2, C296-8, C296-9 and C296-10 show them. The guard on `interrupt_table` and `attach` is not reached by any boot: nothing attaches or makes a table in the window.
+
+**The controls,** at `841040be`, 12:13 to 12:24 UTC, on the development Mac (AC power). Each plant was in a throwaway clone of the commit and never committed. Each compiled, passed `intuence-frame`'s Clippy on the host and on the kernel's target with `-D warnings`, and was taken out after its run. Each boot plant also passed the kernel's Clippy on its target. Unplanted, the build, the three Clippy runs, the IVRS and AMD-Vi host tests (24 passed) and the AMD-Vi kernel boot all passed, with step 4's line true throughout.
+
+| Control | Plant | Result |
+|---|---|---|
+| C296-1 | Step 3's IRTE 65, rewritten not present, keeps its RemapEn bit | The AMD-Vi kernel boot **failed**: "IRTE 65 of DeviceID 0x00a0's table not present: 10 interrupts arrived in 100 ms … consistent false" |
+| C296-2 | The lend leaves the I/O APIC's own entry on the original table, not the copy | **Failed**: step 4 "10 interrupts arrived in 100 ms … consistent false" |
+| C296-3 | The pin's table hangs off the I/O APIC's DeviceID plus one | **Failed** at step 1: "DeviceID 0x00a1's device table entry was not read back: no special device entry names the DeviceID" |
+| C296-4 | `Ivrs::io_apic` keeps the first of two entries for one I/O APIC | `an_io_apic_listed_twice_is_refused` **failed**. The plant's first form failed Clippy (`collapsible_if`), so it was rewritten as `found.or(..)` and run again alone |
+| C296-5 | A level-triggered pin is given an index | `a_level_triggered_pin_is_refused_under_amd_vi` **failed** |
+| C296-6 | A function whose DeviceID is a special device's is let through | `a_function_with_the_io_apic_s_device_id_is_refused` **failed** |
+| C296-7 | `routes_ioapic_pins` as before this task, false under AMD-Vi | The AMD-Vi typed boot **failed**: the keyboard's IRQ 1 was set in compatibility format, "typed_keys read 0 events … keyboard failed" |
+| C296-8 | The return leaves DeviceID 0x00a1 remapping through the table | **Failed**: step 4 "DeviceID 0x00a1's entry restored: false … consistent false" |
+| C296-9 | The copy keeps IRTE 65, and its compare expects it there | **Failed**: step 4 "holds the table's 2 other present IRTE(s), read back equal: true … 10 interrupts arrived in 100 ms … consistent false" |
+| C296-10 | `write_irte` without the lend's guard | **Failed**: step 4 "a rewrite of IRTE 65 refused while lent: false … consistent false" |
+
+C296-1 to C296-7 are the contract's, C296-8 is F2's and C296-9 is F2's reading's; C296-10 is lane A's own, for the guard. C296-7's boot also reported the NVMe test disk unchanged. QEMU was stopped at the keyboard's failure, and that clause was not looked into further.
+
+**The gates,** at `841040be`, 10:50 to 12:12 UTC, on the development Mac (QEMU 11.1.3's software processor, AC power, rustc 1.100.0). They ran in one turn of the lock, each step under a time limit that stops its process group, with the tree clean throughout:
+- the 31 quick gates (the keeper's script): all passed, in 38 s;
+- `cargo xtask build`: passed;
+- the kernel's host tests: 806 passed and 1 ignored; its doc tests: 3;
+- `intuence-frame`'s host tests: 487 passed and 1 ignored;
+- xtask's host tests: 1000 passed and 2 ignored;
+- `cargo xtask check`: passed in 1176 s, 3983 passed and 34 ignored;
+- `boot-test`: passed, 20 of 20 scenarios; with `INTUENCE_QEMU_IOMMU=amd`, passed, 20 of 20;
+- the typed scenario alone under VT-d and under AMD-Vi: passed. Under AMD-Vi, `typed_keys` read its 24 events in order, and the keyboard's route named IRTE 69 of DeviceID 0x00a0's table;
+- `boot-matrix`: passed in 3164 s. Its ten AMD-Vi boots that run the pin proof each said step 4's line in full: "read back equal: true, a rewrite of IRTE 65 refused while lent: true: 0 interrupts arrived in 100 ms; fault recorded: none; table returned, DeviceID 0x00a1's entry restored: true, DeviceID 0x00a0's entry restored: true, the copy cleared: true", then 5 interrupts back, on CPU 0 with one processor and on CPU 1 otherwise;
+- `package-test`: passed in 65 s.
+
+A first gate turn on `cb7b3231` was stopped after its host tests (all passed) to add the lend's guard; its results are not counted.
+
+**After the code's read: the keyboard's guard, R1 and R2, 2026-12-10.** The code is unchanged since `757c865f`; `d343806d`, `868643f5` and the commit that records these results are records. On the development Mac (AC power):
+- **At `d343806d`,** 13:11 to 13:24 UTC, in one turn of the lock:
+  - `cargo xtask build` passed;
+  - the kernel's Clippy on its target and on the host, and `intuence-frame`'s on both, passed;
+  - the kernel's host tests: 806 passed and 1 ignored; its doc tests: 3; `intuence-frame`'s: 487 passed and 1 ignored;
+  - `boot-test` passed 20 of 20 scenarios, under VT-d and with `INTUENCE_QEMU_IOMMU=amd`, and the typed scenario passed under each.
+  - Three quick gates (`progress`, `gate-progress` and `gate-roadmap`) and ten of xtask's tests failed for one reason: rows A07-P1 to A07-P7 were in no milestone. `868643f5` places them under M5 and regenerates the progress page.
+- **At `868643f5`,** 13:28 to 13:32 UTC, in one turn: the 31 quick gates all passed, and xtask's host tests passed, 1000 and 2 ignored.
+- **The controls,** each in a throwaway clone, compiling and passing `intuence-frame`'s Clippy on both targets and the kernel's on its target:
+
+| Control | Plant | Result |
+|---|---|---|
+| C296-7, at `d343806d` | `routes_ioapic_pins` as before this task, false under AMD-Vi | **Caught by both guards:** the keyboard said "not supported: IRQ 1 is not routed: the IOMMU remaps interrupts, but routes no I/O APIC pin", and the pin proof "the IOMMU remaps interrupts, but routes no I/O APIC pin, so the PIT's pin stays masked: I/O APIC failed". At `841040be`, before the guards, it showed only the failure: a compatibility-format route, and no key |
+| C296-10, at `d343806d` | `write_irte` without the lend's guard | **Failed** as before: step 4 "a rewrite of IRTE 65 refused while lent: false … consistent false" |
+| C296-11, at `868643f5` | `return_table` fails after its first entry write. The plant also asks for the pin's release at once and prints whether it was refused, since the boot stops at step 4's failure, before step 5's release | **Failed** at step 4 ("table returned (not read back: …)"), and "the pin's release after a failed return refused: **true**": the guard held |
+| C296-11b, at `868643f5` | C296-11 with R1's fix undone: the lend taken before the write-back | **Failed** the same way, and "refused: **false**": without R1, the release was accepted |
+
+C296-11 and C296-11b first ran at `d343806d` without the release probe. Both failed at step 4, alike, since QEMU is stopped at the first failure line, before step 5's release. So the probe was added.
+
+**The run under KVM (Q5).** The control commit `4c8fdb52`, on `841040be`, holds ci.yml's `boot-real-cpu` job alone, run by a push to `ci-control/t296`, a branch that never lands. Its `boot-matrix` boots the AMD-Vi machines under KVM on both runner images. xtask's KVM markers take steps 3 and 4 to show what VT-d's do under KVM's split irqchip, the interrupts let through with nothing recorded, with the rest of each line holding. That is a hypothesis (the contract's U3). If those lines read as under the software processor instead, the boots fail, and that finding goes to the Founder session before anything changes. The coordinating session pushed the branch on 2026-12-10 at `4c8fdb52`, once, after its identifier scan of every commit and added line from `7a44578f`. **It passed:** `ci-control/t296`, run 48543370117, jobs 149140981144 (ubuntu-24.04) and 149140981492 (ubuntu-26.04), each on an AMD EPYC 9V74 (family 25, model 17) with 4 processors. All 14 AMD-Vi boots, 7 on each runner, read alike. Steps 3 and 4 had 10 interrupts arrive, with no fault recorded and every other clause true: both entries restored, the copy cleared, the rewrite refused, and the interrupts back. Each line read "consistent false" and was forgiven by `is_pin_limit`, so the hypothesis holds. **Under KVM the I/O APIC's interrupts bypass QEMU's AMD-Vi.** The source check of steps 3 and 4 is therefore proved only under the software processor (TCG): the local runs and the batch's software-processor job. KVM shows the lend, the guard, the return and the read-back alone, as ADR-0013 records for VT-d.
+
+**Review.** AI review: the Founder session's read of the code at `97f5dab7` (2026-12-10, under item 440), which accepted it in substance with R1 to R3. No person has reviewed this change.
+
+**Performance cost (ADR-0018 V3):** none after boot. IRQ 1 under AMD-Vi takes the one IRTE lookup every MSI already takes. The pin proof runs once, at boot. The I/O APIC's table and the copy are 4 KiB each, kept for ever. `sched.rs`, `runqueue.rs` and `shootdown.rs` are unchanged.
+
+**Which builds run step 4 (F4).** Every kernel image runs the pin proof, and under AMD-Vi its step 4, once PCI Express enumeration succeeds, with an I/O APIC pin for the PIT, an 8254 that counts and interrupt remapping on. No build flag gates it. Under QEMU, only the AMD-Vi boots of `boot-test` and `boot-matrix` run it, since the package's and the alpha's machines are VT-d's or have no IOMMU. On an AMD machine with an IOMMU, every image does.
+
+**Known limits.**
+- **For 100 ms, a present table hangs off a DeviceID that no attached function holds.** A device that forges requester IDs could raise 0x41 or 0x45 in that window (T18). This is a limit for hardware qualification.
+- **The fault records are not seen.** QEMU 11.1 records none for an I/O APIC message refused by an IRTE that is not present (steps 3 and 4). Hardware qualification must require them (A10).
+- **The pass bits** are the firmware's: 0 under QEMU, unknown on hardware until a machine's IVRS is read.
+- **Level-triggered pins** (PCI INTx) are refused under AMD-Vi.
+- **A PCI function that shares a special DeviceID** is refused. QEMU has none, and a driver for one needs a ruling.
+- **Under KVM** the I/O APIC's interrupts bypass QEMU's AMD-Vi, so steps 3 and 4 prove the source check only under the software processor (TCG); KVM shows the lend's mechanics alone, as for VT-d.
+- **A failed return** leaves the I/O APIC's table lent for the rest of the boot: the PIT's pin cannot be released, and the keyboard runs through the copy (R1, deny by default).
+- **No boot types a key during step 4's window.** The keyboard's IRTE 69 is in the copy by construction, and the compare shows it.
+- QEMU only, in CI under KVM; no physical machine (§74).
+
+
+### 297. CPU accounting on one processor: each thread's run and wait against its processor's busy time (owner item 530; ADR-0020 S14 and S23; TASKS items 103, 278 and 295; CLAUDE.md §72)
+
+Numbered by the coordinating session; ruled by the Founder session under item 440 as owner item 530 (2026-12-10), on lane A's proposal (`t297-proposal.md`, option 2). Built by lane A on `claude/lane-a-t297`, cut from `main` at `0d9e16a2`; the code is `2c7dc81b`. **No person has reviewed it.**
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 297 |
+| Objective | On a start with one processor, a busy-time clause that can hold, so that item 518's condition (b) can |
+| Source ownership | `framekernel/src/accounting_window.rs`, `framekernel/src/accounting_proof.rs`; in `developer-tools/xtask/src/`, `package_test.rs` and `main.rs`'s `accounting_markers` |
+| Architecture contract | ADR-0020 S14 and S23, and its note of 2026-12-10; owner items 518 and 530 |
+| Relevant specifications | None |
+| Required dependencies | TASKS items 103, 278 and 295 |
+| Security invariants | None changes: the proof reads the accounts the switch keeps, and nothing new |
+| Performance constraints | Nothing on the switch, the tick or any scheduler path; `sched.rs`, `runqueue.rs` and `shootdown.rs` unchanged |
+| Required tests | Five host tests; controls C1 to C4 and C2b, each in a scratch copy, compiling and passing Clippy, never committed; then five starts with one processor on GitHub's Mac (`ci-control/t297`) |
+| Actual deliverables | The files above, and the records this entry names |
+| Acceptance | The host tests, the controls, the kernel's Clippy, the 31 quick gates, `check`, `boot-test` and `package-test`; then the five starts, each with the new clause measured and true, the 1% clause true, and the package's test passing it |
+
+**The finding.** On PR 323's run 48452592434, attempt 1 (job 148832325802, at `b7b37f64`), the package's start with one processor on GitHub's Mac said check 2's 10% clause "not measured". In both windows each thread ran unseen for 5.6% to 7.3% of its run, and 65% to 94% of that was the host's stalls. Three of item 278's signs came earlier in the same boot. The package's test refused it, since on one processor the busy clause said "not run", and item 518's condition (b) could never hold there. Attempt 2 passed.
+
+**The ruling (owner item 530, the Founder session's under item 440).** Option 2: on one processor only, each thread's run plus its wait over the window against its processor's busy time over it, each thread judged by itself, within a tick stated in the code and in the line as 10000000 ns. On a start with one processor, this clause, measured and true, stands for item 518's condition (b); the rest of item 518 is unchanged. Option 1, more windows, was refused on remedy 3's figures; option 3, amending item 518 to take "not run", is the fallback only.
+
+**Why it holds.** Each thread never yields and is pinned to the one processor, so it is either running or ready for the whole window. The processor runs no idle time while a thread is ready: slot 0 there is the boot flow, and it counts as busy. So every stretch of the busy time in the window is that thread's run or part of its wait, whoever else ran. Both sides are that processor's own TSC, so a host that pauses the processor lengthens both alike. The clause catches a stretch closed into the busy time and charged to no one (the review of TASKS item 103, R-F3), a wait closed wrong, and an idle turn while a thread was ready. It holds the scheduler's accounts against one another, as the 1% clause does; only the 10% clause holds them against the thread's own measure.
+
+**What it does.**
+- `accounting_window.rs`: `Window` keeps each thread's wait over the window (`waited`, beside `run`), and `runs_and_waits_are_busy(tolerance)` is true where each thread's run plus wait is within `tolerance` of the busy time. A sum past `u64` is no match.
+- `accounting_proof.rs`: on one processor, the busy clause is `runs_and_waits_are_busy` at a tick, `TICK_NS` (10000000 ns, from the timer's `HZ`) in TSC ticks (`ticks_of`). The line says "its processor's busy time in that window each one's run and wait within a tick (10000000 ns) true (A and B ms of C ms)", with each thread's run plus wait and the busy time. On two processors or more the clause and its words are as they were.
+- `main.rs`: `accounting_markers(1)` asks for the new words, "true", in place of "not run". The marker "both preempted true" is now asked for on every machine.
+- `package_test.rs`: `busy_held` reads how many processors the line says ("… since its start on N of M;") and asks for the one-processor clause on one and the old clause on more. A line that says neither is no hold.
+
+**Tests.**
+- In `accounting_window.rs`: `each_one_s_run_and_wait_is_the_busy_time_whoever_else_runs`, a simulation in which a third context takes a turn after each spinner's, and `a_run_or_wait_off_the_busy_time_is_seen_each_thread_by_itself`, in which one thread's error is caught even where the two threads' errors cancel in their sum, and a sum past `u64` is no match.
+- In `package_test.rs`: `one_processor_s_not_measured_is_let_through_where_each_run_and_wait_held`, `one_processor_s_not_measured_is_refused_without_its_terms`, and `one_processor_s_words_count_on_one_processor_alone`. The markers test asks that one processor's markers hold the new words and not "apart from the boot flow's".
+
+**The controls,** at `2c7dc81b`. Each plant is in a scratch copy and never committed; each compiled, passed Clippy and was taken out after its run.
+- **On the host** (03:48 to 03:52 UTC, in a fresh export under W's `cargo xtask exclusive`). Unplanted, the window's 7 tests and the package test's 29 pass.
+  - C1a, the clause on each thread's run alone, its wait left out: both window tests fail.
+  - C1b, the two threads' sum against twice the busy time: only `a_run_or_wait_off_the_busy_time_is_seen_each_thread_by_itself` fails.
+  - C3a, one processor's words taken on a machine of more, and C3b, the old "not run" taken for (b) on one processor: each fails `one_processor_s_words_count_on_one_processor_alone` alone.
+- **End to end** (04:34 to 04:46 UTC, in a throwaway local clone of the commit under W's `cargo xtask exclusive`).
+  - Each plant's files were marked unchanged in the clone's own index, so that the package names the commit. Each plant built and passed the kernel's Clippy on its target, and then `package-test` ran.
+  - Each plant acts only on the boot processor's queue, or where the proof's processor is the boot one. So the package's start with two processors runs unplanted, and its start with one processor is the one judged.
+  - Unplanted, `package-test` passed, and its start with one processor said "within a tick (10000000 ns) true (1000 and 1000 ms of 1000 ms)".
+
+| Control | Plant | Result on the start with one processor |
+|---|---|---|
+| C2 | Each stretch's run and each wait at its close under-counted by 0.4 ms | The 1% clause true (ran 482 and 525 ms, waited 526 and 483 ms) and the 10% clause true; the new clause **false** (979 and 979 ms of 1019 ms). The proof failed, and `package-test` refused the start |
+| C2b | A stretch before the boot flow's turn charged to no thread | The 1% clause false and the new clause **false** (1019 and 510 ms of 1019 ms); refused |
+| C4 | Both windows forced "not measured", and one of item 278's signs planted before the line | `package-test` **passed**: the result "85 of 87 checks passed. 1 FAILED, 1 not measured. Please report it.", and its last line "not measured: CPU accounting, in 1 of its starts". The 1% clause true and the new clause true (1020 and 1020 ms of 1020 ms) |
+| C4 with C2 | Both | The 1% clause true and the new clause **false** (960 and 960 ms of 1000 ms). The proof failed, and `package-test` refused the start |
+| C4 without the sign | Both windows forced "not measured" alone | Refused: "the record shows no other sign of a slow host before it", with the new clause true (1001 and 1001 ms of 1001 ms) |
+
+C2 shows what the clause adds. At 0.4 ms a switch, about 4% of a run, the 10% clause still said "true", and the new clause did not.
+
+An earlier end-to-end run (03:54 to 04:04 UTC) planted on every processor. Its start with two processors was judged first, so it did not reach the start with one processor. It found the fault below.
+
+**The gates,** at `2c7dc81b`, 04:04 to 04:31 UTC, on the development Mac (QEMU 11.1.3's software processor, AC power, rustc 1.100.0). They ran in one turn of the lock, each step under a time limit that stops its process group, with the tree clean throughout:
+- the 31 quick gates (the keeper's script): all passed, in 44 s;
+- `cargo xtask build`;
+- the kernel's host tests: 804 passed and 1 ignored; its doc tests: 3;
+- `origin-frame`'s host tests: 482 passed and 1 ignored;
+- xtask's host tests: 995 passed and 2 ignored;
+- `cargo xtask check`: passed in 1221 s, 3971 passed and 34 ignored;
+- `boot-test`: passed, 20 of 20 scenarios;
+- `package-test`: passed in 90 s. Its start with one processor said "each one's run and wait within a tick (10000000 ns) true (1019 and 1019 ms of 1019 ms)", and its 10% clause was true.
+
+The kernel's Clippy on its own target, `-D warnings`, passed at `2c7dc81b` in both control runs.
+
+**Found beside it, and not changed here: item 518's let-through fails on a whole machine under the software processor.**
+- The earlier end-to-end run's C4 reached the package's start with two processors. There `accounting_clause` let the "not measured" through, as item 518 says. `tells` then refused the start.
+- Its result, "85 of 87 checks passed. 1 FAILED (expected here), 1 not measured. Please report it.", holds "expected". That is one of TASKS item 253's calming words (`CALMING`), and a result that is not a good one may say none of them.
+- TASKS item 282 (owner item 500) keeps "(expected here)" on a failure the machine expects, and a check not measured takes no mark away (`alpha_page::marked_by`). Under the software processor the speculation controls fail as expected. So every start of the whole machine there with any check "not measured" is refused: item 518's let-through and item 278's alike.
+- `package_test.rs`'s page test strips item 500's marks (`unmarked`), but `tells` does not. The host tests of items 278 and 295 use result lines with no mark.
+- The start with one processor has parts missing, so its result carries no mark, and this task's path is not touched.
+- Reported to the coordinating session, and fixed as TASKS item 298.
+
+**Review.** AI review: none so far. No person has reviewed this change.
+
+**Performance cost (ADR-0018 V3):** none on the switch, the tick or any scheduler path, by construction. The proof keeps two numbers more for each window, and its line is 15 bytes longer.
+
+**Known limits.**
+- The clause holds the accounts against one another, not against the thread's own measure. On one processor, a "not measured" 10% clause that this clause lets through leaves the accounts unchecked against each thread's own count for that start.
+- The tick's tolerance is the whole window's, for each thread. An error of less than a tick over the window is not seen.
+- The five starts on CI are not run here: the coordinating session pushes `ci-control/t297`, which never lands.
+
+### 298. The package test hears owner item 500's marks as the page test does, in `tells()`'s check of the start file's words (owner items 500 and 518; TASKS items 253, 278, 282 and 295; CLAUDE.md §72)
+
+Numbered by the coordinating session; accepted by the Founder session under item 440 on 2026-12-10, from the fault that TASKS item 297's control C4 found. Built by lane A on `claude/lane-a-t298`, cut from `claude/lane-a-t297` at `0ea34a91`, since both change `package_test.rs`; the code is `c2e73a9d`. **No person has reviewed it.**
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 298 |
+| Objective | Owner item 500's two marks, where item 500 allows them, are no calming words in the package test's check of the start file's words, as they are none in its page test |
+| Source ownership | `developer-tools/xtask/src/package_test.rs`: `tells`, `heard`, `without_marks` and three host tests |
+| Architecture contract | Owner item 500; the Founder session's rule of 2026-12-04 (TASKS item 253); TASKS item 282; owner items 518 and 278's let-through, unchanged |
+| Relevant specifications | None |
+| Required dependencies | TASKS items 253, 282 and 295; TASKS item 297, on whose branch it is built |
+| Security invariants | Every calming word beside a result that is not a good one is still refused, except item 500's two marks on the result's line and its failures' line where the result ends "Please report it." What `note_unmeasured` lets through is unchanged, and it is judged before `tells` |
+| Performance constraints | None: host code of the package test only |
+| Required tests | Three host tests; controls C298-1 to C298-3, each a plant in a scratch copy, compiling and passing Clippy, never committed; the whole machine end to end under a planted "not measured" |
+| Actual deliverables | The code above, and the records this entry names |
+| Acceptance | The host tests, the controls, the 31 quick gates, xtask's host tests and Clippy, `check` and `package-test`; in the batch, CI's package jobs read as below |
+
+**The fault.**
+- Since TASKS item 282 landed on 2026-12-07, a result that asks for a report keeps "(expected here)" on a failure the machine expects (owner item 500), and a check not measured takes no mark away (`alpha_page::marked_by`).
+- Under the software processor, the whole machine's speculation controls fail as expected. So a start of the whole machine there with a check "not measured" has a result such as "85 of 87 checks passed. 1 FAILED (expected here), 1 not measured. Please report it."
+- `tells()` heard "expected" in it as one of TASKS item 253's calming words (`CALMING`), because item 500's rule had been built into the page test alone (`unmarked`, in the tests).
+- So every such start was refused, items 278's and 518's let-through alike, after `note_unmeasured` had let it through.
+- The gate refused more than was ruled, never less, so no false "passed" reached `main`. The host tests of items 278 and 295 used result lines with no mark, and the gates' own starts measured every check, so the let-through never ran end to end on the whole machine until TASKS item 297's control C4.
+
+**What it does.**
+- `heard(words, result)` is the calming check that `tells` now calls. Beside a good result it hears nothing, as before. Beside any other result it hears every line of the start file's words with a calming word, as before, with one exception.
+- The exception: where the result ends "Please report it.", the result's own line ("  " and the result) and the line of its failures ("  FAILED: …") are heard without item 500's marks. Each " (expected here)" and each " (N of them expected here)" whose N is a count is taken out first.
+- A mark on any other line, a mark in any other form, a mark on a result that does not end "Please report it.", and every other calming word anywhere, are heard, and the start is refused.
+- `without_marks` moved out of the tests, so that the page test and `heard` take the marks out by one function. A bracket with anything but a count before "of them" is now left in place, and so heard, where the test helper asserted.
+
+**Tests.**
+- `a_marked_result_with_a_check_not_measured_is_told`: the whole machine under the software processor, its speculation controls failed as expected, with CPU accounting not measured, with wait timing not measured, and with a second failure in place of either. Each result holds its mark and ends "Please report it."; `calming` finds "expected" in the result's line alone, `heard` finds nothing, and `tells` passes.
+- `a_calming_word_beside_a_marked_report_is_still_heard`: beside that result, "busy", "fault", "Normal", a mark on a line of its own, "As expected." and "(2 expected here)" are each refused by `tells`. On the result's own line, " (x of them expected here)", " ( of them expected here)", " (expected  here)" and " (expected)" are heard.
+- `a_mark_on_a_result_that_asks_for_no_report_is_heard`: a mark of either form on a result that does not end "Please report it.", one cut short of it among them, is heard on the result's line and its failures' line; beside a good result nothing is heard.
+- The page test's `unmarked` uses the moved `without_marks`.
+
+**The controls,** at `c2e73a9d`, in a throwaway local clone of the commit under W's `cargo xtask exclusive`. Each plant's files were marked unchanged in the clone's own index, so that a package names the commit. Each plant stayed in that clone and was never committed; each compiled and passed Clippy (xtask's on all targets, and the kernel's on its own target where it changed the kernel). Each was taken out after its run, and the clone was checked clean and removed.
+- **On the host** (05:51 to 05:53 and 06:22 UTC). Unplanted, xtask's Clippy passed and the package test's 33 host tests passed.
+  - C298-1, the old check: no line has its marks taken out, planted inside `heard`. `a_marked_result_with_a_check_not_measured_is_told` and `a_calming_word_beside_a_marked_report_is_still_heard` fail. Its first plant, `tells` calling `calming` as before, left `heard` unused and failed Clippy; it was replaced by this one and run again.
+  - C298-2, the marks taken out of every line: `a_calming_word_beside_a_marked_report_is_still_heard` alone fails.
+  - C298-3, the marks taken out whatever the result's ending: `a_mark_on_a_result_that_asks_for_no_report_is_heard` alone fails.
+- **The whole machine, end to end** (05:53 to 05:58 and 06:23 to 06:24 UTC). Each kernel plant acts on every processor. So the package's start of the whole machine (two processors, its disk and its IOMMU) is judged first, and its start with one processor after it.
+
+| Control | Plant | Result |
+|---|---|---|
+| W4 | Every window's 10% clause forced "not measured", and one of item 278's signs planted before the proof's line | `package-test` **passed**: "not measured: CPU accounting, in 2 of its starts". The whole machine's start finished in 37.0 s and was told. The start with one processor said "85 of 87 checks passed. 1 FAILED, 1 not measured. Please report it.", with TASKS item 297's clause true (1000 and 1000 ms of 1000 ms) |
+| W4 with C298-1 | Both | Refused on the whole machine, as before this task: `the result is "85 of 87 checks passed. 1 FAILED (expected here), 1 not measured. Please report it.", and beside it stands ["  85 of 87 checks passed. 1 FAILED (expected here), 1 not measured. Please report it."]` |
+| W4 with C2 | W4, and each stretch's run and each wait at its close under-counted by 0.4 ms | On the whole machine ("on 2 of 2"), the 1% clause true and the busy clause **false** (999 and 959 ms). The proof failed, and the start was refused |
+| W4 without the sign | Every window's 10% clause forced "not measured" alone | Refused on the whole machine ("on 2 of 2"): "the record shows no other sign of a slow host before it" |
+
+W4 and W4 with C298-1 differ in the check alone: this task is what lets the whole machine's "not measured" through. W4 with C2 and W4 without the sign show that it is let through only on item 518's terms.
+
+**The gates,** at `c2e73a9d`, 05:58 to 06:19 UTC, on the development Mac (QEMU 11.1.3's software processor, AC power, rustc 1.100.0). They ran in one turn of the lock, each step under a time limit that stops its process group, with the tree clean throughout:
+- the 31 quick gates (the keeper's script): all passed, in 38 s;
+- `cargo xtask build`;
+- xtask's host tests: 998 passed and 2 ignored, the three new tests among them;
+- xtask's Clippy on all targets, `-D warnings`: passed;
+- `cargo xtask check`: passed in 1171 s, 3974 passed and 34 ignored;
+- `package-test`: passed in 64 s, with every check of its starts measured.
+
+**How CI's package run in the batch shows it (condition 5).** From a planted local start, as TASKS item 297's C4 did on one processor: W4 above is a start of the whole machine with CPU accounting forced "not measured" and one of item 278's signs before the line. It is let through on item 518's terms and told with its mark, where the old check refused it; W4 without the sign, and W4 with C2, are refused. CI's package jobs in the batch are also read: a whole-machine start that says "not measured" there names it in the job's last lines ("not measured: …, in N of its starts"), and its record holds the sign and the accounting line that let it through. A run where every check was measured shows nothing of this path, and is no evidence for it either way.
+
+**Review.** AI review: none so far. No person has reviewed this change.
+
+**Performance cost (ADR-0018 V3):** none: host code of the package test only.
+
+**Known limits.**
+- The two lines where a mark is allowed are found by their text: the result's line as `told` writes it, and the line that starts "  FAILED: ". A start file that wrote either otherwise would have its mark heard, and be refused, never passed.
+- `heard` takes item 500's marks only out of words a start file prints; the page's own text is held by the page test, as before.
+
+### 299. AMD-Vi's interrupt tables reach memory before the IOMMU reads them, where the IOMMU is not coherent (ADR-0007 I8 and Amendment 3; TASKS item 296; CLAUDE.md §1's driver contract, §32)
+
+Numbered by the coordinating session on 2026-12-10, from a follow-up the Founder session named in its read of TASKS item 296's code. **Not assigned.** Low priority: AMD's recent platforms likely report a coherent IOMMU, though none in scope has been seen to. No commits without the coordinating session's word. No person has reviewed this entry.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 299 |
+| Objective | Where an AMD IOMMU does not snoop the processor's caches, every structure it reads from memory is flushed from the caches after the kernel writes it and before the IOMMU is told, as the device table already is |
+| Source ownership | `framekernel/frame/src/iommu/amd.rs`: `write_irte`, and the I/O APIC table's copy and clearing (TASKS item 296); the device table's existing flush in `set_dte` and at bring-up is the pattern |
+| Architecture contract | ADR-0007 I8 and Amendment 3; `CLAUDE.md` §1's driver contract ("DMA coherency, memory barriers, descriptor ownership") |
+| Relevant specifications | AMD I/O Virtualization Technology (IOMMU) Specification, 48882 rev. 3.11, read under item 474: in memory, never quoted, paraphrased only |
+| Required dependencies | TASKS item 296, on `main` |
+| Security invariants | An interrupt table entry the IOMMU reads is the one the kernel last wrote and invalidated: never a stale, present entry after a release, and never a half-written one |
+| Performance constraints | None on a coherent IOMMU. On one that is not, one cache-line flush per entry written, off every hot path |
+| Required tests | Host tests of which writes flush on a unit read as not coherent; a planted control that drops one flush and is caught; boot-test under AMD-Vi |
+| Actual deliverables | The flushes 48882 requires, the tests, and the records |
+| Acceptance | The host tests, the control, the kernel's Clippy, the 31 quick gates, `check` and `boot-test` with AMD-Vi |
+
+**What was found.** On `main`, AMD-Vi flushes the processor's cache after a device-table write when the unit is not coherent (bring-up and `set_dte`), but not after an interrupt-table write (`write_irte`). TASKS item 296's copy of the I/O APIC's table and its clearing follow `write_irte`'s pattern.
+
+**First step.** Read 48882 for which structures the IVHD's Coherent flag covers: the device table, the interrupt tables, the command buffer, the event log and the I/O page tables. Then flush where it requires, and record the reading in the project's own words.
+
+**Known limits.** If QEMU's AMD-Vi reports a coherent unit (the boot's line does not say yet; the task's first step checks), no emulated boot runs the new flushes, and only the host tests and a control show them until a physical platform whose unit is not coherent is in scope (`CLAUDE.md` §74).
+
+### 300. The issue mirror's marker after the rename (the Founder session's ruling of 2026-12-11, under owner item 528 (5) and ruling Q7's second reading; TASKS items 150 and 263; CLAUDE.md §79)
+
+Numbered by the coordinating session on 2026-12-11; lane C. No person has reviewed this entry.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 300 |
+| Objective | `cargo xtask issues` finds the bot's issues that still begin with the marker from before the rename, and its plan moves each to a marker that names no product, so the mirror on `main` plans and writes again |
+| Source ownership | `developer-tools/xtask/src/issues.rs` and its tests; one entry in `developer-tools/xtask/src/product_name/table.rs` |
+| Architecture contract | TASKS item 150's mirror: `TASKS.md` stays the record, only the bot's issues are touched, a second run plans nothing, and the writes are paced and capped |
+| Relevant specifications | GitHub's REST documentation, "Rate limits for the REST API" and "Best practices for using the REST API", read again on 2026-12-11 |
+| Required dependencies | TASKS item 263, on `main` at `dc90a72e` |
+| Security invariants | An issue a person opened is never edited, whichever marker it carries. Nothing writes the earlier marker. A bot's issue with a TASKS title and neither marker still refuses the plan |
+| Performance constraints | One write every 3 s and at most 150 a run, under GitHub's secondary limits |
+| Required tests | Host tests: the earlier marker read only where it opens a body; the bot's issue with it read as the tool's own and a person's not; the plan's edit to the new marker, with its reason; a first apply that moves every one, then a plan that is empty; a body with neither marker still refused; 158 such edits over two paced runs |
+| Actual deliverables | The new marker, the earlier one read and never written, the tests, the product-name entry and this record |
+| Acceptance | The issues tests and xtask's, the product-name gate at 0 findings, the 31 quick gates, a read-only plan against GitHub's issues that shows the marker edits and nothing it cannot account for, and CI on the pull request |
+
+**The ruling.**
+- The marker becomes `<!-- tasks-issue v1 item=`. Its end, ` -->`, is unchanged.
+- The marker from before the rename is read as the bot's, with the same author check, and is never written. The product-name table keeps it by one entry, keyed to its constant in `issues.rs` and nowhere else.
+- The plan's edit carries the new marker, so the first apply rewrites the bodies. After that, the earlier marker matches only an issue the plan leaves alone, such as one closed as a duplicate.
+
+**Pacing.** The plan's 159 writes are more than one run's cap of 150. The pace and the cap stay as they are, 3 s and 150: the merge's push writes 150, 20 a minute, in about 7.5 minutes, and the next run (the next push to `main`, or a run by hand) writes the other 9. GitHub's pages, read again on 2026-12-11, give 1,000 requests an hour per repository for the workflow's token; 80 content-generating requests a minute and 500 an hour; 900 points a minute per endpoint, a write costing 5; and at least one second between writes. Both runs stay inside each figure, so the split by the cap needs no change to the code.
+
+**Until it lands.** The issues workflow on `main` fails safe on every push: its plan job refuses before anything is sent, and the apply job does not run. That is no reason to run it again.
+
+**The Founder session's ruling of 2026-12-11 on the plan.** The migration is not a run of its own. The plan's writes are what the mirror exists to write, so the two issues whose text `TASKS.md` changed after the last apply take that text in the same edit, and TASKS 300's own issue is created in the same run. At the head of this item's pull request, any write beyond these 159 stops the hand-over.
+
+**The plan's writes, 159.**
+- 156 edits change only the marker line.
+- 2 edits also carry text PR 335 changed in `TASKS.md` after the last apply (the run at `b51a4c8f`):
+  - TASKS 263's issue gains six lines, the round-15 record: from "2026-12-10, round 15 of the product's rename" to "No person has reviewed this round.";
+  - TASKS 296's issue changes its "What." line: the variable becomes `INTUENCE_QEMU_IOMMU=amd` and the path `intuence_frame::iommu::routes_ioapic_pins`, where the issue spelled both with the earlier prefix. The product-name gate refuses earlier names in a new line of `TASKS.md`, so the line before is described here and quoted in the pull request.
+- 1 create: TASKS 300's own issue.
+- No close, reopen, label or title change.
+
+**The proof is a read-only harness, not the command.** `cargo xtask issues --plan-live` refuses outside CI by design: its guard requires GitHub Actions and the job's own installation token, and the guard stays as it is.
+- **The harness.** The plan against GitHub's issues was read through a test harness that was never committed, and was deleted after each run. It runs the live modes' own sequence with no commit:
+  - its reads go through `gh api` as GETs, under the development Mac's stored `gh` login, so no token enters the environment;
+  - its write method returns an error.
+- **The check.** Each planned body was compared, line by line, with the live body read again without a login.
+- **The first run,** on 2026-12-11 at this item's first commit, came before the conditions on the token were set. It made 8 GETs and 0 writes, and read no token. The Founder session accepted it. Its counts are the ones above.
+- **The run at the pull request's head** is recorded in the pull request.
+- **The conditions on the token,** set by the Founder session on 2026-12-11 for this proof: a token goes only into the one command's environment, and is never exported, echoed or written down; the read path is read first, and must send only GETs; the output is searched for token prefixes, and must hold none; `--apply` never runs outside `main`'s job. The harness met them more strictly, since no token entered its environment.
+- **An exception, accepted:** the module's rule stands that no session runs the live modes, because the development Mac's `gh` holds the owner's login. This harness was an exception the Founder session accepted for this proof alone, and no session ran `--plan-live` or `--apply`. Recorded after the merge, on the review's S1, so that the pull request's head stayed the one the harness read.
+
+**Names the rename changed that live GitHub state depends on.** The mirror's marker is the only live break. Each of the others, checked on 2026-12-11:
+- **Labels:** none carries an earlier name, and `task` exists.
+- **The project board:** its fields and options name no product. Its title and description carried an earlier name, which was the owner's to change.
+- **The repository's description and one of its topics** carried earlier names, which were the owner's to change.
+- **Since changed:** on 2026-12-11, on the owner's word, the coordinating session gave all three the new name (owner item 538).
+- **Repository variables:** only `INTUENCE_ISSUES_APPLY` is set, and there are no secrets.
+- **Required checks:** `main` has no branch protection and no rulesets.
+- **CI caches:** no workflow uses one.
+- **Artifacts:** no run reads another run's artifact. Older runs' artifacts keep earlier names until they expire.
+- **The public site:** deployed green at `dc90a72e`, at its new address. The old address answers 404.
+- **Releases:** there are none.
+- **cargo-vet:** its fuzz policy names both of its crates by their new names, and cargo-vet passed on PR 335.
+- **Issue and pull request text:** the mirror's bodies are written again from `TASKS.md`. Older text is history, and nothing reads it back.
+- **Repository addresses in dated records:** GitHub forwards a renamed repository's address.
+- **The CI scripts that read GitHub:** they read the runs of `ci.yml` and the jobs named for real-CPU boots, and neither name changed.

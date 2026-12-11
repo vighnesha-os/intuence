@@ -203,9 +203,10 @@ const JOBS: &[(&str, Runs)] = &[
     ("windows-firmware-script", Runs::UnlessDocuments),
     ("processors", Runs::UnlessDocuments),
     ("fuzz", Runs::UnlessDocuments),
-    ("onbf-nversion", Runs::UnlessDocuments),
+    ("vnbf-nversion", Runs::UnlessDocuments),
     ("coverage", Runs::UnlessDocuments),
     ("supply-chain", Runs::UnlessDocuments),
+    ("audits", Runs::UnlessDocuments),
     ("aml-oracle", Runs::UnlessDocuments),
     (LAST, Runs::Last),
 ];

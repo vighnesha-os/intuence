@@ -37,7 +37,7 @@
 //! EAX\[25:14\] plus one rounded up to a power of two, how many APIC IDs are set aside for its
 //! sharers: processors whose IDs agree above that many low bits share it. Every field of leaf 04H
 //! but the line size is in Intel's Logical Processor domain, so each processor reads its own
-//! ([`Caches`]); `origin_frame::domains` turns the claims into the tree, reading any disagreement
+//! ([`Caches`]); `intuence_frame::domains` turns the claims into the tree, reading any disagreement
 //! as "not shared". AMD notes a sub-leaf's index need not be its cache's level; the level is
 //! EAX\[7:5\].
 //!

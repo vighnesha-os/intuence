@@ -67,14 +67,14 @@ use crate::quota::{
     Costs, Count, Element, ObjectCounts, Payment, Purse, eight_a_page, footprint, growing,
 };
 pub(crate) use crate::quota::{Limits, MemoryLimits, ObjectLimits};
-use crate::runqueue::{AboveCeiling, Class, QueueError};
+use crate::runqueue::{AboveCeiling, Charge, Class, CpuSums, QueueError};
 use crate::sealed::Damaged;
-use origin_abi::{Error, Handle, signals};
-use origin_frame::objref::ObjectRef;
-use origin_frame::once::SetOnce;
-use origin_frame::sync::SpinLock;
-use origin_frame::sync::ports::Source;
-use origin_frame::userspace::{ChangeError, UserFrame, UserSpace};
+use intuence_abi::{Error, Handle, signals};
+use intuence_frame::objref::ObjectRef;
+use intuence_frame::once::SetOnce;
+use intuence_frame::sync::SpinLock;
+use intuence_frame::sync::ports::Source;
+use intuence_frame::userspace::{ChangeError, UserFrame, UserSpace};
 
 use crate::cpu::{CpuIndex, without_interrupts};
 use crate::ipc::{self, Object};
@@ -412,8 +412,8 @@ const fn element((size, align): (usize, usize)) -> Element {
 ///   two tables of page records, eight records' bytes in each (`quota::eight_a_page`).
 pub(crate) fn costs() -> Option<Costs> {
     use crate::memory::OwnedFrame;
-    use origin_frame::sync::ports::{Port, Reservation};
-    use origin_frame::userspace::{
+    use intuence_frame::sync::ports::{Port, Reservation};
+    use intuence_frame::userspace::{
         MAX_TABLES, MAX_USER_PAGES, PAGE_RECORD, SHARED_FRAME, SharedFrame,
     };
 
@@ -472,7 +472,7 @@ pub(crate) fn costs() -> Option<Costs> {
 // framework's (`Port::index_at_bound`, which its host test holds to the real index), for every
 // bound up to 4,096 and for the largest there is (ADR-0005 I1).
 const _: () = {
-    use origin_frame::sync::ports::Port as FramePort;
+    use intuence_frame::sync::ports::Port as FramePort;
     let first = FramePort::<Ports>::FIRST_INDEX_SLOTS;
     let mut bound = 0;
     while bound <= 4_096 {
@@ -484,9 +484,9 @@ const _: () = {
     let (most, old) = crate::quota::index_at_bound(usize::MAX, first);
     let (frame_most, frame_old) = FramePort::<Ports>::index_at_bound(usize::MAX);
     assert!(most == frame_most && old == frame_old);
-    assert!(core::mem::size_of::<origin_frame::userspace::SharedFrame>() == 8);
+    assert!(core::mem::size_of::<intuence_frame::userspace::SharedFrame>() == 8);
     // A page record is in the range that host test holds eight elements a page for.
-    let (record, align) = origin_frame::userspace::PAGE_RECORD;
+    let (record, align) = intuence_frame::userspace::PAGE_RECORD;
     assert!(record >= 16 && record <= 1024 && record % 8 == 0 && align <= 8);
 };
 
@@ -522,11 +522,18 @@ pub(crate) struct Process {
     unmapped: SpinLock<Vec<ObjectRef<MemoryObject>>>,
     /// Its budget for the unmaps and protects it asks for, in any process (T15, T16).
     pub(crate) changes: SpinLock<Budget>,
-    /// Where its system calls may come from (P4, B2, ONBF §6.1). A plain field: written before
+    /// Where its system calls may come from (P4, B2, VNBF §6.1). A plain field: written before
     /// the process is shared, never after.
     origin: CallOrigin,
     /// May it use the developer-only calls?
     debug_calls: bool,
+    /// May it be lent the keyboard (ADR-0022 I1): its creator's grant, the stand-in for the
+    /// manifest's capability. A plain field: written before the process is shared, never after.
+    keyboard: bool,
+    /// The secure attention key ended its loan in this boot (ADR-0022 I4, P11): the keyboard's
+    /// thread sets it when it moves the chord's mark onto this process, and from then on neither
+    /// lender lends it anything. Never cleared.
+    escaped: AtomicBool,
     /// The highest class its threads may have (ADR-0020 S12): Normal, kernel-set until ADR-0005's
     /// start record carries it (the owner's, ABI). A plain field: written before the process is
     /// shared, never after.
@@ -546,6 +553,12 @@ pub(crate) struct Process {
     blocked: AtomicU64,
     /// Its threads currently in `wait_one`, for the boot proofs' ordering.
     pub(crate) waiting: AtomicU32,
+    /// Its threads' run time and scaled run time, summed at their switch-outs (ADR-0020 S14; TASKS
+    /// item 103): [`Process::charge_cpu`]. Nothing reads them yet: their reader is ADR-0011's
+    /// accounting interface, under S14's rights, and until then their check is the run queue's
+    /// host tests, which add through the same [`CpuSums`] (the coordinating session's ruling on
+    /// TASKS item 103's Q3, and the review's R-F3).
+    cpu: CpuSums,
 }
 
 impl Process {
@@ -617,6 +630,8 @@ impl Process {
             changes: SpinLock::new(Budget::new(limits.memory.changes)),
             origin,
             debug_calls: limits.debug_calls,
+            keyboard: limits.keyboard,
+            escaped: AtomicBool::new(false),
             ceiling: Class::Normal,
             threads: limits.threads,
             lifecycle: SpinLock::new(Lifecycle {
@@ -632,6 +647,7 @@ impl Process {
             }),
             ending: SpinLock::new(None),
             blocked: AtomicU64::new(0),
+            cpu: CpuSums::new(),
             waiting: AtomicU32::new(0),
         })
     }
@@ -649,7 +665,7 @@ impl Process {
 
     /// A new process that `creator` starts, pinned per call (ADR-0005 B2; ADR-0011 L8): the
     /// launch path's way in for every program that is not a proof process. It acts for the
-    /// creator's principal, as [`proof_child_of`](Self::proof_child_of) says for a proof process. Until `origin.core` is mapped
+    /// creator's principal, as [`proof_child_of`](Self::proof_child_of) says for a proof process. Until `system.core` is mapped
     /// into it ([`map_core`](Self::map_core)) none of its calls would be accepted, and it has
     /// no thread to make one.
     ///
@@ -735,7 +751,7 @@ impl Process {
 
     /// Copies `bytes` to `offset` bytes into the frame `frame` (from [`Process::map_page`]).
     ///
-    /// Never into a frame of `origin.core`: those are written once, at boot, by
+    /// Never into a frame of `system.core`: those are written once, at boot, by
     /// `core_image::install` alone, and every pinned process maps the same ones. `false` then,
     /// as for a frame this space does not map (the independent review of 2026-11-13, finding
     /// K1). The framework's own `UserSpace::write_frame` does not refuse it; a rule there is
@@ -765,16 +781,16 @@ impl Process {
         self.translate(virt).is_some()
     }
 
-    /// Maps `origin.core` into this process at `base`, read-execute, on the one set of frames
+    /// Maps `system.core` into this process at `base`, read-execute, on the one set of frames
     /// every process shares, and records `base` as where its calls must come from (ADR-0011
     /// Amendment 2, L2 and L7). Once: only a process made by
-    /// [`pinned_child_of`](Self::pinned_child_of) that has no `origin.core` yet, and only
+    /// [`pinned_child_of`](Self::pinned_child_of) that has no `system.core` yet, and only
     /// before the process is shared, while its creator holds it alone.
     ///
     /// # Errors
     ///
     /// `INVALID_ARGS` for a proof process, for a second mapping, and for a place that is not
-    /// free pages of the user half; `NO_MEMORY` if `origin.core` is not installed or the tables
+    /// free pages of the user half; `NO_MEMORY` if `system.core` is not installed or the tables
     /// cannot be made; `LIMIT` at the bound on a space's page tables. Nothing is mapped and no
     /// base is recorded on any of them.
     ///
@@ -824,6 +840,21 @@ impl Process {
         self.debug_calls
     }
 
+    /// Whether its creator granted it the keyboard (ADR-0022 I1).
+    pub(crate) const fn may_hold_keyboard(&self) -> bool {
+        self.keyboard
+    }
+
+    /// Whether the secure attention key ended its loan in this boot (ADR-0022 I4).
+    pub(crate) fn escaped(&self) -> bool {
+        self.escaped.load(Ordering::Acquire)
+    }
+
+    /// The keyboard's thread moves the chord's mark onto this process (ADR-0022 I4).
+    pub(crate) fn set_escaped(&self) {
+        self.escaped.store(true, Ordering::Release);
+    }
+
     /// Puts `object` in this process's table with `rights`: what the creator grants.
     pub(crate) fn grant(&self, object: Object, rights: u32) -> Result<Handle, Error> {
         without_interrupts(|| self.handles.lock().insert(object, rights)).map_err(|(e, _)| e)
@@ -867,6 +898,15 @@ impl Process {
     /// How often this process's threads blocked in `wait_one`.
     pub(crate) fn blocked(&self) -> u64 {
         self.blocked.load(Ordering::Relaxed)
+    }
+
+    /// Adds what a switch away from one of its threads charged that thread
+    /// ([`crate::runqueue::Account::charge`]; ADR-0020 S14), on the switch's path: under the
+    /// switching processor's queue lock and the thread's record lock, and at an exit under that
+    /// processor's threads table lock as well. [`CpuSums::add`] says how, and where the sums
+    /// saturate: about 124 days of 768 processors at 2.25 GHz, never a wrap.
+    pub(crate) fn charge_cpu(&self, charge: Charge) {
+        self.cpu.add(charge);
     }
 
     /// Starts a thread of this process on processor `cpu`, at the user address `rip` with

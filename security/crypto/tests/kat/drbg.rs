@@ -12,7 +12,7 @@
 //! run against them.
 
 use crate::support::{data_lines, same, unhex};
-use origin_crypto::{DrbgError, HmacDrbgSha512};
+use intuence_crypto::{DrbgError, HmacDrbgSha512};
 
 const FILE: &str = include_str!("../vectors/acvp/hmac-drbg-sha2-512.txt");
 

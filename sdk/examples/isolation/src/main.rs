@@ -21,7 +21,7 @@
 //!   program's arguments and its first handles. A **handle** is a number that stands for
 //!   something the kernel keeps, and a process can use only what it has a handle for. The handle
 //!   for our end of the channel has the role `BOOTSTRAP`.
-//! - **The first instructions.** `origin_rt`, the runtime, reads the start record and calls
+//! - **The first instructions.** `intuence_rt`, the runtime, reads the start record and calls
 //!   [`main`]. There is no C library and no other system's library underneath.
 //! - **The end.** When `main` returns, its value is the program's exit code: here 0 if all went
 //!   well, and 1 if not. The kernel then takes back everything the process held.
@@ -35,13 +35,13 @@ mod talk;
 
 use core::sync::atomic::AtomicU64;
 
-use origin_abi::start::role;
-use origin_kernel_client::oidl_rt::Handle;
-use origin_rt::Start;
+use intuence_abi::start::role;
+use intuence_kernel_client::vidl_rt::Handle;
+use intuence_rt::Start;
 
 use talk::{Received, receive, say, send};
 
-origin_rt::main!(main);
+intuence_rt::main!(main);
 
 const WORKED: u64 = 0;
 const FAILED: u64 = 1;

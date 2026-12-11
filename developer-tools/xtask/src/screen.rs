@@ -326,7 +326,7 @@ pub(crate) fn check_frame(image: &Image, text: &str) -> Result {
 pub(crate) mod tests {
     use super::*;
     use framekernel::fbconsole::{self, Cursor, PixelSink, Screen};
-    use origin_boot_info::Framebuffer;
+    use intuence_boot_info::Framebuffer;
 
     const W: u32 = 1280;
     const H: u32 = 800;
@@ -384,11 +384,11 @@ pub(crate) mod tests {
     }
 
     fn logged() -> String {
-        let mut text = String::from("origin-kernel: console: framebuffer 1280x800\n");
+        let mut text = String::from("intuence-kernel: console: framebuffer 1280x800\n");
         for n in 0..120 {
-            text += &format!("origin-kernel: line {n} of the boot\n");
+            text += &format!("intuence-kernel: line {n} of the boot\n");
         }
-        text += "origin-kernel: M1 entry complete; halting\n";
+        text += "intuence-kernel: M1 entry complete; halting\n";
         text
     }
 
@@ -447,7 +447,7 @@ pub(crate) mod tests {
         assert_eq!(check(&good), Ok(()));
 
         // A line lost anywhere in the boot moves every later row.
-        let lost = text.replacen("origin-kernel: line 7 of the boot\n", "", 1);
+        let lost = text.replacen("intuence-kernel: line 7 of the boot\n", "", 1);
         assert!(check(&drawn(W, H, &lost)).is_err());
 
         // The console never ran: the screen still shows what the firmware left there.
@@ -493,11 +493,11 @@ pub(crate) mod tests {
         assert_eq!(rows.len(), 49);
         assert_eq!(
             rows.first().map(String::as_str),
-            Some("origin-kernel: line 72 of the boot")
+            Some("intuence-kernel: line 72 of the boot")
         );
         assert_eq!(
             rows.last().map(String::as_str),
-            Some("origin-kernel: M1 entry complete; halting")
+            Some("intuence-kernel: M1 entry complete; halting")
         );
     }
 
