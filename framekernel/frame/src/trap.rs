@@ -513,6 +513,9 @@ pub struct Hooks {
     pub sleep: fn(u64, u64, &Switch) -> u64,
     /// The running context blocks (for this many ticks at most; 0 is no limit).
     pub block: fn(u64, u64, &Switch) -> u64,
+    /// R&D item 5, never merged: the running context blocks, having named the thread it hands
+    /// the processor to (its record and generation); the queue's own pick decides what runs.
+    pub hand_off: fn(u64, u64, &Switch) -> u64,
     /// The running context ends.
     pub exit: fn(u64, &Switch) -> u64,
     /// A system call: the number, the six arguments, and its return address.
@@ -674,6 +677,7 @@ mod tests {
             yield_now: frame_hook,
             sleep: timed_hook,
             block: timed_hook,
+            hand_off: timed_hook,
             exit: frame_hook,
             syscall: syscall_hook,
             user_fault: fault_hook,

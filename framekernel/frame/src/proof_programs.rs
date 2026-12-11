@@ -296,6 +296,266 @@ ipc_pong_start:
     jmp .Lpong_exit
 ipc_pong_end:
 
+    // R&D item 5 (never merged): ping, each round timed in ring 3 between two
+    // `lfence; rdtsc; lfence` stamps, from before its write to after its read; the reply's checks
+    // come after the second stamp. The rounds' ticks are counted at DATA + 0x3000 in 240 counts of
+    // 128 ticks, the last for every longer round. Reports: the rounds, the sum of their ticks, the
+    // longest, then 120 reports of two counts each.
+    .globl ipc_tping_start
+    .globl ipc_tping_end
+ipc_tping_start:
+    mov r12, qword ptr [{DATA}]
+    mov r13, qword ptr [{DATA} + 8]
+    mov r14d, {DATA} + 0x3000
+    xor ebx, ebx
+    xor r15d, r15d
+    mov qword ptr [{DATA} + 0x48], 0
+.Ltping_loop:
+    lfence
+    rdtsc
+    lfence
+    shl rdx, 32
+    or rax, rdx
+    mov rbp, rax
+    mov qword ptr [{DATA} + 0x100], rbx
+    mov rdi, r12
+    mov esi, {DATA} + 0x100
+    mov edx, 8
+    xor r10d, r10d
+    xor r8d, r8d
+    mov eax, {CHANNEL_WRITE}
+    syscall
+    test rax, rax
+    jnz .Ltping_fail
+    mov rdi, r12
+    mov esi, {READABLE}
+    mov rdx, -1
+    mov r10d, {DATA} + 0x240
+    mov eax, {WAIT_ONE}
+    syscall
+    test rax, rax
+    jnz .Ltping_fail
+    mov rdi, r12
+    mov esi, {DATA} + 0x140
+    mov edx, 16
+    xor r10d, r10d
+    xor r8d, r8d
+    mov r9d, {DATA} + 0x248
+    mov eax, {CHANNEL_READ}
+    syscall
+    test rax, rax
+    jnz .Ltping_fail
+    lfence
+    rdtsc
+    lfence
+    shl rdx, 32
+    or rax, rdx
+    sub rax, rbp
+    add r15, rax
+    cmp rax, qword ptr [{DATA} + 0x48]
+    jbe .Ltping_shorter
+    mov qword ptr [{DATA} + 0x48], rax
+.Ltping_shorter:
+    shr rax, 7
+    cmp rax, 239
+    jbe .Ltping_count
+    mov eax, 239
+.Ltping_count:
+    inc dword ptr [r14 + rax * 4]
+    lea rax, [rbx + 1]
+    cmp qword ptr [{DATA} + 0x140], rax
+    jne .Ltping_wrong
+    cmp dword ptr [{DATA} + 0x24C], 8
+    jne .Ltping_wrong
+    inc rbx
+    cmp rbx, r13
+    jne .Ltping_loop
+    mov rdi, rbx
+    mov eax, {DEBUG_REPORT}
+    syscall
+    mov rdi, r15
+    mov eax, {DEBUG_REPORT}
+    syscall
+    mov rdi, qword ptr [{DATA} + 0x48]
+    mov eax, {DEBUG_REPORT}
+    syscall
+    xor ebx, ebx
+.Ltping_report:
+    mov rdi, qword ptr [r14 + rbx * 8]
+    mov eax, {DEBUG_REPORT}
+    syscall
+    inc rbx
+    cmp rbx, 120
+    jne .Ltping_report
+    xor edi, edi
+.Ltping_exit:
+    mov eax, {THREAD_EXIT}
+    syscall
+    jmp .Ltping_exit
+.Ltping_wrong:
+    mov rdi, -1
+    jmp .Ltping_said
+.Ltping_fail:
+    mov rdi, rax
+.Ltping_said:
+    mov eax, {DEBUG_REPORT}
+    syscall
+    mov edi, 1
+    jmp .Ltping_exit
+ipc_tping_end:
+
+    // R&D item 5 (never merged): as tping, each round one `HANDOFF_CALL` (write, wait, read in
+    // the kernel; `syscall::handoff_calls`), with the reply's byte count at DATA + 0x24C.
+    .globl ipc_tcall_start
+    .globl ipc_tcall_end
+ipc_tcall_start:
+    mov r12, qword ptr [{DATA}]
+    mov r13, qword ptr [{DATA} + 8]
+    mov r14d, {DATA} + 0x3000
+    xor ebx, ebx
+    xor r15d, r15d
+    mov qword ptr [{DATA} + 0x48], 0
+.Ltcall_loop:
+    lfence
+    rdtsc
+    lfence
+    shl rdx, 32
+    or rax, rdx
+    mov rbp, rax
+    mov qword ptr [{DATA} + 0x100], rbx
+    mov rdi, r12
+    mov esi, {DATA} + 0x100
+    mov edx, 8
+    mov r10d, {DATA} + 0x140
+    mov r8d, 16
+    mov r9d, {DATA} + 0x24C
+    mov eax, {HANDOFF_CALL}
+    syscall
+    test rax, rax
+    jnz .Ltcall_fail
+    lfence
+    rdtsc
+    lfence
+    shl rdx, 32
+    or rax, rdx
+    sub rax, rbp
+    add r15, rax
+    cmp rax, qword ptr [{DATA} + 0x48]
+    jbe .Ltcall_shorter
+    mov qword ptr [{DATA} + 0x48], rax
+.Ltcall_shorter:
+    shr rax, 7
+    cmp rax, 239
+    jbe .Ltcall_count
+    mov eax, 239
+.Ltcall_count:
+    inc dword ptr [r14 + rax * 4]
+    lea rax, [rbx + 1]
+    cmp qword ptr [{DATA} + 0x140], rax
+    jne .Ltcall_wrong
+    cmp dword ptr [{DATA} + 0x24C], 8
+    jne .Ltcall_wrong
+    inc rbx
+    cmp rbx, r13
+    jne .Ltcall_loop
+    mov rdi, rbx
+    mov eax, {DEBUG_REPORT}
+    syscall
+    mov rdi, r15
+    mov eax, {DEBUG_REPORT}
+    syscall
+    mov rdi, qword ptr [{DATA} + 0x48]
+    mov eax, {DEBUG_REPORT}
+    syscall
+    xor ebx, ebx
+.Ltcall_report:
+    mov rdi, qword ptr [r14 + rbx * 8]
+    mov eax, {DEBUG_REPORT}
+    syscall
+    inc rbx
+    cmp rbx, 120
+    jne .Ltcall_report
+    xor edi, edi
+.Ltcall_exit:
+    mov eax, {THREAD_EXIT}
+    syscall
+    jmp .Ltcall_exit
+.Ltcall_wrong:
+    mov rdi, -1
+    jmp .Ltcall_said
+.Ltcall_fail:
+    mov rdi, rax
+.Ltcall_said:
+    mov eax, {DEBUG_REPORT}
+    syscall
+    mov edi, 1
+    jmp .Ltcall_exit
+ipc_tcall_end:
+
+    // R&D item 5 (never merged): the service for tcall. Each `HANDOFF_REPLY` sends the reply to
+    // the request before (the first sends none), then waits for the next request and reads it;
+    // each request must be its round number. The last reply goes by `channel_write`, as no
+    // request follows it. Reports the rounds.
+    .globl ipc_rwait_start
+    .globl ipc_rwait_end
+ipc_rwait_start:
+    mov r12, qword ptr [{DATA}]
+    mov r13, qword ptr [{DATA} + 8]
+    xor ebx, ebx
+    xor esi, esi
+    xor edx, edx
+.Lrwait_loop:
+    mov rdi, r12
+    mov r10d, {DATA} + 0x140
+    mov r8d, 16
+    mov r9d, {DATA} + 0x24C
+    mov eax, {HANDOFF_REPLY}
+    syscall
+    test rax, rax
+    jnz .Lrwait_fail
+    mov rax, qword ptr [{DATA} + 0x140]
+    cmp rax, rbx
+    jne .Lrwait_wrong
+    cmp dword ptr [{DATA} + 0x24C], 8
+    jne .Lrwait_wrong
+    inc rax
+    mov qword ptr [{DATA} + 0x100], rax
+    inc rbx
+    cmp rbx, r13
+    je .Lrwait_last
+    mov esi, {DATA} + 0x100
+    mov edx, 8
+    jmp .Lrwait_loop
+.Lrwait_last:
+    mov rdi, r12
+    mov esi, {DATA} + 0x100
+    mov edx, 8
+    xor r10d, r10d
+    xor r8d, r8d
+    mov eax, {CHANNEL_WRITE}
+    syscall
+    test rax, rax
+    jnz .Lrwait_fail
+    mov rdi, rbx
+    mov eax, {DEBUG_REPORT}
+    syscall
+    xor edi, edi
+.Lrwait_exit:
+    mov eax, {THREAD_EXIT}
+    syscall
+    jmp .Lrwait_exit
+.Lrwait_wrong:
+    mov rdi, -1
+    jmp .Lrwait_said
+.Lrwait_fail:
+    mov rdi, rax
+.Lrwait_said:
+    mov eax, {DEBUG_REPORT}
+    syscall
+    mov edi, 1
+    jmp .Lrwait_exit
+ipc_rwait_end:
+
     // Touch: RDI points at four u64s: an address, two counts and a word. Until the word is not 0 it
     // asks for a memory object with the request at the address, which the kernel reads there and
     // refuses. The first count is of the calls that could read it, the second of those that could
@@ -519,6 +779,8 @@ ipc_step_end:
     CHANNEL_WRITE = const sys::CHANNEL_WRITE,
     CHANNEL_READ = const sys::CHANNEL_READ,
     WAIT_ONE = const sys::WAIT_ONE,
+    HANDOFF_CALL = const HANDOFF_CALL,
+    HANDOFF_REPLY = const HANDOFF_REPLY,
     MEMORY_OBJECT_CREATE = const sys::MEMORY_OBJECT_CREATE,
     INVALID_ARGS = const Error::InvalidArgs.raw(),
     FAULT = const Error::Fault.raw(),
@@ -539,6 +801,12 @@ unsafe extern "C" {
     static ipc_ping_end: u8;
     static ipc_pong_start: u8;
     static ipc_pong_end: u8;
+    static ipc_tping_start: u8;
+    static ipc_tping_end: u8;
+    static ipc_tcall_start: u8;
+    static ipc_tcall_end: u8;
+    static ipc_rwait_start: u8;
+    static ipc_rwait_end: u8;
     static ipc_touch_start: u8;
     static ipc_touch_end: u8;
     static ipc_regs_start: u8;
@@ -582,6 +850,27 @@ pub fn ping() -> &'static [u8] {
 pub fn pong() -> &'static [u8] {
     between(&raw const ipc_pong_start, &raw const ipc_pong_end)
 }
+
+/// R&D item 5 (never merged): [`ping`], each round timed in ring 3 and counted.
+pub fn tping() -> &'static [u8] {
+    between(&raw const ipc_tping_start, &raw const ipc_tping_end)
+}
+
+/// R&D item 5 (never merged): [`tping`], each round one [`HANDOFF_CALL`].
+pub fn tcall() -> &'static [u8] {
+    between(&raw const ipc_tcall_start, &raw const ipc_tcall_end)
+}
+
+/// R&D item 5 (never merged): the service for [`tcall`], by [`HANDOFF_REPLY`].
+pub fn rwait() -> &'static [u8] {
+    between(&raw const ipc_rwait_start, &raw const ipc_rwait_end)
+}
+
+/// R&D item 5 (never merged): the private call a client makes, which no interface defines and no
+/// `system.core` stub has (the kernel's `syscall::handoff_calls`).
+pub const HANDOFF_CALL: u64 = 0xE50;
+/// R&D item 5 (never merged): the private call its service makes.
+pub const HANDOFF_REPLY: u64 = 0xE51;
 
 /// Has the kernel read the same address again and again, and counts the times it could and could not.
 pub fn touch() -> &'static [u8] {

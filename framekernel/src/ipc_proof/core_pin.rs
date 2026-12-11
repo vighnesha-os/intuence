@@ -476,6 +476,37 @@ fn stopped(ran: Option<&Ran>, number: u64, at: impl FnOnce(&Ran, u64) -> bool) -
     })
 }
 
+/// R&D item 5, never merged: a process pinned per call, launched as any program, makes one call
+/// that works and then jumps to `debug_report`'s `syscall` with `number` in RAX. Whether the pin
+/// stopped it there, its ending naming `number` and the stub's address, so that no dispatcher
+/// saw the number (G1). Needs randomness, as every launch does.
+pub(super) fn stopped_by_pin(number: u64, cpu: CpuIndex, tsc_hz: u64) -> bool {
+    let Some(creator) = Process::proof(CREATOR, (0, 0), BOOT_PROOF_PRINCIPAL) else {
+        return false;
+    };
+    let pins = &core_image::image().pins;
+    let good = close("", Imm(0), Error::BadHandle.raw());
+    let ran = run(&creator, LIMITS, cpu, tsc_hz, |_, placed| {
+        Some(alloc::vec![
+            good,
+            pseudo(
+                PSEUDO_JUMP,
+                [
+                    Imm(placed.core + pins.debug_report),
+                    Imm(number),
+                    Imm(0),
+                    Imm(0),
+                    Imm(0),
+                    Imm(0)
+                ],
+            ),
+        ])
+    });
+    stopped(ran.as_ref(), number, |ran, address| {
+        address == ran.core + pins.debug_report
+    })
+}
+
 /// Runs the proof "system.core and the call pin". Called from the thread proofs with randomness
 /// available.
 pub(crate) fn prove_core_pin(

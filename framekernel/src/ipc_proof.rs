@@ -125,6 +125,7 @@ mod core_pin;
 mod directory;
 pub(crate) mod display;
 mod events_ports;
+pub(crate) mod handoff;
 mod kernel_bound;
 mod memory_objects;
 mod ready;

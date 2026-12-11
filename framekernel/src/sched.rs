@@ -1018,6 +1018,85 @@ pub(crate) struct ThreadRef {
     generation: u32,
 }
 
+impl ThreadRef {
+    /// R&D item 5, never merged: the name as one word, the record above the generation, as
+    /// the hand-off upcall takes it in RDI ([`on_hand_off`]).
+    pub(crate) const fn word(self) -> u64 {
+        (self.record as u64) << 32 | self.generation as u64
+    }
+
+    /// R&D item 5, never merged: the name [`ThreadRef::word`] made.
+    pub(crate) const fn from_word(word: u64) -> Self {
+        Self {
+            record: (word >> 32) as u32,
+            generation: word as u32,
+        }
+    }
+}
+
+/// R&D item 5, never merged: what the hand-off upcall's switches did, since boot. Counted under
+/// the queue's lock, after its pick.
+pub(crate) struct HandOffs {
+    /// The pick chose the thread the caller named.
+    pub(crate) handed: AtomicU64,
+    /// It chose another context: a ready thread before it in S12's order, or the idle flow.
+    pub(crate) other: AtomicU64,
+    /// No switch: a wake-up was already pending, and the running thread went on.
+    pub(crate) went_on: AtomicU64,
+}
+
+/// R&D item 5, never merged: [`HandOffs`] since boot.
+pub(crate) static HAND_OFFS: HandOffs = HandOffs {
+    handed: AtomicU64::new(0),
+    other: AtomicU64::new(0),
+    went_on: AtomicU64::new(0),
+};
+
+/// R&D item 5, never merged: [`HAND_OFFS`]' counts, as (handed, other, went on).
+pub(crate) fn hand_offs() -> (u64, u64, u64) {
+    (
+        HAND_OFFS.handed.load(Ordering::Relaxed),
+        HAND_OFFS.other.load(Ordering::Relaxed),
+        HAND_OFFS.went_on.load(Ordering::Relaxed),
+    )
+}
+
+/// R&D item 5, never merged: as [`block`], naming `target` as the thread the running one hands
+/// the processor to. The queue's own pick still decides ([`on_hand_off`]).
+pub(crate) fn hand_off(target: ThreadRef) {
+    cpu::thread_hand_off(target.word());
+}
+
+/// R&D item 5, never merged: `HANDOFF_VECTOR`. As [`on_block`] with no limit, RDI naming the
+/// thread the running one hands the processor to ([`ThreadRef::word`]). What runs next is the
+/// queue's own pick, `RunQueue::block_for`'s as at any block (ADR-0020 S12), and the switch is
+/// charged as any voluntary one, through the same [`with_queue`] (S14): nothing here chooses or
+/// charges differently. It only counts, under the queue's lock and after the pick, whether the
+/// pick chose the named thread, another context, or no switch was made.
+pub(crate) fn on_hand_off(interrupted: u64, target: u64, switch: &Switch) -> u64 {
+    with_queue(interrupted, switch, Leave::Voluntary, |q, _| {
+        let before = q.current();
+        let next = q.block_for(interrupted, None).ok();
+        let after = q.current();
+        let counter = if after == before {
+            &HAND_OFFS.went_on
+        } else if q.record(after).is_some_and(|placed| {
+            ThreadRef {
+                record: placed.number(),
+                generation: placed.record().generation(),
+            }
+            .word()
+                == target
+        }) {
+            &HAND_OFFS.handed
+        } else {
+            &HAND_OFFS.other
+        };
+        counter.fetch_add(1, Ordering::Relaxed);
+        next
+    })
+}
+
 /// The running thread, or `None` for the boot or idle flow (which cannot block).
 pub(crate) fn current_thread() -> Option<ThreadRef> {
     without_interrupts_here(|here| {

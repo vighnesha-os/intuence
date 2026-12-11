@@ -94,6 +94,16 @@ impl WaitQueue {
         self.0.wait_until(&KernelThreads, condition)
     }
 
+    /// R&D item 5, never merged: as [`WaitQueue::wait_until`], blocking through `scheduler`,
+    /// which is the kernel's own in all but how it blocks (`syscall::handoff_calls`).
+    pub(crate) fn wait_until_with(
+        &self,
+        scheduler: &impl wait::Scheduler<Thread = ThreadRef>,
+        condition: impl Fn() -> bool,
+    ) -> u64 {
+        self.0.wait_until(scheduler, condition)
+    }
+
     /// As [`WaitQueue::wait_until`], but gives up when the monotonic clock reaches
     /// `deadline` (nanoseconds) with the condition still false: `Err(TimedOut)`. The
     /// deadline is kept to within one timer tick (10 ms).

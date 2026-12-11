@@ -205,13 +205,14 @@ pub unsafe fn init() {
     for (vector, (gate, stub)) in idt.0.iter_mut().zip(STUBS.iter()).enumerate() {
         *gate = d::interrupt_gate(*stub as usize as u64, KERNEL_CODE, ist_of(vector as u64));
     }
-    let interrupts: [(u8, extern "sysv64" fn()); 14] = [
+    let interrupts: [(u8, extern "sysv64" fn()); 15] = [
         (TIMER_VECTOR, timer_stub),
         (SPURIOUS_VECTOR, spurious_stub),
         (YIELD_VECTOR, yield_stub),
         (SLEEP_VECTOR, sleep_stub),
         (EXIT_VECTOR, exit_stub),
         (BLOCK_VECTOR, block_stub),
+        (HANDOFF_VECTOR, hand_off_stub),
         (crate::tlb::SHOOTDOWN_VECTOR, shootdown_stub),
         (RESCHEDULE_VECTOR, reschedule_stub),
         (DEVICE_VECTOR, device_stub),
@@ -1188,6 +1189,9 @@ pub const SLEEP_VECTOR: u8 = 0x82;
 pub const EXIT_VECTOR: u8 = 0x83;
 /// Software interrupt: the running kernel thread blocks until woken (`sched::block`).
 pub const BLOCK_VECTOR: u8 = 0x84;
+/// R&D item 5, never merged: as [`BLOCK_VECTOR`], RDI naming the thread the running one hands the
+/// processor to (`sched::hand_off`).
+pub const HANDOFF_VECTOR: u8 = 0x85;
 /// IPI: a thread queued on this processor was woken by another (`sched::wake`).
 pub const RESCHEDULE_VECTOR: u8 = 0xF1;
 /// The NVMe controller's I/O completion interrupt (an MSI-X message).
@@ -1314,6 +1318,14 @@ pub fn thread_block(ticks: u64) {
     // SAFETY: as for `thread_yield`; the handler saves and restores every register, and
     // this context resumes here once it is woken. RDI carries the tick limit.
     unsafe { asm!("int 0x84", in("rdi") ticks) };
+}
+
+/// R&D item 5, never merged: as [`thread_block`] with no limit, `target` naming the thread the
+/// running one hands the processor to (`sched::hand_off`).
+pub fn thread_hand_off(target: u64) {
+    // SAFETY: as for `thread_block`; the handler saves and restores every register, and this
+    // context resumes here once it is woken. RDI carries the target.
+    unsafe { asm!("int 0x85", in("rdi") target) };
 }
 
 /// Halts with interrupts enabled until the next interrupt, then returns with interrupts enabled.
@@ -1539,6 +1551,16 @@ extern "sysv64" fn dispatch(frame: &mut ExceptionFrame) -> u64 {
                 Switch::new().here(),
                 here,
                 (h.block)(here, frame.rdi, &Switch::new()),
+                false,
+            )
+        });
+    }
+    if frame.vector == u64::from(HANDOFF_VECTOR) {
+        return hooks.map_or(here, |h| {
+            resume(
+                Switch::new().here(),
+                here,
+                (h.hand_off)(here, frame.rdi, &Switch::new()),
                 false,
             )
         });
@@ -3410,6 +3432,7 @@ soft_stub!(sleep_stub, SLEEP_VECTOR);
 soft_stub!(exit_stub, EXIT_VECTOR);
 soft_stub!(shootdown_stub, crate::tlb::SHOOTDOWN_VECTOR);
 soft_stub!(block_stub, BLOCK_VECTOR);
+soft_stub!(hand_off_stub, HANDOFF_VECTOR);
 soft_stub!(reschedule_stub, RESCHEDULE_VECTOR);
 soft_stub!(device_stub, DEVICE_VECTOR);
 soft_stub!(net_stub, NET_VECTOR);

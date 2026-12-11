@@ -133,6 +133,7 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(intuence_bench)] crumbs: 
         yield_now: sched::on_yield,
         sleep: sched::on_sleep,
         block: sched::on_block,
+        hand_off: sched::on_hand_off,
         exit: sched::on_exit,
         syscall: syscall::run,
         user_fault: syscall::user_fault,
@@ -473,6 +474,14 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(intuence_bench)] crumbs: 
         crate::panic_boot::run(&mut com1, &online, tsc_hz);
         // ADR-0017 Z3, after the proofs above have run several processes in ring 3.
         proofs.record(Proof::Ibpb, prove_ibpb(flow, &mut com1, online.cpus()));
+        // R&D item 5, never merged: a synchronous call's cost on one processor.
+        crate::ipc_proof::handoff::time_calls(
+            &mut com1,
+            online.cpus(),
+            cpu::this_cpu(flow.here()).index(),
+            tsc_hz,
+            random,
+        );
         // The example programs of `sdk/examples/` (TASKS item 256), as a developer reads them.
         // Like every launch they need randomness, for the places the programs go to; without it
         // they are left out, as the launches in `sched::prove` are (ADR-0016 R8).

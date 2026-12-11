@@ -878,6 +878,39 @@ pub(crate) struct Waited {
 /// `wait_one`: blocks until a signal in `mask` is raised on `handle`'s object, of any type, the
 /// monotonic clock reaches `deadline`, or `handle` is closed (P9). `need` is what the handle
 /// must meet.
+/// R&D item 5, never merged: as [`wait_one`] for `READABLE` on a channel end with no deadline,
+/// blocking through `scheduler` (`syscall::handoff_calls`). Returns how often the thread blocked;
+/// `CANCELED` if the handle was closed meanwhile.
+pub(crate) fn wait_readable_with(
+    table: &SpinLock<HandleTable<Object>>,
+    waiting: &AtomicU32,
+    handle: Handle,
+    need: Need,
+    scheduler: &impl intuence_frame::sync::wait::Scheduler<Thread = crate::sched::ThreadRef>,
+) -> Result<u64, Error> {
+    let target = without_interrupts(|| {
+        table
+            .lock()
+            .get(handle, need)
+            .map(|(object, _)| Waitable::of(object))
+    })?;
+    let target = target.ok_or(Error::BadHandle)?;
+    let waiters = target.waiters();
+    waiting.fetch_add(1, Ordering::Release);
+    let still_open = || without_interrupts(|| table.lock().get(handle, Need::NOTHING).is_ok());
+    let blocked = waiters.wait_until_with(scheduler, || {
+        target.signals() & intuence_abi::signals::READABLE != 0 || !still_open()
+    });
+    waiting.fetch_sub(1, Ordering::AcqRel);
+    let open = still_open();
+    drop(target);
+    if open {
+        Ok(blocked)
+    } else {
+        Err(Error::Canceled)
+    }
+}
+
 pub(crate) fn wait_one(
     table: &SpinLock<HandleTable<Object>>,
     waiting: &AtomicU32,

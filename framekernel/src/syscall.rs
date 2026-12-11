@@ -64,6 +64,10 @@ use crate::process::{Account, Ending, UserContext};
 use crate::{cpu, ipc, port, sched, time};
 use intuence_frame::objref::ObjectRef;
 
+// R&D item 5, never merged: two private calls, for the hand-off proof's processes only.
+mod handoff_calls;
+pub(crate) use handoff_calls::enable as enable_hand_off_calls;
+
 /// The most handles in one message, as a length.
 const MAX_HANDLES: usize = vidl::MAX_MESSAGE_HANDLES as usize;
 /// Bytes of one handle in user memory.
@@ -87,12 +91,17 @@ pub(crate) fn run(call: u64, args: [u64; 6], rip: u64) -> SyscallOutcome {
         Verdict::Stop { address } => return refused(&caller, call, address),
     }
     cpu::enable_interrupts();
-    let outcome = match server::dispatch(&*caller, call, args) {
-        // Only a call that failed can have found a damaged page: one that could not read what it was
-        // given fails.
-        server::Outcome::Status(status) if status < 0 => after_failure(&caller, status),
-        server::Outcome::Status(status) => SyscallOutcome::Status(status),
-        server::Outcome::ThreadExit => SyscallOutcome::ThreadExit,
+    // R&D item 5, never merged: the two private calls, after the pin's verdict.
+    let outcome = match handoff_calls::intercept(&caller, call, args) {
+        Some(status) if status < 0 => after_failure(&caller, status),
+        Some(status) => SyscallOutcome::Status(status),
+        None => match server::dispatch(&*caller, call, args) {
+            // Only a call that failed can have found a damaged page: one that could not read what
+            // it was given fails.
+            server::Outcome::Status(status) if status < 0 => after_failure(&caller, status),
+            server::Outcome::Status(status) => SyscallOutcome::Status(status),
+            server::Outcome::ThreadExit => SyscallOutcome::ThreadExit,
+        },
     };
     // Anything a close left behind is dropped here, with no lock held, and anything an exit
     // on this processor left behind is freed here too: otherwise a processor kept busy by
