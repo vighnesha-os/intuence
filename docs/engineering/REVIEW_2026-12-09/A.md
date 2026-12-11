@@ -18,7 +18,7 @@
 | A-3 | medium | `frame/src/iommu.rs:781, 1001, 1024, 1087, 1574-1588`; `pci.rs:550-557` | Confirmed | 311 |
 | A-4 | medium | `frame/src/vm.rs:216-238, 665-731`; `phys.rs:27` | Confirmed in part | 308 |
 | A-5 | medium (latent) | `frame/src/iommu.rs:615-649, 1325-1327` | Confirmed in part | 310 |
-| A-6 | low–medium | `frame/src/iommu/amd.rs:489-492` | Confirmed (hardware behaviour unverified) | 316 |
+| A-6 | low–medium; not a defect (the dated correction) | `frame/src/iommu/amd.rs:489-492` | Confirmed (hardware behaviour unverified) | 316 (a records fix and one check) |
 | A-7 | low–medium (fails closed) | `amd.rs:1050-1066` against 1626-1631 | Confirmed | 316 |
 | A-8 | low | `frame/src/cpu.rs:821-823, 1570-1572, 1745-1747` | Confirmed | SF-4 (no new number) |
 | A-9 | low (latent) | `frame/irq.rs:14-17, 46-61` against `cpu.rs:203-227, 1194-1206` | Confirmed in part | 316 |
@@ -47,6 +47,14 @@ Paths are under `framekernel/`.
 **Correction by the second reader.** The `halt()` is deliberate. The stop does not come from a GS fault, as the first reader said.
 
 **Fix direction.** Recognise a ring-0 #DB at `syscall_entry`, clear DR6 and resume. No GS access is needed for that.
+
+*A dated correction, 2026-12-11 (the Chief Researcher's reading, the Founder session's ruling under owner item 440). The words above are the cloud readers'. The mechanism they give is not what the Intel SDM says, and the outcome still holds by a simpler route:*
+- *Intel's SDM, revision 093 (September 2026), Vol. 3A §7.8.3 and Vol. 3B §20.3.1.4: after an instruction that loads SS with TF set, the single-step trap is dropped, not held past the next instruction. Only a data breakpoint the SS load hits is held back, and DR7 is cleared here.*
+- *Vol. 3A §8.3.3 says that with FRED no single-step trap is pending after a SYSCALL run with TF set. Read with §20.3.1.4's general rule, that implies that without FRED one is: it is delivered in ring 0 at LSTAR, before `syscall_entry`'s first instruction. That is an inference; no sentence states the case without FRED. The kernel uses no FRED at the pinned commit.*
+- *So the route is `popfq` with TF set, then `syscall`, with no MOV SS. It matches the comment at `cpu.rs:41-42`.*
+- *AMD's manuals (APM Vol. 2 revision 3.46 §8.1.4 and §13.1.4; Vol. 3 revision 3.39) describe neither case.*
+- *No program tests TF across SYSCALL today: the single-step proof (`proof_programs.rs:496-508`) runs a `nop` under TF, and the trap ends the program in ring 3 before its SYSCALL.*
+- *A-1 stays high. TASKS item 305's boot proof is also the evidence for the inference, on CI's KVM runs and under TCG. If KVM shows no #DB there, that is recorded, the fix stays as defence, and the severity is lowered with the evidence.*
 
 ### A-2. A thread can avoid the scheduler's tick charge and starve an equal-weight thread
 
@@ -108,6 +116,13 @@ A gets about 99% of the processor against an expected 50%. A variant uses `preem
 **Failure.** A requester above that DeviceID (a hot-plugged device, a tunnelled device or a forged ID) has no DTE written by this kernel. ADR-0007 A2 and the research ledger say the hardware denies such a request, but cite no section of AMD's IOMMU specification (48882) for it. The second reader recalls abort-and-log behaviour, at about 60% confidence.
 
 **Next step.** Verify against 48882 §3.3.1, or size the table at 64K entries (2 MiB).
+
+*A dated correction, 2026-12-11 (the Chief Researcher's reading, the Founder session's ruling under owner item 440): A-6 is not a security defect.*
+- *AMD's IOMMU specification 48882, revision 3.11, §2.2.2: while the IOMMU is enabled, a DeviceID past the end of the device table has no access. The IOMMU target-aborts its requests, and logs each one when event logging is on.*
+- *An ATS translation request from it is master-aborted instead (Table 51).*
+- *Page requests are the exception: they are not checked against the table. The kernel enables none at the pinned commit.*
+- *The kernel rounds the table up to whole pages and writes a blocking entry in every slot, so no valid-bit-clear entry inside the table passes requests through.*
+- *So A-6 becomes a records fix: ADR-0007 A2 cites §2.2.2 in a dated note. TASKS item 316 keeps one check at low priority: the kernel never enables page requests for a device, and if it ever does, the table covers every DeviceID first.*
 
 ### A-7. An aliased AMD function is refused bus mastering
 
@@ -192,7 +207,9 @@ The unread files are about 30,000 lines. They are the next units if area A is to
 
 Each finding was read against its cited lines in this checkout at the pinned commit. No person has reviewed this reading.
 
-- **A-1: confirmed on the code side.** `dispatch` takes a ring-0 vector 1 past the user-fault branch (the test at about 1583 needs `cs & 3 == 3`) to `report_exception` and `halt()` (1640-1668). Nothing compares the saved `rip` with `syscall_entry`, though the comment at 41-42 expects a #DB there. **The premise is not yet checked:** the Founder session asked the Chief Researcher to read it against the current SDM. A refuted premise is recorded here with its SDM section, and TASKS item 305 then closes without code.
+- **A-1: confirmed on the code side.** `dispatch` takes a ring-0 vector 1 past the user-fault branch (the test at about 1583 needs `cs & 3 == 3`) to `report_exception` and `halt()` (1640-1668). Nothing compares the saved `rip` with `syscall_entry`, though the comment at 41-42 expects a #DB there. The premise, checked the same day, is in the dated correction under A-1: the route is `popfq` then `syscall`, and MOV SS plays no part.
+- **A-3: decided.** The Founder session accepted the Chief Security Architect's policy the same day (decision sheet, a dated note under owner item 9; SF-20). TASKS item 311 builds it.
+- **A-6: not a defect.** See the dated correction under A-6.
 - **A-2: confirmed.** `switch` (1551-1601) adds a stride only when `charge` is true. A due sleeper is admitted at `lowest_ready`, which after the tick's charge is the victim's new pass, and `lowest_pass` (1605-1617) visits the current context last, so the sleeper wins the tie. `block_until` (`sched.rs:1046-1050`) waits at least one tick.
 - **A-3: confirmed.** Remapping is set up only when `remap && unit.ecap.interrupt_remapping` (about 781). `dma_path` (`pci.rs:550-560`) gives `Domain` for `Translating` alone. Whether that is acceptable is a policy, which the Chief Security Architect proposes first.
 - **A-4: confirmed.** `is_firmware_data` (`vm.rs:648-668`) answers true for a range no region covers, and `map_firmware` (209-229) keeps whatever mapping is already at `to_virt(page)`, so a range past the direct map can be returned as a `&'static [u8]` over other kernel memory.
