@@ -773,6 +773,13 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 164. **ONBF's second parser, written independently (ONBF §13 item 6; CLAUDE.md §73 and §1). Numbered by the coordinating session on 2026-11-27; not started.**
     - **What:** a second parser of ONBF images, written from `docs/spec/ONBF.md` and its errata by a different session that does not read `onbf-format`, host-only, which must agree with the first on the whole corpus (the fuzz seeds, the malicious corpus and the images the build makes). A disagreement is a specification bug, settled in the errata.
     - **Why now:** ONBF v1.0 becomes final only after §13's tests pass, and item 6 had no TASKS item.
+    - **The clean room's excluded files, 2026-12-11** (the Founder session's rulings of that day, owner item 440, after TASKS item 302's exposure). The list names source files as well as the artifacts they produce: any file that holds the excluded crates' names and settings is excluded too.
+      - **For the second side** (lane D, and any session writing or reviewing the second parser): `runtime/vnbf/format`, `developer-tools/vnbf-pack`, `developer-tools/vnbf-sign` and the rest of `runtime/vnbf`; `tests/vnbf-nversion/first/`; the fuzz targets `vnbf_image`, `vnbf_image_built`, `vcbor` and `vcbor_built`.
+      - **For every session but the second side's own writer:** the compare and second-side hunks of `tests/vnbf-nversion`.
+      - **For every session:** the bodies of xtask `main.rs`'s signing and tamper functions (`tamper_scenario`, `pack_kernel_to`, `tampered`, `sign_kernel`, `flipped`, `signature_fields`, `substituted`), found by listing the file's function boundaries before reading any range.
+      - **For every lane and every cloud brief:** `developer-tools/xtask/src/coverage.rs` itself and anything under `coverage/`, with the coverage job's artifact and every lcov file `cargo xtask coverage` writes under `target/xtask/coverage/`. Only a coverage step's table of packages and counts may be read.
+      - **Edits to `coverage.rs`** are the keeper's alone. A lane gives the exact change in words: the crate, its place and its setting. The keeper makes only that change, reads no coverage output, and copies nothing from the file beyond the line it added. The TASKS item that needed the edit records it. Merge conflicts in the file are the keeper's too, under the same rules. If any session's tooling refuses a read or an edit of the file, that session stops and the edit goes to the Founder session; no session works around a refusal, its own or another's. With no keeper, a crate's place waits.
+      - **TASKS item 302's exposure** (accepted as recorded by the coordinating session, 2026-12-11): lane D read `coverage.rs` to add its crate's place and saw the names of three excluded packages, their coverage places, the coverage folder's and lcov's paths, and the name `vnbf-format`. It saw no code, API, function list or coverage data. Item 302's entry records it.
 165. **A failed boot in CI leaves its evidence (CLAUDE.md §1, role 26; §69). Numbered by the coordinating session on 2026-11-27; built the same day on `claude/t165-boot-evidence-d5f6cc`, to the contract the coordinating session ruled on (Q1 to Q8); not landed.**
     - **Why:** on 2026-11-27 PR 79's real-CPU job failed one boot, "console: no UART at all", with <!-- kept: verbatim, TASKS 215 -->"origin-kernel: boot refused"<!-- /kept --> on the screen (run 45927890180). That boot has no serial port, and the job kept neither the screen nor the logs, so its cause cannot be read. Its rerun passed.
     - **What:** every boot job keeps, when a boot fails, that boot's serial log and the last screen capture `boot-test` read, as an artifact of the job.
@@ -1629,6 +1636,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 306. **The package test misses changes to crates the kernel and the loader link (TASKS item 287, finding C287-C1, low; TASKS item 293). Numbered by the coordinating session on 2026-12-11 from TASKS item 287's review (`docs/engineering/REVIEW_2026-12-09_*.md`), under the Founder session's rulings of that day (owner item 440); lane C, after item 303, and before the alpha if lane C is free.**
     - **What.** `package.yml`'s two path lists name every crate the kernel and the loader link, the root `Cargo.toml` and `Cargo.lock`. Better: a host test derives that list from `cargo metadata` and refuses `package.yml` if a path is missing, so the list cannot drift.
     - **Tests.** The host test, with a control that removes one path and must fail.
+    - **2026-12-11: built** by lane C on `claude/lane-c-t306`, from `main` at `b1f53402`, under the coordinating session's rulings of that day on four choices, two of which depart from this line's letter. The entry under "Task contracts" holds them. Not on `main`. **No person has reviewed it.**
 307. **The PS/2 decoder's fuzz target, which never landed (TASKS item 287, finding C287-C2; ADR-0022 KB11; TASKS item 289's control C289-3; CLAUDE.md §58, §72). Numbered by the coordinating session on 2026-12-11 from TASKS item 287's review (`docs/engineering/REVIEW_2026-12-09_*.md`), under the Founder session's rulings of that day (owner item 440); lane D, after item 302 and QA's sixth report.**
     - **What.** A target in `tests/fuzz` that feeds the decoder in `framekernel/src/ps2.rs` arbitrary controller bytes, in CI's `fuzz` matrix, and C289-3, its planted-fault control. Item 289 recorded this as K1's second hand-over, which never came.
 308. **Firmware addresses are not bounded to the direct map (TASKS item 287, finding A-4, medium; CLAUDE.md §1 role 7, §28). Numbered by the coordinating session on 2026-12-11 from TASKS item 287's review (`docs/engineering/REVIEW_2026-12-09_*.md`), under the Founder session's rulings of that day (owner item 440); lane A, the first of its review items after the alpha.**
@@ -1711,6 +1719,11 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 330. **A `vnbf-pack` test fails only when run as root (TASKS item 287, from the cloud Project's build-check thread, low). Numbered by the coordinating session on 2026-12-11; lane C, after item 315.**
     - **What.** Find the test, and make its result independent of the user it runs as, or record why it cannot be. CI and the developers' machines do not run tests as root, so nothing fails there today.
     - **Never lane D**, which never sees `vnbf-pack`.
+331. **A timer refusal with an undecided rate says "APIC timer is wrong" (low; CLAUDE.md §1 role 26, §69; TASKS items 266 and 278). Numbered by the coordinating session on 2026-12-11 from a boot in the cloud Project reported by the Founder session that day (owner item 440); lane A, after the alpha.**
+    - **The data point.** A boot of `main` at `b1f53402` under QEMU's software processor, with 65 virtual processors on four real cores and no KVM, outside every host CI declares. `boot-matrix` under the Intel IOMMU was refused on the first of four timer runs, and the line ended "period undecided, run 1 of 4): APIC timer is wrong". `boot-test` on the same host passed the timer and stopped on "CPU accounting not measured", which the boot test fails as TASKS item 278 requires. Neither is a finding against the kernel, and no more boots of that size run in the cloud: CI covers them.
+    - **What holds.** In `framekernel/frame/src/apic.rs`, `tick_verdict` judges a wrong delivery before an undecided rate, and `hosted_verdict` excuses late interrupts only when the rate is decided and in bounds (TASKS item 266). So the refusal is the designed fail-closed result: with no rate decided, the kernel cannot tell a slow timer from a slow host. That stays.
+    - **What.** The refusal line, printed in `framekernel/frame/src/timer.rs`, says what was measured: when the rate is undecided, it says that the interrupts came wrong and the rate was not decided, rather than that the timer is wrong. The verdict, the refusal and every boot test stay unchanged. xtask matches the line's ending as `TIMER_WRONG` in `main.rs`, so its matcher and any scenario that expects the line change with it, in the same commit.
+    - **Tests.** A host test of the line's words for each pair of rate and delivery that refuses, and a boot whose refusal is planted with an undecided rate, read by xtask as a refusal.
 
 ## Waiting on the owner
 
@@ -17042,6 +17055,63 @@ Numbered by the coordinating session on 2026-12-11; lane C. No person has review
 No session ran `--plan-live` or `--apply`.
 
 **After it lands.** The next run on `main` plans the bodies `TASKS.md` gives, as any run does. A body of the bot's that began with the earlier marker would now refuse the plan, as one with no marker always has; none does.
+
+### 306. The package test misses changes to crates the kernel and the loader link (TASKS item 287, finding C287-C1, low; TASKS item 293)
+
+Numbered by the coordinating session on 2026-12-11; lane C, under that session's rulings of the same day. No person has reviewed this entry.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 306 |
+| Objective | A pull request that changes anything the package is made from starts the package on every host. A host test derives most of what that is, and refuses `package.yml` if either list leaves any of it out, so the lists cannot drift |
+| Source ownership | `.github/workflows/package.yml`'s two lists of paths and their comment; `developer-tools/xtask/src/package_test/paths.rs`, new; the image-graph gate's `cargo tree` query in `developer-tools/xtask/src/image_inputs.rs`, now one helper; one line of `package_test.rs`'s test of the two lists |
+| Architecture contract | TASKS item 293: the two lists are equal, and a change of the kernel or the loader is started on every host. The package's jobs are still not among the ones a merge needs |
+| Relevant specifications | GitHub's path filters for `pull_request` and `push`: `X/**` matches every file below `X` |
+| Required dependencies | TASKS item 293's lists, and item 44's image-graph gate and its `images()` |
+| Security invariants | None changes. The lists decide only where the package test runs |
+| Performance constraints | Most pull requests that change `xtask` now start the package on three hosts, about 20 free runner-minutes each. The coordinating session accepted that cost |
+| Required tests | The host test over the committed lists; its control, which takes out each entry the package needs, one at a time; the include rule's control, which takes out `intuence-version.toml`; and fixed-input tests of the path rule, of what a source file names, of where a literal path leads, and of the include rule |
+| Actual deliverables | The two lists, with 61 entries each; the test module and its tests; the shared helper; and this record |
+| Acceptance | xtask's tests and Clippy, the image-graph gate, the product-name gate at 0 findings over the whole tree, the 31 quick gates on a clean tree, and CI on the pull request |
+
+**The rulings** (the coordinating session, 2026-12-11, on lane C's plan):
+1. **Every image the package holds:** the loader, the kernel, and the seven packages the kernel carries in its image (`image_inputs::images()`): `system.core` and six programs. The carried programs are not linked into the kernel, but their bytes are inside `KERNEL.VNBF`.
+2. **`cargo tree`, not `cargo metadata`'s graph.** It is run per image and per target, with the image-graph gate's own query through one helper (`image_inputs::tree_of`), with `--locked`. `cargo metadata` gives the packages' folders.
+3. **Seven files that are no crate's,** held by name: `Cargo.toml`, `Cargo.lock`, `.cargo/config.toml`, `.cargo/userspace.toml`, `sdk/interfaces/system.kernel.iface`, `rust-toolchain.toml` and `intuence-version.toml`. The last is also derived, by the include rule below.
+4. **The build side, by name (ruling (b)):**
+   - the crates `vnbf-pack`, `vnbf-sign`, `vidl` and `alpha-package`;
+   - `xtask`'s files on the package's build path: `main.rs`, `package.rs`, `alpha.rs`, `stack_overflow.rs`, `bench.rs`, `ring3.rs`, `interfaces.rs`, `image_inputs.rs`, `toolchain.rs`, `disk.rs`, `documents.rs`, `settings.rs`, `system.rs` and `system/`.
+   - `image.rs`, which the finding names, is not on that path. It is `cargo xtask check`'s gate on the kernel's image, and the package's code reads it in one test alone, so it is not named.
+   - The two signing crates' sources were not opened for this item.
+
+**Two departures from this item's letter, not from its aim,** both ruled by the coordinating session on 2026-12-11:
+- the carried programs, which the line's words ("the kernel and the loader link") leave out;
+- `cargo tree`, which the line names as `cargo metadata`.
+
+**What the test derives:**
+- **The crates:** each image's tree, for its own target, with normal and build edges and every feature on, which gives 29 folders. Then the trees of `vnbf-pack`, `vidl` and `alpha-package` for the host, which add the four build-side crates.
+- **What the images' crates read from outside their folders:** each `include!`, `include_str!`, `include_bytes!` and `#[path]` in their sources.
+  - Cargo's `tests/`, `benches/` and `examples/` folders are left out, since no image is built from them.
+  - A literal path with `..` in it is read from its file's folder. If it leaves the crate's folder, an entry of both lists must cover it.
+  - Today that finds `intuence-version.toml`, read by `runtime/version`. It also finds files inside other crates the lists already cover, and `xtask`'s `disk.rs`, which a kernel test includes by `#[path]` and the build side names.
+  - An argument that is not a literal fails and names itself, unless a table in the test says why what it names is covered. That table holds three variables, each with the files that may read it:
+    - `INTUENCE_CARRIED_PROGRAMS`, in two of the kernel's files;
+    - `INTUENCE_CORE_STUBS`, in `runtime/core`;
+    - `INTUENCE_KERNEL_CLIENT`, in `runtime/kernel-client`.
+
+    Each names a folder `cargo xtask` writes during the build, from what the lists already name. An entry no file uses any more fails too.
+  - The build side's sources are not read. It is named whole.
+
+**What changes:**
+- **`package.yml`:** both lists gain:
+  - the 22 crates' folders outside `framekernel/` and `boot/`;
+  - the five files of ruling 3 that were not named;
+  - the build side.
+
+  The two lists stay equal and in one order, and the comment above them says where the list comes from.
+- **`image_inputs.rs`:** the gate's `cargo tree` call becomes `tree_of`, which the test shares, and gains `--locked`.
+
+**Not covered:** the modules that only start and judge the package (`process_tree.rs`, `serial.rs`, `turns.rs` and `first_program.rs`, reached from `package_test.rs`) are not named. Ruling (b) is about what makes the package.
 
 ### 314. The merge rule's judge does not hold its own job list (TASKS item 287, finding C287-C3, low; TASKS item 229)
 

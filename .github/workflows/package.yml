@@ -11,13 +11,20 @@ name: Test the package
 
 on:
   pull_request:
-    # What is in the package, what makes and starts it, and what this file uses, the whole kernel
-    # and loader among them: a change of the kernel or the loader is started on every host, the Mac
-    # included, before it is merged (TASKS item 293). `boot-alpha` in boot-matrix boots the kernel
-    # on the package's machine on Linux alone, and not with macOS's, Windows' or Ubuntu's QEMU, nor
-    # does it compare the package's bytes between hosts. These jobs are still not among the ones a
-    # merge needs.
+    # What is in the package, what makes and starts it, and what this file uses: a change of
+    # anything the package is made from is started on every host, the Mac included, before it is
+    # merged (TASKS items 293 and 306). That is every crate an image of the package is built from
+    # (the loader, the kernel and the programs the kernel carries), what those crates read from
+    # outside their folders, the workspace's manifest and lock, the toolchain, and what makes the
+    # package from the images. A host test derives the crates and what they read from Cargo's graph
+    # and their sources, and refuses a list that leaves one out
+    # (developer-tools/xtask/src/package_test/paths.rs). `boot-alpha` in boot-matrix boots the
+    # kernel on the package's machine on Linux alone, and not with macOS's, Windows' or Ubuntu's
+    # QEMU, nor does it compare the package's bytes between hosts. These jobs are still not among
+    # the ones a merge needs.
     paths:
+      - .cargo/config.toml
+      - .cargo/userspace.toml
       - .github/ci/checkout-unchanged.sh
       - .github/ci/enable-kvm.sh
       - .github/ci/install-qemu.sh
@@ -25,25 +32,65 @@ on:
       - .github/ci/install-rust.sh
       - .github/ci/package-test.sh
       - .github/workflows/package.yml
+      - Cargo.lock
+      - Cargo.toml
       - LICENSE-*
+      - boot/**
       - developer-tools/alpha-package/**
+      - developer-tools/vidl/**
+      - developer-tools/vnbf-pack/**
+      - developer-tools/vnbf-sign/**
       - developer-tools/xtask/src/alpha.rs
+      - developer-tools/xtask/src/bench.rs
+      - developer-tools/xtask/src/disk.rs
+      - developer-tools/xtask/src/documents.rs
+      - developer-tools/xtask/src/image_inputs.rs
+      - developer-tools/xtask/src/interfaces.rs
+      - developer-tools/xtask/src/main.rs
       - developer-tools/xtask/src/package.rs
       - developer-tools/xtask/src/package_lines.rs
       - developer-tools/xtask/src/package_test.rs
+      - developer-tools/xtask/src/ring3.rs
+      - developer-tools/xtask/src/settings.rs
+      - developer-tools/xtask/src/stack_overflow.rs
       - developer-tools/xtask/src/system.rs
       - developer-tools/xtask/src/system/**
+      - developer-tools/xtask/src/toolchain.rs
+      - firmware/acpi/aml/**
+      - firmware/acpi/spcr/**
+      - firmware/acpi/tables/**
+      - framekernel/**
       - framekernel/assets/**
       - framekernel/src/alpha*
       - intuence-version.toml
+      - runtime/abi/**
+      - runtime/core/**
+      - runtime/kernel-client/**
+      - runtime/rt/**
+      - runtime/rt-mem/**
+      - runtime/version/**
+      - runtime/vnbf/format/**
+      - runtime/vnbf/merkle/**
+      - runtime/vnbf/verify/**
       - rust-toolchain.toml
-      - framekernel/**
-      - boot/**
+      - sdk/directory/**
+      - sdk/examples/isolation/**
+      - sdk/examples/messages/**
+      - sdk/interfaces/system.kernel.iface
+      - security/crypto/**
+      - security/random/**
+      - tests/kernel/first-frame/**
+      - tests/kernel/first-program/**
+      - tests/kernel/pin-program/**
+      - tests/kernel/typed-keys/**
+      - ui/rendering/**
   push:
     branches: [main]
     # The same files: a merged batch is started here on every system, and a change of records alone
     # is not. A host test holds the two lists equal.
     paths:
+      - .cargo/config.toml
+      - .cargo/userspace.toml
       - .github/ci/checkout-unchanged.sh
       - .github/ci/enable-kvm.sh
       - .github/ci/install-qemu.sh
@@ -51,20 +98,58 @@ on:
       - .github/ci/install-rust.sh
       - .github/ci/package-test.sh
       - .github/workflows/package.yml
+      - Cargo.lock
+      - Cargo.toml
       - LICENSE-*
+      - boot/**
       - developer-tools/alpha-package/**
+      - developer-tools/vidl/**
+      - developer-tools/vnbf-pack/**
+      - developer-tools/vnbf-sign/**
       - developer-tools/xtask/src/alpha.rs
+      - developer-tools/xtask/src/bench.rs
+      - developer-tools/xtask/src/disk.rs
+      - developer-tools/xtask/src/documents.rs
+      - developer-tools/xtask/src/image_inputs.rs
+      - developer-tools/xtask/src/interfaces.rs
+      - developer-tools/xtask/src/main.rs
       - developer-tools/xtask/src/package.rs
       - developer-tools/xtask/src/package_lines.rs
       - developer-tools/xtask/src/package_test.rs
+      - developer-tools/xtask/src/ring3.rs
+      - developer-tools/xtask/src/settings.rs
+      - developer-tools/xtask/src/stack_overflow.rs
       - developer-tools/xtask/src/system.rs
       - developer-tools/xtask/src/system/**
+      - developer-tools/xtask/src/toolchain.rs
+      - firmware/acpi/aml/**
+      - firmware/acpi/spcr/**
+      - firmware/acpi/tables/**
+      - framekernel/**
       - framekernel/assets/**
       - framekernel/src/alpha*
       - intuence-version.toml
+      - runtime/abi/**
+      - runtime/core/**
+      - runtime/kernel-client/**
+      - runtime/rt/**
+      - runtime/rt-mem/**
+      - runtime/version/**
+      - runtime/vnbf/format/**
+      - runtime/vnbf/merkle/**
+      - runtime/vnbf/verify/**
       - rust-toolchain.toml
-      - framekernel/**
-      - boot/**
+      - sdk/directory/**
+      - sdk/examples/isolation/**
+      - sdk/examples/messages/**
+      - sdk/interfaces/system.kernel.iface
+      - security/crypto/**
+      - security/random/**
+      - tests/kernel/first-frame/**
+      - tests/kernel/first-program/**
+      - tests/kernel/pin-program/**
+      - tests/kernel/typed-keys/**
+      - ui/rendering/**
 
 permissions:
   contents: read
