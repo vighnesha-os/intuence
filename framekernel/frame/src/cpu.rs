@@ -1646,14 +1646,10 @@ extern "sysv64" fn dispatch(frame: &mut ExceptionFrame) -> u64 {
     // compiler's chain of compares and move the blocks above. Measured path by path against the
     // base, no listed path runs more instructions but the exit software interrupt's, by one jump,
     // once in a thread's life (ADR-0018 V1; the coordinating session's ruling of 2026-11-22; TASKS
-    // item 106's entry).
-    if recover_msr_probe(frame, Switch::new().here()) {
-        return here;
-    }
-    // The single-step trap a SYSCALL run with RFLAGS.TF set leaves pending, taken at
-    // `syscall_entry`'s first instruction with the program's GS (TASKS item 305): resumed there by
-    // `resume_entry_step`, cold and out of line on the same tail, which reads nothing through GS.
-    if resume_entry_step(frame) {
+    // item 106's entry). Then the single-step trap a SYSCALL run with RFLAGS.TF set leaves
+    // pending (TASKS item 305), by `resume_entry_step`. Both through `recover_on_tail`, one call
+    // as before, so this function's code stays the base's.
+    if recover_on_tail(frame, Switch::new().here()) {
         return here;
     }
     // A report must get out even if this processor faulted inside the console (the hook,
@@ -2531,6 +2527,18 @@ fn recover_msr_probe(frame: &mut ExceptionFrame, here: crate::trap::Here<'_>) ->
     true
 }
 
+/// `dispatch`'s recoveries on its fatal and #BP tail, in one call, cold and out of line: an MSR
+/// probe's #GP ([`recover_msr_probe`]), then the single-step trap at `syscall_entry`
+/// ([`resume_entry_step`]). One call, with `recover_msr_probe`'s own signature, keeps `dispatch`'s
+/// code the base's: TASKS item 305's first build called the two in turn from `dispatch`, and the
+/// compiler then merged blocks so that a ring-3 fault the hook resumes ran one jump more (ADR-0018
+/// V1; TASKS item 305's static counts).
+#[cold]
+#[inline(never)]
+fn recover_on_tail(frame: &mut ExceptionFrame, here: crate::trap::Here<'_>) -> bool {
+    recover_msr_probe(frame, here) || resume_entry_step(frame)
+}
+
 /// DR6.BS: the debug exception was a single-step trap.
 const DR6_BS: u64 = 1 << 14;
 
@@ -2549,7 +2557,8 @@ const DR6_BS: u64 = 1 << 14;
 /// bit is cleared, so no later #DB reads this step as its own; DR6 is not tested, as it is sticky
 /// and the frame alone decides. Any other ring-0 #DB still stops the processor. This reads only
 /// the frame, DR6 and statics addressed RIP-relative: nothing through GS, which is the program's.
-/// Cold and out of line, on `dispatch`'s fatal and #BP tail, as [`recover_msr_probe`].
+/// Cold and out of line, called on `dispatch`'s fatal and #BP tail by [`recover_on_tail`], after
+/// [`recover_msr_probe`].
 #[cold]
 #[inline(never)]
 fn resume_entry_step(frame: &ExceptionFrame) -> bool {
