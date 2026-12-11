@@ -17546,3 +17546,56 @@ This was shown from the code. No run was made as root. The crate's other tests t
 **Limits.**
 - No run as root. The change rests on `read` refusing a folder whoever asks.
 - The key files' modes under a narrow umask, found while reading for this item, are their own item, TASKS item 332, numbered by the coordinating session on 2026-12-11.
+
+### 332. `vnbf-pack`'s key-file test fails under a narrow umask (TASKS item 330, found on the way; low)
+
+Numbered by the coordinating session on 2026-12-11; lane C, under that session's word of the same day. Its line in the list is in that session's records branch. No person has reviewed this entry.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 332 |
+| Objective | `vnbf-pack`'s test of its key files passes for every user, whatever their umask, and still holds the key files' security properties |
+| Source ownership | `command_line_keys` and its helpers in `developer-tools/vnbf-pack/tests/rustc_kernel.rs` |
+| Architecture contract | ADR-0011 Amendment 4, T1: `keygen` writes the private key asking for mode 0600 and the public halves asking for 0644, never over an existing path and all or none; the key reader accepts a key file only if its group and others have no bit |
+| Relevant specifications | POSIX `open` with `O_CREAT`: the file's mode is the mode asked for, less the bits the process's umask names. A umask only clears bits |
+| Required dependencies | None |
+| Security invariants | A private key file is never wider than `keygen` asks: no group or other bit, and its owner can read it. A public key file can be written by no one but its owner |
+| Performance constraints | None |
+| Required tests | The test, changed, passing under the umasks 022, 027 and 077. Today's test failing under 027 and 077. Two controls in a scratch copy: the private key asked at 0644, under umask 022, and the public files asked at 0666, under umask 002, each failing the test |
+| Actual deliverables | The test's change, and this record. No code of `vnbf-pack` changes |
+| Acceptance | `vnbf-pack`'s tests and Clippy, the product-name gate both ways, the 31 quick gates on a clean tree, both scans, and CI on the pull request |
+
+**The coordinating session's word** (2026-12-11), on lane C's plan:
+- **Q1, (b):** the test accepts what the umask leaves, and the tool does not change. A user's umask is their choice. Setting the modes exactly after creating the files, (a), would widen them against it for no protection: a public key being readable by others protects nothing. The item's condition, that a private key is never wider than it is now, holds under (b) with no code path that could break it.
+- **The private key's property** includes that its owner can read it. A key file narrowed to 0000 by an odd umask would be unusable, and the test names that rather than passing on it.
+- **The probes** are made in the test's own folder, with the same `create_new` and `mode` calls as `write_new`. Their doc comment says why, so that nobody later replaces them with a fixed 0644.
+- **No run as root, and no `sudo`.** The other umasks are set in a subshell, for one command, as lane C's own user.
+- Lane C may read `vnbf-pack` for this item, as for item 330. Nothing written for it goes to lane D.
+
+**Why the test depended on the user.** `write_new` creates each key file with `OpenOptions::mode`, which the process's umask narrows. The test asserted the modes exactly: 0600 for both private keys it makes, and 0644 for the two public files.
+- Under umask 022 or 002 the files come out 0600 and 0644, and the test passed.
+- Under 027 the public files come out 0640, and under 077 0600. The test failed on them, for files that are as safe as before, or safer.
+- The private key comes out 0600 under every usual umask. Only an odd one, such as 0277, narrows it, to 0400, which the reader still accepts.
+
+**The change.**
+- **`mode_left`** makes a probe file in the test's own folder the way `write_new` makes a key file, with `create_new` and `mode`. It reads the mode left, and removes the probe. The test makes two probes: one asking 0600 and one asking 0644.
+- **The key files are held to the probes:** each private key's mode equals the 0600 probe's, and each public file's equals the 0644 probe's.
+- **Two properties are asserted, whatever the umask:**
+  - `assert_private`: the owner can read the key, and its group and others have no bit;
+  - `assert_public`: no one but the owner can write the file.
+- **Under CI's umask 022,** the probes are 0600 and 0644, so the test asserts exactly what it asserted before.
+- **No code of `vnbf-pack` changes.**
+
+**The runs,** each umask set in a subshell for the one command, as lane C's own user, never as root. Today's test ran in a scratch copy at `3e63367a`, and the changed test on the branch:
+- **Today's test fails under the narrow umasks,** on the first public file:
+  - under umask 077, `fresh.ed25519` was 0600 (384), where the test asserted 0644 (420);
+  - under umask 027, it was 0640 (416).
+- **The changed test passes** under umask 022, the Mac's and CI's, and under 027 and 077.
+
+**The controls,** each a change to `keygen`'s modes in `src/main.rs`, planted in the same scratch copy with the changed test, never committed. Each fails the test:
+- **(i) The private key asked at 0644,** under umask 022: the key was 0644 (420), where the 0600 probe left 0600 (384).
+- **(ii) The public files asked at 0666,** under umask 002: `fresh.ed25519` was 0664 (436), where the 0644 probe left 0644 (420). Under 022 the umask would clear the bits this plants, which is why it runs under 002.
+
+**Limits.**
+- No run as root. The test reads mode bits, which a umask narrows the same way for root as for anyone else.
+- `assert_private`'s owner-read check cannot fail under any umask the runs used. It names a key that a umask such as 0477 would leave unreadable, and no run set one.
