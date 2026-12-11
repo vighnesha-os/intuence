@@ -7,8 +7,8 @@
 # built. It carries its own Cargo.lock, and `--locked` holds each of its dependencies to the
 # checksum that lock names, so the whole tool rests on this one digest. cargo-fuzz runs before
 # a finding is sealed and sees its input in the clear (SF-18), so it is pinned as cargo-deny is.
-# The tests in developer-tools/xtask/src/fuzz.rs hold this file to its version, its digest and
-# the order of its steps.
+# The tests in developer-tools/xtask/src/fuzz.rs hold this file whole, line for line, against
+# their own copy of it (role 16's condition IF1): change the two together.
 set -euo pipefail
 
 version=0.13.2
