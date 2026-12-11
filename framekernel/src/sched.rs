@@ -3523,6 +3523,7 @@ pub(crate) fn prove(
     tsc_hz: u64,
     proofs: &mut Tally,
 ) {
+    crate::bootproof::begins(com1, &[Proof::Preemption, Proof::Fairness]);
     let cpus = online.cpus();
     // Balancing is set up before any count is taken: what it allocates is kept for good (TASKS
     // item 98). No thread that balancing may take exists yet.
@@ -3717,31 +3718,45 @@ pub(crate) fn prove(
     }
     proofs.record(Proof::Preemption, ok);
     proofs.record(Proof::Fairness, fair_everywhere);
+    crate::bootproof::begins(com1, &[Proof::Weights]);
     proofs.record(Proof::Weights, prove_weights(com1, cpus, bsp, tsc_hz));
+    crate::bootproof::begins(com1, &[Proof::SimdState]);
     proofs.record(Proof::SimdState, prove_simd(com1, bsp, tsc_hz));
+    crate::bootproof::begins(com1, &[Proof::ThreadLifecycle]);
     proofs.record(Proof::ThreadLifecycle, prove_lifecycle(com1, bsp, tsc_hz));
+    crate::bootproof::begins(com1, &[Proof::SpawnRefusal]);
     proofs.record(Proof::SpawnRefusal, prove_spawn_refused(com1, bsp, tsc_hz));
+    crate::bootproof::begins(com1, &[Proof::UserIsolation]);
     proofs.record(Proof::UserIsolation, crate::user::prove(com1, bsp, tsc_hz));
+    crate::bootproof::begins(com1, &[Proof::TscConsistency]);
     let consistent = crate::time::prove_consistent(com1, cpus, bsp, tsc_hz);
     proofs.record(Proof::TscConsistency, consistent);
+    crate::bootproof::begins(com1, &[Proof::ClockMonotonic]);
     let monotonic = crate::time::prove_monotonic(com1, cpus, bsp, tsc_hz);
     proofs.record(Proof::ClockMonotonic, monotonic);
+    crate::bootproof::begins(com1, &[Proof::ConsoleLines]);
     proofs.record(
         Proof::ConsoleLines,
         crate::console::prove(com1, cpus, bsp, tsc_hz),
     );
+    crate::bootproof::begins(com1, &[Proof::Tlb]);
     proofs.record(Proof::Tlb, crate::tlb::prove(com1, cpus, bsp, tsc_hz));
     crate::wait::prove(com1, cpus, bsp, tsc_hz, proofs);
+    crate::bootproof::begins(com1, &[Proof::Ipc]);
     proofs.record(Proof::Ipc, crate::ipc_proof::prove(com1, cpus, bsp, tsc_hz));
+    crate::bootproof::begins(com1, &[Proof::Objects]);
     proofs.record(
         Proof::Objects,
         crate::ipc_proof::prove_objects(com1, cpus, bsp, tsc_hz),
     );
+    crate::bootproof::begins(com1, &[Proof::KernelHalf]);
     proofs.record(Proof::KernelHalf, crate::aspace::prove_kernel_half(com1));
+    crate::bootproof::begins(com1, &[Proof::AddressSpaces]);
     proofs.record(
         Proof::AddressSpaces,
         crate::aspace::prove(com1, cpus, bsp, tsc_hz),
     );
+    crate::bootproof::begins(com1, &[Proof::Identity]);
     proofs.record(
         Proof::Identity,
         crate::ipc_proof::prove_identity(com1, cpus, bsp, tsc_hz),
@@ -3754,26 +3769,32 @@ pub(crate) fn prove(
     // out of the tally, which the verdict counts as "did not run" (ADR-0016 R8; ADR-0013 R2
     // and R6).
     if intuence_frame::random::available() {
+        crate::bootproof::begins(com1, &[Proof::Launch]);
         proofs.record(
             Proof::Launch,
             crate::ipc_proof::prove_launch(com1, cpus, bsp, tsc_hz),
         );
+        crate::bootproof::begins(com1, &[Proof::RustProgram]);
         proofs.record(
             Proof::RustProgram,
             crate::program_proof::prove(com1, cpus, bsp, tsc_hz),
         );
+        crate::bootproof::begins(com1, &[Proof::CorePin]);
         proofs.record(
             Proof::CorePin,
             crate::ipc_proof::prove_core_pin(com1, cpus, bsp, tsc_hz),
         );
+        crate::bootproof::begins(com1, &[Proof::EntryFlags]);
         proofs.record(
             Proof::EntryFlags,
             crate::ipc_proof::prove_entry_flags(com1, cpus, bsp, tsc_hz),
         );
+        crate::bootproof::begins(com1, &[Proof::Directory]);
         proofs.record(
             Proof::Directory,
             crate::ipc_proof::prove_directory(com1, cpus, bsp, tsc_hz),
         );
+        crate::bootproof::begins(com1, &[Proof::Memory]);
         proofs.record(
             Proof::Memory,
             crate::ipc_proof::prove_memory(com1, cpus, bsp, tsc_hz),
@@ -3786,25 +3807,30 @@ pub(crate) fn prove(
     }
     // Events and ports, and the clock as ring 3 reads it (task S3-6), need no generator: their
     // processes are built by the kernel at fixed addresses, and nothing is placed at random.
+    crate::bootproof::begins(com1, &[Proof::EventsPorts]);
     proofs.record(
         Proof::EventsPorts,
         crate::ipc_proof::prove_events_ports(com1, cpus, bsp, tsc_hz),
     );
+    crate::bootproof::begins(com1, &[Proof::UserClock]);
     proofs.record(
         Proof::UserClock,
         crate::ipc_proof::prove_user_clock(com1, bsp, tsc_hz),
     );
     // The image the boot loader verified, as programs may map it (TASKS items 244 and 245, part 2), at
     // fixed addresses too. Every machine runs it: one whose loader verified none says so.
+    crate::bootproof::begins(com1, &[Proof::SealedImage]);
     proofs.record(
         Proof::SealedImage,
         crate::ipc_proof::prove_sealed_image(com1, cpus, bsp, tsc_hz),
     );
     // The kernel stacks' region needs no generator: its base is the loader's value or the
     // fixed one, and the proof says which.
+    crate::bootproof::begins(com1, &[Proof::Stacks]);
     proofs.record(Proof::Stacks, crate::stacks::prove(com1, cpus, bsp, tsc_hz));
     // Every thread has exited: once each processor has reaped its own, the heap is back
     // exactly where it was before the first spawn, and so are the stacks held.
+    crate::bootproof::begins(com1, &[Proof::ThreadsReaped]);
     let stacks = || intuence_frame::stack::counts().live;
     let back = || {
         crate::memory::stats().map(|(h, _)| h.bytes_in_use) == heap_before
@@ -3828,12 +3854,14 @@ pub(crate) fn prove(
     // The framework's measured stack in a thread switched out on it (TASKS item 68): after the
     // comparison above has closed with a settle, so that it runs inside no proof's window of
     // stacks or frames (the review of TASKS item 68, T68-5).
+    crate::bootproof::begins(com1, &[Proof::MeasuredStackThread]);
     proofs.record(
         Proof::MeasuredStackThread,
         crate::measured_stack::prove_in_thread(com1, bsp),
     );
     // The kernel-wide bound (ADR-0005 G5; task S4-3), after every proof that makes a process, so
     // that its root can be seen whole again.
+    crate::bootproof::begins(com1, &[Proof::KernelBound]);
     proofs.record(
         Proof::KernelBound,
         crate::ipc_proof::prove_kernel_bound(com1, cpus, bsp, tsc_hz),
@@ -3842,27 +3870,32 @@ pub(crate) fn prove(
     // threads are the only kernel threads that move, and every one has ended and been reaped
     // before the next proof starts. User threads have moved in the proofs before them since TASKS
     // item 100. The processors online and their FPU flags come with `online` (Q16).
+    crate::bootproof::begins(com1, &[Proof::MigrationIntegrity]);
     proofs.record(
         Proof::MigrationIntegrity,
         crate::migration_proof::prove_integrity(flow, com1, online, tsc_hz),
     );
+    crate::bootproof::begins(com1, &[Proof::MigrationDelivery]);
     proofs.record(
         Proof::MigrationDelivery,
         crate::migration_proof::prove_delivery(flow, com1, online, tsc_hz),
     );
     // What balancing does with threads declared for it (TASKS item 98, the ruling R2), after the
     // migration proofs, whose pulled phases hold its bounds.
+    crate::bootproof::begins(com1, &[Proof::LoadBalancing]);
     proofs.record(
         Proof::LoadBalancing,
         crate::balance_proof::prove(com1, online, tsc_hz),
     );
     // Hard affinity (TASKS item 100), after balancing, whose pull it asks to refuse.
+    crate::bootproof::begins(com1, &[Proof::Affinity]);
     proofs.record(
         Proof::Affinity,
         crate::affinity_proof::prove(com1, online, tsc_hz),
     );
     // Classes and levels (ADR-0020 S12, S13; TASKS item 102), after the proofs that move
     // threads: B23's case, a Background thread's share, a move, the Refuse case.
+    crate::bootproof::begins(com1, &[Proof::Classes]);
     proofs.record(
         Proof::Classes,
         crate::classes_proof::prove(com1, online, tsc_hz),
@@ -3871,6 +3904,7 @@ pub(crate) fn prove(
     // its processor holds only its own threads. Not measured where a host took more of its
     // threads' time than their own measure can be judged beside, in each of its windows (the
     // review's R-F1; TASKS item 278): neither a pass nor a failure.
+    crate::bootproof::begins(com1, &[Proof::CpuAccounting]);
     match crate::accounting_proof::prove(com1, online, tsc_hz) {
         crate::accounting_proof::Outcome::NotMeasured => {
             proofs.record_unmeasured(Proof::CpuAccounting);
@@ -3883,6 +3917,7 @@ pub(crate) fn prove(
     // The display lent to programs in ring 3 (ADR-0021; TASKS item 239), after every proof above:
     // what the screen shows is gone when it is lent. Its processes are the kernel's own and its
     // mappings at fixed addresses, so it needs no generator.
+    crate::bootproof::begins(com1, &[Proof::Display]);
     proofs.record(
         Proof::Display,
         crate::ipc_proof::prove_display(com1, cpus, bsp, tsc_hz),
@@ -3896,6 +3931,7 @@ pub(crate) fn prove(
             "intuence-kernel: first frame: randomness is withheld or the display is, so no program is launched with it: the proof did not run"
         );
     } else {
+        crate::bootproof::begins(com1, &[Proof::FirstFrame]);
         let drew = crate::frame_proof::prove(com1, cpus, bsp, tsc_hz);
         proofs.record(Proof::FirstFrame, drew);
     }

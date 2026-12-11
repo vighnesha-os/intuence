@@ -17,6 +17,7 @@
 
 use core::fmt::{self, Write};
 
+use crate::quota::Shortfall;
 use crate::report::PREFIX;
 
 /// What failing a proof means for the rest of the boot.
@@ -197,6 +198,82 @@ pub const NOT_MEASURED: &str = "not measured";
 /// a failure. `cargo xtask` fails every boot of its default scenario on these words; only the boot that puts the card
 /// on another network expects them.
 pub const NOT_CHECKED: &str = "not checked";
+
+/// How the line begins that a run of checks writes before it starts (TASKS item 264). The names of the checks that the
+/// run decides follow, as the verdict and the alpha's last page give them, in the table's order and joined by
+/// [`BEGINS_BETWEEN`].
+pub const BEGINS: &str = "intuence-kernel: begins: ";
+
+/// What stands between two names of one begin line ([`BEGINS`]). No check's name has it.
+pub const BEGINS_BETWEEN: &str = "; ";
+
+/// Writes the line that says `proofs` begin, which one run decides together (TASKS item 264). It is written before the
+/// run's work, and so before any clock of it starts, which leaves every figure the run measures as it was. A check
+/// that never ends is then the last one that the record names.
+pub fn begins(out: &mut impl Write, proofs: &[Proof]) {
+    let _ = writeln!(out, "{BEGINS}{}", Names(proofs));
+}
+
+/// Names of checks, joined by [`BEGINS_BETWEEN`].
+struct Names<'a>(&'a [Proof]);
+
+impl fmt::Display for Names<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut between = "";
+        for proof in self.0 {
+            write!(f, "{between}{}", proof.name())?;
+            between = BEGINS_BETWEEN;
+        }
+        Ok(())
+    }
+}
+
+/// How the line begins that says, as the root is sized, that the checks will have too little memory (TASKS item 264).
+/// The start files look for it.
+pub const SHORT_MEMORY: &str = "intuence-kernel: memory: too little for the checks: ";
+
+/// How the boot's last word on memory begins, where it had too little for its checks ([`write_short_memory`]).
+pub const TOO_LITTLE_MEMORY: &str = "intuence-kernel: too little memory: ";
+
+/// Writes the line that says, as the root is sized, that the checks will have too little memory: what was free, and what
+/// they need.
+///
+/// # Errors
+///
+/// What `out` returns.
+pub fn write_short_memory_early(out: &mut impl Write, short: Shortfall) -> fmt::Result {
+    writeln!(
+        out,
+        "{SHORT_MEMORY}{} MiB free as they begin, and they need {} MiB",
+        short.free_mib(),
+        Shortfall::need_mib()
+    )
+}
+
+/// Writes the boot's last word on memory, after its refusal or its verdict: only where it had too little for its checks
+/// (`short`) and `failed`, which is that the boot stopped, or that a check failed that this machine does not expect, a
+/// failure without the alpha's mark "(expected here)" (TASKS item 264; the coordinating session's ruling on M2,
+/// 2026-12-11). Where every check passed, or only expected ones failed, the line written as the root was sized says it
+/// alone.
+///
+/// # Errors
+///
+/// What `out` returns.
+pub fn write_short_memory(
+    out: &mut impl Write,
+    short: Option<Shortfall>,
+    failed: bool,
+) -> fmt::Result {
+    match short {
+        Some(short) if failed => writeln!(
+            out,
+            "{TOO_LITTLE_MEMORY}{} MiB free as the checks began, and they need {} MiB",
+            short.free_mib(),
+            Shortfall::need_mib()
+        ),
+        _ => Ok(()),
+    }
+}
 
 /// Which proofs have run, which of them failed, which could not be measured, and which could not check what they are
 /// for.
@@ -396,6 +473,53 @@ fn write_list<W: Write>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use alloc::string::String;
+
+    #[test]
+    fn a_begin_line_names_its_checks_in_the_order_given() {
+        let mut out = String::new();
+        begins(&mut out, &[Proof::Nvme]);
+        begins(&mut out, &[Proof::Preemption, Proof::Fairness]);
+        assert_eq!(
+            out,
+            "intuence-kernel: begins: NVMe\nintuence-kernel: begins: preemption; scheduler fairness\n"
+        );
+        assert!(
+            Proof::ALL
+                .iter()
+                .all(|proof| !proof.name().contains(BEGINS_BETWEEN))
+        );
+    }
+
+    /// M2 of TASKS item 264: the last word on memory comes only where the boot had too little and it stopped or a check
+    /// failed that is not expected. Below the need otherwise, the early line says it alone.
+    #[test]
+    fn the_last_word_on_memory_comes_only_with_a_failure() {
+        let short = Shortfall::of(79 << 20);
+        let last = |short, failed| {
+            let mut out = String::new();
+            write_short_memory(&mut out, short, failed).unwrap();
+            out
+        };
+        let need = Shortfall::need_mib();
+        assert_eq!(
+            last(short, true),
+            alloc::format!(
+                "intuence-kernel: too little memory: 79 MiB free as the checks began, and they need {need} MiB\n"
+            )
+        );
+        assert_eq!(last(short, false), "");
+        assert_eq!(last(None, true), "");
+        assert_eq!(last(Shortfall::of(crate::quota::CHECKS_NEED), true), "");
+        let mut early = String::new();
+        write_short_memory_early(&mut early, short.unwrap()).unwrap();
+        assert_eq!(
+            early,
+            alloc::format!(
+                "intuence-kernel: memory: too little for the checks: 79 MiB free as they begin, and they need {need} MiB\n"
+            )
+        );
+    }
 
     /// Every proof whose failure stops the boot (ADR-0013 R1). Changing this list changes
     /// what a real machine does: change the ADR with it.

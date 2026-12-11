@@ -15,6 +15,7 @@ use core::fmt::{self, Write};
 use intuence_version::{BUILD, PUBLIC_NAME, VERSION};
 
 use crate::bootproof::{Consequence, NOT_CHECKED, NOT_MEASURED, Proof, Tally};
+use crate::quota::Shortfall;
 
 mod known;
 pub use known::{Controls, Filter, Host, Known, Stopped};
@@ -357,6 +358,8 @@ pub struct Found {
     pub picture: Picture,
     /// What the page has no row for.
     pub others: Others,
+    /// Too little memory for the checks, if the machine had (TASKS item 264).
+    pub memory: Option<Shortfall>,
 }
 
 /// What the package's machine always has beside what the last page has rows for. On a machine without one of them its
@@ -561,6 +564,38 @@ fn explanation(
     }
 }
 
+/// The failed checks, in boot order with the speculation controls last: the order of the last page and the record.
+fn in_page_order(tally: Tally) -> impl Iterator<Item = Proof> {
+    let others = tally
+        .failures()
+        .filter(|&p| p != Proof::SpeculationControls);
+    let speculation = tally
+        .failures()
+        .filter(|&p| p == Proof::SpeculationControls);
+    others.chain(speculation)
+}
+
+/// Whether a check failed that this machine does not expect: one without the mark "(expected here)" (owner item 500's
+/// marks). Only then do the last page and the record say that the memory was too little (TASKS item 264; the
+/// coordinating session's ruling on M2, 2026-12-11).
+#[must_use]
+pub fn fails_unexpectedly(tally: Tally, found: Found, known: Known) -> bool {
+    in_page_order(tally).any(|proof| expected_here(proof, tally, found, known).is_none())
+}
+
+/// A failed check's row, after "FAILED: ", as the last page and the record have it: its name, what is withheld, and the
+/// mark where this machine expects the failure (TASKS item 282), `by` being the machine by which it does.
+fn failure_row(out: &mut impl Write, proof: Proof, by: Option<Host>) -> fmt::Result {
+    out.write_str(proof.name())?;
+    if let Consequence::Withdraw(what) = proof.consequence() {
+        write!(out, " ({what})")?;
+    }
+    if by.is_some() {
+        out.write_str(" (expected here)")?;
+    }
+    Ok(())
+}
+
 /// The failed checks, in boot order with the speculation controls last, then those that could not be measured
 /// (TASKS item 278) in a row of their own, and those that could not check what they are for (TASKS item 288) in
 /// another, with no text under it: the row of what worked says why. In [`FAILURES`] rows at most. Two failed checks have a text
@@ -573,28 +608,15 @@ fn failures(
     known: Known,
     give: GiveWay,
 ) -> fmt::Result {
-    let others = || {
-        tally
-            .failures()
-            .filter(|&p| p != Proof::SpeculationControls)
-    };
-    let speculation = tally
-        .failures()
-        .filter(|&p| p == Proof::SpeculationControls);
     let count = tally.failures().count();
     let unmeasured = tally.unmeasured_ones().count();
     let texts = count + unmeasured <= 2;
     let named = named(tally, give);
-    for proof in others().chain(speculation).take(named) {
+    for proof in in_page_order(tally).take(named) {
         // Each failure that this machine expects keeps its mark and its machine's text (TASKS item 282).
         let by = expected_here(proof, tally, found, known);
-        write!(page, "  FAILED: {}", proof.name())?;
-        if let Consequence::Withdraw(what) = proof.consequence() {
-            write!(page, " ({what})")?;
-        }
-        if by.is_some() {
-            page.write_str(" (expected here)")?;
-        }
+        page.write_str("  FAILED: ")?;
+        failure_row(page, proof, by)?;
         page.write_str("\n")?;
         let gives_way = if by.is_some() {
             give.expected_texts
@@ -642,6 +664,11 @@ fn failures(
 /// How the record's line begins that has the last page's result ([`write_recorded`]).
 pub const RECORDED: &str = "intuence-kernel: alpha: RESULT: ";
 
+/// How the record's line begins that has one of the last page's failure rows, with its text where it has one (TASKS item
+/// 264), one line for each failed check ([`write_recorded`]). Above the largest screen that shows the pages, the
+/// kernel's lines are the screen, and these lines say there why the result is what it is.
+pub const RECORDED_FAILED: &str = "intuence-kernel: alpha: FAILED: ";
+
 /// How the record's line begins that names each part of the machine that did not work or was not tested: the disk, the
 /// network, the picture and [`Others`]. The record has it only if there is one ([`write_recorded`]).
 pub const RECORDED_PARTS: &str = "intuence-kernel: alpha: did not work, or was not tested: ";
@@ -680,8 +707,8 @@ pub fn is_good(result: &str) -> bool {
 }
 
 /// The last page's result as a line of the record: the same sentence, by the same function, for a person who has no
-/// window to read it in, or none any more. Under it the parts that did not work ([`RECORDED_PARTS`]). The start files
-/// print both.
+/// window to read it in, or none any more. Under it each failure's row ([`RECORDED_FAILED`]) and the parts that did not
+/// work ([`RECORDED_PARTS`]). The start files print the result and the parts.
 ///
 /// # Errors
 ///
@@ -695,6 +722,25 @@ pub fn write_recorded(
     out.write_str(RECORDED)?;
     result(out, tally, found, known)?;
     out.write_str("\n")?;
+    // Every failure's row, with its text, which the record has room for wherever the page gave way (TASKS item 264).
+    for proof in in_page_order(tally) {
+        let by = expected_here(proof, tally, found, known);
+        out.write_str(RECORDED_FAILED)?;
+        failure_row(out, proof, by)?;
+        if let Some(text) = explanation(proof, by, known.controls) {
+            out.write_str(".")?;
+            for row in text.lines() {
+                out.write_str(" ")?;
+                for (at, part) in row.split(NAME).enumerate() {
+                    if at != 0 {
+                        out.write_str(PUBLIC_NAME)?;
+                    }
+                    out.write_str(part)?;
+                }
+            }
+        }
+        out.write_str("\n")?;
+    }
     let mut before = RECORDED_PARTS;
     for part in not_worked(tally, found) {
         write!(out, "{before}{part}")?;
@@ -922,6 +968,22 @@ fn write_last_as(
         ("  Picture    ", picture),
     ] {
         write_rows(page, name, "             ", text)?;
+    }
+    // Too little memory for the checks, where a check failed that this machine does not expect (TASKS item 264): the
+    // boot's last word on memory, as the record's last line has it (`bootproof::write_short_memory`).
+    if let Some(short) = found.memory
+        && fails_unexpectedly(tally, found, known)
+    {
+        let mut sentence = Sentence::new();
+        write!(
+            sentence,
+            "Too little: {} MiB free as the checks began, and they need {} MiB.",
+            short.free_mib(),
+            Shortfall::need_mib()
+        )?;
+        page.write_str("  Memory     ")?;
+        write_wrapped(page, "             ", &sentence)?;
+        page.write_str("\n")?;
     }
     let list = tally.failures().next().is_some()
         || tally.unmeasured_ones().next().is_some()

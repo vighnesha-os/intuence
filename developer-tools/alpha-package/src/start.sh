@@ -247,6 +247,16 @@ set -- "$@" \
     -display $display$pointer$size \
     -monitor none \
     -serial file:@LOG@
+# The MiB of memory that this file gives the machine, after its -m, for a start that had too little (TASKS item 264).
+given=
+next=no
+for argument in "$@"; do
+    if [ $next = yes ]; then
+        given=${argument%M}
+        break
+    fi
+    [ "$argument" != -m ] || next=yes
+done
 
 say "QEMU: $version. @NAME@ was tested with @TESTED@."
 if [ $processor = kvm ]; then
@@ -267,6 +277,18 @@ unfinished() {
             "That can happen when your computer is slow or has too much else to do." \
             "Close other programs and try again: each start is a new one." \
             "If it happens again, please keep @LOG@ and report it. START-HERE.txt says how."
+        return
+    fi
+    if recorded '@TOO_LITTLE@'; then
+        # The system had too little memory for its checks, and said so last (TASKS item 264). These rows take the place
+        # of the three below, as the timer's do. The figures are the record's.
+        ended="It ended before @NAME@ had finished."
+        if [ "$1" = "$ended" ]; then say ""; else say "" "$1"; fi
+        short=$(LC_ALL=C sed -n 's/^@TOO_LITTLE@\([0-9]*\) MiB free as the checks began, and they need \([0-9]*\) MiB.*$/\1 \2/p' @LOG@ | head -n 1)
+        say "$ended Its record, @LOG@," \
+            "says it had too little memory: ${short% *} MiB free as its checks began, where they need ${short#* } MiB."
+        [ "$given" = @GIVEN_MIB@ ] ||
+            say "It was started with $given MiB. The start file gives it @GIVEN_MIB@ MiB: start it again from the start file, unchanged."
         return
     fi
     say "" "$1" \

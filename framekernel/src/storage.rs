@@ -2577,7 +2577,9 @@ pub(crate) fn routed_through_irte(
 ///    holds only a handle to an IRTE (VT-d: remappable format with data 0; AMD-Vi: an index
 ///    into the device's own table), and each IRTE holds the vector and the destination and
 ///    can be used only by its device; and an APIC ID above 255, which compatibility format
-///    cannot address, is accepted (its IRTE read back, then freed);
+///    cannot address, is accepted (its IRTE read back, then freed). The virtio network card's
+///    two entries are asked for when `card` says one is there, and none when there is none
+///    (ADR-0013 R6; TASKS item 261): a card that is there and whose entries are missing fails;
 /// 4. **a blocked interrupt**: vector 1 pointed at a not-present IRTE, a completion on I/O
 ///    queue 2 raises no interrupt, and the IOMMU records the fault (VT-d: the source ID, the
 ///    index, reason 22h; AMD-Vi: the DeviceID, an interrupt I/O page fault with PR clear).
@@ -2591,6 +2593,7 @@ pub(crate) fn prove_iommu(
     com1: &mut Console,
     cpus: &[CpuIndex],
     tsc_hz: u64,
+    card: crate::virtionet::Card,
 ) -> bool {
     let driver = crate::cpu::without_interrupts(|| {
         DRIVER.lock().as_ref().map(|d| {
@@ -2758,9 +2761,16 @@ pub(crate) fn prove_iommu(
     } else {
         1 + entries.len()
     };
+    // The virtio network card's two entries, when its proof found one; none when there is no
+    // such card, which is nothing to test (ADR-0013 R6; TASKS item 261).
+    let net_routes = routes.len() - nvme_routes;
+    let net_expected = match card {
+        crate::virtionet::Card::Virtio => crate::virtionet::MSIX_ROUTES,
+        crate::virtionet::Card::NoVirtio => 0,
+    };
     let remapped = crate::iommu::remapping()
         && nvme_routes == nvme_expected
-        && routes.len() == nvme_routes + 2
+        && net_routes == net_expected
         && through == routes.len()
         && refused
         && wide_back == Some(WIDE)
@@ -2769,7 +2779,10 @@ pub(crate) fn prove_iommu(
         com1,
         "intuence-kernel: IOMMU: interrupt remapping: {through} of {} MSI-X entries (NVMe {nvme_routes}, virtio-net {}) {}; {irtes} IRTEs in use; APIC ID {WIDE} accepted (its IRTE reads back destination {}), which compatibility format refuses: {refused}; consistent {remapped}{}{}",
         routes.len(),
-        routes.len() - nvme_routes,
+        NetRoutes {
+            card,
+            found: net_routes
+        },
         crate::iommu::routing_words(),
         wide_back.map_or(alloc::string::String::from("none"), |d| alloc::format!(
             "{d}"
@@ -2823,6 +2836,39 @@ pub(crate) fn prove_iommu(
     );
     let reserved = prove_reserved(com1, domain, at);
     translated && blocked && remapped && blocked_irq && quiet && reserved
+}
+
+/// The virtio network card's part of [`prove_iommu`]'s interrupt-remapping line (TASKS item 261):
+/// the count alone where it is what was asked for, as before that item; otherwise what was asked
+/// for and why, so the line says whether there was no virtio card or a card whose entries are
+/// missing.
+struct NetRoutes {
+    /// Whether the card's proof found a virtio network card.
+    card: crate::virtionet::Card,
+    /// How many of its MSI-X entries its driver recorded as programmed.
+    found: usize,
+}
+
+impl core::fmt::Display for NetRoutes {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self.card {
+            crate::virtionet::Card::Virtio if self.found == crate::virtionet::MSIX_ROUTES => {
+                write!(f, "{}", self.found)
+            }
+            crate::virtionet::Card::Virtio => write!(
+                f,
+                "{} of the {} that the virtio network card there must have",
+                self.found,
+                crate::virtionet::MSIX_ROUTES
+            ),
+            crate::virtionet::Card::NoVirtio if self.found == 0 => {
+                f.write_str("none, as there is no virtio network card")
+            }
+            crate::virtionet::Card::NoVirtio => {
+                write!(f, "{}, where there is no virtio network card", self.found)
+            }
+        }
+    }
 }
 
 /// [`prove_iommu`]'s blocked-interrupt clause: NVMe MSI-X vector 1 pointed at a not-present

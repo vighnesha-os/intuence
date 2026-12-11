@@ -1164,6 +1164,9 @@ pub(crate) fn machine_markers(scenario: &mut Scenario) {
 }
 
 #[cfg(test)]
+mod paths;
+
+#[cfg(test)]
 mod tests {
     use framekernel::alpha_page::Picture;
     use framekernel::bootproof::{Proof, Tally};
@@ -1389,6 +1392,7 @@ mod tests {
             last_line: "l".into(),
             late: "t".into(),
             timer_wrong: "x".into(),
+            too_little: "m".into(),
             unmeasured: "u".into(),
             unmeasured_text: vec!["w".into()],
         };
@@ -1976,11 +1980,66 @@ mod tests {
     fn whole_machine(verdict: &str, unmeasured: Option<&str>) -> (String, String, String) {
         let mut log = format!("{BOOT_VERDICT}{verdict}\n");
         let result = alpha::result(&log, Accel::Tcg, alpha::WORKED).unwrap();
-        log += &format!("{}{result}\n", alpha_page::RECORDED);
-        if let Some(names) = unmeasured {
-            log += &format!("{RECORDED_UNMEASURED}{names}\n");
-        }
+        // The record as the kernel writes it, with a row for each failure (TASKS item 264).
+        log += &alpha::record(&log, Accel::Tcg, alpha::WORKED).unwrap();
+        let unmeasured_line = unmeasured.map(|names| format!("{RECORDED_UNMEASURED}{names}\n"));
+        assert_eq!(
+            unmeasured_line.is_some_and(|line| log.contains(&line)),
+            unmeasured.is_some(),
+            "{log}"
+        );
         (told(&log).unwrap(), log, result)
+    }
+
+    /// TASKS item 264, M3: the record's failure rows are no more failures. Where a check fails beside the one that the
+    /// machine expects, the record has a row for each, and the start file names both once, as the verdict does; it is
+    /// told so, and nothing beside it is heard. No row of any check that fails alone, on either processor, with its text,
+    /// is one of a boot's failure markers.
+    #[test]
+    fn the_record_s_failure_rows_are_counted_once() {
+        let total = Proof::ALL.len();
+        let verdict = format!(
+            "degraded: {} of {total} proofs passed; failed: speculation controls, CPU accounting",
+            total - 2
+        );
+        let (words, log, result) = whole_machine(&verdict, None);
+        let rows: Vec<&str> = log
+            .lines()
+            .filter(|line| line.starts_with(alpha_page::RECORDED_FAILED))
+            .collect();
+        assert_eq!(rows.len(), 2, "{log}");
+        assert!(
+            rows[1].contains("speculation controls (expected here). "),
+            "{log}"
+        );
+        assert!(
+            result.contains(" 2 FAILED (1 of them expected here). "),
+            "{result}"
+        );
+        assert_eq!(words.matches("FAILED: ").count(), 1, "{words}");
+        assert!(
+            words.contains("\n  FAILED: speculation controls, CPU accounting\n"),
+            "{words}"
+        );
+        assert_eq!(tells(&words, &log, Accel::Tcg, alpha::WORKED), Ok(()));
+        assert_eq!(heard(&words, &result), [""; 0]);
+        let markers = crate::boot_failures();
+        for &proof in Proof::ALL {
+            for accel in [Accel::Tcg, Accel::Kvm] {
+                let one = format!(
+                    "{BOOT_VERDICT}degraded: {} of {total} proofs passed; failed: {}\n",
+                    total - 1,
+                    proof.name()
+                );
+                let record = alpha::record(&one, accel, alpha::WORKED).unwrap();
+                let row = record
+                    .lines()
+                    .find(|line| line.starts_with(alpha_page::RECORDED_FAILED))
+                    .unwrap();
+                let found: Vec<&&str> = markers.iter().filter(|m| row.contains(**m)).collect();
+                assert_eq!(found, [&""; 0], "{row}");
+            }
+        }
     }
 
     /// TASKS item 298: owner item 500's marks, on a result that asks for a report, are no calming words in the start
@@ -2128,6 +2187,7 @@ mod tests {
             last_line: "l".into(),
             late: LATE_TIMER.into(),
             timer_wrong: crate::TIMER_WRONG.into(),
+            too_little: framekernel::bootproof::TOO_LITTLE_MEMORY.into(),
             unmeasured: "u".into(),
             unmeasured_text: vec!["w".into()],
         };
@@ -2181,14 +2241,7 @@ mod tests {
     fn the_package_is_started_for_the_same_files_on_main() {
         let root = crate::repo_root();
         let text = fs::read_to_string(root.join(".github/workflows/package.yml")).unwrap();
-        let lists: Vec<Vec<&str>> = text
-            .split("    paths:\n")
-            .skip(1)
-            .map(|list| {
-                let lines = list.lines();
-                lines.map_while(|l| l.strip_prefix("      - ")).collect()
-            })
-            .collect();
+        let lists = super::paths::lists(&text);
         let [asked, merged] = lists.as_slice() else {
             panic!("{} lists", lists.len());
         };

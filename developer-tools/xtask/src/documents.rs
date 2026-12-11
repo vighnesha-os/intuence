@@ -14,7 +14,8 @@
 //!   a PDF.
 //! - The branch's **history** is judged by name: a document added by one commit and deleted by a
 //!   later one is still published when the branch is pushed. The remedy there is to drop the
-//!   commit, not to delete the file again.
+//!   commit, not to delete the file again. A shallow clone is refused, since its history is
+//!   not all there (TASKS item 317); CI's `check` job fetches the whole of it.
 //!
 //! What it does not see: a scanned page saved as an image, text copied out of a document, and
 //! anything done to avoid it on purpose. Local copies of specifications belong in
@@ -301,9 +302,38 @@ pub(crate) fn tracked_paths(root: &Path) -> Result<Option<Vec<String>>> {
     Ok(Some(nul_separated(&listed).collect()))
 }
 
-/// Every path a commit reachable from `HEAD` added, with that commit. Merges are compared with
-/// each parent, so a file that only a merge brought in is found too.
+/// Every path a commit reachable from `HEAD` added, with that commit, in a clone that holds the
+/// whole history ([`whole_history`]).
 fn added_in_history(root: &Path) -> Result<Vec<Added>> {
+    whole_history(root)?;
+    added_in_log(root)
+}
+
+/// Refuses a shallow clone (TASKS item 317, finding C287-C14). Its history stops at a grafted
+/// commit, which `git log` reads as adding every file it holds, so a file added and deleted
+/// before it is never seen: in a pull request's one-commit checkout, a file that came and went
+/// inside the pull request. CI's `check` job fetches the whole history for this gate
+/// (`fetch-depth: 0`). An answer other than git's `true` or `false` is refused too: then
+/// nothing says the history is whole.
+fn whole_history(root: &Path) -> Result {
+    let answer = git(root, &["rev-parse", "--is-shallow-repository"])
+        .map(|out| String::from_utf8_lossy(&out).trim().to_string());
+    match answer.as_deref() {
+        Some("false") => Ok(()),
+        Some("true") => Err(
+            "document gate: a shallow clone, whose history half would read only its last commits and miss a document added and deleted before them: fetch the whole history (`git fetch --unshallow`, or `fetch-depth: 0` in a CI checkout)"
+                .into(),
+        ),
+        _ => Err(
+            "document gate: `git rev-parse --is-shallow-repository` gave no answer, so whether this clone holds the whole history is unknown"
+                .into(),
+        ),
+    }
+}
+
+/// [`added_in_history`] without asking whether the history is whole. Merges are compared with
+/// each parent, so a file that only a merge brought in is found too.
+fn added_in_log(root: &Path) -> Result<Vec<Added>> {
     if git(root, &["rev-parse", "--verify", "--quiet", "HEAD"]).is_none() {
         // A repository with no commit yet has no history to read.
         return Ok(Vec::new());
@@ -679,6 +709,250 @@ mod tests {
         // The remedy: the branch without the commits that held it.
         run_git(&dir, &["reset", "--quiet", "--hard", "HEAD~2"]);
         assert_eq!(scan(&dir, &[]).expect("the scan").0, [""; 0]);
+    }
+
+    /// TASKS item 317 (finding C287-C14): a shallow clone, such as CI's checkout without a
+    /// `fetch-depth`, is refused. The control shows why: one commit deep, the history half reads
+    /// as added only what that commit holds, and misses a PDF added and deleted before it.
+    #[test]
+    fn a_shallow_clone_is_refused() {
+        let dir = scratch("shallow-source");
+        run_git(&dir, &["init", "--quiet"]);
+        fs::write(dir.join("README.md"), "# A repository\n").unwrap();
+        run_git(&dir, &["add", "README.md"]);
+        run_git(&dir, &["commit", "--quiet", "-m", "first"]);
+        fs::write(dir.join("spec.pdf"), b"%PDF-1.6\n").unwrap();
+        run_git(&dir, &["add", "spec.pdf"]);
+        run_git(&dir, &["commit", "--quiet", "-m", "a specification"]);
+        run_git(&dir, &["rm", "--quiet", "spec.pdf"]);
+        run_git(&dir, &["commit", "--quiet", "-m", "remove it"]);
+        let whole = scan(&dir, &[]).expect("the scan").0;
+        assert_eq!(whole.len(), 1, "{whole:?}");
+        assert!(
+            whole[0].starts_with("spec.pdf: a PDF by its name, no longer tracked"),
+            "{whole:?}"
+        );
+
+        // One commit deep, by git's own transport (`--no-local`), as a CI checkout is.
+        let shallow = scratch("shallow-clone");
+        let path = |p: &Path| p.to_str().expect("a scratch path in UTF-8").to_string();
+        let (from, to) = (path(&dir), path(&shallow));
+        run_git(
+            &dir,
+            &["clone", "--quiet", "--no-local", "--depth", "1", &from, &to],
+        );
+        let refused = scan(&shallow, &[]).expect_err("a shallow clone is refused");
+        assert!(refused.contains("a shallow clone"), "{refused}");
+
+        // The control: what the history half would read without the refusal. The whole history
+        // has the PDF; the shallow clone's has only what its one commit holds.
+        let named = |added: Vec<Added>| -> Vec<String> {
+            added.into_iter().map(|a| a.path).collect::<Vec<_>>()
+        };
+        assert!(named(added_in_log(&dir).unwrap()).contains(&"spec.pdf".to_string()));
+        assert_eq!(named(added_in_log(&shallow).unwrap()), ["README.md"]);
+    }
+
+    /// The lines of the job `id` of the workflow `text`: from its `  id:` line to the next line
+    /// at that indentation or less.
+    fn job_lines<'a>(text: &'a str, id: &str) -> Vec<&'a str> {
+        let head = format!("  {id}:");
+        text.lines()
+            .skip_while(|line| *line != head)
+            .skip(1)
+            .take_while(|line| line.is_empty() || line.starts_with("   "))
+            .collect()
+    }
+
+    /// The `fetch-depth` values of the job `id`.
+    fn fetch_depths<'a>(text: &'a str, id: &str) -> Vec<&'a str> {
+        job_lines(text, id)
+            .into_iter()
+            .filter_map(|line| line.trim().strip_prefix("fetch-depth:"))
+            .map(str::trim)
+            .collect()
+    }
+
+    /// The jobs that run xtask's own tests, as (workflow, job id, the command that runs them).
+    /// `check` runs `cargo test --package xtask`, and `coverage` runs the tests `check` runs (the
+    /// comment above the job in `ci.yml`). Their tests include this gate's on the real tree
+    /// (`the_real_tree_passes`), which a shallow clone fails.
+    const RUN_XTASK_S_TESTS: &[(&str, &str, &str)] = &[
+        ("ci.yml", "check", "cargo --locked xtask check"),
+        ("ci.yml", "coverage", "cargo --locked xtask coverage"),
+    ];
+
+    /// The ids of a workflow's jobs: the lines `  id:` after `jobs:`.
+    fn job_ids(text: &str) -> Vec<&str> {
+        text.lines()
+            .skip_while(|line| *line != "jobs:")
+            .skip(1)
+            .filter_map(|line| line.strip_prefix("  ")?.strip_suffix(':'))
+            .filter(|id| {
+                !id.is_empty()
+                    && id
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+            })
+            .collect()
+    }
+
+    /// Whether a line of a job runs xtask's tests: `xtask check`, `xtask coverage` or
+    /// `cargo test`, with options between the words. A comment or a `name:` does not.
+    fn runs_xtask_s_tests(line: &str) -> bool {
+        let words: Vec<&str> = line
+            .split_whitespace()
+            .filter(|word| !word.starts_with('-'))
+            .collect();
+        if words
+            .first()
+            .is_none_or(|first| first.starts_with('#') || *first == "name:")
+        {
+            return false;
+        }
+        words
+            .windows(2)
+            .any(|pair| matches!(pair, ["xtask", "check" | "coverage"] | ["cargo", "test"]))
+    }
+
+    /// What keeps a job that runs xtask's tests from the whole history. Each job of `listed`
+    /// must be in its workflow, run its command, and hold `fetch-depth: 0` once. Each job of
+    /// `workflows`, as (file name, text), that runs xtask's tests must be listed.
+    fn history_problems(
+        workflows: &[(String, String)],
+        listed: &[(&str, &str, &str)],
+    ) -> Vec<String> {
+        let mut problems = Vec::new();
+        for &(file, id, command) in listed {
+            let Some((_, text)) = workflows.iter().find(|(name, _)| name == file) else {
+                problems.push(format!("{file}: no such workflow"));
+                continue;
+            };
+            let runs = job_lines(text, id).into_iter().any(|line| {
+                line.trim()
+                    .trim_start_matches("- ")
+                    .strip_prefix("run:")
+                    .map(str::trim)
+                    == Some(command)
+            });
+            if !runs {
+                problems.push(format!("{file}: the job `{id}` does not run `{command}`"));
+            }
+            let depths = fetch_depths(text, id);
+            if depths != ["0"] {
+                problems.push(format!(
+                    "{file}: the job `{id}` has fetch-depth {depths:?}, not one `0`"
+                ));
+            }
+        }
+        for (file, text) in workflows {
+            for id in job_ids(text) {
+                let tests = job_lines(text, id).into_iter().any(runs_xtask_s_tests);
+                if tests && !listed.iter().any(|&(f, i, _)| f == file && i == id) {
+                    problems.push(format!(
+                        "{file}: the job `{id}` runs xtask's tests and is not listed"
+                    ));
+                }
+            }
+        }
+        problems
+    }
+
+    /// `text` without the line `fetch-depth: 0` in the job `id`, whose lines are as
+    /// `job_lines` reads them.
+    fn without_fetch_depth(text: &str, id: &str) -> String {
+        let head = format!("  {id}:");
+        let mut inside = false;
+        let mut kept = String::new();
+        for line in text.lines() {
+            if line == head {
+                inside = true;
+            } else if !line.is_empty() && !line.starts_with("   ") {
+                inside = false;
+            }
+            if !(inside && line.trim() == "fetch-depth: 0") {
+                kept.push_str(line);
+                kept.push('\n');
+            }
+        }
+        kept
+    }
+
+    /// TASKS item 317 (C287-C14): every job that runs xtask's tests checks out the whole history,
+    /// since the document gate refuses a shallow clone and `the_real_tree_passes` runs it. That
+    /// is `check`, and `coverage`, which runs the same tests: under a shallow checkout its tests
+    /// failed (the coordinating session's finding of 2026-12-11 on PR 379). The controls: each
+    /// listed job without its `fetch-depth: 0` is named, and so is a job that runs xtask's tests
+    /// under another id until it is listed.
+    #[test]
+    fn every_job_that_runs_xtask_s_tests_fetches_the_whole_history() {
+        let folder = repo_root().join(".github/workflows");
+        let mut workflows = Vec::new();
+        for entry in fs::read_dir(&folder).expect("the workflows") {
+            let path = entry.expect("a workflow").path();
+            if path.extension().is_some_and(|extension| extension == "yml") {
+                let name = path.file_name().unwrap().to_str().unwrap().to_string();
+                workflows.push((name, fs::read_to_string(&path).expect("a workflow's text")));
+            }
+        }
+        assert!(workflows.len() > 1, "{} workflows", workflows.len());
+        assert_eq!(history_problems(&workflows, RUN_XTASK_S_TESTS), [""; 0]);
+
+        for &(file, id, _) in RUN_XTASK_S_TESTS {
+            let edited: Vec<(String, String)> = workflows
+                .iter()
+                .map(|(name, text)| {
+                    let text = if name == file {
+                        without_fetch_depth(text, id)
+                    } else {
+                        text.clone()
+                    };
+                    (name.clone(), text)
+                })
+                .collect();
+            assert_eq!(
+                history_problems(&edited, RUN_XTASK_S_TESTS),
+                [format!(
+                    "{file}: the job `{id}` has fetch-depth [], not one `0`"
+                )]
+            );
+        }
+
+        let mut planted = workflows.clone();
+        let ci = planted
+            .iter_mut()
+            .find(|(name, _)| name == "ci.yml")
+            .expect("ci.yml");
+        ci.1.push_str(
+            "\n  more-tests:\n    runs-on: ubuntu-24.04\n    steps:\n      - name: xtask's tests\n        run: |\n          cargo --locked test --package xtask\n",
+        );
+        assert_eq!(
+            history_problems(&planted, RUN_XTASK_S_TESTS),
+            ["ci.yml: the job `more-tests` runs xtask's tests and is not listed"]
+        );
+    }
+
+    /// What counts as running xtask's tests, on fixed lines.
+    #[test]
+    fn what_runs_xtask_s_tests() {
+        for line in [
+            "      - run: cargo --locked xtask check",
+            "        run: cargo --locked xtask coverage",
+            "          cargo --locked test --package xtask",
+            "          cargo test",
+        ] {
+            assert!(runs_xtask_s_tests(line), "{line}");
+        }
+        for line in [
+            "    name: cargo xtask check",
+            "      # `cargo xtask check` runs the fast form",
+            "        run: bash .github/ci/checkout-unchanged.sh",
+            "        run: cargo --locked xtask fuzz audit out.txt",
+            "      - run: cargo --locked xtask checkout",
+            "",
+        ] {
+            assert!(!runs_xtask_s_tests(line), "{line}");
+        }
     }
 
     /// A copy of a tree that is not a git checkout: every file in it is read.
