@@ -12,9 +12,9 @@ Owner item 487 gave the one ultrareview run to the root of trust and the rest of
 | B | Boot and the formats | Not started. Its findings on either native-format parser or the N-version corpus stay outside the repository until every clean-room task has ended (condition C1). The ultrareview run on the root of trust (draft PR 287, 2026-12-07) found one nit, kept the same way | — |
 | D | Designs and documents against the code | Not started | — |
 
-**Who read A, E and C.** Cloud threads in the owner's Claude Project, each with first readers and second readers that tried to refute every finding. The threads cannot message a local session, so the Founder session copied their files from the previews on 2026-12-11. The coordinating session read the findings against the pinned commit and numbered them, as each record's last sections say, including what it did not read.
+**Who read A, E and C.** Cloud threads in the owner's Claude Project, to which the owner gave the review (owner item 540), each with first readers and second readers that tried to refute every finding. The threads cannot message a local session, so the Founder session copied their files from the previews on 2026-12-11. The coordinating session read the findings against the pinned commit and numbered them, as each record's last sections say, including what it did not read.
 
-**What is left.** Areas A, E and C have each had two passes at `4f1fe3c3`. The second passes were read after the owner's answer to the Founder session's ruling 8 of 2026-12-11, "Yes, keep reading", as the Founder session relayed it. Each record ends with what is still unread there. Areas B and D are not started.
+**What is left.** Areas A, E and C have each had two passes at `4f1fe3c3`. The second passes were read on the owner's answer to the Founder session's ruling 8 of 2026-12-11, "Yes, keep reading" (owner item 539). Each record ends with what is still unread there. Areas B and D are not started.
 
 ## The numbers (the Founder session's rulings of 2026-12-11, owner item 440)
 
