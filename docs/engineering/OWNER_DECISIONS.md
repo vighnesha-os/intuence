@@ -46,6 +46,15 @@ IOMMU overhead has never been measured (rule 21). QEMU's numbers would mean litt
 | 12, answered | Refuse devices that an IVMD names, as for RMRRs? | **Accept** | Same reasoning and deadline as item 8. |
 | 25, answered | Rev 5.20 lets firmware ask the OS not to use DMA remapping (`DMA_REMAP_OPT_OUT`) or x2APIC (`X2APIC_OPT_OUT`). Honour them? | **No: report them and carry on** (what the kernel does today) | §58 requires DMA protection, and the kernel depends on x2APIC. A platform that truly needs either is outside the declared hardware scope (§76). |
 
+**A dated note under item 9, 2026-12-11: a machine whose VT-d translates but does not remap interrupts (TASKS items 287 and 311; finding A-3; `SECURITY_FINDINGS.md` SF-20).** The Founder session decided it under item 440, accepting the Chief Security Architect's proposal: options (a2) and (b2), the IRREQ requirement and conditions RM1 to RM7.
+- **Remapping off is handled as this item handles a machine with no IOMMU.** Internal devices bind, and their DMA stays confined. External and hot-plugged devices are refused bus mastering. That is built with M10's external-device authorization (RM5), and until then the records say that no external device binds. The boot names the machine as outside the declared hardware scope and gives the reason, as ADR-0009 Amendment 1's report does. It still boots.
+- **One mode per machine.** Remapping is on in every unit or in none, so a machine with a unit that cannot remap no longer loses interrupts silently.
+- **IRREQ is read.** A unit that reports it but cannot remap fails the IOMMU, loudly.
+- **The residual is accepted by name (RM7).** On such a machine, an internal device with hostile firmware can raise any vector, NMI or INIT on any processor. No support claim rests on such a machine.
+- **Why it was the Founder session's to decide.** It does not narrow CLAUDE.md §32: remapping is used wherever the firmware and the hardware give it, and a machine without it is outside the declared scope, as item 25 treats the firmware's opt-outs. Options (a1), (a3), (a4) and (b3) were rejected; refusing MSI alone protects nothing, since without remapping a device's write to the interrupt range is an interrupt (VT-d §3.15).
+- **Where it goes.** Lane A builds RM1 to RM4 and RM6's code side after the alpha, after TASKS items 305 and 308. CI and the alpha boot with `intremap=on`, so AC-11 and the alpha are unchanged.
+- You may overturn it. No person has reviewed this note.
+
 ## CPU indexes (ADR-0008): built and boot-proven
 
 | # | Question | Recommendation | Why |
