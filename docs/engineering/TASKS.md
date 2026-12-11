@@ -15753,7 +15753,7 @@ Numbered by the coordinating session on 2026-12-07, on the Chief Security Archit
     - its `uses:` are exactly the pinned checkout and the pinned upload-artifact;
     - its one upload step is exactly as committed;
     - its commands are exactly its five, in order, its only shell is `bash`, and the fuzz step itself runs under `shell: bash` (the Chief Security Architect's §12);
-    - no line names `gh`, `curl`, `wget` or another program that sends files. One script is the exception, and only it: the job's second command runs `.github/ci/install-cargo-fuzz.sh`, a test holds that script whole, and it runs `curl` once, to download one crate, `cargo-fuzz` at its pinned SHA-256, from `static.crates.io` before any target builds (TASKS item 315; the Chief Security Architect's condition IF2 of 2026-12-12);
+    - no line names `gh`, `curl`, `wget` or another program that sends files. One script is the exception, and only it: the job's second command runs `.github/ci/install-cargo-fuzz.sh`, a test holds that script whole, and it runs `curl` once, to download one crate, `cargo-fuzz` at its pinned SHA-256, from `static.crates.io` before any target builds (TASKS item 315; the Chief Security Architect's condition IF2 of 2026-12-11);
     - nothing names a cache, a container or a service;
     - its own keys are exactly the eight it holds: `name`, `needs`, `if`, `runs-on`, `timeout-minutes`, `strategy`, `env` and `steps`; its `env` is `TARGET` alone; and a step's keys are only `name`, `if`, `continue-on-error`, `uses`, `with`, `run` and `shell`. So `defaults:`, a step's `working-directory:` or `env:`, and any other variable are refused (RR2, §12).
   - **The frame (FR3).** Another host test holds the workflow's frame:
