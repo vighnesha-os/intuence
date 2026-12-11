@@ -151,6 +151,6 @@ The coordinating session's review of S3-5b (`docs/engineering/REVIEW_S3-5B_2026-
 - Anything on physical hardware (§74, rule 30). Finding 4 was found on a real processor under KVM in CI, and its fix passed there at `81cb61c`. CI's processors are not the declared hardware.
 - That an overflow of a running stack ends in the #DF report (T30): a boot cannot overflow a stack and go on. What is proven is that the space below each stack does not translate.
 - Anything past each Loom model's printed bounds, or what Loom's memory model leaves out (`models.rs`, "What is not proved").
-- That `loom::skip_branch` runs an execution past the spin bound to its end with its checks, as `sync/lib.rs` says: no one has read Loom 0.7.2's source to show it (finding A-37; TASKS item 326's first step, the Chief Researcher's).
+- Any schedule past a model's spin bound but one. Past the bound, `loom::skip_branch` leaves every later branch point of that execution unexplored, of any kind, though the execution runs to its end with its checks (Loom 0.7.2 at `a7033ee0`, read by the Chief Researcher on 2026-12-11; `docs/research/2026-12-11-loom-skip-branch-smca-hwp-status.md` §1; finding A-37).
 - That the stand-in machine in the Loom models behaves like a processor's page walker: it is a boolean and a relaxed load.
 - The frame contents' confidentiality against side channels.
