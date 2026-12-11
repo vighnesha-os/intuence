@@ -17109,14 +17109,14 @@ Numbered by the coordinating session on 2026-12-11; lane C, under that session's
 |---|---|
 | Task ID | TASKS item 317 |
 | Objective | A boot whose proof failed, where the proof lets the boot go on, fails our boot tests by that proof's own words. The document gate reads a pull request's whole history in CI, and refuses a clone that does not hold it |
-| Source ownership | `boot_failures`, the table `PROOF_FAILURES` and its check `unlisted` in `developer-tools/xtask/src/main.rs`, with a test module at its end; the history half of `developer-tools/xtask/src/documents.rs` and its tests; the `check` job's checkout in `.github/workflows/ci.yml` |
+| Source ownership | `boot_failures`, the table `PROOF_FAILURES` and its check `unlisted` in `developer-tools/xtask/src/main.rs`, with a test module at its end; the history half of `developer-tools/xtask/src/documents.rs` and its tests; the checkouts of the `check` and `coverage` jobs in `.github/workflows/ci.yml` |
 | Architecture contract | ADR-0013: a Report or Withdraw proof's failure lets the boot go on, and the verdict names it. Our boots fail on what `boot_failures` lists, and every scenario's verdict marker, " of N proofs passed", matches any verdict |
 | Relevant specifications | Git's `rev-parse --is-shallow-repository`; GitHub's `actions/checkout` `fetch-depth` |
 | Required dependencies | The kernel's table of proofs, `framekernel::bootproof::Proof::ALL` and its consequences, which xtask links on the host |
 | Security invariants | The document gate's: a document added and deleted inside a branch is still refused. A shallow clone is now refused instead of passing |
-| Performance constraints | The `check` job fetches the whole history, as the `changes` and `merge-rule` jobs already do |
-| Required tests | The check over every proof that lets the boot go on, and its control without the domains' phrase; the check's refusals on fixed rows; a planted boot whose domains failed, under KVM and under QEMU's software processor, refused, and under KVM passing without the phrase; a planted shallow clone, refused, with the control that its history half misses an added and deleted PDF; and `ci.yml`'s `check` job holding `fetch-depth: 0`, with its control |
-| Actual deliverables | Five phrases in `boot_failures`, the table and its check, the gate's refusal, the checkout's line, the tests, and this record |
+| Performance constraints | The `check` and `coverage` jobs fetch the whole history, as the `changes` and `merge-rule` jobs already do |
+| Required tests | The check over every proof that lets the boot go on, and its control without the domains' phrase; the check's refusals on fixed rows; a planted boot whose domains failed, under KVM and under QEMU's software processor, refused, and under KVM passing without the phrase; a planted shallow clone, refused, with the control that its history half misses an added and deleted PDF; and every job that runs xtask's tests holding `fetch-depth: 0`, with its controls |
+| Actual deliverables | Five phrases in `boot_failures`, the table and its check, the gate's refusal, the two checkouts' lines, the tests, and this record |
 | Acceptance | xtask's tests and Clippy, the product-name gate both ways, the 31 quick gates on a clean tree, one boot test under QEMU's software processor on the Mac, and CI on the pull request |
 
 **The rulings** (the coordinating session, 2026-12-11, on lane C's plan):
@@ -17144,4 +17144,9 @@ Numbered by the coordinating session on 2026-12-11; lane C, under that session's
 
 **What the check holds.** Every proof whose consequence is not Refuse has exactly one row. Every row names such a proof, and has a phrase or says why it has none. Every phrase is in `boot_failures`, and still in the kernel's source. One, "kernel stacks' region: WRONG", is printed from two literals, so it is found by those two pieces (`PRINTED_IN_PIECES`).
 
-**C14.** `git log -m --diff-filter=A HEAD` in a one-commit clone reads its only commit as adding every file it holds, so a file added and deleted inside a pull request was never seen. The gate now refuses unless git answers `false` to `rev-parse --is-shallow-repository`. Only the `check` job runs the gate in CI.
+**C14.** `git log -m --diff-filter=A HEAD` in a one-commit clone reads its only commit as adding every file it holds, so a file added and deleted inside a pull request was never seen. The gate now refuses unless git answers `false` to `rev-parse --is-shallow-repository`. In CI, `check` runs the gate, and xtask's tests run it on the real tree (`the_real_tree_passes`).
+
+**After the first CI run** (2026-12-11). The coordinating session found, from the run's annotations, that the `coverage` job's tests failed: it checks out one commit deep and runs xtask's tests, and `continue-on-error` kept the job green. Lane C reproduced it from the branch at `8472e530`: in a one-commit clone, `the_real_tree_passes` failed on the shallow refusal, and in a full clone it passed. The gate stays fail-closed, and no test skips a shallow clone:
+- **`ci.yml`:** the `coverage` job's checkout gains `fetch-depth: 0`, as `check`'s has.
+- **Every workflow was read for jobs that run xtask's tests:** only `check` and `coverage`, both in `ci.yml`. `package.yml`'s jobs run `package-test`, which does not run them, and no other workflow does.
+- **The test** `every_job_that_runs_xtask_s_tests_fetches_the_whole_history` replaces the one for `check` alone. It names the two jobs by their ids in `ci.yml` and their commands, and requires `fetch-depth: 0` once in each. It also reads every workflow and names any other job that runs `xtask check`, `xtask coverage` or `cargo test` until it is listed. The controls: each listed job without its line is named, and a planted job that runs `cargo test --package xtask` under another id is named. `what_runs_xtask_s_tests` holds what counts, on fixed lines.

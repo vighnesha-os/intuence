@@ -773,24 +773,186 @@ mod tests {
             .collect()
     }
 
-    /// TASKS item 317 (C287-C14): the job that runs this gate in CI, `cargo xtask check`'s,
-    /// checks out the whole history, which the gate needs and refuses to go without. The control:
-    /// the same workflow without that line has no `fetch-depth` in the job, which this test
-    /// would refuse.
-    #[test]
-    fn ci_s_check_job_fetches_the_whole_history() {
-        let ci = fs::read_to_string(repo_root().join(".github/workflows/ci.yml")).expect("ci.yml");
-        assert!(
-            job_lines(&ci, "check").contains(&"      - run: cargo --locked xtask check"),
-            "the `check` job no longer runs `cargo xtask check`: find the job that does"
-        );
-        assert_eq!(fetch_depths(&ci, "check"), ["0"]);
-        let without: String = ci
-            .lines()
-            .filter(|line| line.trim() != "fetch-depth: 0")
-            .map(|line| format!("{line}\n"))
+    /// The jobs that run xtask's own tests, as (workflow, job id, the command that runs them).
+    /// `check` runs `cargo test --package xtask`, and `coverage` runs the tests `check` runs (the
+    /// comment above the job in `ci.yml`). Their tests include this gate's on the real tree
+    /// (`the_real_tree_passes`), which a shallow clone fails.
+    const RUN_XTASK_S_TESTS: &[(&str, &str, &str)] = &[
+        ("ci.yml", "check", "cargo --locked xtask check"),
+        ("ci.yml", "coverage", "cargo --locked xtask coverage"),
+    ];
+
+    /// The ids of a workflow's jobs: the lines `  id:` after `jobs:`.
+    fn job_ids(text: &str) -> Vec<&str> {
+        text.lines()
+            .skip_while(|line| *line != "jobs:")
+            .skip(1)
+            .filter_map(|line| line.strip_prefix("  ")?.strip_suffix(':'))
+            .filter(|id| {
+                !id.is_empty()
+                    && id
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+            })
+            .collect()
+    }
+
+    /// Whether a line of a job runs xtask's tests: `xtask check`, `xtask coverage` or
+    /// `cargo test`, with options between the words. A comment or a `name:` does not.
+    fn runs_xtask_s_tests(line: &str) -> bool {
+        let words: Vec<&str> = line
+            .split_whitespace()
+            .filter(|word| !word.starts_with('-'))
             .collect();
-        assert_eq!(fetch_depths(&without, "check"), [""; 0]);
+        if words
+            .first()
+            .is_none_or(|first| first.starts_with('#') || *first == "name:")
+        {
+            return false;
+        }
+        words
+            .windows(2)
+            .any(|pair| matches!(pair, ["xtask", "check" | "coverage"] | ["cargo", "test"]))
+    }
+
+    /// What keeps a job that runs xtask's tests from the whole history. Each job of `listed`
+    /// must be in its workflow, run its command, and hold `fetch-depth: 0` once. Each job of
+    /// `workflows`, as (file name, text), that runs xtask's tests must be listed.
+    fn history_problems(
+        workflows: &[(String, String)],
+        listed: &[(&str, &str, &str)],
+    ) -> Vec<String> {
+        let mut problems = Vec::new();
+        for &(file, id, command) in listed {
+            let Some((_, text)) = workflows.iter().find(|(name, _)| name == file) else {
+                problems.push(format!("{file}: no such workflow"));
+                continue;
+            };
+            let runs = job_lines(text, id).into_iter().any(|line| {
+                line.trim()
+                    .trim_start_matches("- ")
+                    .strip_prefix("run:")
+                    .map(str::trim)
+                    == Some(command)
+            });
+            if !runs {
+                problems.push(format!("{file}: the job `{id}` does not run `{command}`"));
+            }
+            let depths = fetch_depths(text, id);
+            if depths != ["0"] {
+                problems.push(format!(
+                    "{file}: the job `{id}` has fetch-depth {depths:?}, not one `0`"
+                ));
+            }
+        }
+        for (file, text) in workflows {
+            for id in job_ids(text) {
+                let tests = job_lines(text, id).into_iter().any(runs_xtask_s_tests);
+                if tests && !listed.iter().any(|&(f, i, _)| f == file && i == id) {
+                    problems.push(format!(
+                        "{file}: the job `{id}` runs xtask's tests and is not listed"
+                    ));
+                }
+            }
+        }
+        problems
+    }
+
+    /// `text` without the line `fetch-depth: 0` in the job `id`, whose lines are as
+    /// `job_lines` reads them.
+    fn without_fetch_depth(text: &str, id: &str) -> String {
+        let head = format!("  {id}:");
+        let mut inside = false;
+        let mut kept = String::new();
+        for line in text.lines() {
+            if line == head {
+                inside = true;
+            } else if !line.is_empty() && !line.starts_with("   ") {
+                inside = false;
+            }
+            if !(inside && line.trim() == "fetch-depth: 0") {
+                kept.push_str(line);
+                kept.push('\n');
+            }
+        }
+        kept
+    }
+
+    /// TASKS item 317 (C287-C14): every job that runs xtask's tests checks out the whole history,
+    /// since the document gate refuses a shallow clone and `the_real_tree_passes` runs it. That
+    /// is `check`, and `coverage`, which runs the same tests: under a shallow checkout its tests
+    /// failed (the coordinating session's finding of 2026-12-11 on PR 379). The controls: each
+    /// listed job without its `fetch-depth: 0` is named, and so is a job that runs xtask's tests
+    /// under another id until it is listed.
+    #[test]
+    fn every_job_that_runs_xtask_s_tests_fetches_the_whole_history() {
+        let folder = repo_root().join(".github/workflows");
+        let mut workflows = Vec::new();
+        for entry in fs::read_dir(&folder).expect("the workflows") {
+            let path = entry.expect("a workflow").path();
+            if path.extension().is_some_and(|extension| extension == "yml") {
+                let name = path.file_name().unwrap().to_str().unwrap().to_string();
+                workflows.push((name, fs::read_to_string(&path).expect("a workflow's text")));
+            }
+        }
+        assert!(workflows.len() > 1, "{} workflows", workflows.len());
+        assert_eq!(history_problems(&workflows, RUN_XTASK_S_TESTS), [""; 0]);
+
+        for &(file, id, _) in RUN_XTASK_S_TESTS {
+            let edited: Vec<(String, String)> = workflows
+                .iter()
+                .map(|(name, text)| {
+                    let text = if name == file {
+                        without_fetch_depth(text, id)
+                    } else {
+                        text.clone()
+                    };
+                    (name.clone(), text)
+                })
+                .collect();
+            assert_eq!(
+                history_problems(&edited, RUN_XTASK_S_TESTS),
+                [format!(
+                    "{file}: the job `{id}` has fetch-depth [], not one `0`"
+                )]
+            );
+        }
+
+        let mut planted = workflows.clone();
+        let ci = planted
+            .iter_mut()
+            .find(|(name, _)| name == "ci.yml")
+            .expect("ci.yml");
+        ci.1.push_str(
+            "\n  more-tests:\n    runs-on: ubuntu-24.04\n    steps:\n      - name: xtask's tests\n        run: |\n          cargo --locked test --package xtask\n",
+        );
+        assert_eq!(
+            history_problems(&planted, RUN_XTASK_S_TESTS),
+            ["ci.yml: the job `more-tests` runs xtask's tests and is not listed"]
+        );
+    }
+
+    /// What counts as running xtask's tests, on fixed lines.
+    #[test]
+    fn what_runs_xtask_s_tests() {
+        for line in [
+            "      - run: cargo --locked xtask check",
+            "        run: cargo --locked xtask coverage",
+            "          cargo --locked test --package xtask",
+            "          cargo test",
+        ] {
+            assert!(runs_xtask_s_tests(line), "{line}");
+        }
+        for line in [
+            "    name: cargo xtask check",
+            "      # `cargo xtask check` runs the fast form",
+            "        run: bash .github/ci/checkout-unchanged.sh",
+            "        run: cargo --locked xtask fuzz audit out.txt",
+            "      - run: cargo --locked xtask checkout",
+            "",
+        ] {
+            assert!(!runs_xtask_s_tests(line), "{line}");
+        }
     }
 
     /// A copy of a tree that is not a git checkout: every file in it is read.
