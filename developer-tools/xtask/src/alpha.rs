@@ -150,6 +150,12 @@ pub(crate) fn boot(base: &Settings) -> Result {
         ..scenario(&nameless)
     };
     run_scenario(&another, &kernel, &nameless, None).map_err(|e| format!("boot-alpha: {e}"))?;
+    let large = Settings {
+        large_screen: true,
+        ..package.clone()
+    };
+    run_scenario(&on_a_large_screen(&large), &kernel, &large, None)
+        .map_err(|e| format!("boot-alpha: {e}"))?;
     let old = Settings {
         cpu: format!("{},-avx2", base.cpu),
         ..base.clone()
@@ -157,7 +163,7 @@ pub(crate) fn boot(base: &Settings) -> Result {
     run_scenario(&refused(base), &kernel, &old, None).map_err(|e| format!("boot-alpha: {e}"))?;
     crate::panic_boot::boot_alpha(base).map_err(|e| format!("boot-alpha: {e}"))?;
     println!(
-        "xtask: boot-alpha passed: the first page was on the screen with the checks that had ended; after the verdict a program's picture stayed for 8 s, with every pixel of the frame; then the last page said what the verdict says, and asked for a report under a hypervisor that does not say who it is; and a processor the kernel refuses, a panic and a report that failed in its turn left the log on the screen"
+        "xtask: boot-alpha passed: the first page was on the screen with the checks that had ended; after the verdict a program's picture stayed for 8 s, with every pixel of the frame; then the last page said what the verdict says, and asked for a report under a hypervisor that does not say who it is; on a screen of 1920 by 1080 the record said that result and why each check failed; and a processor the kernel refuses, a panic and a report that failed in its turn left the log on the screen"
     );
     Ok(())
 }
@@ -202,6 +208,58 @@ pub(crate) fn scenario(settings: &Settings) -> Scenario {
         built: Some(target()),
         ..scenario
     }
+}
+
+/// The screen of QA's test D9, above the largest that shows the pages (TASKS item 264).
+const LARGE: (u32, u32) = (1920, 1080);
+
+/// The package's machine on a screen of [`LARGE`], where the kernel's lines are the screen (TASKS item 264; QA's test
+/// D9). The picture is drawn at that size, and the record says the result that this machine has and why each check
+/// failed: as there are no pages, it is read from the record.
+fn on_a_large_screen(settings: &Settings) -> Scenario {
+    let (width, height) = LARGE;
+    Scenario {
+        label: "the alpha's kernel on a screen of 1920 by 1080",
+        markers: vec![
+            format!("intuence-boot: framebuffer: {width}x{height} at 0x"),
+            format!("intuence-kernel: console: framebuffer {width}x{height} at 0x"),
+            crate::BOOT_VERDICT.into(),
+            format!(
+                "{STAYS}{} pixels of {width} by {height} read back, 0 of them not the frame's, and 0 words beside them not zero",
+                width * height
+            ),
+            "intuence-kernel: alpha: the picture: worked".into(),
+            alpha_page::RECORDED.into(),
+            HALT_LINE.into(),
+        ],
+        check: Some(the_record_says_why),
+        built: Some(target()),
+        ..boot_scenario(settings)
+    }
+}
+
+/// Fails unless `done`'s record has, line for line, what the kernel writes after the verdict on the machine of
+/// `settings`, and that is a good result: on QEMU's software processor, the one failure it expects, with its row.
+fn the_record_says_why(done: &Completed, settings: &Settings) -> Result {
+    check_kernel_log(done, settings)?;
+    let record = record(&done.serial, settings.accel, WORKED)?;
+    if let Some(line) = record
+        .lines()
+        .find(|line| !done.serial.lines().any(|had| had == *line))
+    {
+        return Err(format!("the record lacks {line:?}"));
+    }
+    let result = recorded(&done.serial)?;
+    if !alpha_page::is_good(result) {
+        return Err(format!(
+            "on a screen of 1920 by 1080 the result is {result:?}"
+        ));
+    }
+    println!(
+        "xtask: on a screen of 1920 by 1080 the record says: {}",
+        record.trim_end().replace('\n', " / ")
+    );
+    Ok(())
 }
 
 /// Fails unless the one look of `done`'s boot found the first page: it was the alpha's kernel.
@@ -306,11 +364,17 @@ pub(crate) fn recorded(serial: &str) -> Result<&str> {
 /// The result of the package's own start with `accel`, whose record is `serial` and whose disk, network card and
 /// picture came to what is `found`, where each failure there was is one of that machine's own.
 pub(crate) fn result(serial: &str, accel: Accel, found: Found) -> Result<String> {
+    recorded(&record(serial, accel, found)?).map(String::from)
+}
+
+/// The lines that the kernel writes after the verdict in `serial`, on the machine that [`result`] says: the result, each
+/// failure's row (TASKS item 264), the parts that did not work and the checks not measured.
+pub(crate) fn record(serial: &str, accel: Accel, found: Found) -> Result<String> {
     let tally = tally(serial)?;
-    let mut line = String::new();
-    alpha_page::write_recorded(&mut line, tally, found, known(accel, tally))
+    let mut lines = String::new();
+    alpha_page::write_recorded(&mut lines, tally, found, known(accel, tally))
         .map_err(|e| format!("the result: {e}"))?;
-    recorded(&line).map(String::from)
+    Ok(lines)
 }
 
 /// The package's own machine ([`Settings::of_the_package`]), as its start files start it, with what `settings` add to
@@ -323,6 +387,24 @@ pub(crate) fn machine(settings: &Settings) -> Result<Vec<Argument>> {
             Accel::Kvm => Processor::Kvm,
         },
     );
+    if settings.large_screen {
+        // QA's test D9 (TASKS item 264): QEMU's VGA at a size of its own in place of the standard one.
+        let (width, height) = LARGE;
+        let at = machine
+            .windows(2)
+            .position(|pair| pair == [Argument::from("-vga"), Argument::from("std")]);
+        let at =
+            at.ok_or("the package's machine has no \"-vga std\" to give a screen of 1920 by 1080")?;
+        machine.splice(
+            at..at + 2,
+            [
+                "-vga".into(),
+                "none".into(),
+                "-device".into(),
+                Argument::from(format!("VGA,xres={width},yres={height}")),
+            ],
+        );
+    }
     let option = machine.iter().position(|a| *a == Argument::from("-cpu"));
     match option.and_then(|at| machine.get_mut(at + 1)) {
         Some(Argument::Text(cpu)) if settings.cpu.split(',').next() == Some(cpu) => {
@@ -560,6 +642,7 @@ pub(crate) const WORKED: Found = Found {
     network_card: true,
     picture: Picture::Worked,
     others: Others::ALL,
+    memory: None,
 };
 
 /// The last page of a boot whose checks came to `tally` on a machine that is `known` and has what [`WORKED`] says.
