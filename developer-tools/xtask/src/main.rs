@@ -4779,7 +4779,424 @@ fn boot_failures() -> Vec<&'static str> {
         // TASKS item 106: a register CPUID claims that faulted, an enable that did not read back, a
         // round not taken everywhere.
         ": hardware capacity failed",
+        // TASKS item 317 (finding C287-C5): what proofs that let the boot go on print when they
+        // fail, and no line above caught. Under KVM the domains proof's lines are held to their
+        // starts, so its failure passed every marker. Each is printed only on its proof's failure,
+        // and [`PROOF_FAILURES`] holds every such proof to a phrase of this list.
+        ": scheduling domains failed",
+        ": FPU format failed",
+        ": per-CPU sizing failed",
+        "with the broadcast APIC ID refused",
+        "stay in firmware",
     ]
+}
+
+/// One proof whose failure lets the boot go on, a Report or Withdraw row of ADR-0013's table, and
+/// how its failure fails our boots (TASKS item 317, finding C287-C5). Such a boot still prints its
+/// verdict, which every scenario's " of N proofs passed" matches whatever it says, so the failure
+/// is seen only by its own words in [`boot_failures`].
+#[cfg(test)]
+struct ProofFailure {
+    /// The proof, as `Proof::name` gives it.
+    proof: &'static str,
+    /// What its failures print that [`boot_failures`] holds.
+    phrases: &'static [&'static str],
+    /// A way it fails that none of `phrases` catches in every boot, and why that is so; `None`
+    /// where each way it fails prints one of them. Read from the kernel's code on 2026-12-11.
+    otherwise: Option<&'static str>,
+}
+
+/// Every proof that lets the boot go on, in the boot's order: a test holds each to a row, each
+/// phrase to [`boot_failures`] and to the kernel's source, and each `otherwise` to words.
+#[cfg(test)]
+const PROOF_FAILURES: &[ProofFailure] = &[
+    ProofFailure {
+        proof: "frame-pointer backtrace",
+        phrases: &[": backtrace failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "bus-master quiesce",
+        phrases: &[": PCIe failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "bus transactions settled",
+        phrases: &[": PCIe failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "NMI delivery",
+        phrases: &[": NMI stack failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "clock sources",
+        phrases: &[CLOCK_FAILED, ": HPET failed", ": PM timer failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "I/O APIC routing",
+        phrases: &[IOAPIC_FAILED],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "IOMMU bring-up",
+        phrases: &[": IOMMU failed"],
+        otherwise: Some(
+            "the translation-enable bit is read twice (`framekernel/frame/src/iommu.rs`): set at the first read and clear at the second, the proof fails and prints nothing of its own. Only hardware that drops the bit between the reads comes to it",
+        ),
+    },
+    ProofFailure {
+        proof: "application processors",
+        phrases: &[
+            ": AP start-up failed",
+            "intuence-kernel: ACPI processor discovery failed",
+            "intuence-kernel: AP start-up not possible",
+            "intuence-kernel: page protection violated",
+            ": per-CPU sizing failed",
+            "with the broadcast APIC ID refused",
+            "stay in firmware",
+        ],
+        otherwise: Some(
+            "two scenarios expect it to fail and judge it by their verdicts: `boot-late-ap` (TASKS item 250), whose late processors are not online by design (`late_ap.rs`), and [`refused_scenario`], a machine without the ACPI tables",
+        ),
+    },
+    ProofFailure {
+        proof: "FPU format",
+        phrases: &[": FPU format failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "speculation controls",
+        phrases: &[
+            "a control register did not read back as written",
+            "left no record of its controls",
+        ],
+        otherwise: Some(
+            "a control the processor does not offer fails it, and shows only after \"; not offered: \" on the plan's line. QEMU's software processor offers none of them, and CI's ubuntu-26.04 KVM hosts lack one, so the proof fails there by design (decision item 154); the verdict names it",
+        ),
+    },
+    ProofFailure {
+        proof: "CPU topology",
+        phrases: &[": topology failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "NUMA affinities",
+        phrases: &[": numa failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "NUMA distances",
+        phrases: &[": slit failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "scheduling domains",
+        phrases: &[": scheduling domains failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "ACPI tables",
+        phrases: &[": acpi tables failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "measured stack at boot",
+        phrases: &["measured stack failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "AML interpreter",
+        phrases: &["; aml failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "random-number generator",
+        phrases: &[
+            ": random failed",
+            "intuence-kernel: random: no generator",
+            "kernel stacks' region: WRONG",
+        ],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "scheduler fairness",
+        phrases: &[": scheduler failed"],
+        otherwise: Some(
+            "an uneven fair share is forgiven under KVM ([`kvm_forgives`]) and on the oversubscribed machines under QEMU's software processor ([`oversubscribed_fair_share`]), where the host shares out its processors",
+        ),
+    },
+    ProofFailure {
+        proof: "scheduler weights",
+        phrases: &[": scheduler failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "thread lifecycle",
+        phrases: &[": scheduler failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "refused spawns",
+        phrases: &[": scheduler failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "TSC consistency",
+        phrases: &[CLOCK_FAILED],
+        otherwise: Some("a small TSC step's line is forgiven under KVM ([`kvm_forgives`])"),
+    },
+    ProofFailure {
+        proof: "monotonic clock",
+        phrases: &[CLOCK_FAILED],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "concurrent console",
+        phrases: &[": console failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "wait timing",
+        phrases: &[": wait timing failed", ": wait queues failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "the clock as ring 3 reads it",
+        phrases: &[": user clock failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "sealed image",
+        phrases: &[": sealed image failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "thread reaping",
+        phrases: &[": scheduler failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "measured stack in a thread",
+        phrases: &["measured stack failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "thread migration: delivery",
+        phrases: &[
+            ": scheduler failed",
+            "intuence-kernel: scheduler: pinned mode:",
+        ],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "load balancing",
+        phrases: &[": scheduler failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "scheduling classes",
+        phrases: &[": scheduler failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "CPU accounting",
+        phrases: &[": scheduler failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "display",
+        phrases: &[": display failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "first frame",
+        phrases: &[": first frame failed"],
+        otherwise: Some(
+            "if its launcher process cannot be made (`frame_proof.rs`, `Process::proof` giving none), no case runs and the proof prints nothing of its own: only a kernel line can close that",
+        ),
+    },
+    ProofFailure {
+        proof: "the isolation example",
+        phrases: &[": isolation example failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "the messages example",
+        phrases: &[": messages example failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "hardware capacity",
+        phrases: &[": hardware capacity failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "i8042",
+        phrases: &[": i8042 failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "keyboard",
+        phrases: &[": keyboard failed"],
+        otherwise: Some(
+            "if its launcher process cannot be made (`keyboard_proof.rs`, `Process::proof` giving none), no case runs and the proof prints nothing of its own: only a kernel line can close that",
+        ),
+    },
+    ProofFailure {
+        proof: "PCIe enumeration",
+        phrases: &[": PCIe failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "bus masters quiet",
+        phrases: &[": PCIe failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "NVMe",
+        phrases: &[": NVMe failed", ": GPT failed", ": block cache failed"],
+        otherwise: Some(
+            "if the driver's DMA page cannot be had after it bound (`storage.rs`, `dma.page()` giving none), the proof fails and prints nothing: only a kernel line can close that. [`small_partition_scenario`] expects it to fail, and judges it by its verdict",
+        ),
+    },
+    ProofFailure {
+        proof: "network card",
+        phrases: &[": virtio-net failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "IOMMU proofs through NVMe",
+        phrases: &[": IOMMU failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "remapped I/O APIC",
+        phrases: &[IOAPIC_FAILED],
+        otherwise: Some(
+            "the line of a pin QEMU's IOMMU cannot remap is forgiven under KVM ([`kvm_forgives`]), so every KVM boot in CI fails the proof so and passes",
+        ),
+    },
+    ProofFailure {
+        proof: "bus mastering after the drivers",
+        phrases: &[": PCIe failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "VFS",
+        phrases: &[": vfs failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "initramfs",
+        phrases: &[": initramfs failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "rasterizer",
+        phrases: &[": raster failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "network packets",
+        phrases: &[": net failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "TCP",
+        phrases: &[": tcp failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "timer queue",
+        phrases: &[": timers failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "/sys",
+        phrases: &[": sysfs failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "console UART sections",
+        phrases: &[": console failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "console screen sections",
+        phrases: &[": console failed"],
+        otherwise: None,
+    },
+];
+
+/// The phrases of [`PROOF_FAILURES`] that the kernel prints from more than one literal, with
+/// the pieces its source holds for each.
+#[cfg(test)]
+const PRINTED_IN_PIECES: &[(&str, &[&str])] = &[(
+    "kernel stacks' region: WRONG",
+    // `prove_stack_value` in `framekernel/src/kernel.rs`: "...region: {what}", and each `what`
+    // that fails begins "WRONG: it was".
+    &["kernel stacks' region: {what}", "\"WRONG: it was"],
+)];
+
+/// What is wrong with `rows` against `failures` and the kernel's `source` (TASKS item 317): a
+/// proof that lets the boot go on with no row, or with two; a row for no such proof; a row that
+/// says neither a phrase nor why it has none; a phrase that fails no boot; a phrase the kernel no
+/// longer prints. A phrase is looked for in `source` without the kernel's prefix and the
+/// punctuation that joins it to the line before it, or by its pieces ([`PRINTED_IN_PIECES`]).
+#[cfg(test)]
+fn unlisted(failures: &[&str], rows: &[ProofFailure], source: &str) -> Vec<String> {
+    use framekernel::bootproof::{Consequence, Proof};
+    let going_on: Vec<&str> = Proof::ALL
+        .iter()
+        .filter(|p| p.consequence() != Consequence::Refuse)
+        .map(|p| p.name())
+        .collect();
+    let mut problems = Vec::new();
+    for &name in &going_on {
+        let count = rows.iter().filter(|row| row.proof == name).count();
+        if count != 1 {
+            problems.push(format!(
+                "{name}: {count} rows in PROOF_FAILURES; it lets the boot go on, so it needs one"
+            ));
+        }
+    }
+    for row in rows {
+        let name = row.proof;
+        if !going_on.contains(&name) {
+            problems.push(format!(
+                "{name}: a row in PROOF_FAILURES for no proof that lets the boot go on"
+            ));
+        }
+        if row.phrases.is_empty() && row.otherwise.is_none() {
+            problems.push(format!("{name}: no phrase, and no word of why"));
+        }
+        if row.otherwise.is_some_and(|why| why.trim().is_empty()) {
+            problems.push(format!("{name}: an `otherwise` with no words"));
+        }
+        for &phrase in row.phrases {
+            if !failures.contains(&phrase) {
+                problems.push(format!(
+                    "{name}: {phrase:?} fails no boot: add it to boot_failures"
+                ));
+            }
+            let printed = phrase
+                .strip_prefix("intuence-kernel: ")
+                .unwrap_or(phrase)
+                .trim_start_matches([':', ';', ' ']);
+            let in_pieces = PRINTED_IN_PIECES.iter().any(|(whole, pieces)| {
+                *whole == phrase && pieces.iter().all(|piece| source.contains(piece))
+            });
+            if !source.contains(printed) && !in_pieces {
+                problems.push(format!(
+                    "{name}: {phrase:?} is not in the kernel's source: the kernel words it otherwise now"
+                ));
+            }
+        }
+    }
+    problems
 }
 
 /// The kernel's console, as QEMU's firmware sets it up: the mode, and the size of the first
@@ -13807,5 +14224,177 @@ intuence-kernel: a long run 0xffffc00000000000123 is no address\n";
             1,
         );
         assert!(console_lines_intact(&long, 2).is_err());
+    }
+}
+
+#[cfg(test)]
+mod proof_failure_tests {
+    use super::{
+        Accel, PROOF_FAILURES, ProofFailure, Settings, boot_failures, boot_scenario, collect_files,
+        repo_root, unlisted, verdict_so_far,
+    };
+    use framekernel::bootproof::{Consequence, Proof};
+
+    const DOMAINS_FAILED: &str = ": scheduling domains failed";
+
+    /// The kernel's source: every Rust file under `framekernel/`.
+    fn kernel_source() -> String {
+        let mut files = Vec::new();
+        collect_files(
+            &repo_root().join("framekernel"),
+            &|_| false,
+            &|name| name.ends_with(".rs"),
+            &mut files,
+        )
+        .expect("the kernel's source");
+        assert!(files.len() > 50, "only {} files", files.len());
+        files
+            .iter()
+            .map(|file| std::fs::read_to_string(file).expect("a source file"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    /// TASKS item 317 (finding C287-C5): every proof that lets the boot go on has a row, and
+    /// every phrase of a row fails every boot and is still the kernel's. The control is the list
+    /// before this item, without the domains' phrase: the check names that proof.
+    #[test]
+    fn every_proof_that_lets_the_boot_go_on_fails_a_boot_by_its_own_words() {
+        let source = kernel_source();
+        let failures = boot_failures();
+        let problems = unlisted(&failures, PROOF_FAILURES, &source);
+        assert!(problems.is_empty(), "{}", problems.join("\n"));
+        let going_on = Proof::ALL
+            .iter()
+            .filter(|p| p.consequence() != Consequence::Refuse)
+            .count();
+        assert_eq!(PROOF_FAILURES.len(), going_on);
+
+        let before: Vec<&str> = failures
+            .iter()
+            .copied()
+            .filter(|f| *f != DOMAINS_FAILED)
+            .collect();
+        assert_eq!(
+            unlisted(&before, PROOF_FAILURES, &source),
+            [format!(
+                "scheduling domains: {DOMAINS_FAILED:?} fails no boot: add it to boot_failures"
+            )]
+        );
+    }
+
+    /// The check's other refusals, on fixed rows: a proof with no row, a row for no proof, a row
+    /// with neither a phrase nor a reason, an empty reason, and a phrase the kernel never printed.
+    #[test]
+    fn the_check_refuses_a_missing_row_and_a_row_that_says_nothing() {
+        let source = kernel_source();
+        let failures = boot_failures();
+        let without_first = unlisted(&failures, &PROOF_FAILURES[1..], &source);
+        assert_eq!(
+            without_first,
+            [
+                "frame-pointer backtrace: 0 rows in PROOF_FAILURES; it lets the boot go on, so it needs one"
+            ]
+        );
+        let odd = [
+            ProofFailure {
+                proof: "no such proof",
+                phrases: &[],
+                otherwise: None,
+            },
+            ProofFailure {
+                proof: "VFS",
+                phrases: &[": vfs failed"],
+                otherwise: Some(" "),
+            },
+            ProofFailure {
+                proof: "TCP",
+                phrases: &["a phrase the kernel never printed"],
+                otherwise: None,
+            },
+        ];
+        let mut with_never = failures.clone();
+        with_never.push("a phrase the kernel never printed");
+        let found = unlisted(&with_never, &odd, &source);
+        for expected in [
+            "no such proof: a row in PROOF_FAILURES for no proof that lets the boot go on",
+            "no such proof: no phrase, and no word of why",
+            "VFS: an `otherwise` with no words",
+            "TCP: \"a phrase the kernel never printed\" is not in the kernel's source: the kernel words it otherwise now",
+        ] {
+            assert!(
+                found.iter().any(|p| p == expected),
+                "{expected}: {found:#?}"
+            );
+        }
+    }
+
+    /// TASKS item 317 (C287-C5): a boot whose scheduling domains failed is refused. Under KVM the
+    /// domains' capacity line is a marker by its start alone, so such a boot met its markers and
+    /// passed: the control shows that, with the phrase taken out of the list. The planted boot
+    /// prints the kernel boot scenario's domains lines and its verdict's markers: the capacity
+    /// line ending as the kernel's does on this failure, and a verdict that names it.
+    #[test]
+    fn a_boot_whose_scheduling_domains_failed_fails() {
+        let capacity = "intuence-kernel: domains: capacity ";
+        let failed = format!(
+            "{capacity}1024 on 4 of 4 processors at boot (ADR-0020 S9 source 5: no source reports every processor); consistent false{DOMAINS_FAILED}"
+        );
+        let verdict_count =
+            |marker: &str| marker.starts_with(" of ") && marker.ends_with(" proofs passed");
+        let planted = |marker: &str| -> String {
+            if marker == capacity {
+                failed.clone()
+            } else if verdict_count(marker) {
+                format!("degraded: 86{marker}; failed: scheduling domains")
+            } else {
+                marker.to_string()
+            }
+        };
+        for (label, accel) in [("KVM", Accel::Kvm), ("TCG", Accel::Tcg)] {
+            let settings = Settings {
+                accel,
+                ..Settings::default()
+            };
+            let scenario = boot_scenario(&settings);
+            let markers: Vec<&str> = scenario
+                .markers
+                .iter()
+                .map(String::as_str)
+                .filter(|m| {
+                    m.starts_with("intuence-kernel: domains: ")
+                        || *m == "intuence-kernel: boot verdict: "
+                        || verdict_count(m)
+                })
+                .collect();
+            assert_eq!(markers.len(), 6, "{label}: {markers:#?}");
+            let mut lines: Vec<String> = markers.iter().map(|m| planted(m)).collect();
+            if !lines.contains(&failed) {
+                // Under QEMU's software processor the capacity line is a marker whole; the
+                // failed one comes as a line of its own.
+                lines.push(failed.clone());
+            }
+            let text = lines.join("\n") + "\n";
+            let judged = accel.judged(&text);
+            let verdict = verdict_so_far(&judged, &text, &scenario.failures, &markers);
+            assert!(
+                matches!(&verdict, Some(Err(e)) if e.contains(DOMAINS_FAILED)),
+                "{label}: {verdict:?}"
+            );
+            if accel == Accel::Kvm {
+                assert!(markers.contains(&capacity), "{markers:#?}");
+                let before: Vec<&str> = scenario
+                    .failures
+                    .iter()
+                    .copied()
+                    .filter(|f| *f != DOMAINS_FAILED)
+                    .collect();
+                assert_eq!(
+                    verdict_so_far(&judged, &text, &before, &markers),
+                    Some(Ok(())),
+                    "{label}: without the phrase, the planted boot passes"
+                );
+            }
+        }
     }
 }

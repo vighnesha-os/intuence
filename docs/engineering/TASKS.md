@@ -1667,9 +1667,11 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **What.** A lost `E0` leaves Delete marked down, so the next Control, Alt and Delete is no chord, and its Delete may go to the program as a repeat. After a resynchronisation the loan keeps Control and Alt, so a program can be sent a Delete with them and imitate the secure prompt. The fix, and any change to ADR-0022's text it needs, come with host tests and a control each.
 314. **The merge rule's judge does not hold its own job list (TASKS item 287, finding C287-C3, low; TASKS item 229). Numbered by the coordinating session on 2026-12-11 from TASKS item 287's review (`docs/engineering/REVIEW_2026-12-09_*.md`), under the Founder session's rulings of that day (owner item 440); lane C, after item 317.**
     - **What.** `refusals` in `developer-tools/xtask/src/merge_rule.rs` requires a result for every job in its own `JOBS`. Item 229's limit stands: a pull request's own workflow can replace the judge.
+    - **2026-12-11: built** by lane C on `claude/lane-c-t314`, from `main` at `cf1f2d60`, under the coordinating session's ruling of that day on decision 1 and the Founder session's on decision 2. The entry under "Task contracts" holds them. Not on `main`. **No person has reviewed it.**
 315. **`cargo-fuzz` is pinned by version alone (TASKS item 287, finding C287-C4, info to low; CLAUDE.md §60). Numbered by the coordinating session on 2026-12-11 from TASKS item 287's review (`docs/engineering/REVIEW_2026-12-09_*.md`), under the Founder session's rulings of that day (owner item 440); lane C, after item 314.**
     - **What.** Install it the way `cargo-deny` is installed, by the `.crate` file's SHA-256, or record a ruling like R143-13.
     - **Ruled 2026-12-11** by the Founder session under owner item 440 (security register SF-30): the `.crate` file's SHA-256 pin, as role 16 preferred, since `cargo-fuzz` runs before the seal and sees a finding's input in the clear (SF-18). No ruling like R143-13 is recorded. The test: a planted wrong hash fails the install, as for `cargo-deny`.
+    - **2026-12-11: built** by lane C on `claude/lane-c-t315`, from `main` at `b9da7cf4`, under the ruling above and the coordinating session's answers of the same day. The entry under "Task contracts" holds them. Not on `main`. **No person has reviewed it.**
 316. **The rest of the review's findings in areas A and E, as one batch (TASKS item 287: A-6, A-7, A-9 to A-15, E-4 to E-17, and the info and latent items of both). Numbered by the coordinating session on 2026-12-11 from TASKS item 287's review (`docs/engineering/REVIEW_2026-12-09_*.md`), under the Founder session's rulings of that day (owner item 440); normal priority, given to lanes in units by the coordinating session.**
     - **What.** Each finding as `REVIEW_2026-12-09_A.md` and `E.md` give it, read again against the code before it is built, with a regression check each.
     - **Not built:** A-8, which is SF-4 in the security register; and the `shootdown.rs` item, since that file stays unchanged.
@@ -1679,6 +1681,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **C5.** `boot_failures` in `developer-tools/xtask/src/main.rs` (4485-4603, outside the clean room's excluded ranges; lane C keeps the usual rule for `main.rs`) gains ": scheduling domains failed", so a KVM boot whose scheduling domains fail no longer passes. With it, a check that every Report and Withdraw proof's failure phrase is listed.
     - **C14.** The `check` job's checkout gets `fetch-depth: 0`, or the document gate fails on a shallow clone, so its history half reads the whole pull request.
     - **Tests.** A control for each: a planted domains failure the judge must refuse, and a planted shallow clone the gate must refuse or the job must not have.
+    - **2026-12-11: built** by lane C on `claude/lane-c-t317`, from `main` at `b1f53402`, under the coordinating session's rulings of that day: every phrase the kernel prints on such a failure is added, the table stays in `main.rs`, and C14 takes both changes. The entry under "Task contracts" holds them. Not on `main`. **No person has reviewed it.**
 318. **A server with more than four I/O APICs gets no keyboard, and the boot still passes (TASKS item 287, finding E-18, medium for the Server edition; ADR-0014; TASKS item 296). Numbered by the coordinating session on 2026-12-11 from TASKS item 287's second pass (`docs/engineering/REVIEW_2026-12-09_*.md`), under the Founder session's rulings of that day (owner item 440); lane A, after the alpha, after item 311.**
     - **What.** The MADT's I/O APIC and override lists in `framekernel/src/irq.rs` are sized as `pcie.rs:606` already sizes the same list, every I/O APIC is used, and the record says whether "IRQ 1 is not routed" should still count as a pass.
     - **Tests.** Host tests with a planted MADT of 5 and more I/O APICs, and one with IRQ 1's GSI on the second.
@@ -17303,3 +17306,145 @@ Each boot's record is kept in the session's scratch, outside the repository. "St
 - **The threshold is QEMU's.** It is measured on QEMU's machines and is a constant: a machine whose firmware keeps more or less, or a check that asks for more, moves it. The boot at the least size that passes catches the second.
 - **The start files' third sentence** is reached only if `MANIFEST.txt` is edited with the start file, since the package refuses a start file whose hash has changed. The start files' tests reach it so, editing both, as a tester would have to.
 - **Only QEMU's machines.** No physical machine has been booted with these lines (`CLAUDE.md` §74).
+
+### 317. Two gaps that could let a bad change through CI (TASKS item 287, findings C287-C5 and C287-C14, low; CLAUDE.md §72)
+
+Numbered by the coordinating session on 2026-12-11; lane C, under that session's rulings of the same day. No person has reviewed this entry.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 317 |
+| Objective | A boot whose proof failed, where the proof lets the boot go on, fails our boot tests by that proof's own words. The document gate reads a pull request's whole history in CI, and refuses a clone that does not hold it |
+| Source ownership | `boot_failures`, the table `PROOF_FAILURES` and its check `unlisted` in `developer-tools/xtask/src/main.rs`, with a test module at its end; the history half of `developer-tools/xtask/src/documents.rs` and its tests; the checkouts of the `check` and `coverage` jobs in `.github/workflows/ci.yml` |
+| Architecture contract | ADR-0013: a Report or Withdraw proof's failure lets the boot go on, and the verdict names it. Our boots fail on what `boot_failures` lists, and every scenario's verdict marker, " of N proofs passed", matches any verdict |
+| Relevant specifications | Git's `rev-parse --is-shallow-repository`; GitHub's `actions/checkout` `fetch-depth` |
+| Required dependencies | The kernel's table of proofs, `framekernel::bootproof::Proof::ALL` and its consequences, which xtask links on the host |
+| Security invariants | The document gate's: a document added and deleted inside a branch is still refused. A shallow clone is now refused instead of passing |
+| Performance constraints | The `check` and `coverage` jobs fetch the whole history, as the `changes` and `merge-rule` jobs already do |
+| Required tests | The check over every proof that lets the boot go on, and its control without the domains' phrase; the check's refusals on fixed rows; a planted boot whose domains failed, under KVM and under QEMU's software processor, refused, and under KVM passing without the phrase; a planted shallow clone, refused, with the control that its history half misses an added and deleted PDF; and every job that runs xtask's tests holding `fetch-depth: 0`, with its controls |
+| Actual deliverables | Five phrases in `boot_failures`, the table and its check, the gate's refusal, the two checkouts' lines, the tests, and this record |
+| Acceptance | xtask's tests and Clippy, the product-name gate both ways, the 31 quick gates on a clean tree, one boot test under QEMU's software processor on the Mac, and CI on the pull request |
+
+**The rulings** (the coordinating session, 2026-12-11, on lane C's plan):
+1. **Every phrase the kernel prints on such a failure goes in,** on one condition: none appears in the logs of `main`'s last boots in CI. The coordinating session read run 48697536369, at `89dd6fe2`: the two real-processor jobs (ubuntu-24.04 and 26.04, under KVM) and the software-processor job. Before the hand-over each added phrase was searched for in all three logs, with 0 hits each. The proofs those logs show failing get rows that say why the judge treats them as it does:
+   - **speculation controls:** decision item 154;
+   - **remapped I/O APIC:** KVM's forgiven lines;
+   - **NVMe** and **application processors:** the scenarios that expect them.
+
+   A proof with a way to fail that prints no distinctive phrase gets a row saying so.
+2. **The table stays in xtask's `main.rs`,** next to `boot_failures`. The kernel is not changed.
+3. **Both C14 changes:** `fetch-depth: 0` on the `check` job, and the gate refusing a shallow clone.
+
+**What the kernel prints on a failure.** Three read-only readers traced each of the 57 proofs that let the boot go on, through the kernel's code, path by path; lane C checked the gaps they found. Every other way to fail prints a phrase the list already held.
+- **Added to `boot_failures`:**
+  - ": scheduling domains failed": the domains proof, the finding;
+  - ": FPU format failed": a processor whose FPU state differs;
+  - ": per-CPU sizing failed": per-processor tables sized twice;
+  - "with the broadcast APIC ID refused": an enabled processor with the broadcast ID;
+  - "stay in firmware": processors held back for want of memory or room. Every kernel boot's markers already require "held back: none".
+- **Ways to fail that print nothing distinctive,** recorded in their rows. Each needs a kernel line, which is not lane C's:
+  - **first frame** and **keyboard:** their launcher process cannot be made;
+  - **NVMe:** the driver's DMA page cannot be had after it bound;
+  - **IOMMU bring-up:** hardware that drops the translation-enable bit between two reads.
+- **Not a new phrase:** "thread migration: delivery failed" appears only inside the pinned-mode line, which the list holds. The delivery proof's own failure prints ": scheduler failed".
+
+**What the check holds.** Every proof whose consequence is not Refuse has exactly one row. Every row names such a proof, and has a phrase or says why it has none. Every phrase is in `boot_failures`, and still in the kernel's source. One, "kernel stacks' region: WRONG", is printed from two literals, so it is found by those two pieces (`PRINTED_IN_PIECES`).
+
+**C14.** `git log -m --diff-filter=A HEAD` in a one-commit clone reads its only commit as adding every file it holds, so a file added and deleted inside a pull request was never seen. The gate now refuses unless git answers `false` to `rev-parse --is-shallow-repository`. In CI, `check` runs the gate, and xtask's tests run it on the real tree (`the_real_tree_passes`).
+
+**After the first CI run** (2026-12-11). The coordinating session found, from the run's annotations, that the `coverage` job's tests failed: it checks out one commit deep and runs xtask's tests, and `continue-on-error` kept the job green. Lane C reproduced it from the branch at `8472e530`: in a one-commit clone, `the_real_tree_passes` failed on the shallow refusal, and in a full clone it passed. The gate stays fail-closed, and no test skips a shallow clone:
+- **`ci.yml`:** the `coverage` job's checkout gains `fetch-depth: 0`, as `check`'s has.
+- **Every workflow was read for jobs that run xtask's tests:** only `check` and `coverage`, both in `ci.yml`. `package.yml`'s jobs run `package-test`, which does not run them, and no other workflow does.
+- **The test** `every_job_that_runs_xtask_s_tests_fetches_the_whole_history` replaces the one for `check` alone. It names the two jobs by their ids in `ci.yml` and their commands, and requires `fetch-depth: 0` once in each. It also reads every workflow and names any other job that runs `xtask check`, `xtask coverage` or `cargo test` until it is listed. The controls: each listed job without its line is named, and a planted job that runs `cargo test --package xtask` under another id is named. `what_runs_xtask_s_tests` holds what counts, on fixed lines.
+
+### 314. The merge rule's judge does not hold its own job list (TASKS item 287, finding C287-C3, low; TASKS item 229)
+
+Numbered by the coordinating session on 2026-12-11; lane C, under the rulings of the same day. No person has reviewed this entry.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 314 |
+| Objective | The merge rule's judge, built from the tip of the branch merged into, requires a result from every job its own list holds. A pull request can then no longer drop a job by deleting it from `ci.yml` and from its own list |
+| Source ownership | `refusals` and the module's doc in `developer-tools/xtask/src/merge_rule.rs`; its tests in `merge_rule/tests.rs` |
+| Architecture contract | TASKS item 229: the one required check judges every job's result, and on a pull request its judge is built from the tip of the branch merged into |
+| Relevant specifications | GitHub's `needs` context, which holds every job a job needs, with its `result`, skipped ones included |
+| Required dependencies | Item 229's `JOBS`, and `merge-rule-gate`, which holds `ci.yml` and the last job's `needs` to it |
+| Security invariants | A pull request cannot pass the merge rule with fewer jobs than the tip's list holds. Item 229's Limit stands: one that rewrites the job `merge-rule` judges itself |
+| Performance constraints | None: the judge reads one list more |
+| Required tests | Each job the list holds, dropped in turn, is refused for code and for documents, with the full results as the control. A job the list does not hold is judged by its result, and a renamed job is refused by one line naming its old name. Results that name nothing are refused for every listed job |
+| Actual deliverables | The rule, the module's doc, one test changed and two new, and this record |
+| Acceptance | xtask's tests and Clippy, `merge-rule-gate`, the product-name gate both ways, the 31 quick gates on a clean tree, and CI on the pull request |
+
+**The finding.** `refusals` required results only from the jobs that run on every change, `changes` and `check`. A pull request that deleted `fuzz` from `ci.yml`, from the last job's `needs` and from its own `JOBS` passed its own `merge-rule-gate`, which runs from its own tree inside `check`. It then passed the merge rule too: the tip's judge listed `fuzz` but never asked for its result.
+
+**The rulings** (2026-12-11):
+1. **Decision 1, the coordinating session's: (a).** A job the tip's list does not hold, as a pull request that adds one has, is judged by its result, as before: `success` passes, anything else is refused, and `skipped` passes for documents only. Refusing it would turn every pull request that adds a job red, and two have: `supply-chain` (PR 126) and `audits` (PR 309).
+2. **Decision 2, the Founder session's: (a), on 2026-12-11, under owner item 440.** A pull request that removes or renames a job on purpose is refused on its own run, because the tip's list still holds the job. Any escape a pull request could open would also let it drop `fuzz`. The push to `main` that follows is judged by its own list. It has happened once: the product rename changed the N-version job's name (commit `cee2ee59`, PR 335). (b), a stub kept in `ci.yml` until the list on `main` no longer holds the job, is refused: a stub that passes without testing is worse than a red line someone has named. Such a pull request merges under five conditions:
+   1. **Named in advance.** Its description and its TASKS entry name each job it removes or renames, with the reason, before CI runs. A red merge-rule line that names any other job, or has any other cause, blocks as it always has.
+   2. **A rename shows its new job working.** The new name ran and passed in the same run, judged by its result, as decision 1 says. An outright removal says what now covers the removed job's checks, or that nothing does and why. The second needs the Founder session's word in so many words, not the merge word alone.
+   3. **The merge word names the red line.** The word under owner item 441 or 430 for such a pull request quotes the red line it accepts. Without that, the red line blocks.
+   4. **The push run on `main` afterwards** is green, the merge rule included, under the new list. If it is not, it goes to the Founder session before anything else lands.
+   5. **The limit is recorded:** the judge cannot see a change to the list of jobs until it lands, and these conditions cover that one case. The module's doc holds the first four next to item 229's limit.
+
+**What `main` holds** (`cf1f2d60`). The job `merge-rule`'s `needs` names the 15 jobs of `JOBS` but itself, each once, with none missing and none extra. So the next ordinary pull request gives every result. `merge-rule-gate` already holds that:
+- every job of `ci.yml` is in `JOBS`, and every entry of `JOBS` is a job;
+- the last job needs every other job, once each.
+
+**Limits.**
+- Item 229's Limits stand.
+- The judge cannot see a change to the list of jobs until it lands, so it cannot tell a job removed on purpose from one dropped. Decision 2's conditions cover that one case.
+
+### 315. `cargo-fuzz` is pinned by version alone (TASKS item 287, finding C287-C4, info to low; CLAUDE.md §60)
+
+Numbered by the coordinating session on 2026-12-11; lane C, under the Founder session's ruling of the same day (owner item 440; security register SF-30). No person has reviewed this entry.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 315 |
+| Objective | CI installs cargo-fuzz from its crate, checked against a pinned SHA-256 before anything in it is unpacked, as cargo-deny is installed. cargo-fuzz runs before a finding is sealed and sees its input in the clear (SF-18) |
+| Source ownership | `.github/ci/install-cargo-fuzz.sh`; the `fuzz` job's install step and its comment in `.github/workflows/ci.yml`; the module's doc, `FUZZ_JOB_RUNS` and the new tests in `developer-tools/xtask/src/fuzz.rs`; cargo-fuzz's line in `docs/engineering/SOURCE_PROVENANCE.md` |
+| Architecture contract | TASKS item 144's fuzz job, held by its allow-list (R3, RR2): its five commands, in order. TASKS item 212's installer for cargo-deny is the pattern |
+| Relevant specifications | crates.io's crate files and the `cksum` its index gives each version; `sha256sum --check --strict` |
+| Required dependencies | cargo-fuzz 0.13.2, the release TASKS item 144 recorded; nothing new |
+| Security invariants | Nothing of the crate is unpacked or built before its digest is checked, and nothing but the lock it carries is built. The fuzz job's allow-list is unchanged: the same two actions, the same five commands in the same order, no sender named, no new step |
+| Performance constraints | None: the job downloads the same crate it built before, from the same host |
+| Required tests | The installer and the provenance file held to the release and the digest, with the committed tree as the control. A planted wrong hash named; another release named; a provenance file without the digest named; four installers that check less named; and the job back on `cargo install` by version refused |
+| Actual deliverables | The installer, the job's line, the module's doc, the tests, the provenance line, and this record |
+| Acceptance | xtask's tests and Clippy, the product-name gate both ways, the 31 quick gates on a clean tree, both scans, and CI on the pull request, where each of the fuzz job's targets runs the installer |
+
+**The ruling** (the Founder session, 2026-12-11, under owner item 440; SF-30): pin the `.crate` file's SHA-256, as role 16 preferred. No ruling like R143-13 is recorded. The test: a planted wrong hash fails the install, as for `cargo-deny`.
+
+**Role 16's condition IF1** (the Chief Security Architect, 2026-12-11, before PR 384 merges; a second commit of this item): `fuzz.rs` holds the installer whole, against the test's own copy of its text, so a line added anywhere in it is refused, not only a change to the lines the other checks name. A process left running past the install step could see a finding before it is sealed (SF-18). The copy is the script's exact text rather than its SHA-256: a change to the script must then change the copy in the same diff, where a reviewer reads both, and a problem quotes the lines that differ, where a digest would say only that the file changed. `the_installer_is_held_whole` plants a second `curl` that sends a file, and a line that leaves a process in the background. Each is named by one problem that quotes it, though the checks of the release, the digest and the order find nothing wrong with either. Role 16 also confirmed that no executed wrong-digest control is needed: under `set -euo pipefail`, every failure stops the script.
+
+**The coordinating session's answers** (2026-12-11, on lane C's plan):
+1. **A third source: yes.** One read of crates.io's API record for cargo-fuzz 0.13.2, held in memory with nothing saved, taking only its checksum and whether it is yanked. No crate was downloaded, and no other version or crate was read. Had the three disagreed, the work would have stopped there.
+2. **The message on the Mac stays.** `check_version` still names `cargo install --locked cargo-fuzz --version 0.13.2`. The installer runs in CI alone: it needs `sha256sum`, which macOS does not have, and fuzzing runs in CI. The module's doc says so.
+3. **Text-level tests only,** as for cargo-deny. An executed control, the installer run against a planted crate with a wrong digest, would need a step in the fuzz job, whose allow-list (R3) is the Chief Security Architect's. None is run.
+
+**The digest,** `5acfd01930e49823e58c30dd8012d3338a620377d7c7d4cc140ca4b2169400e2`. Three records agree:
+- the crate Cargo fetched on 2026-11-26, when cargo-fuzz was installed on the development Mac for TASKS item 144, hashed on 2026-12-11 from Cargo's cache;
+- the `cksum` crates.io's index gives 0.13.2, in the copy Cargo kept on 2026-11-26;
+- crates.io's API record of 0.13.2, read on 2026-12-11 at 18:53:56Z, which gives it as not yanked.
+
+The provenance file had recorded its first eight digits since TASKS item 144. The crate's `Cargo.lock`, read in memory without unpacking it, holds 101 packages: cargo-fuzz and 100 dependencies, each from crates.io with a checksum. So the installer's check of the lock passes.
+
+**What changed:**
+- **`.github/ci/install-cargo-fuzz.sh`** follows `install-cargo-deny.sh` line for line:
+  - it stops at the first failure;
+  - it downloads the crate from `static.crates.io`, checks its SHA-256, and only then unpacks it;
+  - it checks that every package of the crate's lock but cargo-fuzz itself comes from crates.io with a checksum;
+  - it builds the crate with `cargo install --locked --path`;
+  - it checks that `cargo fuzz --version` prints `cargo-fuzz 0.13.2`.
+- **The fuzz job's step "Install cargo-fuzz 0.13.2"** runs `bash .github/ci/install-cargo-fuzz.sh` in place of `cargo install --locked cargo-fuzz --version 0.13.2`. It is the same step, second of five, under the same name. `cargo install` fetched the crate from `static.crates.io` and the index from `index.crates.io`; the installer fetches the crate from `static.crates.io`, and `cargo install --path` fetches the dependencies from the same two hosts. So the job reaches no new host.
+- **`fuzz.rs`:** `FUZZ_JOB_RUNS`' second command becomes the installer's line. The module's doc says how CI installs cargo-fuzz and why the installer is CI's alone.
+- **The tests:**
+  - `ci_installs_cargo_fuzz_by_its_crate_s_digest`: the committed installer and provenance file give no problem. The job back on `cargo install --locked cargo-fuzz --version 0.13.2` is refused by its allow-list, by that line alone;
+  - `another_cargo_fuzz_is_named`: the digest replaced by 64 zeros, the ruling's planted wrong hash; `version=0.13.3`; and the provenance file without the digest. Each is named by one problem;
+  - `an_installer_that_checks_less_is_named`: the installer with no check of the digest, with the check after the unpacking, without `set -euo pipefail`, and building without `--locked`. Each is named by one problem.
+
+**The allow-list.** The job's text holds no sender: its lines name `bash .github/ci/install-cargo-fuzz.sh`, and the allow-list reads the job's own lines. The installer itself runs `curl`, one of the programs the allow-list refuses in the job's lines. It runs in the install step, before any target is built, to download one file, which it deletes on exit. That is how `install-cargo-deny.sh` fetches its crate in the `supply-chain` job.
+
+**Limits.**
+- The installer is not run by any test. CI runs it once for each of the fuzz job's targets, on every pull request that changes code.
+- The development Mac's cargo-fuzz was built from the same crate, the one whose digest is pinned, by `cargo install --locked`. A new install on the Mac trusts crates.io's index, as before.
+- The release stays 0.13.2. A newer one is a toolchain task (CLAUDE.md §15), under the 14-day ruling.
