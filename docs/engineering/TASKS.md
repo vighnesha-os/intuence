@@ -1724,6 +1724,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 330. **A `vnbf-pack` test fails only when run as root (TASKS item 287, from the cloud Project's build-check thread, low). Numbered by the coordinating session on 2026-12-11; lane C, after item 315.**
     - **What.** Find the test, and make its result independent of the user it runs as, or record why it cannot be. CI and the developers' machines do not run tests as root, so nothing fails there today.
     - **Never lane D**, which never sees `vnbf-pack`.
+    - **2026-12-11: built** by lane C on `claude/lane-c-t330`, from `main` at `3e63367a`, under the coordinating session's word of that day. The entry under "Task contracts" holds it. Not on `main`. **No person has reviewed it.**
 331. **A timer refusal with an undecided rate says "APIC timer is wrong" (low; CLAUDE.md §1 role 26, §69; TASKS items 266 and 278). Numbered by the coordinating session on 2026-12-11 from a boot in the cloud Project reported by the Founder session that day (owner item 440); lane A, after the alpha.**
     - **The data point.** A boot of `main` at `b1f53402` under QEMU's software processor, with 65 virtual processors on four real cores and no KVM, outside every host CI declares. `boot-matrix` under the Intel IOMMU was refused on the first of four timer runs, and the line ended "period undecided, run 1 of 4): APIC timer is wrong". `boot-test` on the same host passed the timer and stopped on "CPU accounting not measured", which the boot test fails as TASKS item 278 requires. Neither is a finding against the kernel, and no more boots of that size run in the cloud: CI covers them.
     - **What holds.** In `framekernel/frame/src/apic.rs`, `tick_verdict` judges a wrong delivery before an undecided rate, and `hosted_verdict` excuses late interrupts only when the rate is decided and in bounds (TASKS item 266). So the refusal is the designed fail-closed result: with no rate decided, the kernel cannot tell a slow timer from a slow host. That stays.
@@ -17303,3 +17304,47 @@ Each boot's record is kept in the session's scratch, outside the repository. "St
 - **The threshold is QEMU's.** It is measured on QEMU's machines and is a constant: a machine whose firmware keeps more or less, or a check that asks for more, moves it. The boot at the least size that passes catches the second.
 - **The start files' third sentence** is reached only if `MANIFEST.txt` is edited with the start file, since the package refuses a start file whose hash has changed. The start files' tests reach it so, editing both, as a tester would have to.
 - **Only QEMU's machines.** No physical machine has been booted with these lines (`CLAUDE.md` §74).
+
+### 330. A `vnbf-pack` test fails only when run as root (TASKS item 287, from the cloud Project's build-check thread, low)
+
+Numbered by the coordinating session on 2026-12-11; lane C, under that session's word of the same day. No person has reviewed this entry.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 330 |
+| Objective | `vnbf-pack`'s test of finding F7 gives the same result whoever runs it, root included |
+| Source ownership | `the_command_line_reads_only_the_files_its_description_owns` and its helpers in `developer-tools/vnbf-pack/tests/rustc_program.rs` |
+| Architecture contract | Finding F7 of the review of 2026-11-14: `vnbf-pack carried` reads only the files its description owns in `--out`, and one it owns but cannot read stops it before anything is written |
+| Relevant specifications | POSIX `read`: a folder's bytes cannot be read, whatever the caller's privilege (`EISDIR`). A file's mode bits refuse an ordinary user and not root |
+| Required dependencies | None |
+| Security invariants | F7's two claims, each shown for every user: a file `--out` holds that the description does not own is never read, and an owned one that cannot be read refuses the run with nothing written |
+| Performance constraints | None |
+| Required tests | The test, changed, passing. The same read failure as before the change, with only the system's error text different. Two controls in a scratch copy: the tool reading every entry fails part 1, and the tool passing over an unreadable owned entry fails part 2 |
+| Actual deliverables | The test's change, and this record. No code of `vnbf-pack` changes |
+| Acceptance | `vnbf-pack`'s tests and Clippy, the product-name gate both ways, the 31 quick gates on a clean tree, both scans, and CI on the pull request |
+
+**The coordinating session's word** (2026-12-11):
+- Lane C may read `vnbf-pack`'s tests and the code they drive, for this item alone. Item 164's list keeps `vnbf-pack` from the second side, and lane C is not the second side.
+- Nothing written for this item goes to lane D.
+- No test runs as root, and none uses `sudo`.
+
+**Why the test depended on the user.** It made two files unreadable with mode `000`, and root reads such a file anyway:
+- **Part 2,** an owned stale `probe.9.bin` that cannot be read, must refuse the run with "cannot read". As root, the read succeeds. `carried::stale` then refuses the folder as not one the tool wrote to, since it holds no `probe.rs`. The run still exits 1 and writes nothing, but its error does not say "cannot read", so the test failed.
+- **Part 1,** a foreign `notes.txt` that cannot be read, must never be opened. As root, the test passed, but proved nothing: a read of the file would have succeeded too.
+
+This was shown from the code. No run was made as root. The crate's other tests that set modes, the key files' in `tests/rustc_kernel.rs`, read mode bits and use `create_new`, which root does not change.
+
+**The change.** Each unreadable file is now a folder of the same name. Reading a folder's bytes fails for every user, root included, on Linux and on macOS. The `mode` helper and its two calls that put the modes back are gone, and the test's doc says why it uses a folder. No code of `vnbf-pack` changes: the tool was right, and only the test's way of making a file unreadable depended on the user.
+
+**The same path as before** (the coordinating session's added proof). Run as lane C's own user, in a scratch copy at `3e63367a`, with one print of part 2's error added and no assertion changed:
+- **Before the change,** with mode `000`, part 2's error was "cannot read …/fresh/probe.9.bin: Permission denied (os error 13)".
+- **After it,** with a folder, it was "cannot read …/fresh/probe.9.bin: Is a directory (os error 21)".
+- **Both come from the one read-failure branch,** `write_description`'s `fs::read` of an owned entry in `developer-tools/vnbf-pack/src/main.rs`. They differ only in the system's error text. That branch reaches an entry by its name alone: it lists the folder and tests the name with `carried::owned`, and asks nothing of the entry's type, so a folder is never refused for being one.
+
+**The controls,** in the same scratch copy, never committed:
+- **(i) The tool reads every entry,** with `owned`'s filter taken out: the test fails in part 1, with "cannot read …/out/notes.txt: Is a directory (os error 21)". The refusal is the read's, not the type's.
+- **(ii) The tool passes over an owned entry it cannot read,** where it should stop: the test fails in part 2, since the run exits 0.
+
+**Limits.**
+- No run as root. The change rests on `read` refusing a folder whoever asks.
+- The key files' modes under a narrow umask, found while reading for this item, are their own item, TASKS item 332, numbered by the coordinating session on 2026-12-11.
