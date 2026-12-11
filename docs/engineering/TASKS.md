@@ -16870,3 +16870,89 @@ Numbered by the coordinating session on 2026-12-11; lane C. No person has review
 - **Issue and pull request text:** the mirror's bodies are written again from `TASKS.md`. Older text is history, and nothing reads it back.
 - **Repository addresses in dated records:** GitHub forwards a renamed repository's address.
 - **The CI scripts that read GitHub:** they read the runs of `ci.yml` and the jobs named for real-CPU boots, and neither name changed.
+
+
+### 302. QA's driver for the alpha's package, as a host tool (TASKS item 258; ADR-0011 N12 and Amendment 4, T1; CLAUDE.md §1 roles 24 and 32, §70, §72)
+
+Numbered and assigned to lane D by the coordinating session on 2026-12-11, under the Founder session's ruling 4 of that day (item 440): "QA's driver becomes a committed tool, so a scratch wipe can't lose it again." The plan (`t302-plan.md` in the coordinating session's notes) was accepted the same day, with answers 1 to 3 and conditions C1 to C9. Built on `claude/lane-d-t302`, cut from `main` at `2d89ec5a`. **No person has reviewed it.**
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 302 |
+| Objective | The driver behind QA's reports (TASKS item 258) becomes a committed host tool, `alpha-qa`, so a run like report 5's can be repeated from the repository and read against `docs/engineering/QA.md` test by test |
+| Source ownership | `developer-tools/alpha-qa/` (new); `developer-tools/xtask/src/main.rs` (its clippy and test steps in `check`) and `coverage.rs` (its place); the workspace's `Cargo.toml` and `Cargo.lock` |
+| Architecture contract | ADR-0011 N12 and Amendment 4, T1: a library first, with a thin command line. Std only. It takes files already built: it builds nothing, and `xtask` never starts it |
+| Relevant specifications | `docs/engineering/QA.md`; `docs/design/ALPHA_SCREENS.md`. QEMU's monitor and pictures as QEMU 11.1.3 gave them on 2026-12-11 |
+| Required dependencies | TASKS item 258's reports; the package of TASKS item 253 |
+| Security invariants | C1 to C9 below. It opens no network port and uses no network. It writes outside `--out`, `--into` and the system's temporary folder nothing at all |
+| Performance constraints | None: a host tool. A real run takes the machine through `cargo xtask exclusive` |
+| Required tests | Host tests with no QEMU (a picture read into letters, both pages against `ALPHA_SCREENS.md` with one that differs and fails, a record read into its checks, a plant applied to a copy and refused on a dirty tree or a worktree, options refused when a path is missing); one real run of the start and window groups on `main`'s package inside `cargo xtask exclusive` |
+| Actual deliverables | The crate, its README, its provenance row and entry, and this entry |
+| Acceptance | The host tests and Clippy, as `cargo xtask check` runs them for this crate; the 31 quick gates; the product-name gate; the real run, held against report 5 |
+
+**The conditions** (the coordinating session, 2026-12-11), and where each is kept:
+- **C1.** The stand-in never runs itself: `shim::install` resolves the real QEMU first, and `shim::refuse_itself` refuses a path that is the stand-in by canonical path or by device and inode; tested.
+- **C2.** It changes no setting of the computer. B7 takes the network from the start's own processes only (`sandbox-exec`). F4 is never run. Nothing is woken, unlocked or clicked.
+- **C3.** D7 reads QEMU's window alone, by the process number the stand-in wrote, and only four numbers leave `osascript`. No window's name is read (a test reads the script for it). A locked, asleep or remote screen makes D7 "not run".
+- **C4.** Signals go to the process groups the tool started (`system::Started`, `process_group(0)`), never by name. A group of 0 or 1 is refused; tested.
+- **C5.** Each plant's anchor must stand exactly once, or the plant is refused by its name; plants go only into a `git archive` copy outside every worktree, from a clean tree; tested. The anchors are checked again on report 6's commit.
+- **C6.** The fixtures hold no value of this Mac's; the identifier scan below.
+- **C7.** `--out` and `--into` must lie outside every worktree; tested. `results.txt` and the pictures are never committed.
+- **C8.** Off macOS and Linux it compiles, says it runs on macOS and Linux, and exits non-zero.
+- **C9.** The real run went inside `cargo xtask exclusive`, each step under a time limit.
+
+**What it is.** `developer-tools/alpha-qa`: a library with a thin `main.rs`, binary `alpha-qa`, `std` only, `publish = false`, `#![forbid(unsafe_code)]`.
+- `alpha-qa list` names the groups, their tests and the plants. `alpha-qa run --package <file>.zip --out <folder> <groups>` unpacks the file with the system's own tool, starts the package's own `start.sh` with a stand-in for QEMU first in `PATH`, reads the screen four times a second through QEMU's monitor on a Unix socket (`screendump`), reads `intuence-log.txt`, and writes `results.txt`: each test of `QA.md` passed, FAILED, not run, or for a person, with what was seen.
+- **The stand-in** is the same binary under QEMU's name. It records QEMU's command line and process number, puts the monitor on the socket in place of `-monitor none`, makes at most one change a test asks for, and becomes the real QEMU, which keeps the process number. With `hidden`, it gives QEMU `-display none`, so a start in a window is made as `sh start.sh` makes it with no window on the screen.
+- **Groups:** `file`, `start`, `window`, `machine`, `long`, `faults` and `compare`. The README lists their tests. The paste lines of item 472 are not run: the tool opens no port to fetch from (answer 1).
+- **Plants:** `alpha-qa plant --source <clean checkout> --into <new folder> <names>` and `plant --check <checkout>`: nine plants for E6, E7, E11 and the KVM page, each at anchors that must stand exactly once. No plant touches VNBF's code, `xtask`'s signing or any file of the clean room.
+- **The pages** are read into letters with the glyphs of `framekernel`'s font that the pages use (`tests/fixtures/letters.txt`, answer 3), and held against `docs/design/ALPHA_SCREENS.md` letter by letter, where only the numbers and the words the page gives as cases may differ. The tool reads that document when it runs, from the folder it runs in or as `--screens` gives it, and its tests read it when they run. The merge-rule gate refused the first form, which compiled the document in (TASKS item 229): a change to a document alone runs only `check`. `check` runs this crate's tests, so such a change is still tested there. The gate cannot see a document read at run time, so this rests on that reasoning, not on the gate.
+- **A last page counts once it stands still:** two readings in a row the same, or one taken after the record had its last line. The kernel writes that line only after it has drawn the last page (`framekernel/src/kernel.rs`, after `alpha::finished`), and draws nothing after it.
+- **The picture is timed as the longest one picture stood unchanged** between page 1 and the last page. Before it, the screen can stand in one colour for a time while the test program holds the display. C2 lists each screen between page 1 and the last page, with the record's last line at that moment.
+
+**Host tests** (`cargo test --package alpha-qa`, no QEMU): 42 unit tests and 4 on real fixtures, all passing; Clippy with `-D warnings` and `rustfmt --check` clean. The contract's required tests:
+- **A crop read into letters:** `a_piece_of_a_real_picture_reads_as_its_letters` (a row of a real page 1 at scale 2, against its text); `reads_what_it_draws_at_both_sizes`, `reads_a_coloured_letter_as_any_other`, `names_a_cell_it_does_not_know`, `picks_the_page_scale_where_the_page_is`, `refuses_a_broken_table`.
+- **Both pages against `ALPHA_SCREENS.md`, with one that differs:** `both_real_pages_read_as_the_screens_page_has_them`; `a_real_page_with_one_letter_changed_fails` (one letter of the last page changed: it fails, naming the line); `a_letter_changed_or_a_row_moved_fails`, `other_words_pass_where_the_screens_page_gives_them`, `the_screens_own_blocks_pass`, `refuses_a_screens_page_without_its_blocks`.
+- **A record read into its checks:** `the_real_record_reads_into_its_checks`, `reads_a_verdict_in_each_form`, `an_example_s_result_is_read_from_what_its_program_wrote`, `finds_the_last_check_that_began_and_a_panic`.
+- **A plant applied to a copy, and refused on a dirty tree or a worktree:** `copies_a_clean_checkout_and_refuses_a_dirty_one_or_a_worktree`, `an_anchor_must_stand_once`, `plants_at_one_anchor_go_together_and_nothing_is_written_on_a_refusal`.
+- **Options refused when a path is missing:** `refuses_a_missing_path`, `refuses_what_is_not_given_or_not_known`, `refuses_results_inside_a_worktree` (C7).
+- **The conditions:** `never_runs_itself` (C1), `the_script_reads_no_window_name` (C3), `refuses_to_signal_a_group_it_cannot_have_started` and `a_program_past_its_limit_is_stopped_with_its_group` (C4), `names_kinds_and_never_values` and `a_value_inside_the_projects_address_is_the_projects` (C6), `not_run_is_never_a_pass`.
+
+**The real run** (C9), 2026-12-11 11:46:04 to 11:50:34Z, inside `cargo xtask exclusive`, each step under `perl -e 'alarm shift; exec @ARGV' N`, with the release build. The file: `main` `2d89ec5afc1ce140d09629f1aeb94a17098ce5f7`'s package, `intuence-operating-system-0.1.0-dev-2d89ec5afc1c-not-for-publication.zip`, SHA-256 `aba75d75dbcb3edf44d7a795177ff867e2dedfa28fb4b804e1ee7c68856eecab`. The host: macOS 27.0.1, Apple M1 Max, QEMU 11.1.3 from Homebrew, the screen locked. `alpha-qa plant --check .` found every anchor once. Groups `start` and `window`: **45 passed, 0 FAILED, 5 not run, 8 for a person.** No temporary folder of the tool was left. Held against report 5 (`main` `2643bb5a`, 85 checks then, 87 now):
+
+| Test | Report 5 | This run |
+|---|---|---|
+| B1 | passed | passed, without a window and in a window |
+| B4 | passed | passed without a window: no question asked, no port. The made-up user 0 is the `machine` group's, not run here |
+| C1 | page 1 after 2.1 to 2.4 s | 2.3 s in 3 starts, the screen read at least every 0.26 s |
+| C2 | at most 4.2 s without a new dot; the picture 8.0 to 8.1 s | at most 3.9 s; the picture 8.0 to 8.3 s unchanged |
+| C3 | 33.2 to 35.6 s | 34.7 to 35.8 s |
+| D1 to D3 | passed | passed in all five starts, letter by letter |
+| D4 | passed: 84 dots and one X make 85 | each statement has its line in the record, in all five starts. Page 1's marks: 86 dots and one X make 87 in start 1. In the other four, "not run": 75 or 82 dots and one X were seen, and the rest came less than a reading before page 1 left |
+| D5 | passed | passed in all five starts |
+| D7 | 640 by 432 points on a screen of 1920 by 1080 | **not run**: the screen was locked, and nothing woke it (C3) |
+| E8, E9 | passed | passed: 546 lines of plain text; none of the kinds of value looked for |
+| F1 | for a person; ended from outside, nothing left | passed as ended from outside through the monitor; closing the window by its button stays a person's |
+| F2 | passed | passed both ways: the window closed while page 1 was up, and Control+C to the start's process group |
+| F3 | passed | passed |
+| G1 to G4 | passed | passed |
+| H1 to H3 | passed | passed: no internet socket, 51 arguments all the package's or the firmware's, one user network with `restrict=on` |
+
+**Six runs before it** found three faults of the tool, each fixed before the run above:
+- The last page could be read while being drawn, with rows half there, and D3 failed on it twice. Now a last page counts only once it stands still.
+- A headless start ends within a second of its last page, and two equal readings did not always fall in it. The reading after the record's last line, and readings every 50 ms while a last page has not stood still, settle it.
+- The picture was first timed from page 1's leaving, then from the first letterless reading. The test program can hold the display for about 2.3 s before its picture comes, with the screen in one colour, so the picture read 10.2 to 10.7 s in some starts. Timed as the longest unchanged picture, it reads 8.0 to 8.3 s.
+
+**The `file` group** (A1, A3, A5), run after on the same file, 2026-12-11 12:25:56 to 12:26:33Z inside `cargo xtask exclusive`: **3 passed, 0 FAILED.** Its first run found a fourth fault of the tool. A3 took the project's public address in `START-HERE.txt` for the person's value, since the name of the GitHub organisation holds the user name. The values are no longer looked for inside that address, which the tool reads from the package's source of `START-HERE.txt` in the folder it runs in. Report 5's A3 judged it the same way: "outside the project's own public address".
+
+**Faults of the package:** none found.
+
+**Review:** AI review: none so far. No person has reviewed this change.
+
+**Limits:**
+- **Begin line:** E11's plant must show TASKS item 264's begin line naming the stuck check (C5). That line's form is provisional until 264 lands, so the anchors are checked again on report 6's commit.
+- **D9:** `-device VGA,xres=…,yres=…` as D9's change is not yet tried under OVMF, and the `machine` group has not run. D9 follows `QA.md` as `main` has it since the Founder session's decision of 2026-12-11, after this branch's base: above 1280 by 800, today's screen of lines, as below 640 by 400. Its other half, a result that names the reason, is TASKS item 264's, and stays "not run" until the tool knows its words.
+- **The host-tools gate:** its G1 knows `alpha-qa` as a first-party program, so `xtask` can start it nowhere. Its G2 does not read the library, which starts the host's programs by design, as `xtask` does.
+- **Timing:** each time is the reading's, at least every 0.26 s here. Page 1's last marks can come less than a reading apart before it leaves, so its marks are held against the record only as far as they were seen.
+- **One computer:** each result is one start on one computer. A run in QEMU qualifies no hardware (CLAUDE.md §74), and nothing like a person's run was made on Linux or Windows.
+- **The timer and full-screen groups** come in a later commit of this item (answer 2). No real full screen is ever made.
