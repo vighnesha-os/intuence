@@ -165,7 +165,7 @@ Decided by the Founder session under item 440 on 2026-12-07, as the Chief Securi
 | Any page tells a person to press Control+Alt+Delete | How each host the alpha's launcher supports sends it into QEMU's window, shown by QA on each, or the page says to close QEMU's window instead (ADR-0022, condition KB7) |
 | The compositor is designed (M8) | A threat model for §52's four rules |
 | Intuence Operating System can be installed (M9) | Storage encryption designed and built (EX1), and AC2 decided again with it; accounts and credentials (§57); the Secure Boot keys |
-| Any claim about real hardware | The IOMMU model's list; ADR-0017's proofs on a processor in scope; SF-20's decision built; SF-21 fixed |
+| Any claim about real hardware | The IOMMU model's list, with T8 and T9's ACS1 to ACS6 (the Founder session's ruling on TASKS item 324, 2026-12-11); ADR-0017's proofs on a processor in scope; SF-20's decision built; SF-21 fixed |
 | Intuence Server ships | The remote administration and remote desktop ADRs, each with a threat model; the audit record AC7 rests on; an answer to EX16 |
 | The first public release | The update path (M12) with its threat model; the key ceremony (§60) |
 
