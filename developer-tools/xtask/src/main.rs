@@ -7574,10 +7574,11 @@ const LITTLE_MEMORY_MIB: u32 = 96;
 /// did. With less, other checks' programs cannot be built either (96 MiB: "IPC and handles"; 108 MiB: the display's).
 const LITTLE_SPARSE_MIB: u32 = 112;
 
-/// The least machine, in MiB, at which every check passed when TASKS item 264 measured it on `boot-sparse`'s
-/// 67-processor machine, where the checks need the most, and passed at every larger size measured:
-/// `boot-little-memory`'s second, which must pass whole. A change that asks the checks for more memory fails it, and
-/// the kernel's [`framekernel::quota::CHECKS_NEED`] is then measured again. Even, as every machine's is.
+/// The machine, in MiB, that TASKS item 264 took on `boot-sparse`'s 67-processor machine, where the checks need the
+/// most: the conservative size above 130 MiB, from which the memory objects' check passed in every boot (every check
+/// held there passed; scheduler fairness is not held there, ADR-0013 Amendment 2). `boot-little-memory`'s second, which
+/// must pass whole. A change that asks the checks for more memory fails it, and the kernel's
+/// [`framekernel::quota::CHECKS_NEED`] is then measured again. Even, as every machine's is.
 const LEAST_MEMORY_MIB: u32 = 136;
 
 /// Runs `boot-test` in this process with too little memory for the checks, which the kernel says as they begin and last,

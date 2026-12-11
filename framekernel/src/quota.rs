@@ -588,17 +588,17 @@ pub const fn reserve_for(free: u64) -> u64 {
 }
 
 /// The free memory, when the root is sized, that the boot checks need (TASKS item 264): measured, not derived. It is
-/// 104 MiB, from the free memory, in KiB as the kernel's line printed it, at the least size at which every check passed
-/// at the processor count where that was most (the coordinating session's rulings of 2026-12-11): on `boot-sparse`'s
-/// 67-processor machine, 136 MiB was the least size at which every boot there and above passed every check, with
-/// 106,624 KiB free, and 134 MiB's boots had 104,528 to 104,552 KiB (2 processors passed from 110 MiB, with 99,968
-/// KiB). The figure lies 128 KiB below the least seen at 136 MiB and 1,944 KiB above the most seen at 134, as free
-/// memory at one size moved by up to 48 KiB between boots. It is a measured bound, not a guarantee: at 134 MiB,
-/// scheduler fairness failed in 1 boot of 3, with the free memory of one that passed. Less can leave the root too
-/// little for the programs the checks start, and one of them fails for it, as QA's test E5 found at 64 and 96 MiB. It
-/// holds the reserve ([`reserve_for`]) and what the checks take from the root at once, which "the kernel-wide bound"
-/// hides, as it drains the root on purpose. `cargo xtask boot-little-memory` holds it: its boot at the least memory
-/// that passes must still pass whole, and say nothing of memory.
+/// 104 MiB: the least free memory at which every check held on the machine passed, at the processor count where that
+/// was most, `boot-sparse`'s 67-processor machine, set with a margin (the coordinating and Founder sessions' rulings of
+/// 2026-12-11). Scheduler fairness is not held there under the software processor (ADR-0013 Amendment 2). The memory
+/// objects' check passed in every boot from 130 MiB; 136 MiB, with 106,624 KiB free, is the conservative size above
+/// that, and 134 MiB's boots had 104,528 to 104,552 KiB. The figure lies 128 KiB below the least seen at 136 MiB and
+/// 1,944 KiB above the most seen at 134, as free memory at one size moved by up to 48 KiB between boots. It is a
+/// measured bound, not a guarantee (2 processors passed every check from 110 MiB, with 99,968 KiB). Less can leave the
+/// root too little for the programs the checks start, and one of them fails for it, as QA's test E5 found at 64 and 96
+/// MiB. It holds the reserve ([`reserve_for`]) and what the checks take from the root at once, which "the kernel-wide
+/// bound" hides, as it drains the root on purpose. `cargo xtask boot-little-memory` holds it: its boot at the least
+/// memory that passes must still pass whole, and say nothing of memory.
 pub const CHECKS_NEED: u64 = 104 << 20;
 
 /// A boot that had less free memory than its checks need ([`CHECKS_NEED`]) when its root was sized (TASKS item 264).
