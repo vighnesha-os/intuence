@@ -53,6 +53,10 @@ const NO_VECTOR: u16 = 0xFFFF;
 /// The device, its MSI-X table (mapped) and the x2APIC ID its entries target, once set up.
 static NET_MSIX: SpinLock<Option<(Address, MmioRegion, u32)>> = SpinLock::new(None);
 
+/// How many MSI-X entries this driver programs: [`RX_MSIX_ENTRY`] and [`TX_MSIX_ENTRY`], which
+/// [`msix_routes`] gives once the driver has recorded them.
+pub(crate) const MSIX_ROUTES: usize = 2;
+
 /// The messages in the NIC's receive and transmit MSI-X entries, each with the vector and
 /// the processor it must reach (for the interrupt-remapping proof); empty before bring-up.
 pub(crate) fn msix_routes() -> alloc::vec::Vec<(Address, crate::vtd::MsiMessage, u8, u32)> {
@@ -1744,6 +1748,26 @@ impl Network {
     pub(crate) fn passed(self) -> bool {
         matches!(self, Self::Worked | Self::NothingToTest)
     }
+
+    /// Whether the proof found a virtio network card, whatever became of it: every result but
+    /// [`Network::NothingToTest`] is one card's (TASKS item 261).
+    pub(crate) fn card(self) -> Card {
+        match self {
+            Self::Worked | Self::Failed | Self::NotChecked => Card::Virtio,
+            Self::NothingToTest => Card::NoVirtio,
+        }
+    }
+}
+
+/// Whether the network card's proof found a virtio card, which this driver programs
+/// [`MSIX_ROUTES`] interrupt entries for, or none: no network card at all, or one of another kind
+/// (TASKS item 261).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Card {
+    /// A virtio network card is there.
+    Virtio,
+    /// No network card, or one that is not virtio.
+    NoVirtio,
 }
 
 /// Brings up the virtio-net device, hands its queues to a receive thread on another

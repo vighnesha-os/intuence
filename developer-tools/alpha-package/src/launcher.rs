@@ -86,6 +86,10 @@ pub struct Texts {
     /// computer can make it do that, and the terminal says so in place of the rows for any start that ended early
     /// (TASKS item 269).
     pub timer_wrong: String,
+    /// How the record's line begins that says the system had too little memory for its checks, which it writes last
+    /// where it stopped or a check failed for it (TASKS item 264). The start files say so, with its figures, in place of
+    /// the rows for any start that ended early.
+    pub too_little: String,
     /// How the line of the record begins that names the checks that could not be measured, if there are any.
     pub unmeasured: String,
     /// What is said under them, a row each.
@@ -156,6 +160,9 @@ fn fill(template: &str, texts: &Texts) -> String {
             "@TIMER_WORDS@",
             texts.timer_wrong.trim_start_matches(": ").into(),
         ),
+        ("@TOO_LITTLE@", texts.too_little.clone()),
+        ("@TOO_LITTLE_LENGTH@", texts.too_little.len().to_string()),
+        ("@GIVEN_MIB@", machine::MEMORY_MIB.to_string()),
         ("@UNMEASURED@", texts.unmeasured.clone()),
         ("@UNMEASURED_SAY@", unmeasured_say),
         ("@CMD_UNMEASURED@", batch_echo(&unmeasured_rows)),
@@ -338,6 +345,7 @@ mod tests {
             last_line: "kernel: the end".into(),
             late: "came late".into(),
             timer_wrong: ": the timer is wrong".into(),
+            too_little: "kernel: too little memory: ".into(),
             unmeasured: "kernel: not measured: ".into(),
             unmeasured_text: vec!["It was not measured.".into(), "Try it's 100% again.".into()],
         }
@@ -624,7 +632,9 @@ goto stopped
             If it happens again, please keep intuence-log.txt and report it. START-HERE.txt says how.";
         let windows = text("start.cmd").replace("\r\n", "\n");
         let order = [
-            "\n:early\n\"%system%\\findstr.exe\" /l /c:\": the timer is wrong\" intuence-log.txt >nul 2>nul && goto refused_timer\necho(\necho It ended before The System had finished.\necho Did it end by itself",
+            "\n:early\n\"%system%\\findstr.exe\" /l /c:\": the timer is wrong\" intuence-log.txt >nul 2>nul && goto refused_timer\n",
+            // Too little memory's branch (TASKS item 264) comes next, then the start that ended early.
+            "\"%system%\\findstr.exe\" /b /l /c:\"kernel: too little memory: \" intuence-log.txt >nul 2>nul && goto too_little\necho(\necho It ended before The System had finished.\necho Did it end by itself",
             "\n:refused_timer\necho(\n",
         ];
         let mut rest = windows.as_str();
@@ -645,6 +655,44 @@ goto stopped
                 said[2],
                 said[3]
             ),
+        ];
+        let mut rest = script.as_str();
+        for part in order {
+            rest = rest.split_once(part).unwrap_or_else(|| panic!("{part}")).1;
+        }
+    }
+
+    /// A start that ended with too little memory for the system's checks, in both files: its own rows in place of those
+    /// of any start that ended early, with the record's figures, and the memory that the file gives the machine only where
+    /// that is not the package's (TASKS item 264).
+    #[test]
+    fn too_little_memory_has_rows_of_its_own_in_both_files() {
+        let windows = text("start.cmd").replace("\r\n", "\n");
+        let order = [
+            "&& goto refused_timer\n\"%system%\\findstr.exe\" /b /l /c:\"kernel: too little memory: \" intuence-log.txt >nul 2>nul && goto too_little\necho(\necho It ended before The System had finished.\necho Did it end by itself",
+            "\n:too_little\n",
+            "/c:\"kernel: too little memory: \" intuence-log.txt^\"') do if not defined short set \"short=%%r\"\nset \"short=%short:~27%\"\n",
+            "set \"need=%short:*they need =%\"\n",
+            "/c:\" -m \" \"%~f0\"^\"') do if not defined given set \"given=%%m\"\nif defined given set \"given=%given:M=%\"\necho(\n",
+            "echo It ended before The System had finished. Its record, intuence-log.txt,\necho says it had too little memory: %free% MiB free as its checks began, where they need %need% MiB.\nif not \"%given%\"==\"512\" echo It was started with %given% MiB. The start file gives it 512 MiB: start it again from the start file, unchanged.\nif \"%window%\"==\"yes\" set \"status=0\"\nexit /b\n",
+        ];
+        let mut rest = windows.as_str();
+        for part in order {
+            rest = rest.split_once(part).unwrap_or_else(|| panic!("{part}")).1;
+        }
+        // The file's own line that `findstr` finds: the one that gives the machine its memory, and no other.
+        let lines: Vec<&str> = windows
+            .lines()
+            .filter(|line| line.starts_with(" -m "))
+            .collect();
+        assert_eq!(lines, [" -m 512M ^"]);
+        let script = text("start.sh");
+        let order = [
+            "    [ \"$argument\" != -m ] || next=yes\n",
+            "unfinished() {\n    if recorded ': the timer is wrong'; then\n",
+            "    if recorded 'kernel: too little memory: '; then\n",
+            "s/^kernel: too little memory: \\([0-9]*\\) MiB free as the checks began, and they need \\([0-9]*\\) MiB.*$/\\1 \\2/p' intuence-log.txt | head -n 1)\n",
+            "        say \"$ended Its record, intuence-log.txt,\" \\\n            \"says it had too little memory: ${short% *} MiB free as its checks began, where they need ${short#* } MiB.\"\n        [ \"$given\" = 512 ] ||\n            say \"It was started with $given MiB. The start file gives it 512 MiB: start it again from the start file, unchanged.\"\n        return\n    fi\n    say \"\" \"$1\" \\\n",
         ];
         let mut rest = script.as_str();
         for part in order {
