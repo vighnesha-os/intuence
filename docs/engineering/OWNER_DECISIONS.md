@@ -3696,3 +3696,56 @@ Its reply box asked "Will you update the repo description, topic and project boa
 - **Performance cost** (ADR-0018 V3): none, by construction. These are settings of names.
 - **Checked against:** `CLAUDE.md` 7.11 §1 ("Reserve the owner's decisions"); items 440, 522 and 524; the board's rename of 2026-11-30, on your words "Yes, rename them". The coordinating session asked you, and read your answer where you gave it. The words are yours, quoted word for word; no person has reviewed this entry.
 - **Where it is written:** this sheet; the list of items without rows in `docs/requirements/README.md`.
+
+### The cloud threads read the rest of areas A, C and E (item 539): your words, 2026-12-11
+
+On 2026-12-11 the Founder session asked you, in its own chat, whether the cloud threads in your Claude Project should read the units that their first-pass files of TASKS item 287 listed as unread in areas A, C and E, under item 287's same contract and pinned at `4f1fe3c3` (its ruling 8 of that day). You typed there:
+
+> "Yes, keep reading"
+
+| # | Question | Answer |
+|---|---|---|
+| 539, answered | Should the cloud threads read the units their first passes left unread in areas A, C and E, under TASKS item 287's contract, pinned at `4f1fe3c3`? | **"Yes, keep reading"** |
+
+- **What it records:** the second passes of areas A, C and E. All three were read the same day, by AI sessions only, and numbered as TASKS items 317 to 321 (areas E and C) and 322 to 329 (area A). Item 330 came from the same Project's build-check thread.
+- **What it does not change:** areas B and D are not started. Item 287's contract, its exclusions and its condition C1 stand.
+- **Performance cost** (ADR-0018 V3): none, by construction. Reading changes no code.
+- **Checked against:** `CLAUDE.md` 7.11 §1 ("Reserve the owner's decisions"); items 440 and 487. Given in the Founder session's chat and relayed by it to the coordinating session, which did not see it typed. The words are yours, quoted word for word as relayed; no person has reviewed this entry.
+- **Where it is written:** this sheet; the "What is left" line of `docs/engineering/REVIEW_2026-12-09_README.md`; the list of items without rows in `docs/requirements/README.md`.
+
+### TASKS item 287's review goes to threads in your Claude Project (item 540): your words, 2026-12-11
+
+Earlier on 2026-12-11, in the Founder session's chat, you typed:
+
+> "We have projects option in Claude code, check with them and assign work"
+
+| # | Question | Answer |
+|---|---|---|
+| 540, your text | — (your instruction) | **"We have projects option in Claude code, check with them and assign work"** |
+
+- **What it records:** your instruction to give TASKS item 287's review to threads in your Claude Project. The Founder session did so. Areas A, E and C were read there on 2026-12-11, a first pass and then a second, and copied into the repository from the threads' previews.
+- **What it does not change:** item 287's contract, its exclusions and the clean room. The Project's settings stay yours: its network settings deny QEMU's download site, so its threads could not boot QEMU, and the Founder session changes none of them.
+- **Performance cost** (ADR-0018 V3): none, by construction.
+- **Checked against:** `CLAUDE.md` 7.11 §1; items 440 and 487 (the one ultrareview run, and the rest of the repository to the project's own sessions). Given in the Founder session's chat and relayed by it to the coordinating session, which did not see it typed. The words are yours, quoted word for word as relayed; no person has reviewed this entry.
+- **Where it is written:** this sheet; the "Who read A, E and C" paragraph of `docs/engineering/REVIEW_2026-12-09_README.md`; the list of items without rows in `docs/requirements/README.md`.
+
+### QEMU's download site in your Claude Project (item 541): your words, 2026-12-11
+
+The Project's build-check thread reported that the Project's network settings deny `download.qemu.org`, so its threads could not boot QEMU. Asked "Allow download.qemu.org in the cloud Project, so its QEMU boots can run?", you typed, on 2026-12-11 in the Founder session's chat:
+
+> "I'll allow it"
+
+and then, in the same chat:
+
+> "check cloud task status and add download.qemu.org to allow list, if it is not"
+
+| # | Question | Answer |
+|---|---|---|
+| 541, answered | Allow `download.qemu.org` in the cloud Project, so its QEMU boots can run? | **"I'll allow it"** |
+
+- **What it records:** you asked for the setting in the Founder session's chat, and the Founder session carried it out at your request on 2026-12-11. The cloud environment the Project uses keeps its network access limited. `download.qemu.org` is its one allowed domain, and package managers stay allowed. Nothing else was changed. Any other cloud session on that environment gets the same allowance.
+- **What it changes:** once the host is allowed, the Project's threads may run QEMU boots. Their results are evidence under emulation, like CI's, and never evidence of hardware (CLAUDE.md §74).
+- **What it does not change:** TASKS item 287's contract and exclusions, area B's, and the clean room's apply to the Project's threads as to every session.
+- **Performance cost** (ADR-0018 V3): none, by construction. It changes no code.
+- **Checked against:** `CLAUDE.md` 7.11 §1 ("Reserve the owner's decisions") and §74; items 440 and 540. An account's setting is yours (item 440); this one was changed at your own request. Given in the Founder session's chat and relayed by it to the coordinating session, which did not see it typed. The words are yours, quoted word for word as relayed; no person has reviewed this entry.
+- **Where it is written:** this sheet; the list of items without rows in `docs/requirements/README.md`.
