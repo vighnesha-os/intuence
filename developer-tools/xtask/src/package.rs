@@ -117,6 +117,7 @@ pub(crate) fn texts() -> Texts {
         last_line: HALT_LINE.into(),
         late: LATE_TIMER.into(),
         timer_wrong: TIMER_WRONG.into(),
+        too_little: framekernel::bootproof::TOO_LITTLE_MEMORY.into(),
         unmeasured: framekernel::alpha_page::RECORDED_UNMEASURED.into(),
         unmeasured_text: framekernel::alpha_page::UNMEASURED_TEXT
             .lines()

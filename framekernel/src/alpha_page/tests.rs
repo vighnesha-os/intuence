@@ -110,6 +110,7 @@ const WORKED: Found = Found {
     network_card: true,
     picture: Picture::Worked,
     others: Others::ALL,
+    memory: None,
 };
 
 /// The machine without one of the parts that the last page has no row for, and that part's name in the record.
@@ -467,6 +468,7 @@ fn not_whole() -> Vec<Found> {
                     network_card,
                     picture,
                     others: Others::ALL,
+                    memory: None,
                 });
             }
         }
@@ -554,6 +556,29 @@ fn results(tally: Tally, found: Found, known: Known) -> [String; 2] {
     let mut lines = record.strip_suffix('\n').unwrap().split('\n').peekable();
     let recorded = lines.next().unwrap().strip_prefix(RECORDED).unwrap();
     let results = [shown.as_str(), recorded].map(String::from);
+    // Each failure has its line, in the page's order, and each row that the page names is that line's start, which
+    // goes on only with the failure's text (TASKS item 264).
+    let failed: Vec<&str> = core::iter::from_fn(|| {
+        lines
+            .next_if(|line| line.starts_with(RECORDED_FAILED))
+            .map(|line| line.strip_prefix(RECORDED_FAILED).unwrap())
+    })
+    .collect();
+    assert_eq!(failed.len(), tally.failures().count(), "{record}");
+    let named = page
+        .lines()
+        .filter_map(|row| row.strip_prefix("  FAILED: "));
+    let mut at = 0;
+    for row in named {
+        let line = failed[at..]
+            .iter()
+            .position(|line| line.starts_with(row))
+            .map(|i| at + i);
+        let line = line.unwrap_or_else(|| panic!("{row:?} is not in the record: {record}"));
+        let rest = &failed[line][row.len()..];
+        assert!(rest.is_empty() || rest.starts_with(". "), "{record}");
+        at = line + 1;
+    }
     let parts = ["Disk", "Network", "Picture"].map(|name| {
         let mut rows = page.lines().filter(|row| {
             row.strip_prefix("  ")
@@ -616,13 +641,88 @@ fn lacks(others: Others, without: Others) -> bool {
     each(others).into_iter().zip(each(without)).any(missing)
 }
 
+/// The last page's row on memory (TASKS item 264): under the parts, only where the boot had too little and a check
+/// failed, word for word, and within the page's rows.
+#[test]
+fn the_last_page_says_when_memory_was_too_little() {
+    let short = Found {
+        memory: crate::quota::Shortfall::of(79 << 20),
+        ..WORKED
+    };
+    let need = crate::quota::Shortfall::need_mib();
+    let row = format!(
+        "\n  Picture    Worked. A test program drew the picture you saw.\n  Memory     Too little: 79 MiB free as the checks began, and they need {need} MiB.\n"
+    );
+    let failed = all_but(&[Proof::Memory, Proof::SpeculationControls]);
+    let page = text(&last_on(failed, short, SOFTWARE));
+    assert!(page.contains(&row), "{page}");
+    assert!(
+        last_on(failed, short, SOFTWARE).rows() <= LAST_ROWS,
+        "{page}"
+    );
+    // The software processor's expected X alone brings no row (the coordinating session's ruling on M2), nor a failure
+    // with memory enough.
+    let speculation = all_but(&[Proof::SpeculationControls]);
+    for (tally, found) in [(speculation, short), (failed, WORKED)] {
+        let page = text(&last_on(tally, found, SOFTWARE));
+        assert!(!page.contains("  Memory "), "{page}");
+    }
+    // The same X where nothing expects it does.
+    let page = text(&last_on(speculation, short, Known::NOTHING));
+    assert!(page.contains("\n  Memory     Too little: "), "{page}");
+    assert!(!fails_unexpectedly(speculation, short, SOFTWARE));
+    assert!(fails_unexpectedly(speculation, short, Known::NOTHING));
+    assert!(fails_unexpectedly(failed, short, SOFTWARE));
+}
+
+/// The record's failure rows, word for word: QA's test D9 at 1920 by 1080, where the kernel's lines are the screen and
+/// these rows give the reason (TASKS item 264). A failure that is not expected has its row and its own text.
+#[test]
+fn the_record_says_why_each_check_failed() {
+    let rows = |tally, known| {
+        let mut record = String::new();
+        write_recorded(&mut record, tally, WORKED, known).unwrap();
+        record
+            .lines()
+            .filter(|line| line.starts_with(RECORDED_FAILED))
+            .map(String::from)
+            .collect::<Vec<_>>()
+    };
+    let speculation = all_but(&[Proof::SpeculationControls]);
+    assert_eq!(
+        rows(speculation, SOFTWARE),
+        [
+            "intuence-kernel: alpha: FAILED: speculation controls (expected here). QEMU's software processor has none of the guards that keep one program from learning another's secrets by timing. So this check always fails on it, and programs are not fully protected from each other."
+        ]
+    );
+    assert_eq!(
+        rows(speculation, Known::NOTHING),
+        [
+            "intuence-kernel: alpha: FAILED: speculation controls. These guards keep one program from learning another's secrets by timing. At least one is missing here, or could not be confirmed, so programs are not fully protected from each other."
+        ]
+    );
+    // Two failures: the one not expected first, each once, as the page has them.
+    let two = all_but(&[Proof::SpeculationControls, Proof::Tlb]);
+    let both = rows(two, SOFTWARE);
+    assert_eq!(both.len(), 2, "{both:?}");
+    assert_eq!(both[0], format!("{RECORDED_FAILED}{}", Proof::Tlb.name()));
+    assert!(both[1].starts_with(&format!(
+        "{RECORDED_FAILED}speculation controls (expected here). "
+    )));
+    assert!(rows(all_but(&[]), SOFTWARE).is_empty());
+}
+
 /// The record's line about the parts, word for word, and none where each of them worked.
 #[test]
 fn the_record_names_the_parts_that_did_not_work() {
     let line = |tally, found| {
         let mut record = String::new();
         write_recorded(&mut record, tally, found, SOFTWARE).unwrap();
-        record.split_once('\n').unwrap().1.to_string()
+        let rest = record.split_once('\n').unwrap().1;
+        rest.lines()
+            .filter(|line| !line.starts_with(RECORDED_FAILED))
+            .map(|line| format!("{line}\n"))
+            .collect::<String>()
     };
     let speculation = all_but(&[Proof::SpeculationControls]);
     assert_eq!(line(speculation, WORKED), "");
@@ -631,6 +731,7 @@ fn the_record_names_the_parts_that_did_not_work() {
         network_card: false,
         picture: Picture::NotTested,
         others: NO_OTHERS,
+        memory: None,
     };
     assert_eq!(
         line(speculation, nothing),
@@ -1037,6 +1138,7 @@ fn every_page_of_every_boot_fits() {
         network_card: false,
         picture: Picture::NotTested,
         others: NO_OTHERS,
+        memory: None,
     };
     assert_eq!(last(all_but(&rest), nothing).rows(), 24);
     for found in not_whole().into_iter().chain([WORKED, nothing]) {
@@ -1641,6 +1743,7 @@ fn a_last_page_that_fits_stays_as_it_is_and_one_that_does_not_gives_way() {
         network_card: false,
         picture: Picture::NotTested,
         others: NO_OTHERS,
+        memory: None,
     };
     let founds: Vec<Found> = not_whole().into_iter().chain([WORKED, nothing]).collect();
     // Nothing given way, and each step with all those before it. A page that folds names is counted last.

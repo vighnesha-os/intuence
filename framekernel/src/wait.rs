@@ -616,6 +616,7 @@ pub(crate) fn prove(
     tsc_hz: u64,
     proofs: &mut Tally,
 ) {
+    crate::bootproof::begins(com1, &[Proof::WaitQueues, Proof::WaitTiming]);
     let far = cpus.iter().copied().find(|&c| c != bsp).unwrap_or(bsp);
     let spawned = [
         sched::spawn(far, producer, 0),

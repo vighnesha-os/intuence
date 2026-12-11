@@ -111,12 +111,14 @@ impl PixelSink for Surface<'_, '_> {
 /// The console has found that it can draw on `screen`: from here on it draws the log elsewhere, and the first
 /// page is on the screen, if it can be. Called once, by the boot flow, before the console's first line on it.
 pub(crate) fn begin(screen: Screen, memory: FramebufferMemory) {
+    // Who runs this machine, on every screen: the result names a failure that this machine expects whether or not the
+    // pages are shown (TASKS item 264; QA's test D9 at 1920 by 1080, where it did not).
+    let _ = HOST.set(Host::of(cpu::cpuid));
     if screen.width() <= LARGEST.0
         && screen.height() <= LARGEST.1
         && let Some(page) = screen.for_page(COLUMNS as u32, ROWS as u32)
         && PAGE.set((page, memory)).is_ok()
     {
-        let _ = HOST.set(Host::of(cpu::cpuid));
         SHOWS.store(PAGES, Ordering::Release);
         recorded(Tally::new());
     }
@@ -218,6 +220,7 @@ pub(crate) fn finished(flow: Pinned<'_>, com1: &mut Console, tally: Tally, rsdp:
         network_card: NETWORK_CARD.load(Ordering::Relaxed),
         picture,
         others: others(disk, rsdp),
+        memory: crate::kernel::shortfall(),
     };
     // Here the boot processor stands for no other.
     let known = known(CONTROLS.get().copied());
@@ -225,6 +228,10 @@ pub(crate) fn finished(flow: Pinned<'_>, com1: &mut Console, tally: Tally, rsdp:
     let _ = alpha_page::write_last(&mut page, tally, found, known);
     draw(&page);
     let _ = alpha_page::write_recorded(com1, tally, found, known);
+    // Too little memory, the record's last line, where a check failed that this machine does not expect (TASKS item
+    // 264): never for the software processor's expected X alone.
+    let failed = alpha_page::fails_unexpectedly(tally, found, known);
+    let _ = crate::bootproof::write_short_memory(com1, found.memory, failed);
 }
 
 /// Whether the screen shows the pages, and nobody else has it.

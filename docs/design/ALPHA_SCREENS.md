@@ -206,6 +206,40 @@ TASKS item 288 holds the network card's check to QEMU's own network. On any othe
 
 **(A)** That a person who meets a full page misses nothing they need: what gave way is in the terminal or the record. **(A)** That "not checked" and "not measured" read as two different things that both ask for a report. **(A)** That a person who sees the note go as the ? appears waits for the result, and does not take the X for a new fault.
 
+### What a start was doing, too little memory, and a screen above 1280 by 800 (TASKS item 264)
+
+*Lane A's words, which the Founder session accepted under item 440 on 2026-12-11 with two changes: the start files' third sentence, and the need rounded up to a whole MiB. Lane A built them the same day (`begins` and the memory lines in `framekernel/src/bootproof.rs`, the record's rows in `framekernel/src/alpha_page.rs`, and `start.sh` and `start.cmd`).*
+
+QA's first report (`QA_REPORT_ALPHA_1.md`) found that a check writes its lines when it ends, so a start that stops inside one names the check before it; that a start with 64 or 96 MiB names the checks that failed and not that the memory was too little (E5); and that on a screen above 1280 by 800 the result asks for a report without saying why (D9).
+
+- **As each check begins,** the record has one line, and the page none: `intuence-kernel: begins: NVMe`. Where one run decides several checks, one line names them all, joined by "; ": `intuence-kernel: begins: preemption; scheduler fairness`. A start that stops inside a check names it last. The line is written before the check's clock starts, so no figure changes.
+- **Too little memory.** As the checks begin, where the memory free then is below what they need:
+
+  `intuence-kernel: memory: too little for the checks: 79 MiB free as they begin, and they need 104 MiB`
+
+  Where the start then stops, or a check fails that is not expected here, the record's last line says it again, after the refusal or the record's other lines. The software processor's expected X alone never brings it:
+
+  `intuence-kernel: too little memory: 79 MiB free as the checks began, and they need 104 MiB`
+
+  The need is measured, not derived: the free memory of the least machine with which every check passed, compared to the KiB, so that machine is never called short. It is printed rounded up to a whole MiB, and the figure free rounded down, so a shortfall never reads as enough.
+- **The terminal,** for a start that ended so, in place of the rows for a start that ended early, as for a refused timer (TASKS item 269):
+
+```
+It ended before Intuence Operating System had finished. Its record, intuence-log.txt,
+says it had too little memory: 79 MiB free as its checks began, where they need 104 MiB.
+It was started with 96 MiB. The start file gives it 512 MiB: start it again from the start file, unchanged.
+```
+
+  The third row only where the start file's `-m` is not the 512 MiB it came with. The package refuses a start file whose hash in `MANIFEST.txt` has changed, so a tester meets it only by changing both.
+- **The last page,** where such a start reaches it and a check failed that is not expected here: one row under the parts' rows, and the result asks for a report as before.
+
+```
+  Memory     Too little: 79 MiB free as the checks began, and they need 104 MiB.
+```
+
+- **A screen above 1280 by 800** (QA's D9). There the kernel's lines are the screen, a limit this page publishes. The result now calls the software processor's failed "speculation controls" expected, as the pages do: `86 of 87 checks passed. 1 FAILED, as expected here.` The record has each failed check's row of the last page, with its text, one line each, written by the function that writes the page's rows: `intuence-kernel: alpha: FAILED: speculation controls (expected here). QEMU's software processor has none of the guards …`. On that screen this is the reason, as the last lines. The start files print the result and the parts, as before, and not these rows.
+- **(A)** That a tester who reads "too little memory" starts the package again as it came, and does not report it.
+
 ## What the kernel fills in. Every other word is fixed
 
 | On the page | From |

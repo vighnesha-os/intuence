@@ -451,10 +451,16 @@ fn documents_need_check_and_a_job_that_failed_is_never_a_skipped_one() {
 
 #[test]
 fn results_that_name_too_little_are_refused() {
-    assert_eq!(
-        refusals(&Kind::Documents(1), &results("{}").unwrap()),
-        ["job `changes` has no result", "job `check` has no result"]
-    );
+    // Every job of the list but the last, in its order (TASKS item 314).
+    let every: Vec<String> = JOBS
+        .iter()
+        .filter(|(job, _)| *job != LAST)
+        .map(|(job, _)| format!("job `{job}` has no result"))
+        .collect();
+    assert_eq!(every.len(), JOBS.len() - 1);
+    for kind in [Kind::Documents(1), code("a reason")] {
+        assert_eq!(refusals(&kind, &results("{}").unwrap()), every);
+    }
     for (text, why) in [
         ("", "the jobs' results cannot be read"),
         ("[]", "the jobs' results are not an object"),
@@ -468,6 +474,76 @@ fn results_that_name_too_little_are_refused() {
         let error = results(text).unwrap_err();
         assert!(error.starts_with(why), "{text:?}: {error}");
     }
+}
+
+/// Every result `needs` gives for a change of `kind`: each job at `success`, or for documents the
+/// jobs it skips at `skipped`. Then `added` with its result, and without `dropped`.
+fn results_for(kind: &Kind, added: Option<(&str, &str)>, dropped: &str) -> Vec<(String, String)> {
+    let all = match kind {
+        Kind::Documents(_) => needs(&skipped_but(&[])),
+        Kind::Code(_) => needs(&[]),
+    };
+    let mut all: Vec<(String, String)> = results(&all)
+        .unwrap()
+        .into_iter()
+        .filter(|(job, _)| job != dropped)
+        .collect();
+    if let Some((job, result)) = added {
+        all.push((job.to_string(), result.to_string()));
+    }
+    all
+}
+
+/// TASKS item 314 (finding C287-C3): a job the list holds with no result is refused, for code
+/// and for documents. The finding's case is `fuzz`, dropped from `ci.yml` and from a pull
+/// request's own list: the tip's list still holds it. The control: with every result, both
+/// kinds pass.
+#[test]
+fn every_job_the_list_holds_must_have_a_result() {
+    for kind in [code("a reason"), Kind::Documents(1)] {
+        assert!(refusals(&kind, &results_for(&kind, None, "")).is_empty());
+        for (job, _) in JOBS.iter().filter(|(job, _)| *job != LAST) {
+            assert_eq!(
+                refusals(&kind, &results_for(&kind, None, job)),
+                [format!("job `{job}` has no result")],
+                "{kind:?}"
+            );
+        }
+    }
+}
+
+/// A job the list does not hold, as a pull request that adds one has, is judged by its result
+/// (TASKS item 314, decision 1): `success` passes, anything else is refused, and `skipped` passes
+/// for documents only. A renamed job is refused by one line, which names its old name alone.
+#[test]
+fn a_job_the_list_does_not_hold_is_judged_by_its_result() {
+    const NEW: &str = "a-new-job";
+    assert!(!JOBS.iter().any(|(job, _)| *job == NEW));
+    let code = code("a reason");
+    let documents = Kind::Documents(1);
+    for kind in [&code, &documents] {
+        assert!(refusals(kind, &results_for(kind, Some((NEW, "success")), "")).is_empty());
+        assert_eq!(
+            refusals(kind, &results_for(kind, Some((NEW, "failure")), "")),
+            [format!("job `{NEW}`: failure")]
+        );
+        assert_eq!(
+            refusals(kind, &results_for(kind, Some((NEW, "success")), "fuzz")),
+            ["job `fuzz` has no result"],
+            "{kind:?}: `fuzz` renamed"
+        );
+    }
+    assert!(
+        refusals(
+            &documents,
+            &results_for(&documents, Some((NEW, "skipped")), "")
+        )
+        .is_empty()
+    );
+    assert_eq!(
+        refusals(&code, &results_for(&code, Some((NEW, "skipped")), "")),
+        [format!("job `{NEW}`: skipped")]
+    );
 }
 
 #[test]

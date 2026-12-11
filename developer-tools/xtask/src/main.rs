@@ -15,6 +15,7 @@ mod aml_oracle;
 use intuence_aml::{ErrorKind, INTERPRETER_REVISION, IntegerWidth, TableKey, Value};
 mod amlalloc;
 mod asmflags;
+mod begins;
 mod bench;
 mod corestubs;
 mod costs;
@@ -89,7 +90,7 @@ use std::time::{Duration, Instant};
 
 use alpha_package::emulator::{Argument, Place, path_value};
 use process_tree::Running;
-use settings::{Memory, Settings, Shape, Topology};
+use settings::{Memory, NetworkCard, Settings, Shape, Topology};
 
 const USAGE: &str = "\
 usage: cargo xtask <command>
@@ -115,7 +116,7 @@ commands:
               typed boot (boot-typed-keys's, with its own kernel and Clippy)
   boot-matrix boot-test with each IOMMU (Intel VT-d, AMD-Vi) and 1, 2 and 4 processors,
               one after another, then boot-x2apic, boot-bridge, boot-other-network,
-              boot-disk, boot-legacy-free,
+              boot-other-card, boot-little-memory, boot-disk, boot-legacy-free,
               boot-random, boot-identity, boot-console, boot-large, boot-rented,
               boot-bench, boot-stack-overflow, boot-panic, boot-late-ap and boot-alpha
   boot-bridge boot-test with the NIC behind a PCIe root port (both IOMMUs): bus mastering is
@@ -123,6 +124,11 @@ commands:
   boot-other-network  boot-test on QEMU's user network moved to 192.0.2.0/24 (TASKS item
               288): the card sends nothing after the DISCOVER, is stopped, and its proof is
               not checked, never passed or failed
+  boot-other-card  boot-test with no network card, and with Intel's e1000, which the kernel
+              has no driver for (TASKS item 261): nothing to test, so the verdict is whole
+  boot-little-memory  boot-test with too little memory for the checks, which the kernel says as
+              they begin and last, as it stops; and with the least memory with which every check
+              passes, which must still pass whole (TASKS item 264)
   boot-reserved  the kernel boot with firmware-reserved memory (RMRRs, IVMDs) a TEST ONLY UEFI
               application plants in QEMU's tables (both IOMMUs): the NVMe controller's domain
               identity-maps what the kernel may trust, and the rest is refused by name
@@ -1901,6 +1907,13 @@ fn boot_scenario(settings: &Settings) -> Scenario {
     if settings.package {
         package_test::machine_markers(&mut scenario);
     }
+    // After the package's, as it counts the functions from the markers as they then are.
+    if settings.network_card != NetworkCard::Virtio {
+        other_card_markers(&mut scenario, settings.network_card);
+    }
+    if settings.memory.mib() < LEAST_MEMORY_MIB {
+        little_memory_scenario(&mut scenario);
+    }
     if settings.machine_lacks("pit") {
         no_pit_markers(&mut scenario);
     }
@@ -2226,6 +2239,158 @@ fn other_network_verdict(serial: &str) -> Result {
         ));
     }
     Ok(())
+}
+
+/// The virtio card's first line, its bus mastering turned on, which [`other_card_markers`] replaces with
+/// [`NETWORK_LAST`]'s and every line between.
+const NETWORK_BUS_MASTERING: &str = "intuence-kernel: virtio-net: bus mastering on after the device got its DMA path: command register 0x0007";
+
+/// How the interrupt-remapping line of "IOMMU proofs through NVMe" begins, and what it says of the virtio card's
+/// entries where it has its two (TASKS item 261).
+const REMAPPING_LINE: &str = "intuence-kernel: IOMMU: interrupt remapping: ";
+const VIRTIO_ROUTES: &str = ", virtio-net 2)";
+/// What that line says where there is no virtio card (the kernel's `storage::NetRoutes`).
+const NO_VIRTIO_ROUTES: &str = ", virtio-net none, as there is no virtio network card)";
+
+/// The markers of `boot-other-card`'s machines (TASKS item 261; ADR-0013 R6): no network card, or Intel's e1000,
+/// which the kernel has no driver for. The card's proof prints one line, that it has nothing to test, in place of
+/// all the virtio card's lines; the interrupt-remapping line counts none of the virtio card's entries and says why;
+/// the domains and the functions with bus mastering name only the NVMe controller; every count of the functions is
+/// one fewer without a card; and the verdict's count and its failure list stay the plain machine's.
+fn other_card_markers(scenario: &mut Scenario, card: NetworkCard) {
+    let found = match card {
+        NetworkCard::Virtio => return,
+        NetworkCard::Absent => "intuence-kernel: virtio-net: no network device (none to bring up)",
+        NetworkCard::E1000 => "intuence-kernel: virtio-net: network device 8086:100e is not virtio",
+    };
+    let first = scenario
+        .markers
+        .iter()
+        .position(|m| m == NETWORK_BUS_MASTERING);
+    let last = scenario
+        .markers
+        .iter()
+        .position(|m| m.starts_with(NETWORK_LAST));
+    match (first, last) {
+        (Some(first), Some(last)) if first <= last => {
+            scenario.markers.splice(first..=last, [found.into()]);
+        }
+        _ => scenario
+            .markers
+            .push("xtask: the network card's markers are missing".into()),
+    }
+    let mut remapping = 0;
+    for marker in &mut scenario.markers {
+        if let Some(rest) = marker.strip_prefix(REMAPPING_LINE)
+            && rest.contains(VIRTIO_ROUTES)
+        {
+            *marker = no_virtio_routes(rest).unwrap_or_else(|| {
+                format!("xtask: the interrupt-remapping marker is not as this scenario reads it: {marker:?}")
+            });
+            remapping += 1;
+        }
+    }
+    if remapping == 0 {
+        scenario
+            .markers
+            .push("xtask: the interrupt-remapping marker is missing".into());
+    }
+    scenario.markers.retain(|m| m != " 00:03.0 domain 2 (");
+    // Without a card the machine has one function fewer, and every count of them says so; Intel's e1000 takes the
+    // virtio card's place, a PCI function with no PCI Express capability as the virtio card has none.
+    if card == NetworkCard::Absent {
+        for marker in &mut scenario.markers {
+            for (has, before, after) in FUNCTION_COUNTS {
+                if marker.contains(has)
+                    && let Some(fewer) = one_fewer(marker, before, after)
+                {
+                    *marker = fewer;
+                }
+            }
+        }
+    }
+    // With every driver bound, bus mastering is on for the NVMe controller alone: the virtio card's function is
+    // gone, or off as every function no driver attached.
+    for marker in &mut scenario.markers {
+        if let Some(rest) = marker.strip_prefix(ATTACHED_TWO)
+            && let Some((_, rest)) = rest.split_once(" and the ")
+            && let Some((bridges, rest)) =
+                rest.split_once(" bridge(s) above them, off on the other ")
+            && let Some((others, tail)) = rest.split_once(';')
+            && let Ok(others) = others.parse::<u32>()
+        {
+            let others = match card {
+                NetworkCard::E1000 => others + 1,
+                _ => others,
+            };
+            *marker = format!(
+                "intuence-kernel: PCIe: bus mastering: on for exactly the 1 attached function(s) (00:02.0 domain 1) and the {bridges} bridge(s) above them, off on the other {others};{tail}"
+            );
+        }
+    }
+}
+
+/// How the line of the functions with bus mastering on begins where the NVMe controller and the virtio card are
+/// attached.
+const ATTACHED_TWO: &str = "intuence-kernel: PCIe: bus mastering: on for exactly the 2 attached function(s) (00:02.0 domain 1, 00:03.0 domain 2)";
+
+/// Where a marker counts the machine's PCI functions: a text the marker holds, and the texts before and after the
+/// count. One fewer without a network card ([`other_card_markers`]).
+const FUNCTION_COUNTS: [(&str, &str, &str); 8] = [
+    (
+        "the firmware left it on for ",
+        "the firmware left it on for ",
+        " of ",
+    ),
+    ("the firmware left it on for ", " of ", " functions ("),
+    (
+        " functions have a PCI Express capability",
+        " of ",
+        " functions have a PCI Express capability",
+    ),
+    (
+        "off on all ",
+        "off on all ",
+        " functions before any driver attached",
+    ),
+    // VT-d's DMAR has a device scope for each function, and AMD-Vi's IVRS an entry, and two more.
+    (" PCI scope(s), ", "): ", " PCI scope(s), "),
+    (
+        " device entries up to DeviceID ",
+        "): ",
+        " device entries up to DeviceID ",
+    ),
+    // The facts in /sys count the functions, AMD-Vi's IOMMU among them where it is there.
+    ("bus/pci/count=", "bus/pci/count=", ", "),
+    ("bus/pci/count=", "pci count Some(", ")"),
+];
+
+/// `marker` with the number that comes first after `before`, and right before `after`, made one less; `None` where
+/// no number sits between them, or it is 0.
+fn one_fewer(marker: &str, before: &str, after: &str) -> Option<String> {
+    let (head, rest) = marker.split_once(before)?;
+    let digits = rest
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(rest.len());
+    let (count, tail) = rest.split_at(digits);
+    let tail = tail.strip_prefix(after)?;
+    let fewer = count.parse::<u32>().ok()?.checked_sub(1)?;
+    Some(format!("{head}{before}{fewer}{after}{tail}"))
+}
+
+/// The interrupt-remapping marker `rest`, after [`REMAPPING_LINE`], with the virtio card's two entries taken out of
+/// its counts and [`NO_VIRTIO_ROUTES`] for what it says of them; `None` if it is not "<n> of <n> MSI-X entries
+/// (NVMe <k>, virtio-net 2)...".
+fn no_virtio_routes(rest: &str) -> Option<String> {
+    let (through, rest) = rest.split_once(" of ")?;
+    let (all, rest) = rest.split_once(" MSI-X entries (NVMe ")?;
+    let (nvme, rest) = rest.split_once(VIRTIO_ROUTES)?;
+    let less = |n: &str| n.parse::<usize>().ok()?.checked_sub(2);
+    Some(format!(
+        "{REMAPPING_LINE}{} of {} MSI-X entries (NVMe {nvme}{NO_VIRTIO_ROUTES}{rest}",
+        less(through)?,
+        less(all)?
+    ))
 }
 
 /// The markers of a boot under KVM: what the VT-d pin proof can show there, and two things less. The
@@ -3900,6 +4065,7 @@ fn check_kernel_lines(done: &Completed, settings: &Settings) -> Result {
     console_lines_intact(&done.serial, machine(settings).cpus() as usize)?;
     long_lines_whole(&done.serial)?;
     unwaited_lines_whole(&done.serial)?;
+    begins::check(&done.serial)?;
     check_memory(&done.serial, settings)
 }
 
@@ -4474,10 +4640,20 @@ fn rented_scenario(scenario: &mut Scenario, shape: Shape) {
 /// [`boot_failures`] alone, never this list.
 const QEMU_ONLY_FAILURES: &[&str] = &["are not QEMU's: the proof runs only"];
 
-/// [`boot_failures`] and [`QEMU_ONLY_FAILURES`]: what xtask's QEMU scenarios fail on.
+/// The kernel's two memory lines (TASKS item 264), which fail every QEMU boot of xtask's but `boot-little-memory`'s
+/// first ([`LITTLE_MEMORY_FAILS`]): the need they compare against is measured on QEMU's machines, and every other one
+/// has memory enough. So the passing machine of that pair says neither (the coordinating session's ruling on M1,
+/// 2026-12-11). A physical machine's checker leaves them out, as it does [`QEMU_ONLY_FAILURES`].
+const QEMU_MEMORY_FAILURES: [&str; 2] = [
+    framekernel::bootproof::SHORT_MEMORY,
+    framekernel::bootproof::TOO_LITTLE_MEMORY,
+];
+
+/// [`boot_failures`], [`QEMU_ONLY_FAILURES`] and [`QEMU_MEMORY_FAILURES`]: what xtask's QEMU scenarios fail on.
 fn qemu_boot_failures() -> Vec<&'static str> {
     let mut failures = boot_failures();
     failures.extend_from_slice(QEMU_ONLY_FAILURES);
+    failures.extend_from_slice(&QEMU_MEMORY_FAILURES);
     failures
 }
 
@@ -4603,7 +4779,424 @@ fn boot_failures() -> Vec<&'static str> {
         // TASKS item 106: a register CPUID claims that faulted, an enable that did not read back, a
         // round not taken everywhere.
         ": hardware capacity failed",
+        // TASKS item 317 (finding C287-C5): what proofs that let the boot go on print when they
+        // fail, and no line above caught. Under KVM the domains proof's lines are held to their
+        // starts, so its failure passed every marker. Each is printed only on its proof's failure,
+        // and [`PROOF_FAILURES`] holds every such proof to a phrase of this list.
+        ": scheduling domains failed",
+        ": FPU format failed",
+        ": per-CPU sizing failed",
+        "with the broadcast APIC ID refused",
+        "stay in firmware",
     ]
+}
+
+/// One proof whose failure lets the boot go on, a Report or Withdraw row of ADR-0013's table, and
+/// how its failure fails our boots (TASKS item 317, finding C287-C5). Such a boot still prints its
+/// verdict, which every scenario's " of N proofs passed" matches whatever it says, so the failure
+/// is seen only by its own words in [`boot_failures`].
+#[cfg(test)]
+struct ProofFailure {
+    /// The proof, as `Proof::name` gives it.
+    proof: &'static str,
+    /// What its failures print that [`boot_failures`] holds.
+    phrases: &'static [&'static str],
+    /// A way it fails that none of `phrases` catches in every boot, and why that is so; `None`
+    /// where each way it fails prints one of them. Read from the kernel's code on 2026-12-11.
+    otherwise: Option<&'static str>,
+}
+
+/// Every proof that lets the boot go on, in the boot's order: a test holds each to a row, each
+/// phrase to [`boot_failures`] and to the kernel's source, and each `otherwise` to words.
+#[cfg(test)]
+const PROOF_FAILURES: &[ProofFailure] = &[
+    ProofFailure {
+        proof: "frame-pointer backtrace",
+        phrases: &[": backtrace failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "bus-master quiesce",
+        phrases: &[": PCIe failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "bus transactions settled",
+        phrases: &[": PCIe failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "NMI delivery",
+        phrases: &[": NMI stack failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "clock sources",
+        phrases: &[CLOCK_FAILED, ": HPET failed", ": PM timer failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "I/O APIC routing",
+        phrases: &[IOAPIC_FAILED],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "IOMMU bring-up",
+        phrases: &[": IOMMU failed"],
+        otherwise: Some(
+            "the translation-enable bit is read twice (`framekernel/frame/src/iommu.rs`): set at the first read and clear at the second, the proof fails and prints nothing of its own. Only hardware that drops the bit between the reads comes to it",
+        ),
+    },
+    ProofFailure {
+        proof: "application processors",
+        phrases: &[
+            ": AP start-up failed",
+            "intuence-kernel: ACPI processor discovery failed",
+            "intuence-kernel: AP start-up not possible",
+            "intuence-kernel: page protection violated",
+            ": per-CPU sizing failed",
+            "with the broadcast APIC ID refused",
+            "stay in firmware",
+        ],
+        otherwise: Some(
+            "two scenarios expect it to fail and judge it by their verdicts: `boot-late-ap` (TASKS item 250), whose late processors are not online by design (`late_ap.rs`), and [`refused_scenario`], a machine without the ACPI tables",
+        ),
+    },
+    ProofFailure {
+        proof: "FPU format",
+        phrases: &[": FPU format failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "speculation controls",
+        phrases: &[
+            "a control register did not read back as written",
+            "left no record of its controls",
+        ],
+        otherwise: Some(
+            "a control the processor does not offer fails it, and shows only after \"; not offered: \" on the plan's line. QEMU's software processor offers none of them, and CI's ubuntu-26.04 KVM hosts lack one, so the proof fails there by design (decision item 154); the verdict names it",
+        ),
+    },
+    ProofFailure {
+        proof: "CPU topology",
+        phrases: &[": topology failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "NUMA affinities",
+        phrases: &[": numa failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "NUMA distances",
+        phrases: &[": slit failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "scheduling domains",
+        phrases: &[": scheduling domains failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "ACPI tables",
+        phrases: &[": acpi tables failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "measured stack at boot",
+        phrases: &["measured stack failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "AML interpreter",
+        phrases: &["; aml failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "random-number generator",
+        phrases: &[
+            ": random failed",
+            "intuence-kernel: random: no generator",
+            "kernel stacks' region: WRONG",
+        ],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "scheduler fairness",
+        phrases: &[": scheduler failed"],
+        otherwise: Some(
+            "an uneven fair share is forgiven under KVM ([`kvm_forgives`]) and on the oversubscribed machines under QEMU's software processor ([`oversubscribed_fair_share`]), where the host shares out its processors",
+        ),
+    },
+    ProofFailure {
+        proof: "scheduler weights",
+        phrases: &[": scheduler failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "thread lifecycle",
+        phrases: &[": scheduler failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "refused spawns",
+        phrases: &[": scheduler failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "TSC consistency",
+        phrases: &[CLOCK_FAILED],
+        otherwise: Some("a small TSC step's line is forgiven under KVM ([`kvm_forgives`])"),
+    },
+    ProofFailure {
+        proof: "monotonic clock",
+        phrases: &[CLOCK_FAILED],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "concurrent console",
+        phrases: &[": console failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "wait timing",
+        phrases: &[": wait timing failed", ": wait queues failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "the clock as ring 3 reads it",
+        phrases: &[": user clock failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "sealed image",
+        phrases: &[": sealed image failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "thread reaping",
+        phrases: &[": scheduler failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "measured stack in a thread",
+        phrases: &["measured stack failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "thread migration: delivery",
+        phrases: &[
+            ": scheduler failed",
+            "intuence-kernel: scheduler: pinned mode:",
+        ],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "load balancing",
+        phrases: &[": scheduler failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "scheduling classes",
+        phrases: &[": scheduler failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "CPU accounting",
+        phrases: &[": scheduler failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "display",
+        phrases: &[": display failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "first frame",
+        phrases: &[": first frame failed"],
+        otherwise: Some(
+            "if its launcher process cannot be made (`frame_proof.rs`, `Process::proof` giving none), no case runs and the proof prints nothing of its own: only a kernel line can close that",
+        ),
+    },
+    ProofFailure {
+        proof: "the isolation example",
+        phrases: &[": isolation example failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "the messages example",
+        phrases: &[": messages example failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "hardware capacity",
+        phrases: &[": hardware capacity failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "i8042",
+        phrases: &[": i8042 failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "keyboard",
+        phrases: &[": keyboard failed"],
+        otherwise: Some(
+            "if its launcher process cannot be made (`keyboard_proof.rs`, `Process::proof` giving none), no case runs and the proof prints nothing of its own: only a kernel line can close that",
+        ),
+    },
+    ProofFailure {
+        proof: "PCIe enumeration",
+        phrases: &[": PCIe failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "bus masters quiet",
+        phrases: &[": PCIe failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "NVMe",
+        phrases: &[": NVMe failed", ": GPT failed", ": block cache failed"],
+        otherwise: Some(
+            "if the driver's DMA page cannot be had after it bound (`storage.rs`, `dma.page()` giving none), the proof fails and prints nothing: only a kernel line can close that. [`small_partition_scenario`] expects it to fail, and judges it by its verdict",
+        ),
+    },
+    ProofFailure {
+        proof: "network card",
+        phrases: &[": virtio-net failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "IOMMU proofs through NVMe",
+        phrases: &[": IOMMU failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "remapped I/O APIC",
+        phrases: &[IOAPIC_FAILED],
+        otherwise: Some(
+            "the line of a pin QEMU's IOMMU cannot remap is forgiven under KVM ([`kvm_forgives`]), so every KVM boot in CI fails the proof so and passes",
+        ),
+    },
+    ProofFailure {
+        proof: "bus mastering after the drivers",
+        phrases: &[": PCIe failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "VFS",
+        phrases: &[": vfs failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "initramfs",
+        phrases: &[": initramfs failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "rasterizer",
+        phrases: &[": raster failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "network packets",
+        phrases: &[": net failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "TCP",
+        phrases: &[": tcp failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "timer queue",
+        phrases: &[": timers failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "/sys",
+        phrases: &[": sysfs failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "console UART sections",
+        phrases: &[": console failed"],
+        otherwise: None,
+    },
+    ProofFailure {
+        proof: "console screen sections",
+        phrases: &[": console failed"],
+        otherwise: None,
+    },
+];
+
+/// The phrases of [`PROOF_FAILURES`] that the kernel prints from more than one literal, with
+/// the pieces its source holds for each.
+#[cfg(test)]
+const PRINTED_IN_PIECES: &[(&str, &[&str])] = &[(
+    "kernel stacks' region: WRONG",
+    // `prove_stack_value` in `framekernel/src/kernel.rs`: "...region: {what}", and each `what`
+    // that fails begins "WRONG: it was".
+    &["kernel stacks' region: {what}", "\"WRONG: it was"],
+)];
+
+/// What is wrong with `rows` against `failures` and the kernel's `source` (TASKS item 317): a
+/// proof that lets the boot go on with no row, or with two; a row for no such proof; a row that
+/// says neither a phrase nor why it has none; a phrase that fails no boot; a phrase the kernel no
+/// longer prints. A phrase is looked for in `source` without the kernel's prefix and the
+/// punctuation that joins it to the line before it, or by its pieces ([`PRINTED_IN_PIECES`]).
+#[cfg(test)]
+fn unlisted(failures: &[&str], rows: &[ProofFailure], source: &str) -> Vec<String> {
+    use framekernel::bootproof::{Consequence, Proof};
+    let going_on: Vec<&str> = Proof::ALL
+        .iter()
+        .filter(|p| p.consequence() != Consequence::Refuse)
+        .map(|p| p.name())
+        .collect();
+    let mut problems = Vec::new();
+    for &name in &going_on {
+        let count = rows.iter().filter(|row| row.proof == name).count();
+        if count != 1 {
+            problems.push(format!(
+                "{name}: {count} rows in PROOF_FAILURES; it lets the boot go on, so it needs one"
+            ));
+        }
+    }
+    for row in rows {
+        let name = row.proof;
+        if !going_on.contains(&name) {
+            problems.push(format!(
+                "{name}: a row in PROOF_FAILURES for no proof that lets the boot go on"
+            ));
+        }
+        if row.phrases.is_empty() && row.otherwise.is_none() {
+            problems.push(format!("{name}: no phrase, and no word of why"));
+        }
+        if row.otherwise.is_some_and(|why| why.trim().is_empty()) {
+            problems.push(format!("{name}: an `otherwise` with no words"));
+        }
+        for &phrase in row.phrases {
+            if !failures.contains(&phrase) {
+                problems.push(format!(
+                    "{name}: {phrase:?} fails no boot: add it to boot_failures"
+                ));
+            }
+            let printed = phrase
+                .strip_prefix("intuence-kernel: ")
+                .unwrap_or(phrase)
+                .trim_start_matches([':', ';', ' ']);
+            let in_pieces = PRINTED_IN_PIECES.iter().any(|(whole, pieces)| {
+                *whole == phrase && pieces.iter().all(|piece| source.contains(piece))
+            });
+            if !source.contains(printed) && !in_pieces {
+                problems.push(format!(
+                    "{name}: {phrase:?} is not in the kernel's source: the kernel words it otherwise now"
+                ));
+            }
+        }
+    }
+    problems
 }
 
 /// The kernel's console, as QEMU's firmware sets it up: the mode, and the size of the first
@@ -5963,6 +6556,8 @@ fn main() -> ExitCode {
         ["stack-depth"] => in_turn_with_settings("stack-depth", stack_depth::run),
         ["boot-bridge"] => in_turn_with_settings("boot-bridge", boot_bridge),
         ["boot-other-network"] => in_turn_with_settings("boot-other-network", boot_other_network),
+        ["boot-other-card"] => in_turn_with_settings("boot-other-card", boot_other_card),
+        ["boot-little-memory"] => in_turn_with_settings("boot-little-memory", boot_little_memory),
         ["boot-reserved"] => in_turn_with_settings("boot-reserved", boot_reserved),
         ["boot-disk"] => in_turn_with_settings("boot-disk", boot_disk),
         ["boot-large"] => in_turn_with_settings("boot-large", boot_large),
@@ -6037,17 +6632,21 @@ fn entry_settings(command: &str, settings: Settings) -> Result<Settings> {
     Ok(settings)
 }
 
-/// `boot-matrix` and its eighteen scenario commands: each sets every machine's topology, bridge,
+/// `boot-matrix` and its twenty scenario commands: each sets every machine's topology, bridge,
 /// reserved memory, ACPI tables, RAM and table shapes itself (the coordinating session's ruling R5
 /// of 2026-11-19; TASKS item 83). The list is of names, so a new scenario command of
 /// `boot-matrix`'s belongs here, by hand; the host test
-/// `each_kind_of_command_takes_or_refuses_the_person_s_machine_at_entry` holds these nineteen.
-const SETS_ITS_MACHINES: [&str; 19] = [
+/// `each_kind_of_command_takes_or_refuses_the_person_s_machine_at_entry` holds these twenty-one.
+const SETS_ITS_MACHINES: [&str; 21] = [
     "boot-matrix",
     "boot-x2apic",
     "boot-bridge",
     // TASKS item 288: QEMU's network moved to 192.0.2.0/24.
     "boot-other-network",
+    // TASKS item 261: no network card, and one of another kind.
+    "boot-other-card",
+    // TASKS item 264: too little memory, and the least that passes.
+    "boot-little-memory",
     "boot-reserved",
     "boot-disk",
     "boot-legacy-free",
@@ -6143,6 +6742,10 @@ fn boot_matrix(base: &Settings) -> Result {
     boot_bridge(base)?;
     // TASKS item 288, R5 (a): a network that is not QEMU's own.
     boot_other_network(base)?;
+    // TASKS item 261: no network card, and one of another kind.
+    boot_other_card(base)?;
+    // TASKS item 264: too little memory for the checks, and the least with which they pass.
+    boot_little_memory(base)?;
     boot_reserved(base)?;
     // TASKS item 171: ADR-0013's controls D1 and D2, disks other than the marked one.
     boot_disk(base)?;
@@ -7348,6 +7951,191 @@ fn boot_other_network(base: &Settings) -> Result {
         "xtask: boot-other-network passed (QEMU's network at 192.0.2.0/24: nothing sent after the DISCOVER, the card stopped, the network card not checked)"
     );
     Ok(())
+}
+
+/// Runs `boot-test` in this process with no network card, and with Intel's e1000, which the kernel has no driver for
+/// (TASKS item 261; ADR-0013 R6): the card's proof has nothing to test, "IOMMU proofs through NVMe" asks for none of
+/// the virtio card's interrupt entries, and the verdict is the plain machine's.
+fn boot_other_card(base: &Settings) -> Result {
+    boot_machines(other_card_runs(base))?;
+    println!(
+        "xtask: boot-other-card passed (no network card, and Intel's e1000: nothing to test, none of the virtio card's interrupt entries asked for, the verdict the plain machine's)"
+    );
+    Ok(())
+}
+
+/// [`boot_other_card`]'s machines: the plain one, with the person's IOMMU, without a network card and with Intel's
+/// e1000.
+fn other_card_runs(base: &Settings) -> Vec<MachineRun> {
+    [
+        (NetworkCard::Absent, "no network card"),
+        (NetworkCard::E1000, "Intel's e1000 network card"),
+    ]
+    .into_iter()
+    .map(|(card, name)| MachineRun {
+        said: format!("xtask: boot-other-card: {name}"),
+        settings: Settings {
+            network_card: card,
+            ..base.clone()
+        },
+        failed: format!("boot-test with {name}"),
+    })
+    .collect()
+}
+
+/// `boot-little-memory`'s first machine on the plain machine, in MiB: too little for the checks, as QA's test E5 had it
+/// (TASKS item 264). The root then holds about 16 MiB, and the memory objects' programs cannot all be built.
+const LITTLE_MEMORY_MIB: u32 = 96;
+
+/// The same on `boot-sparse`'s machine, whose 67 processors leave about 16 MiB less free: the root holds about what E5's
+/// did. With less, other checks' programs cannot be built either (96 MiB: "IPC and handles"; 108 MiB: the display's).
+const LITTLE_SPARSE_MIB: u32 = 112;
+
+/// The machine, in MiB, that TASKS item 264 took on `boot-sparse`'s 67-processor machine, where the checks need the
+/// most: the conservative size above 130 MiB, from which the memory objects' check passed in every boot (every check
+/// held there passed; scheduler fairness is not held there, ADR-0013 Amendment 2). `boot-little-memory`'s second, which
+/// must pass whole. A change that asks the checks for more memory fails it, and the kernel's
+/// [`framekernel::quota::CHECKS_NEED`] is then measured again. Even, as every machine's is.
+const LEAST_MEMORY_MIB: u32 = 136;
+
+/// Runs `boot-test` in this process with too little memory for the checks, which the kernel says as they begin and last,
+/// as it stops; and with the least with which they pass, which must pass whole (TASKS item 264). Below a person's floor
+/// of 512 MiB: no variable sets either.
+fn boot_little_memory(base: &Settings) -> Result {
+    let runs = little_memory_runs(base);
+    let machine = if runs[0].settings.topology == Topology::Sparse {
+        "the 67-processor sparse machine"
+    } else {
+        "the plain machine, as the sparse one does not run here"
+    };
+    let little = runs[0].settings.memory.mib();
+    boot_machines(runs)?;
+    println!(
+        "xtask: boot-little-memory passed on {machine} ({little} MiB: refused, as the kernel said when the checks began and again last; {LEAST_MEMORY_MIB} MiB: passed, with nothing said of memory)"
+    );
+    Ok(())
+}
+
+/// [`boot_little_memory`]'s two machines, at the processor count where [`framekernel::quota::CHECKS_NEED`] was measured
+/// (the coordinating session's ruling on M1, 2026-12-11): `boot-sparse`'s machine ([`sparse_runs`]) wherever that one
+/// runs. Under KVM, and where the any-count machines are held out (CI), the plain one with the person's IOMMU and
+/// processors: it has more memory free at each size, so its two boots still show both lines and a passing boot that says
+/// nothing of memory, but not that the least size is the least.
+fn little_memory_runs(base: &Settings) -> Vec<MachineRun> {
+    let (machine, little) = if base.accel == Accel::Tcg && base.runs_any_count_machines() {
+        (sparse_runs(base).remove(0).settings, LITTLE_SPARSE_MIB)
+    } else {
+        (base.clone(), LITTLE_MEMORY_MIB)
+    };
+    [
+        (little, "too little for the checks"),
+        (LEAST_MEMORY_MIB, "the least with which they pass"),
+    ]
+    .into_iter()
+    .map(|(mib, name)| MachineRun {
+        said: format!("xtask: boot-little-memory: {mib} MiB, {name}"),
+        settings: Settings {
+            memory: Memory::little(mib),
+            ..machine.clone()
+        },
+        failed: format!("boot-test with {mib} MiB"),
+    })
+    .collect()
+}
+
+/// The boot of a machine with too little memory for the checks (TASKS item 264): the kernel's line as they begin, before
+/// the root's sizing, then the refusal and the kernel's last line, with nothing after it. The checks that cannot be
+/// paid for fail, which is what the boot shows; every other failure still fails it.
+fn little_memory_scenario(scenario: &mut Scenario) {
+    let bound = "intuence-kernel: kernel bound: the root holds ";
+    let at = scenario.markers.iter().position(|m| m.starts_with(bound));
+    let at = at.unwrap_or(scenario.markers.len());
+    scenario.markers.truncate(at);
+    scenario.markers.extend([
+        framekernel::bootproof::SHORT_MEMORY.into(),
+        bound.into(),
+        "intuence-kernel: boot refused: ".into(),
+        framekernel::bootproof::TOO_LITTLE_MEMORY.into(),
+    ]);
+    scenario
+        .failures
+        .retain(|f| !LITTLE_MEMORY_FAILS.contains(f));
+    // QEMU's own lines that the IOMMU's device proofs cause: none of them run.
+    scenario.stderr = vec![];
+    scenario.quiet = Some(Duration::from_secs(2));
+    scenario.check = Some(check_little_memory);
+}
+
+/// The failure markers that a machine with too little memory for the checks prints, as QA's test E5 found at 96 MiB:
+/// the two memory lines, the checks whose programs the root cannot pay for, and the refusal that follows them.
+const LITTLE_MEMORY_FAILS: &[&str] = &[
+    framekernel::bootproof::SHORT_MEMORY,
+    framekernel::bootproof::TOO_LITTLE_MEMORY,
+    "intuence-kernel: boot refused",
+    ": memory failed",
+];
+
+/// [`little_memory_scenario`]'s whole log: the console's lines intact, the begin lines in order, the machine's memory,
+/// and the record's two memory lines, the early one with the root's sizing's figures and the last one right after the
+/// refusal. [`check_kernel_lines`] but the console's long lines: those are proved after the memory objects' check, at
+/// which this boot is refused, so it has none of them.
+fn check_little_memory(done: &Completed, settings: &Settings) -> Result {
+    console_lines_intact(&done.serial, machine(settings).cpus() as usize)?;
+    unwaited_lines_whole(&done.serial)?;
+    begins::check(&done.serial)?;
+    check_memory(&done.serial, settings)?;
+    little_memory_said(&done.serial)
+}
+
+/// [`check_little_memory`] but the kernel's lines whole: what the record says of the memory.
+fn little_memory_said(serial: &str) -> Result {
+    let kernel: Vec<&str> = serial
+        .lines()
+        .filter(|l| l.starts_with("intuence-kernel: "))
+        .collect();
+    let need = framekernel::quota::Shortfall::need_mib();
+    let free_kib = memory_figure(
+        serial,
+        "intuence-kernel: kernel bound: the root holds ",
+        " KiB of free frames",
+    )?;
+    let early = format!(
+        "{}{} MiB free as they begin, and they need {need} MiB",
+        framekernel::bootproof::SHORT_MEMORY,
+        free_kib >> 10
+    );
+    if !kernel.contains(&early.as_str()) {
+        return Err(format!(
+            "the record lacks {early:?}, the root's sizing's figures"
+        ));
+    }
+    let last = format!(
+        "{}{} MiB free as the checks began, and they need {need} MiB",
+        framekernel::bootproof::TOO_LITTLE_MEMORY,
+        free_kib >> 10
+    );
+    match kernel.as_slice() {
+        [.., refused, said]
+            if refused.starts_with("intuence-kernel: boot refused: ") && *said == last =>
+        {
+            Ok(())
+        }
+        [.., refused, said] => Err(format!(
+            "the record ends {refused:?}, {said:?}, and not with the refusal and {last:?}"
+        )),
+        _ => Err("the record has too few lines".into()),
+    }
+}
+
+/// The figure that ends just before `after` in the line of `serial` that begins with `prefix`.
+fn memory_figure(serial: &str, prefix: &str, after: &str) -> Result<u64> {
+    serial
+        .lines()
+        .find_map(|line| line.strip_prefix(prefix))
+        .and_then(|rest| rest.split_once(after))
+        .and_then(|(head, _)| head.rsplit(|c: char| !c.is_ascii_digit()).next())
+        .and_then(|figure| figure.parse().ok())
+        .ok_or_else(|| format!("no line {prefix:?} with a figure before {after:?}"))
 }
 
 /// [`boot_other_network`]'s machine: the plain one, with the person's IOMMU.
@@ -11535,6 +12323,245 @@ mod pit_routed_tests {
         }
     }
 
+    /// TASKS item 264: `boot-little-memory`'s two machines are the sparse one at 112 MiB and at the least that passes,
+    /// both below a person's floor and even, and the plain one where the sparse one does not run (KVM, CI). The first's
+    /// markers end with the line as the checks begin, the root's sizing, the refusal and the last line; the second's are
+    /// its machine's. What the first's record must say: the early line's figures are the root's sizing's, and the last
+    /// line is the record's last, right after the refusal.
+    #[test]
+    fn the_little_memory_machines_say_what_the_kernel_says() {
+        use super::{
+            LEAST_MEMORY_MIB, LITTLE_MEMORY_MIB, LITTLE_SPARSE_MIB, Settings, little_memory_said,
+        };
+        use framekernel::bootproof::{SHORT_MEMORY, TOO_LITTLE_MEMORY};
+        let base = Settings::default();
+        let runs = super::little_memory_runs(&base);
+        let sizes: Vec<u32> = runs.iter().map(|run| run.settings.memory.mib()).collect();
+        assert_eq!(sizes, [LITTLE_SPARSE_MIB, LEAST_MEMORY_MIB]);
+        assert!(sizes.iter().all(|mib| mib % 2 == 0 && *mib < 512));
+        let markers = super::boot_scenario(&runs[0].settings).markers;
+        let end: Vec<&str> = markers[markers.len() - 4..]
+            .iter()
+            .map(String::as_str)
+            .collect();
+        assert_eq!(
+            end,
+            [
+                SHORT_MEMORY,
+                "intuence-kernel: kernel bound: the root holds ",
+                "intuence-kernel: boot refused: ",
+                TOO_LITTLE_MEMORY
+            ]
+        );
+        let sparse = super::sparse_runs(&base).remove(0).settings;
+        for run in &runs {
+            assert_eq!(run.settings.topology, sparse.topology);
+            assert_eq!(run.settings.iommu, sparse.iommu);
+            assert_eq!(run.settings.timeout, sparse.timeout);
+        }
+        let plain = super::boot_scenario(&sparse);
+        let least = super::boot_scenario(&runs[1].settings);
+        assert_eq!(least.markers, plain.markers);
+        // Where the sparse machine does not run, the plain one, with the person's processors and IOMMU.
+        let kvm = Settings {
+            accel: super::Accel::Kvm,
+            ..base.clone()
+        };
+        let ci = Settings {
+            github_actions: true,
+            ..base.clone()
+        };
+        for elsewhere in [kvm, ci] {
+            let runs = super::little_memory_runs(&elsewhere);
+            let sizes: Vec<u32> = runs.iter().map(|run| run.settings.memory.mib()).collect();
+            assert_eq!(sizes, [LITTLE_MEMORY_MIB, LEAST_MEMORY_MIB]);
+            for run in runs {
+                assert_eq!(run.settings.topology, base.topology);
+                assert_eq!(run.settings.iommu, base.iommu);
+            }
+        }
+        // Neither the passing machine nor any other may say the memory was too little.
+        assert!(super::qemu_boot_failures().contains(&SHORT_MEMORY));
+        assert!(super::qemu_boot_failures().contains(&TOO_LITTLE_MEMORY));
+        assert!(!super::boot_failures().contains(&SHORT_MEMORY));
+        for scenario in [&least, &plain] {
+            assert!(scenario.failures.contains(&SHORT_MEMORY));
+            assert!(scenario.failures.contains(&TOO_LITTLE_MEMORY));
+        }
+        assert!(
+            !super::boot_scenario(&runs[0].settings)
+                .failures
+                .contains(&SHORT_MEMORY)
+        );
+        let need = framekernel::quota::Shortfall::need_mib();
+        let record = |early: u64, last: u64, after: &str| {
+            format!(
+                "intuence-kernel: some line\n{SHORT_MEMORY}{early} MiB free as they begin, and they need {need} MiB\n\
+                 intuence-kernel: kernel bound: the root holds 16044 KiB: 81580 KiB of free frames less a reserve of 65536 KiB kept for the kernel's own use; a second sizing is refused and changes nothing: true\n\
+                 intuence-kernel: boot refused: memory objects failed; the kernel stops rather than run without it (ADR-0013)\n\
+                 {TOO_LITTLE_MEMORY}{last} MiB free as the checks began, and they need {need} MiB\n{after}"
+            )
+        };
+        assert_eq!(little_memory_said(&record(79, 79, "")), Ok(()));
+        for (early, last, after) in [
+            (78, 79, ""),
+            (79, 80, ""),
+            (79, 79, "intuence-kernel: more\n"),
+        ] {
+            assert!(
+                little_memory_said(&record(early, last, after)).is_err(),
+                "{early} {last} {after:?}"
+            );
+        }
+    }
+
+    /// TASKS item 261: `boot-other-card`'s two machines, without a card and with Intel's e1000, keep none of the
+    /// virtio card's markers, take the kernel's line that there is nothing to test, and ask the interrupt-remapping
+    /// line for none of the virtio card's entries, saying why; under each IOMMU, and with every count of the functions
+    /// changed where a function fewer changes it. Every other marker of the plain machine stays, and the verdict's.
+    #[test]
+    fn the_other_card_markers_ask_for_none_of_the_virtio_card_s_entries() {
+        use super::{
+            Iommu, NETWORK_BUS_MASTERING, NETWORK_LAST, NO_VIRTIO_ROUTES, NetworkCard,
+            REMAPPING_LINE, Settings, VIRTIO_ROUTES,
+        };
+        for iommu in [Iommu::Intel, Iommu::Amd] {
+            let base = Settings {
+                iommu,
+                ..Settings::default()
+            };
+            let plain: Vec<String> = super::boot_scenario(&base).markers;
+            let runs = super::other_card_runs(&base);
+            assert_eq!(
+                runs.iter()
+                    .map(|r| r.settings.network_card)
+                    .collect::<Vec<_>>(),
+                [NetworkCard::Absent, NetworkCard::E1000]
+            );
+            for run in &runs {
+                let markers = super::boot_scenario(&run.settings).markers;
+                assert!(
+                    !markers.iter().any(|m| m.contains("xtask: ")),
+                    "{markers:?}"
+                );
+                assert!(!markers.iter().any(|m| m == NETWORK_BUS_MASTERING
+                    || m.starts_with(NETWORK_LAST)
+                    || m.contains("virtio-net TX")));
+                let found = match run.settings.network_card {
+                    NetworkCard::Absent => {
+                        "intuence-kernel: virtio-net: no network device (none to bring up)"
+                    }
+                    _ => "intuence-kernel: virtio-net: network device 8086:100e is not virtio",
+                };
+                assert_eq!(markers.iter().filter(|m| *m == found).count(), 1);
+                let remapping: Vec<&String> = markers
+                    .iter()
+                    .filter(|m| m.starts_with(REMAPPING_LINE))
+                    .collect();
+                assert!(!remapping.is_empty());
+                for line in remapping {
+                    assert!(
+                        line.contains(NO_VIRTIO_ROUTES) && !line.contains(VIRTIO_ROUTES),
+                        "{line}"
+                    );
+                }
+                assert!(!markers.iter().any(|m| m.contains("00:03.0 domain 2")));
+                // The machine without a card has one function fewer, and every count of them says so.
+                let sevens = |list: &[String]| {
+                    list.iter()
+                        .filter(|m| m.contains(" 7 ") || m.contains("=7") || m.contains("(7)"))
+                        .count()
+                };
+                let count = |list: &[String]| -> Option<u32> {
+                    let fact = list.iter().find(|m| m.starts_with("bus/pci/count="))?;
+                    let (n, rest) = fact["bus/pci/count=".len()..].split_once(", ")?;
+                    assert!(rest.ends_with(&format!("pci count Some({n})")), "{fact}");
+                    n.parse().ok()
+                };
+                if run.settings.network_card == NetworkCard::Absent {
+                    assert!(sevens(&markers) < sevens(&plain), "{markers:?}");
+                    assert_eq!(count(&markers).map(|n| n + 1), count(&plain));
+                } else {
+                    assert_eq!(count(&markers), count(&plain));
+                }
+                // The verdict's markers are the plain machine's.
+                let verdict = |list: &[String]| -> Vec<String> {
+                    list.iter()
+                        .filter(|m| m.ends_with(" proofs passed"))
+                        .cloned()
+                        .collect()
+                };
+                assert_eq!(verdict(&markers), verdict(&plain));
+            }
+        }
+    }
+
+    /// A count of the functions is made one less where it sits between its two texts, and only there.
+    #[test]
+    fn one_fewer_takes_one_from_the_count_between_its_texts() {
+        use super::one_fewer;
+        assert_eq!(
+            one_fewer(
+                "the firmware left it on for 7 of 7 functions (00:00.0",
+                " of ",
+                " functions ("
+            )
+            .as_deref(),
+            Some("the firmware left it on for 7 of 6 functions (00:00.0")
+        );
+        assert_eq!(
+            one_fewer(
+                "bus/pci/count=8, block; read back pci count Some(8)",
+                "pci count Some(",
+                ")"
+            )
+            .as_deref(),
+            Some("bus/pci/count=8, block; read back pci count Some(7)")
+        );
+        assert_eq!(
+            one_fewer(
+                "off on all 0 functions before",
+                "off on all ",
+                " functions before"
+            ),
+            None
+        );
+        assert_eq!(
+            one_fewer(
+                "off on all seven functions before",
+                "off on all ",
+                " functions before"
+            ),
+            None
+        );
+        assert_eq!(
+            one_fewer(
+                "off on all 7 functions after",
+                "off on all ",
+                " functions before"
+            ),
+            None
+        );
+    }
+
+    /// The interrupt-remapping marker with the virtio card's two entries goes to one with none, and one that does not
+    /// read as that marker is refused.
+    #[test]
+    fn no_virtio_routes_takes_two_entries_out_of_both_counts() {
+        use super::{NO_VIRTIO_ROUTES, no_virtio_routes};
+        assert_eq!(
+            no_virtio_routes("5 of 5 MSI-X entries (NVMe 3, virtio-net 2) hold only").as_deref(),
+            Some(format!("intuence-kernel: IOMMU: interrupt remapping: 3 of 3 MSI-X entries (NVMe 3{NO_VIRTIO_ROUTES} hold only").as_str())
+        );
+        for refused in [
+            "1 of 1 MSI-X entries (NVMe 1, virtio-net 2) hold",
+            "five of 5 MSI-X entries (NVMe 3, virtio-net 2) hold",
+            "5 of 5 MSI-X entries (NVMe 3, virtio-net 1) hold",
+        ] {
+            assert_eq!(no_virtio_routes(refused), None, "{refused}");
+        }
+    }
+
     /// TASKS item 288, R5 (a): `boot-other-network`'s markers take R2's line as the kernel prints it, whatever counts
     /// of interrupts and DISCOVERs, in place of every line of the card's after the bring-up, and refuse one that
     /// differs in anything else: a REQUEST sent, a device fault, a status not read back 0, an entry not masked, bus
@@ -13197,5 +14224,177 @@ intuence-kernel: a long run 0xffffc00000000000123 is no address\n";
             1,
         );
         assert!(console_lines_intact(&long, 2).is_err());
+    }
+}
+
+#[cfg(test)]
+mod proof_failure_tests {
+    use super::{
+        Accel, PROOF_FAILURES, ProofFailure, Settings, boot_failures, boot_scenario, collect_files,
+        repo_root, unlisted, verdict_so_far,
+    };
+    use framekernel::bootproof::{Consequence, Proof};
+
+    const DOMAINS_FAILED: &str = ": scheduling domains failed";
+
+    /// The kernel's source: every Rust file under `framekernel/`.
+    fn kernel_source() -> String {
+        let mut files = Vec::new();
+        collect_files(
+            &repo_root().join("framekernel"),
+            &|_| false,
+            &|name| name.ends_with(".rs"),
+            &mut files,
+        )
+        .expect("the kernel's source");
+        assert!(files.len() > 50, "only {} files", files.len());
+        files
+            .iter()
+            .map(|file| std::fs::read_to_string(file).expect("a source file"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    /// TASKS item 317 (finding C287-C5): every proof that lets the boot go on has a row, and
+    /// every phrase of a row fails every boot and is still the kernel's. The control is the list
+    /// before this item, without the domains' phrase: the check names that proof.
+    #[test]
+    fn every_proof_that_lets_the_boot_go_on_fails_a_boot_by_its_own_words() {
+        let source = kernel_source();
+        let failures = boot_failures();
+        let problems = unlisted(&failures, PROOF_FAILURES, &source);
+        assert!(problems.is_empty(), "{}", problems.join("\n"));
+        let going_on = Proof::ALL
+            .iter()
+            .filter(|p| p.consequence() != Consequence::Refuse)
+            .count();
+        assert_eq!(PROOF_FAILURES.len(), going_on);
+
+        let before: Vec<&str> = failures
+            .iter()
+            .copied()
+            .filter(|f| *f != DOMAINS_FAILED)
+            .collect();
+        assert_eq!(
+            unlisted(&before, PROOF_FAILURES, &source),
+            [format!(
+                "scheduling domains: {DOMAINS_FAILED:?} fails no boot: add it to boot_failures"
+            )]
+        );
+    }
+
+    /// The check's other refusals, on fixed rows: a proof with no row, a row for no proof, a row
+    /// with neither a phrase nor a reason, an empty reason, and a phrase the kernel never printed.
+    #[test]
+    fn the_check_refuses_a_missing_row_and_a_row_that_says_nothing() {
+        let source = kernel_source();
+        let failures = boot_failures();
+        let without_first = unlisted(&failures, &PROOF_FAILURES[1..], &source);
+        assert_eq!(
+            without_first,
+            [
+                "frame-pointer backtrace: 0 rows in PROOF_FAILURES; it lets the boot go on, so it needs one"
+            ]
+        );
+        let odd = [
+            ProofFailure {
+                proof: "no such proof",
+                phrases: &[],
+                otherwise: None,
+            },
+            ProofFailure {
+                proof: "VFS",
+                phrases: &[": vfs failed"],
+                otherwise: Some(" "),
+            },
+            ProofFailure {
+                proof: "TCP",
+                phrases: &["a phrase the kernel never printed"],
+                otherwise: None,
+            },
+        ];
+        let mut with_never = failures.clone();
+        with_never.push("a phrase the kernel never printed");
+        let found = unlisted(&with_never, &odd, &source);
+        for expected in [
+            "no such proof: a row in PROOF_FAILURES for no proof that lets the boot go on",
+            "no such proof: no phrase, and no word of why",
+            "VFS: an `otherwise` with no words",
+            "TCP: \"a phrase the kernel never printed\" is not in the kernel's source: the kernel words it otherwise now",
+        ] {
+            assert!(
+                found.iter().any(|p| p == expected),
+                "{expected}: {found:#?}"
+            );
+        }
+    }
+
+    /// TASKS item 317 (C287-C5): a boot whose scheduling domains failed is refused. Under KVM the
+    /// domains' capacity line is a marker by its start alone, so such a boot met its markers and
+    /// passed: the control shows that, with the phrase taken out of the list. The planted boot
+    /// prints the kernel boot scenario's domains lines and its verdict's markers: the capacity
+    /// line ending as the kernel's does on this failure, and a verdict that names it.
+    #[test]
+    fn a_boot_whose_scheduling_domains_failed_fails() {
+        let capacity = "intuence-kernel: domains: capacity ";
+        let failed = format!(
+            "{capacity}1024 on 4 of 4 processors at boot (ADR-0020 S9 source 5: no source reports every processor); consistent false{DOMAINS_FAILED}"
+        );
+        let verdict_count =
+            |marker: &str| marker.starts_with(" of ") && marker.ends_with(" proofs passed");
+        let planted = |marker: &str| -> String {
+            if marker == capacity {
+                failed.clone()
+            } else if verdict_count(marker) {
+                format!("degraded: 86{marker}; failed: scheduling domains")
+            } else {
+                marker.to_string()
+            }
+        };
+        for (label, accel) in [("KVM", Accel::Kvm), ("TCG", Accel::Tcg)] {
+            let settings = Settings {
+                accel,
+                ..Settings::default()
+            };
+            let scenario = boot_scenario(&settings);
+            let markers: Vec<&str> = scenario
+                .markers
+                .iter()
+                .map(String::as_str)
+                .filter(|m| {
+                    m.starts_with("intuence-kernel: domains: ")
+                        || *m == "intuence-kernel: boot verdict: "
+                        || verdict_count(m)
+                })
+                .collect();
+            assert_eq!(markers.len(), 6, "{label}: {markers:#?}");
+            let mut lines: Vec<String> = markers.iter().map(|m| planted(m)).collect();
+            if !lines.contains(&failed) {
+                // Under QEMU's software processor the capacity line is a marker whole; the
+                // failed one comes as a line of its own.
+                lines.push(failed.clone());
+            }
+            let text = lines.join("\n") + "\n";
+            let judged = accel.judged(&text);
+            let verdict = verdict_so_far(&judged, &text, &scenario.failures, &markers);
+            assert!(
+                matches!(&verdict, Some(Err(e)) if e.contains(DOMAINS_FAILED)),
+                "{label}: {verdict:?}"
+            );
+            if accel == Accel::Kvm {
+                assert!(markers.contains(&capacity), "{markers:#?}");
+                let before: Vec<&str> = scenario
+                    .failures
+                    .iter()
+                    .copied()
+                    .filter(|f| *f != DOMAINS_FAILED)
+                    .collect();
+                assert_eq!(
+                    verdict_so_far(&judged, &text, &before, &markers),
+                    Some(Ok(())),
+                    "{label}: without the phrase, the planted boot passes"
+                );
+            }
+        }
     }
 }

@@ -1384,6 +1384,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **Tests:** a boot without a network card and one with a card of another kind, both with a whole verdict for this check; and a control that takes one of the card's entries away, which must fail.
     - **Why now:** the first real machine will have no virtio card. The alpha's virtual machine always has one, so no tester meets this.
     - **Moved before the alpha** on 2026-12-11 by the Founder session under owner item 440: QA cannot pass while its test E2 fails. Lane A builds it first, then item 264.
+    - **2026-12-11: built** by lane A on `claude/lane-a-t261`, from `main` at `2d89ec5a`: the code at `061cc671`, its controls, QA's E2 and the gates. The entry under "Task contracts" holds them. Not on `main`. **No person has reviewed it.**
 
 262. **A short form for the alpha's testers (`docs/ALPHA_PLAN.md`; TASKS item 257). Numbered by the coordinating session on 2026-12-04; the CTO session, after QA's report (item 258).**
     - **Why:** the bug form asks for what a tester cannot know: a clean checkout, the compiler's version and the commit by `git rev-parse`. Its field for output takes no attached file.
@@ -1425,6 +1426,11 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **Its words** (the begin line, the two memory lines, the start files' sentences, page 2's row and the record's failure rows) were lane A's first draft, accepted by the Founder session under owner item 440 the same day, with two changes:
       - the start files end "start it again from the start file, unchanged";
       - the threshold is the least free memory at which every check passed, rounded **up** to a whole MiB (104 MiB as first measured), so that the figure the lines give was seen to pass.
+    - **2026-12-11: built** by lane A on `claude/lane-a-t264`, cut from item 261's head `2ee40b2b`, with `main` at `4f1fe3c3` and then at `b1f53402` merged in: the code at `1c6d1b91` and `a7c68a65`, its controls and the gates. The entry under "Task contracts" holds them, with every boot of the measurement. Not on `main`. **No person has reviewed it.** On the threshold, the Founder session narrowed its words the same day, on the coordinating session's ruling:
+      - **the threshold** is the least free memory at which every check that is held on the machine passed, at the largest processor count, set with a margin: 106,496 KiB, exactly 104 MiB, from `boot-sparse`'s 67-processor machine, with `boot-little-memory`'s pair at 112 and 136 MiB there. It rests on the memory objects' check, which passed in every boot from 130 MiB. Scheduler fairness is not held on that machine under the software processor, which ADR-0013 Amendment 2 names as oversubscribed, so a fair share whose workers both ran is let through;
+      - **136 MiB's fairness failures are kept as limits, not passes:** 2 of its 4 boots, each with 106,624 KiB free, CPU 43's workers counting 89,558,000 and 44,518,000 in 62 switches, and in the gate turn CPU 60's 88,719,000 and 43,437,000 in 67. At 134 and 136 MiB fairness failed with the same free memory as boots where it passed;
+      - **elsewhere,** a fairness failure on a machine where it is not let through is a failure, and this threshold does not cover it;
+      - **limits:** measured on the sparse machine only, which is held out of CI and never runs under KVM, so in CI and under KVM the pair runs on the plain machine at 96 and 136 MiB. A measured bound, not a guarantee.
 
 265. **A quick gate compiles the Kani proofs. Numbered by the coordinating session on 2026-12-04; lane C, after item 246's turns and on a word of its own.**
     - **Why:** the quick gates do not compile the proof harnesses. A change that breaks one, or that brings a warning into a proof file, is seen only by CI's jobs for Kani, after the batch is pushed.
@@ -1661,9 +1667,11 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **What.** A lost `E0` leaves Delete marked down, so the next Control, Alt and Delete is no chord, and its Delete may go to the program as a repeat. After a resynchronisation the loan keeps Control and Alt, so a program can be sent a Delete with them and imitate the secure prompt. The fix, and any change to ADR-0022's text it needs, come with host tests and a control each.
 314. **The merge rule's judge does not hold its own job list (TASKS item 287, finding C287-C3, low; TASKS item 229). Numbered by the coordinating session on 2026-12-11 from TASKS item 287's review (`docs/engineering/REVIEW_2026-12-09_*.md`), under the Founder session's rulings of that day (owner item 440); lane C, after item 317.**
     - **What.** `refusals` in `developer-tools/xtask/src/merge_rule.rs` requires a result for every job in its own `JOBS`. Item 229's limit stands: a pull request's own workflow can replace the judge.
+    - **2026-12-11: built** by lane C on `claude/lane-c-t314`, from `main` at `cf1f2d60`, under the coordinating session's ruling of that day on decision 1 and the Founder session's on decision 2. The entry under "Task contracts" holds them. Not on `main`. **No person has reviewed it.**
 315. **`cargo-fuzz` is pinned by version alone (TASKS item 287, finding C287-C4, info to low; CLAUDE.md §60). Numbered by the coordinating session on 2026-12-11 from TASKS item 287's review (`docs/engineering/REVIEW_2026-12-09_*.md`), under the Founder session's rulings of that day (owner item 440); lane C, after item 314.**
     - **What.** Install it the way `cargo-deny` is installed, by the `.crate` file's SHA-256, or record a ruling like R143-13.
     - **Ruled 2026-12-11** by the Founder session under owner item 440 (security register SF-30): the `.crate` file's SHA-256 pin, as role 16 preferred, since `cargo-fuzz` runs before the seal and sees a finding's input in the clear (SF-18). No ruling like R143-13 is recorded. The test: a planted wrong hash fails the install, as for `cargo-deny`.
+    - **2026-12-11: built** by lane C on `claude/lane-c-t315`, from `main` at `b9da7cf4`, under the ruling above and the coordinating session's answers of the same day. The entry under "Task contracts" holds them. Not on `main`. **No person has reviewed it.**
 316. **The rest of the review's findings in areas A and E, as one batch (TASKS item 287: A-6, A-7, A-9 to A-15, E-4 to E-17, and the info and latent items of both). Numbered by the coordinating session on 2026-12-11 from TASKS item 287's review (`docs/engineering/REVIEW_2026-12-09_*.md`), under the Founder session's rulings of that day (owner item 440); normal priority, given to lanes in units by the coordinating session.**
     - **What.** Each finding as `REVIEW_2026-12-09_A.md` and `E.md` give it, read again against the code before it is built, with a regression check each.
     - **Not built:** A-8, which is SF-4 in the security register; and the `shootdown.rs` item, since that file stays unchanged.
@@ -1673,6 +1681,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **C5.** `boot_failures` in `developer-tools/xtask/src/main.rs` (4485-4603, outside the clean room's excluded ranges; lane C keeps the usual rule for `main.rs`) gains ": scheduling domains failed", so a KVM boot whose scheduling domains fail no longer passes. With it, a check that every Report and Withdraw proof's failure phrase is listed.
     - **C14.** The `check` job's checkout gets `fetch-depth: 0`, or the document gate fails on a shallow clone, so its history half reads the whole pull request.
     - **Tests.** A control for each: a planted domains failure the judge must refuse, and a planted shallow clone the gate must refuse or the job must not have.
+    - **2026-12-11: built** by lane C on `claude/lane-c-t317`, from `main` at `b1f53402`, under the coordinating session's rulings of that day: every phrase the kernel prints on such a failure is added, the table stays in `main.rs`, and C14 takes both changes. The entry under "Task contracts" holds them. Not on `main`. **No person has reviewed it.**
 318. **A server with more than four I/O APICs gets no keyboard, and the boot still passes (TASKS item 287, finding E-18, medium for the Server edition; ADR-0014; TASKS item 296). Numbered by the coordinating session on 2026-12-11 from TASKS item 287's second pass (`docs/engineering/REVIEW_2026-12-09_*.md`), under the Founder session's rulings of that day (owner item 440); lane A, after the alpha, after item 311.**
     - **What.** The MADT's I/O APIC and override lists in `framekernel/src/irq.rs` are sized as `pcie.rs:606` already sizes the same list, every I/O APIC is used, and the record says whether "IRQ 1 is not routed" should still count as a pass.
     - **Tests.** Host tests with a planted MADT of 5 and more I/O APICs, and one with IRQ 1's GSI on the second.
@@ -17121,3 +17130,331 @@ Numbered by the coordinating session on 2026-12-11; lane C, under that session's
 - **`image_inputs.rs`:** the gate's `cargo tree` call becomes `tree_of`, which the test shares, and gains `--locked`.
 
 **Not covered:** the modules that only start and judge the package (`process_tree.rs`, `serial.rs`, `turns.rs` and `first_program.rs`, reached from `package_test.rs`) are not named. Ruling (b) is about what makes the package.
+
+### 261. The IOMMU's check asks for the virtio network card's entries only where there is one (ADR-0013 R6; found by TASKS item 255's controls C255-26 and C255-27; QA's E2; CLAUDE.md §72)
+
+Numbered by the coordinating session on 2026-12-03, and given to lane A on 2026-12-11. Built by lane A on `claude/lane-a-t261`, cut from `main` at `2d89ec5a`; the code is `061cc671`. Not on `main`. **No person has reviewed it.**
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 261 |
+| Objective | "IOMMU proofs through NVMe" asks for the virtio network card's two MSI-X entries only where the card's proof found that card, and for none where it found none, so a machine without that card passes this check, as ADR-0013 R6 says; a card that is there and whose entries are missing still fails, and the line says which of the two it was |
+| Source ownership | `framekernel/src/virtionet.rs` (`MSIX_ROUTES`, `Network::card`, `Card`), `storage.rs` (`prove_iommu`'s count, `NetRoutes`), `kernel.rs` (one argument); in `developer-tools/xtask/src/`, `main.rs`'s `boot-other-card`, its runs and markers and their tests, `settings.rs`'s `NetworkCard`, `emulator.rs`'s card arguments, and two tests in `settings/tests.rs` |
+| Architecture contract | ADR-0013 R6, and the inventory's row for "IOMMU proofs through NVMe", now with this task's sentence |
+| Relevant specifications | None. QEMU's devices as its command line names them |
+| Required dependencies | None: `main` at `2d89ec5a` |
+| Security invariants | Where a virtio card is there, its two entries are still asked for, each remapped: a card whose driver programmed none, or one, fails the check. No new `unsafe`. The interrupt-remapping proof's other clauses are unchanged |
+| Performance constraints | None after boot: one comparison in a proof that runs once. `sched.rs`, `runqueue.rs` and `shootdown.rs` unchanged |
+| Required tests | A boot without a network card and one with a card of another kind, each with a whole verdict for this check; a control that takes one of the card's entries away, which must fail; QA's E2 on the package's machine without its card |
+| Actual deliverables | The code above, `cargo xtask boot-other-card` in `boot-matrix`, the host tests and the records |
+| Acceptance | The host tests, the controls, the kernel's Clippy, the 31 quick gates and the product-name gate, `check`, `boot-test` under VT-d and AMD-Vi, `boot-other-card` under both, `boot-other-network`, and `package-test` |
+
+**What it does.**
+- **The card's proof says what it found** (`virtionet::Network::card`): a virtio card for every result but "nothing to test", whatever became of the card (worked, failed or not checked), and none for "nothing to test": no network card at all, or one of another kind, which this kernel has no driver for.
+- **`prove_iommu` takes that** and asks for `MSIX_ROUTES` (2) of the card's entries where there is a virtio card, and 0 where there is none. Before, it asked for 2 on every machine (`routes.len() == nvme_routes + 2`).
+- **The line says which it was** (`storage::NetRoutes`). Where the count is what was asked for, the line is as before, byte for byte: "virtio-net 2". Where there is no virtio card: "virtio-net none, as there is no virtio network card". Where a card is there and its entries are missing: "virtio-net 0 of the 2 that the virtio network card there must have" (or 1 of the 2), and the check fails. An entry where there is no card would read "1, where there is no virtio network card", and fail.
+
+**The boots (`cargo xtask boot-other-card`).** Two machines, each the plain one with the person's IOMMU: without a network card (QEMU's `-nic none`, since q35 otherwise adds an e1000e in the NVMe controller's slot), and with Intel's e1000 (`-device e1000`). `boot-matrix` runs it after `boot-other-network`. Its markers take the plain machine's, with:
+- the virtio card's lines, from its bus mastering to its last, replaced by the kernel's one line: "virtio-net: no network device (none to bring up)", or "virtio-net: network device 8086:100e is not virtio";
+- the interrupt-remapping line with two entries fewer and "virtio-net none, as there is no virtio network card", and no second domain;
+- every count of the PCI functions one fewer without a card (the firmware's bus mastering, the PCI Express capabilities, the quiesce, VT-d's DMAR scopes, AMD-Vi's IVRS entries and /sys's count); with the e1000 the counts stay, as it takes the virtio card's place;
+- the functions with bus mastering on: the NVMe controller alone;
+- the verdict's markers the plain machine's.
+
+The counts are made relative to the machine (`one_fewer`), so the same markers hold on the package's machine, whose markers are taken first.
+
+| Machine | VT-d | AMD-Vi |
+|---|---|---|
+| No network card | passed | passed |
+| Intel's e1000 | passed | passed |
+
+**The controls,** at `061cc671` on 2026-12-11, 08:34 to 08:42 UTC, Rust 1.100.0, QEMU 11.1.3's software processor on the development Mac, on AC power, in one throwaway clone. Without a plant the clone passed the build, xtask's Clippy (with its tests and `alpha-package`'s), the kernel's Clippy on its target, and xtask's 1070 host tests. Each plant compiled and passed Clippy, and was taken out after its run:
+
+| Control | Plant | Result |
+|---|---|---|
+| C261-1 | The card's driver records none of its two entries (`enable_msix_table` leaves `NET_MSIX` empty): a card that is there, whose entries are missing | **Failed,** `boot-test`'s kernel boot: "3 of 3 MSI-X entries (NVMe 3, virtio-net 0 of the 2 that the virtio network card there must have) … consistent false", and the boot on ": IOMMU failed" |
+| C261-2 | One of the card's two entries taken away from what the check reads (`msix_routes` gives one) | **Failed** the same way: "4 of 4 MSI-X entries (NVMe 3, virtio-net 1 of the 2 that the virtio network card there must have) … consistent false" |
+| C261-3 | The rule before this task: the card's two entries asked for on every machine | **Failed,** `boot-other-card` on its first machine, without a card: "3 of 3 MSI-X entries (NVMe 3, virtio-net none, as there is no virtio network card) … consistent false: IOMMU failed" |
+
+**QA's E2,** in the same clone. The package's machine as `alpha-package` makes it, without its network card: its `-netdev` and its `virtio-net-pci` taken out, and the boot disk and the tablet kept in their slots. The alpha's check was planted to expect page 2's row for no card, and a record that names "network" and nothing else, and `boot-alpha` ran. Its first boot, the package's machine, **passed:**
+- **Page 2** said "Not tested. No network card of a kind it knows was found.": the check compares the whole last page, read from the screen, with the one the kernel's own function writes for no card.
+- **No check counted as failed for it:** "virtio-net none, as there is no virtio network card … consistent true", and the verdict "degraded: 86 of 87 proofs passed; failed: speculation controls", which the software processor always fails.
+- **The result asks for a report,** "86 of 87 checks passed. 1 FAILED. Please report it.", and **the record names the network:** "did not work, or was not tested: network" (owner item 472). With a part missing, no failure is called expected (TASKS items 253 and 282), so this is what E2 asks for.
+
+The plant was in the clone only, as the check that the alpha's boot runs expects every part of the package's machine to be there. No start file makes a machine without the card, so a tester meets this only by changing the start.
+
+**The gates,** on `2c985fe9`, in two turns of the lock on 2026-12-11, Rust 1.100.0, QEMU 11.1.3's software processor on the development Mac, on AC power:
+- **The first turn, 09:10 to 10:36 UTC, passed these:**
+  - the 31 quick gates, and the product-name gate;
+  - the build, and the host tests: the kernel's 806 and its 3 doc tests, `intuence-frame`'s 487 and xtask's 1070;
+  - `check`, with 4053 tests and none failed;
+  - `boot-other-card` under AMD-Vi, in 105 s;
+  - `boot-matrix`, in 3341 s, with `boot-other-card` under VT-d in it;
+  - `package-test`, in 64 s.
+- **`boot-test` stopped in that turn before it booted,** under both IOMMUs.
+  - Seven of this worktree's build folders, `target/typed-keys/xtask/ring3/carried` and six like it, still held program descriptions written before the rename (TASKS item 263). `vnbf-pack` refuses to overwrite a description it did not write.
+  - They were removed at 09:41:30 UTC, during the turn, while `boot-matrix` booted machines that use none of them. Its first pack into any of them came after 10:12 UTC, and each folder was written anew.
+  - The coordinating session's rule since then: clean the target before a turn, never during one.
+- **The second turn, 10:45 to 10:50 UTC, passed** `boot-test`, 20 of 20 scenarios, under VT-d in 159 s and under AMD-Vi in 129 s. It rebuilt `target/typed-keys`'s folder.
+
+**Review.** AI review: none so far. No person has reviewed this change.
+
+**Performance cost (ADR-0018 V3):** none after boot. The proof runs once, at boot, and compares one count more. `boot-matrix` boots two machines more, each a whole `boot-test` set: about 105 s on the development Mac under the software processor, per IOMMU.
+
+**Known limits.**
+- **Only QEMU's machines.** No physical machine has been booted without a virtio card; the first will have none (`CLAUDE.md` §74).
+- **The e1000 is one other kind.** The kernel tells a virtio card from any other by its vendor and device IDs, so any card it has no driver for reads as none. A card of another kind is not tested at all, and its interrupts are not asked for.
+- **A virtio card whose proof never ran** (no PCI Express enumeration) leaves this check unrun too, as before.
+
+### 264. The record says what a start was doing when it stopped, and when it had too little memory; a large screen's record says why its result is what it is (QA's finding 7 and tests E5 and D9, `QA_REPORT_ALPHA_1.md`; ADR-0013 R5, R6; CLAUDE.md §72)
+
+Numbered by the coordinating session on 2026-12-04, and given to lane A on 2026-12-11. Its plan was accepted that day with conditions M1 to M7. **The words** were lane A's first draft, in its plan; the Founder session decided them under owner item 440 on 2026-12-11, with two changes: the start files' third sentence ends "start it again from the start file, unchanged." in place of the draft's "start it as it came.", and the need is printed rounded up to a whole MiB, not down. The coordinating session then ruled the rest the same day: the kernel compares in KiB, exactly, with a threshold measured at the largest processor count, the least size at which every boot there and above passed every check, set with a margin (below); the last line comes only where the boot stopped or a check failed that is not expected here, so the software processor's X alone never brings it; and the passing boot of the pair never prints the early line. `docs/design/ALPHA_SCREENS.md` has them in its section "(TASKS item 264)". Built by lane A on `claude/lane-a-t264`, cut from item 261's hand-over head `2ee40b2b` with `main` at `4f1fe3c3` and then at `b1f53402` merged in; the code is `1c6d1b91`, and `a7c68a65` corrects two of its comments, on what the threshold rests on. Not on `main`. **No person has reviewed it.**
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 264 |
+| Objective | One line as each check begins, so a check that never ends is the record's last; a line where the checks will have too little memory, and the same fact as the boot's last word where it stopped or a check failed, which the start files tell; on a screen above 1280 by 800, the result's expected failure called expected, and every failure's row in the record |
+| Source ownership | In `framekernel/src/`: `bootproof.rs` (`begins`, the memory lines), `quota.rs` (`CHECKS_NEED`, `Shortfall`), `kernel.rs`, `sched.rs` and `wait.rs` (the begin lines; the memory lines), `alpha.rs` (`HOST` on every screen), `alpha_page.rs` and its tests (the record's failure rows; page 2's memory row). In `developer-tools/xtask/src/`: `begins.rs` (new), `main.rs` (`boot-little-memory`), `alpha.rs` (the 1920 by 1080 boot), `settings.rs`, `package.rs`, `package_test.rs`. In `developer-tools/alpha-package/`: `launcher.rs`, `machine.rs`, `start.sh` and `start.cmd` (lane B's files, the memory branch only, M5), and their tests |
+| Architecture contract | ADR-0013 R5 and R6, with this task's sentence after R5; `docs/design/ALPHA_SCREENS.md` for the words |
+| Relevant specifications | None |
+| Required dependencies | Item 261 (`claude/lane-a-t261` at `2ee40b2b`), and `main` at `b1f53402` |
+| Security invariants | No new `unsafe`. No check's figure changes: every begin line is written before its run's work and clock. The memory lines read one figure the root's sizing already has. The record's rows are written by the function that writes the page's |
+| Performance constraints | None after boot. At boot, the begin lines' UART time (M4, below) |
+| Required tests | The order check in every boot's check; a boot with too little memory and one with the least that passes; a boot at 1920 by 1080; host tests for each piece; controls C264-1 to C264-5 and M3's plant |
+| Actual deliverables | The code above, `cargo xtask boot-little-memory` in `boot-matrix`, the large screen's boot in `boot-alpha`, the host tests and the records |
+| Acceptance | The host tests, the controls, Clippy, the 31 quick gates and the product-name gate, `check`, `boot-test` under VT-d and AMD-Vi, `boot-matrix` with the three new boots, and `package-test` |
+
+**What it does.**
+- **Begin lines** (`bootproof::begins`). Before each run of checks: `intuence-kernel: begins: <name>`, with the name the verdict and page 2 use. A run that decides several checks names them all in the table's order, joined by "; ": `begins: NMI delivery; NMI stack`, `begins: preemption; scheduler fairness`, `begins: wait queues; wait timing`. So 84 lines name the 87 checks. They are in every build. A begun check can go unrecorded where its run fails early: the NMI stack where no NMI arrives, and wait timing where its threads cannot start.
+- **The order check** (`xtask`'s `begins::check`, in `check_kernel_lines`, so in every boot of `boot-test`, `boot-matrix` and `package-test`). It reads the names from the proof table: each name a check's, each once and after every check before it in the table, and every line before the verdict or the refusal. With a verdict, no fewer names than the checks it counts as run, and every check it names as failed, not measured or not checked among them. **What it cannot see:** a line written after its own check's work and before the next check's line looks the same in the record. Only a check that never ends shows that, which is control C264-1.
+- **Too little memory.** `quota::CHECKS_NEED` is the free memory, at the root's sizing and in KiB as the kernel printed it, where every check held on that machine passed, with a margin: 106,496 KiB, exactly 104 MiB (the threshold, below; scheduler fairness is not held on the 67-processor machine, ADR-0013 Amendment 2). M1: measured at 2 processors and at 67, the largest count any boot of `boot-matrix` uses; the need at 67 was the larger, so `boot-little-memory`'s two boots run at 67, on `boot-sparse`'s machine, where it runs. Free is printed rounded down and the need rounded up. Below it, as the root is sized: `intuence-kernel: memory: too little for the checks: 79 MiB free as they begin, and they need 104 MiB`. Where the boot is refused, or a check fails that is not expected here, the boot's last line, after the refusal, or after the verdict (the alpha's: after its record): `intuence-kernel: too little memory: 79 MiB free as the checks began, and they need 104 MiB`. M2: with every check passed, or only expected ones failed, the early line alone, held by host tests and by a planted boot. Outside the alpha's build nothing is marked expected, so there any failure brings it.
+- **The start files.** `unfinished` has a branch beside the timer's: "It ended before Intuence Operating System had finished. Its record, intuence-log.txt, / says it had too little memory: 79 MiB free as its checks began, where they need 104 MiB." and, only where the start's `-m` is not the 512 MiB the package gives, "It was started with 96 MiB. The start file gives it 512 MiB: start it again from the start file, unchanged."
+- **Page 2,** where a start with too little memory reaches it and a check failed: `  Memory     Too little: 79 MiB free as the checks began, and they need 104 MiB.`
+- **D9.** `alpha::begin` sets `HOST` before the size test, so above 1280 by 800 the software processor's failed "speculation controls" is expected, as it is on the pages. Every failure's row goes into the record, `intuence-kernel: alpha: FAILED: <row>. <text>`, written by the function that writes the page's row. Above 1280 by 800 the kernel's lines are the screen, so this is the reason on the last screen too.
+
+**The boots.**
+
+| Boot | Machine | Result | Time |
+|---|---|---|---|
+| `boot-little-memory`, first | `boot-sparse`'s 67-processor machine, 112 MiB | refused, both lines, the last after the refusal | 92.6 s, in the gate turn |
+| `boot-little-memory`, second | the same, 136 MiB | passed whole | 103.3 s, in the gate turn |
+| `boot-alpha`, third | the package's machine at 1920 by 1080 | "86 of 87 checks passed. 1 FAILED, as expected here.", and the record's row | 37.4 s, in the gate turn |
+
+**The threshold (M1).** Measured on 2026-12-11 with this task's code, in a scratch clone with three plants taken out after (a person's floor of 512 MiB lowered, the little-memory scenario off, and the need set to 1 byte), each boot the kernel boot alone under QEMU's software processor on the development Mac, on AC power. QEMU's sizes are even (two NUMA nodes), so the search went in steps of 2 MiB. "Every check" means the verdict's 86 of 87, with only the software processor's expected "speculation controls" failed.
+
+Each boot's record is kept in the session's scratch, outside the repository. "Stopped" is a boot that xtask stopped at its first failure marker, before the verdict. "Let through" is a fairness line that failed and that xtask's rule for the named oversubscribed machines (ADR-0013 Amendment 2; `oversubscribed_fair_share`) lets pass: both workers counted and switched at least 15 times. No fairness line failed outright in any boot.
+
+| Machine | Size | Free at the root's sizing, KiB | Verdict | Scheduler fairness |
+|---|---|---|---|---|
+| 2 processors, the plain machine | 104 MiB | 93,824 | stopped: "memory objects" failed | passed |
+| | 108 MiB | 97,884 | stopped: the same | passed |
+| | 110 MiB | 99,968 | 86 of 87, "speculation controls" failed | passed |
+| | 112 MiB | 102,016 | the same | passed |
+| 67 processors, `boot-sparse`'s machine | 96 MiB (`boot-little-memory`, a first size) | 65,688 | stopped: "IPC and handles" failed | passed |
+| | 108 MiB (the same, a second size) | 77,952 | stopped: "memory objects" and the display's check failed | passed |
+| | 112 MiB, the search | 82,048 | stopped: "memory objects" failed | passed |
+| | 112 MiB, `boot-little-memory`'s first | 82,048 | refused: "memory objects" failed, then the last memory line | passed |
+| | 112 MiB, the same, in the gate turn | 82,000 | refused, as above | 1 line failed, let through: CPU 2, 27,402,000 and 12,706,000, 55 switches |
+| | 120 MiB | 90,192 | stopped: "memory objects" failed | passed |
+| | 128 MiB | 98,408 | stopped: the same | passed |
+| | 130 MiB, 1 | 100,432 | 85 of 87, "speculation controls" and "scheduler fairness" failed | 2 lines failed, both let through: CPU 9, 31,169,000 and 71,059,000, 59 switches; CPU 51, 61,057,000 and 22,986,000, 52 |
+| | 130 MiB, 2 | 100,480 | the same | 1 line failed, let through: CPU 0, 35,268,000 and 70,582,000, 51 switches |
+| | 130 MiB, 3 | 100,456 | the same | 1 line failed, let through: CPU 11, 46,376,000 and 97,910,000, 64 switches |
+| | 132 MiB | 102,480 | the same | 1 line failed, let through: CPU 7, 47,558,000 and 96,057,000, 52 switches |
+| | 134 MiB, 1 | 104,528 | 86 of 87, "speculation controls" failed | passed |
+| | 134 MiB, 2 | 104,552 | the same | passed |
+| | 134 MiB, 3 | 104,528 | 85 of 87, as at 130 MiB | 3 lines failed, all let through: CPU 5, 29,258,000 and 68,380,000, 61 switches; CPU 32, 107,064,000 and 42,247,000, 65; CPU 40, 26,645,000 and 53,338,000, 55 |
+| | 136 MiB, 1 | 106,624 | 86 of 87 | passed |
+| | 136 MiB, 2 | 106,624 | 86 of 87 | passed |
+| | 136 MiB, 3: `boot-little-memory`'s second, with this code | 106,624 | 85 of 87, as at 130 MiB | **1 line failed, let through: CPU 43, 89,558,000 and 44,518,000, 62 switches. A limit, not a pass** |
+| | 136 MiB, 4: `boot-little-memory`'s second, in the gate turn | 106,624 | 85 of 87, as at 130 MiB | **1 line failed, let through: CPU 60, 88,719,000 and 43,437,000, 67 switches. A limit, not a pass** |
+| | 152 MiB | 122,956 | 86 of 87 | passed |
+| | 512 MiB, `boot-sparse`, in the gate turn | 491,588 | 86 of 87 | passed |
+
+`boot-little-memory`'s first boot was run twice at 112 MiB: the second run's record was not kept, as the 136 MiB boot after it wrote over it; xtask's check passed it. The gate turn's three boots on this machine are in the table too, as they came in `boot-matrix`.
+
+- **The boot test passed** every boot at 130 MiB and above: on that machine under the software processor, TASKS item 58's rule (2026-11-14; ADR-0013 Amendment 2) lets the fairness shares through, as they measure how the host schedules QEMU's threads.
+- **Fairness is not a memory measure here.** It is checked before the memory objects, so the stopped boots reached it too. It passed in every measuring boot from 96 to 128 MiB, but failed, let through, in the gate turn's at 112 MiB. It failed in each of the 4 at 130 and 132 MiB, in 1 of 3 at 134 MiB and in 2 of 4 at 136 MiB, and passed at 152 MiB and at 512 MiB, in item 261's gate turn and in this one. At 112, 134 and 136 MiB it failed with the same free figure as a boot where it passed, or within 48 KiB of one.
+- **Free memory at one size varies** between boots, by up to 48 KiB in these.
+- **Each sparse boot took 82 to 112 s** (137 s with the clone's build), under the 3 minutes the coordinating session set.
+- **The little machine:** at 96 MiB on the sparse machine the root holds 152 KiB, and "IPC and handles" fails; at 108 MiB the display's check fails as well; at 112 MiB (a root of 16,512 KiB, where E5's 96 MiB on two processors had 16,044) the memory objects alone fail, the boot is refused, and the last line follows. So `boot-little-memory`'s first machine is 112 MiB there, and E5's 96 MiB on the plain machine.
+- **Only where the sparse machine runs.** It is held out of CI (ADR-0008 Amendment 1, D7) and never runs under KVM. There `boot-little-memory` boots the plain machine with the person's processors at 96 MiB and at 136 MiB: that shows both lines and a passing boot that says nothing of memory, but not that the least size is the least.
+- **The plan's figure, 106,156 KiB at 120 MiB on two processors,** came before `main`'s later commits. The same 112 MiB machine now has 102,016 KiB free (97,964 then) and passes.
+
+**The ruling.** The threshold is the least free memory at which every check that is held on that machine passed, rounded up to a whole MiB: the Founder session's words "every check passed", narrowed by it on 2026-12-11 on the coordinating session's ruling. Scheduler fairness is not held there: under the software processor the 67-processor machine is one of the oversubscribed machines ADR-0013 Amendment 2 names, whose fair shares measure how the host schedules QEMU's threads, so a failed share whose workers both ran is let through. **136 MiB's fairness failures are kept as limits, not passes**: 2 of its 4 boots, each with 106,624 KiB free, CPU 43's workers counting 89,558,000 and 44,518,000 in 62 switches, and in the gate turn CPU 60's 88,719,000 and 43,437,000 in 67. **Elsewhere**, a fairness failure on a machine where it is not let through is a failure, and this threshold does not cover it. How it came to that: the coordinating session first counted a size only where every boot there and above passed every check, which left 130 to 134 MiB out, and took 136 MiB. When fairness failed at 136 MiB too, it ruled the same day that this had measured the wrong thing. At their normal memory the 65- and 67-processor machines fail scheduler fairness under the software processor, let through by name (ADR-0013 Amendment 2), and ruling 4 under item 66 says fairness is not shown on them. The check that needs the memory is "memory objects", which passed in every boot at 130 MiB and above; 136 MiB stays as the conservative choice above that. The threshold is set with a margin: 106,496 KiB, exactly 104 MiB. That is 128 KiB below the least figure seen at 136 MiB (106,624) and 1,944 KiB above the most seen at 134 (104,552), so every boot measured at 134 MiB or less is below it and every boot at 136 or more above it, even with the 48 KiB spread. **It is a measured bound, not a guarantee,** and it was measured on the sparse machine only.
+
+**The controls,** at `1c6d1b91` on 2026-12-11, 12:31 to 12:48 UTC (C264-5 again at 12:54 to 12:59 UTC, its first plant having failed the pair's first boot), Rust 1.100.0, QEMU 11.1.3's software processor on the development Mac, on AC power, in one throwaway clone. Each plant compiled and passed Clippy, and was taken out after its run:
+
+| Control | Plant | Result |
+|---|---|---|
+| C264-1 | A check made never to end | `boot-test`'s kernel boot timed out at 150 s ("no complete loader output within 150s"), the record's last kernel line `intuence-kernel: begins: clock sources` |
+| C264-2 | A begin line taken out; another moved after its check | (a) Failed: "the begin lines name 86 checks, and the verdict counts 87 as run: a check ran without its line". (b) Failed: "the begin lines name "NUMA affinities" after "NUMA distances", which comes after it in the proof table" |
+| C264-3 | `HOST` set inside the size branch again | `boot-alpha` failed on its 1920 by 1080 boot: "the record lacks … RESULT: 86 of 87 checks passed. 1 FAILED, as expected here.", the record's row for the speculation controls without "(expected here)" |
+| C264-4 | The memory line taken out | `boot-little-memory` failed on its first boot: "first missing marker "intuence-kernel: memory: too little for the checks: "". The last line was still there, after the refusal |
+| C264-5 | One check asks for 16 MiB more, where the root holds more than 32 MiB (so the pair's first machine, about 16 MiB, is as without it) | `boot-little-memory`'s first boot passed; its second, at 136 MiB, failed: "the serial output contains ": memory failed"". The first plant, without the 32 MiB condition, failed the pair's first boot instead (": events and ports failed", at 112 MiB) |
+| M2 | The need above the package machine's 512 MiB, and the two memory lines taken out of QEMU's failure markers | `boot-alpha`'s first boot passed: the early line "495 MiB free as they begin, and they need 600 MiB", the result "86 of 87 checks passed. 1 FAILED, as expected here.", no last line and no Memory row. Its second, under a hypervisor that does not say who it is, where the software processor's X is not expected, wrote the last line and page 2's Memory row, which that boot's check does not expect, and failed on them |
+| M3 | A second check fails beside the expected one ("NUMA distances" recorded as failed) | `boot-alpha` failed, as the plant makes it: the record and the last page both said "85 of 87 checks passed. 2 FAILED (1 of them expected here). Please report it.", and the record had one FAILED row for each of the two. `package-test` refused the planted tree before building ("these files differ from the commit that the package would name"), so its reading of such a record is shown by the host test `package_test.rs`'s `the_record_s_failure_rows_are_counted_once` alone |
+
+**The gates,** at `6da8ceef`, 13:00 to 14:36 UTC, on the development Mac (QEMU 11.1.3's software processor, AC power, rustc 1.100.0). They ran in one turn of the lock, each step under a time limit that stops its process group, with the target removed first and the tree clean throughout:
+- the 31 quick gates (the keeper's script): all passed, in 71 s;
+- the product-name gate: passed, 1,696 files and their paths read;
+- `cargo xtask build`: passed;
+- the kernel's host tests: 811 passed and 1 ignored; its doc tests: 3;
+- `intuence-frame`'s host tests: 487 passed and 1 ignored;
+- xtask's host tests: 1077 passed and 2 ignored;
+- the alpha package's host tests: 67 passed;
+- `cargo xtask check`: passed in 1364 s, 4067 passed and 34 ignored;
+- `boot-test`: passed, 20 of 20 scenarios, in 162 s; with `INTUENCE_QEMU_IOMMU=amd`, passed, 20 of 20, in 130 s;
+- `boot-matrix`: passed in 3644 s (item 261's gate turn: 3164 s). `boot-little-memory` passed on the 67-processor sparse machine, in about 280 s with its builds: at 112 MiB refused, with both memory lines; at 136 MiB passed, with nothing said of memory. Each size's kernel boot is in the table above; each of its ten signature scenarios took about 4 s. `boot-alpha`'s boot at 1920 by 1080 passed in 37.4 s, its record saying "86 of 87 checks passed. 1 FAILED, as expected here." and the speculation controls' row. `boot-sparse` passed at 512 MiB. Each boot's serial record was copied as it ran, 311 boots with 67 kernel verdicts: a fairness line failed in two, the pair's two kernel boots, both let through (above), and none outright;
+- `package-test`: passed in 65 s.
+
+**Review.** AI review: none so far. No person has reviewed this change.
+
+**Performance cost (ADR-0018 V3):** none after boot. At boot, the begin lines add about 3 to 4 KB to the serial record; at 115200 baud that is about 0.3 s. **That figure is arithmetic, not measured** (M4). The console's drawing of a line was measured unchanged in the plan's runs (366 to 374 us). `boot-matrix` boots three machines more: in the gate turn, about 280 s for the pair with its builds and 37.4 s for the 1920 by 1080 boot.
+
+**Known limits.**
+- **The threshold is QEMU's.** It is measured on QEMU's machines and is a constant: a machine whose firmware keeps more or less, or a check that asks for more, moves it. The boot at the least size that passes catches the second.
+- **The start files' third sentence** is reached only if `MANIFEST.txt` is edited with the start file, since the package refuses a start file whose hash has changed. The start files' tests reach it so, editing both, as a tester would have to.
+- **Only QEMU's machines.** No physical machine has been booted with these lines (`CLAUDE.md` §74).
+
+### 317. Two gaps that could let a bad change through CI (TASKS item 287, findings C287-C5 and C287-C14, low; CLAUDE.md §72)
+
+Numbered by the coordinating session on 2026-12-11; lane C, under that session's rulings of the same day. No person has reviewed this entry.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 317 |
+| Objective | A boot whose proof failed, where the proof lets the boot go on, fails our boot tests by that proof's own words. The document gate reads a pull request's whole history in CI, and refuses a clone that does not hold it |
+| Source ownership | `boot_failures`, the table `PROOF_FAILURES` and its check `unlisted` in `developer-tools/xtask/src/main.rs`, with a test module at its end; the history half of `developer-tools/xtask/src/documents.rs` and its tests; the checkouts of the `check` and `coverage` jobs in `.github/workflows/ci.yml` |
+| Architecture contract | ADR-0013: a Report or Withdraw proof's failure lets the boot go on, and the verdict names it. Our boots fail on what `boot_failures` lists, and every scenario's verdict marker, " of N proofs passed", matches any verdict |
+| Relevant specifications | Git's `rev-parse --is-shallow-repository`; GitHub's `actions/checkout` `fetch-depth` |
+| Required dependencies | The kernel's table of proofs, `framekernel::bootproof::Proof::ALL` and its consequences, which xtask links on the host |
+| Security invariants | The document gate's: a document added and deleted inside a branch is still refused. A shallow clone is now refused instead of passing |
+| Performance constraints | The `check` and `coverage` jobs fetch the whole history, as the `changes` and `merge-rule` jobs already do |
+| Required tests | The check over every proof that lets the boot go on, and its control without the domains' phrase; the check's refusals on fixed rows; a planted boot whose domains failed, under KVM and under QEMU's software processor, refused, and under KVM passing without the phrase; a planted shallow clone, refused, with the control that its history half misses an added and deleted PDF; and every job that runs xtask's tests holding `fetch-depth: 0`, with its controls |
+| Actual deliverables | Five phrases in `boot_failures`, the table and its check, the gate's refusal, the two checkouts' lines, the tests, and this record |
+| Acceptance | xtask's tests and Clippy, the product-name gate both ways, the 31 quick gates on a clean tree, one boot test under QEMU's software processor on the Mac, and CI on the pull request |
+
+**The rulings** (the coordinating session, 2026-12-11, on lane C's plan):
+1. **Every phrase the kernel prints on such a failure goes in,** on one condition: none appears in the logs of `main`'s last boots in CI. The coordinating session read run 48697536369, at `89dd6fe2`: the two real-processor jobs (ubuntu-24.04 and 26.04, under KVM) and the software-processor job. Before the hand-over each added phrase was searched for in all three logs, with 0 hits each. The proofs those logs show failing get rows that say why the judge treats them as it does:
+   - **speculation controls:** decision item 154;
+   - **remapped I/O APIC:** KVM's forgiven lines;
+   - **NVMe** and **application processors:** the scenarios that expect them.
+
+   A proof with a way to fail that prints no distinctive phrase gets a row saying so.
+2. **The table stays in xtask's `main.rs`,** next to `boot_failures`. The kernel is not changed.
+3. **Both C14 changes:** `fetch-depth: 0` on the `check` job, and the gate refusing a shallow clone.
+
+**What the kernel prints on a failure.** Three read-only readers traced each of the 57 proofs that let the boot go on, through the kernel's code, path by path; lane C checked the gaps they found. Every other way to fail prints a phrase the list already held.
+- **Added to `boot_failures`:**
+  - ": scheduling domains failed": the domains proof, the finding;
+  - ": FPU format failed": a processor whose FPU state differs;
+  - ": per-CPU sizing failed": per-processor tables sized twice;
+  - "with the broadcast APIC ID refused": an enabled processor with the broadcast ID;
+  - "stay in firmware": processors held back for want of memory or room. Every kernel boot's markers already require "held back: none".
+- **Ways to fail that print nothing distinctive,** recorded in their rows. Each needs a kernel line, which is not lane C's:
+  - **first frame** and **keyboard:** their launcher process cannot be made;
+  - **NVMe:** the driver's DMA page cannot be had after it bound;
+  - **IOMMU bring-up:** hardware that drops the translation-enable bit between two reads.
+- **Not a new phrase:** "thread migration: delivery failed" appears only inside the pinned-mode line, which the list holds. The delivery proof's own failure prints ": scheduler failed".
+
+**What the check holds.** Every proof whose consequence is not Refuse has exactly one row. Every row names such a proof, and has a phrase or says why it has none. Every phrase is in `boot_failures`, and still in the kernel's source. One, "kernel stacks' region: WRONG", is printed from two literals, so it is found by those two pieces (`PRINTED_IN_PIECES`).
+
+**C14.** `git log -m --diff-filter=A HEAD` in a one-commit clone reads its only commit as adding every file it holds, so a file added and deleted inside a pull request was never seen. The gate now refuses unless git answers `false` to `rev-parse --is-shallow-repository`. In CI, `check` runs the gate, and xtask's tests run it on the real tree (`the_real_tree_passes`).
+
+**After the first CI run** (2026-12-11). The coordinating session found, from the run's annotations, that the `coverage` job's tests failed: it checks out one commit deep and runs xtask's tests, and `continue-on-error` kept the job green. Lane C reproduced it from the branch at `8472e530`: in a one-commit clone, `the_real_tree_passes` failed on the shallow refusal, and in a full clone it passed. The gate stays fail-closed, and no test skips a shallow clone:
+- **`ci.yml`:** the `coverage` job's checkout gains `fetch-depth: 0`, as `check`'s has.
+- **Every workflow was read for jobs that run xtask's tests:** only `check` and `coverage`, both in `ci.yml`. `package.yml`'s jobs run `package-test`, which does not run them, and no other workflow does.
+- **The test** `every_job_that_runs_xtask_s_tests_fetches_the_whole_history` replaces the one for `check` alone. It names the two jobs by their ids in `ci.yml` and their commands, and requires `fetch-depth: 0` once in each. It also reads every workflow and names any other job that runs `xtask check`, `xtask coverage` or `cargo test` until it is listed. The controls: each listed job without its line is named, and a planted job that runs `cargo test --package xtask` under another id is named. `what_runs_xtask_s_tests` holds what counts, on fixed lines.
+
+### 314. The merge rule's judge does not hold its own job list (TASKS item 287, finding C287-C3, low; TASKS item 229)
+
+Numbered by the coordinating session on 2026-12-11; lane C, under the rulings of the same day. No person has reviewed this entry.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 314 |
+| Objective | The merge rule's judge, built from the tip of the branch merged into, requires a result from every job its own list holds. A pull request can then no longer drop a job by deleting it from `ci.yml` and from its own list |
+| Source ownership | `refusals` and the module's doc in `developer-tools/xtask/src/merge_rule.rs`; its tests in `merge_rule/tests.rs` |
+| Architecture contract | TASKS item 229: the one required check judges every job's result, and on a pull request its judge is built from the tip of the branch merged into |
+| Relevant specifications | GitHub's `needs` context, which holds every job a job needs, with its `result`, skipped ones included |
+| Required dependencies | Item 229's `JOBS`, and `merge-rule-gate`, which holds `ci.yml` and the last job's `needs` to it |
+| Security invariants | A pull request cannot pass the merge rule with fewer jobs than the tip's list holds. Item 229's Limit stands: one that rewrites the job `merge-rule` judges itself |
+| Performance constraints | None: the judge reads one list more |
+| Required tests | Each job the list holds, dropped in turn, is refused for code and for documents, with the full results as the control. A job the list does not hold is judged by its result, and a renamed job is refused by one line naming its old name. Results that name nothing are refused for every listed job |
+| Actual deliverables | The rule, the module's doc, one test changed and two new, and this record |
+| Acceptance | xtask's tests and Clippy, `merge-rule-gate`, the product-name gate both ways, the 31 quick gates on a clean tree, and CI on the pull request |
+
+**The finding.** `refusals` required results only from the jobs that run on every change, `changes` and `check`. A pull request that deleted `fuzz` from `ci.yml`, from the last job's `needs` and from its own `JOBS` passed its own `merge-rule-gate`, which runs from its own tree inside `check`. It then passed the merge rule too: the tip's judge listed `fuzz` but never asked for its result.
+
+**The rulings** (2026-12-11):
+1. **Decision 1, the coordinating session's: (a).** A job the tip's list does not hold, as a pull request that adds one has, is judged by its result, as before: `success` passes, anything else is refused, and `skipped` passes for documents only. Refusing it would turn every pull request that adds a job red, and two have: `supply-chain` (PR 126) and `audits` (PR 309).
+2. **Decision 2, the Founder session's: (a), on 2026-12-11, under owner item 440.** A pull request that removes or renames a job on purpose is refused on its own run, because the tip's list still holds the job. Any escape a pull request could open would also let it drop `fuzz`. The push to `main` that follows is judged by its own list. It has happened once: the product rename changed the N-version job's name (commit `cee2ee59`, PR 335). (b), a stub kept in `ci.yml` until the list on `main` no longer holds the job, is refused: a stub that passes without testing is worse than a red line someone has named. Such a pull request merges under five conditions:
+   1. **Named in advance.** Its description and its TASKS entry name each job it removes or renames, with the reason, before CI runs. A red merge-rule line that names any other job, or has any other cause, blocks as it always has.
+   2. **A rename shows its new job working.** The new name ran and passed in the same run, judged by its result, as decision 1 says. An outright removal says what now covers the removed job's checks, or that nothing does and why. The second needs the Founder session's word in so many words, not the merge word alone.
+   3. **The merge word names the red line.** The word under owner item 441 or 430 for such a pull request quotes the red line it accepts. Without that, the red line blocks.
+   4. **The push run on `main` afterwards** is green, the merge rule included, under the new list. If it is not, it goes to the Founder session before anything else lands.
+   5. **The limit is recorded:** the judge cannot see a change to the list of jobs until it lands, and these conditions cover that one case. The module's doc holds the first four next to item 229's limit.
+
+**What `main` holds** (`cf1f2d60`). The job `merge-rule`'s `needs` names the 15 jobs of `JOBS` but itself, each once, with none missing and none extra. So the next ordinary pull request gives every result. `merge-rule-gate` already holds that:
+- every job of `ci.yml` is in `JOBS`, and every entry of `JOBS` is a job;
+- the last job needs every other job, once each.
+
+**Limits.**
+- Item 229's Limits stand.
+- The judge cannot see a change to the list of jobs until it lands, so it cannot tell a job removed on purpose from one dropped. Decision 2's conditions cover that one case.
+
+### 315. `cargo-fuzz` is pinned by version alone (TASKS item 287, finding C287-C4, info to low; CLAUDE.md §60)
+
+Numbered by the coordinating session on 2026-12-11; lane C, under the Founder session's ruling of the same day (owner item 440; security register SF-30). No person has reviewed this entry.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 315 |
+| Objective | CI installs cargo-fuzz from its crate, checked against a pinned SHA-256 before anything in it is unpacked, as cargo-deny is installed. cargo-fuzz runs before a finding is sealed and sees its input in the clear (SF-18) |
+| Source ownership | `.github/ci/install-cargo-fuzz.sh`; the `fuzz` job's install step and its comment in `.github/workflows/ci.yml`; the module's doc, `FUZZ_JOB_RUNS` and the new tests in `developer-tools/xtask/src/fuzz.rs`; cargo-fuzz's line in `docs/engineering/SOURCE_PROVENANCE.md` |
+| Architecture contract | TASKS item 144's fuzz job, held by its allow-list (R3, RR2): its five commands, in order. TASKS item 212's installer for cargo-deny is the pattern |
+| Relevant specifications | crates.io's crate files and the `cksum` its index gives each version; `sha256sum --check --strict` |
+| Required dependencies | cargo-fuzz 0.13.2, the release TASKS item 144 recorded; nothing new |
+| Security invariants | Nothing of the crate is unpacked or built before its digest is checked, and nothing but the lock it carries is built. The fuzz job's allow-list is unchanged: the same two actions, the same five commands in the same order, no sender named, no new step |
+| Performance constraints | None: the job downloads the same crate it built before, from the same host |
+| Required tests | The installer and the provenance file held to the release and the digest, with the committed tree as the control. A planted wrong hash named; another release named; a provenance file without the digest named; four installers that check less named; and the job back on `cargo install` by version refused |
+| Actual deliverables | The installer, the job's line, the module's doc, the tests, the provenance line, and this record |
+| Acceptance | xtask's tests and Clippy, the product-name gate both ways, the 31 quick gates on a clean tree, both scans, and CI on the pull request, where each of the fuzz job's targets runs the installer |
+
+**The ruling** (the Founder session, 2026-12-11, under owner item 440; SF-30): pin the `.crate` file's SHA-256, as role 16 preferred. No ruling like R143-13 is recorded. The test: a planted wrong hash fails the install, as for `cargo-deny`.
+
+**Role 16's condition IF1** (the Chief Security Architect, 2026-12-11, before PR 384 merges; a second commit of this item): `fuzz.rs` holds the installer whole, against the test's own copy of its text, so a line added anywhere in it is refused, not only a change to the lines the other checks name. A process left running past the install step could see a finding before it is sealed (SF-18). The copy is the script's exact text rather than its SHA-256: a change to the script must then change the copy in the same diff, where a reviewer reads both, and a problem quotes the lines that differ, where a digest would say only that the file changed. `the_installer_is_held_whole` plants a second `curl` that sends a file, and a line that leaves a process in the background. Each is named by one problem that quotes it, though the checks of the release, the digest and the order find nothing wrong with either. Role 16 also confirmed that no executed wrong-digest control is needed: under `set -euo pipefail`, every failure stops the script.
+
+**The coordinating session's answers** (2026-12-11, on lane C's plan):
+1. **A third source: yes.** One read of crates.io's API record for cargo-fuzz 0.13.2, held in memory with nothing saved, taking only its checksum and whether it is yanked. No crate was downloaded, and no other version or crate was read. Had the three disagreed, the work would have stopped there.
+2. **The message on the Mac stays.** `check_version` still names `cargo install --locked cargo-fuzz --version 0.13.2`. The installer runs in CI alone: it needs `sha256sum`, which macOS does not have, and fuzzing runs in CI. The module's doc says so.
+3. **Text-level tests only,** as for cargo-deny. An executed control, the installer run against a planted crate with a wrong digest, would need a step in the fuzz job, whose allow-list (R3) is the Chief Security Architect's. None is run.
+
+**The digest,** `5acfd01930e49823e58c30dd8012d3338a620377d7c7d4cc140ca4b2169400e2`. Three records agree:
+- the crate Cargo fetched on 2026-11-26, when cargo-fuzz was installed on the development Mac for TASKS item 144, hashed on 2026-12-11 from Cargo's cache;
+- the `cksum` crates.io's index gives 0.13.2, in the copy Cargo kept on 2026-11-26;
+- crates.io's API record of 0.13.2, read on 2026-12-11 at 18:53:56Z, which gives it as not yanked.
+
+The provenance file had recorded its first eight digits since TASKS item 144. The crate's `Cargo.lock`, read in memory without unpacking it, holds 101 packages: cargo-fuzz and 100 dependencies, each from crates.io with a checksum. So the installer's check of the lock passes.
+
+**What changed:**
+- **`.github/ci/install-cargo-fuzz.sh`** follows `install-cargo-deny.sh` line for line:
+  - it stops at the first failure;
+  - it downloads the crate from `static.crates.io`, checks its SHA-256, and only then unpacks it;
+  - it checks that every package of the crate's lock but cargo-fuzz itself comes from crates.io with a checksum;
+  - it builds the crate with `cargo install --locked --path`;
+  - it checks that `cargo fuzz --version` prints `cargo-fuzz 0.13.2`.
+- **The fuzz job's step "Install cargo-fuzz 0.13.2"** runs `bash .github/ci/install-cargo-fuzz.sh` in place of `cargo install --locked cargo-fuzz --version 0.13.2`. It is the same step, second of five, under the same name. `cargo install` fetched the crate from `static.crates.io` and the index from `index.crates.io`; the installer fetches the crate from `static.crates.io`, and `cargo install --path` fetches the dependencies from the same two hosts. So the job reaches no new host.
+- **`fuzz.rs`:** `FUZZ_JOB_RUNS`' second command becomes the installer's line. The module's doc says how CI installs cargo-fuzz and why the installer is CI's alone.
+- **The tests:**
+  - `ci_installs_cargo_fuzz_by_its_crate_s_digest`: the committed installer and provenance file give no problem. The job back on `cargo install --locked cargo-fuzz --version 0.13.2` is refused by its allow-list, by that line alone;
+  - `another_cargo_fuzz_is_named`: the digest replaced by 64 zeros, the ruling's planted wrong hash; `version=0.13.3`; and the provenance file without the digest. Each is named by one problem;
+  - `an_installer_that_checks_less_is_named`: the installer with no check of the digest, with the check after the unpacking, without `set -euo pipefail`, and building without `--locked`. Each is named by one problem.
+
+**The allow-list.** The job's text holds no sender: its lines name `bash .github/ci/install-cargo-fuzz.sh`, and the allow-list reads the job's own lines. The installer itself runs `curl`, one of the programs the allow-list refuses in the job's lines. It runs in the install step, before any target is built, to download one file, which it deletes on exit. That is how `install-cargo-deny.sh` fetches its crate in the `supply-chain` job.
+
+**Limits.**
+- The installer is not run by any test. CI runs it once for each of the fuzz job's targets, on every pull request that changes code.
+- The development Mac's cargo-fuzz was built from the same crate, the one whose digest is pinned, by `cargo install --locked`. A new install on the Mac trusts crates.io's index, as before.
+- The release stays 0.13.2. A newer one is a toolchain task (CLAUDE.md §15), under the 14-day ruling.

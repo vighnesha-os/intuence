@@ -121,6 +121,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The document gate reads the history of every commit, a pull request's included, and
+          # refuses a shallow clone (TASKS item 317, finding C287-C14).
+          fetch-depth: 0
       - name: Install the pinned Rust toolchain
         run: bash .github/ci/install-rust.sh
       - run: cargo --locked xtask check
@@ -437,9 +440,11 @@ jobs:
   # fuzz.rs's tests hold this job, and this workflow's triggers and permissions, to an
   # allow-list.
   #
-  # cargo-fuzz is installed at the recorded release with `--locked` in every job, with no cache
-  # action, so the workflow still uses only the two actions it pins. Four jobs at most run at
-  # once, so the boot jobs keep runners.
+  # cargo-fuzz is installed at the recorded release in every job, with no cache action, so the
+  # workflow still uses only the two actions it pins. Its crate is checked against a pinned SHA-256
+  # before anything in it is unpacked, and built with `--locked` from the lock it carries
+  # (.github/ci/install-cargo-fuzz.sh; TASKS item 315). Four jobs at most run at once, so the boot
+  # jobs keep runners.
   fuzz:
     name: fuzz ${{ matrix.target }}
     needs: changes
@@ -484,7 +489,7 @@ jobs:
       - name: Install the pinned Rust toolchain
         run: bash .github/ci/install-rust.sh
       - name: Install cargo-fuzz 0.13.2
-        run: cargo install --locked cargo-fuzz --version 0.13.2
+        run: bash .github/ci/install-cargo-fuzz.sh
       - name: Fuzz for 180 s, after the harness's tests and the control
         shell: bash
         run: |
@@ -560,6 +565,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # It runs xtask's tests, whose document gate refuses a shallow clone, as `check` does
+          # (TASKS item 317).
+          fetch-depth: 0
       - name: Install the pinned Rust toolchain
         run: bash .github/ci/install-rust.sh
       # Its own limit, inside the job's, so that a run too long for the runner fails this step,
