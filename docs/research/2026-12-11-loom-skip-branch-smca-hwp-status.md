@@ -63,7 +63,7 @@ So the two volumes disagree:
 - writing 0 to bits 4 and 5 is within both;
 - writing 1 to them is allowed by Vol. 3 on any processor with HWP, but faults by Vol. 4's reading, on every processor, whatever EAX[16] says.
 
-The documents do not settle which reading a given in-scope processor follows; that needs a run on the hardware, or Intel's word. Intel's specification updates and errata were not read. The kernel's write goes through `probe_wrmsr`, so a fault is reported, not fatal.
+The documents do not settle which reading a given in-scope processor follows; that needs a run on the hardware, or Intel's word. A search the same day found nothing that settles it (§6). The kernel's write goes through `probe_wrmsr`, so a fault is reported, not fatal.
 
 ## 4. The Founder session's rulings (2026-12-11, owner item 440)
 
@@ -86,5 +86,9 @@ The documents do not settle which reading a given in-scope processor follows; th
 - Nothing was run: no Loom model, no machine and no QEMU.
 - §1 rests on the Loom runtime files named in the Chief Researcher's note, not on the rest of Loom.
 - §2 rests on register entries in public PPRs. No document gives the count for a real part, and the desktop and laptop Zen 5 parts are not covered.
-- §3: Intel's errata and specification updates were not read.
+- §3: nothing settles the disagreement. The Chief Researcher searched later on 2026-12-11:
+  - Intel's addresses still serve SDM -093;
+  - no erratum on it, and no current list of the manual's documentation changes, was found;
+  - two 2026 Intel specification updates (914196 revision 003 and 913965 revision 001) refused the request, so they were not read. No download is needed, since the ruling keeps to what both volumes allow.
+  - Vol. 4's model tables refer back to Vol. 3 §17.4.5, which suggests Table 2-2 is the one that lags. That is an inference, not a finding.
 - The kernel was read at `4f1fe3c3` at the lines the findings cite, not reviewed.
