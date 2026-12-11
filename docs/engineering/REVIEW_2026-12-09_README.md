@@ -6,7 +6,7 @@ Owner item 487 gave the one ultrareview run to the root of trust and the rest of
 
 | Area | What | State | Record |
 |---|---|---|---|
-| A | The privileged core: `framekernel/frame`, `paging`, `syscalls` and the scheduler | First pass read on 2026-12-11 at `4f1fe3c3`, except about 30,000 lines the record names. A second pass was still running when this was written | [REVIEW_2026-12-09_A.md](REVIEW_2026-12-09_A.md) |
+| A | The privileged core: `framekernel/frame`, `paging`, `syscalls` and the scheduler | Two passes read on 2026-12-11 at `4f1fe3c3`; what is still unread is named in the record | [REVIEW_2026-12-09_A.md](REVIEW_2026-12-09_A.md) |
 | E | The kernel's drivers and parsers in `framekernel/src` | Two passes read on 2026-12-11 at `4f1fe3c3`, except what the record names | [REVIEW_2026-12-09_E.md](REVIEW_2026-12-09_E.md) |
 | C | The SDK, services, `xtask`'s gates, VIDL, the alpha package, tests and CI | Two passes read on 2026-12-11 at `4f1fe3c3`; what is still unread is named in the record | [REVIEW_2026-12-09_C.md](REVIEW_2026-12-09_C.md) |
 | B | Boot and the formats | Not started. Its findings on either native-format parser or the N-version corpus stay outside the repository until every clean-room task has ended (condition C1). The ultrareview run on the root of trust (draft PR 287, 2026-12-07) found one nit, kept the same way | — |
@@ -14,7 +14,7 @@ Owner item 487 gave the one ultrareview run to the root of trust and the rest of
 
 **Who read A, E and C.** Cloud threads in the owner's Claude Project, each with first readers and second readers that tried to refute every finding. The threads cannot message a local session, so the Founder session copied their files from the previews on 2026-12-11. The coordinating session read the findings against the pinned commit and numbered them, as each record's last sections say, including what it did not read.
 
-**What is left.** Whether the cloud threads read the rest of A, C and E is the Founder session's to put to the owner (its ruling 8 of 2026-12-11).
+**What is left.** Areas A, E and C have each had two passes at `4f1fe3c3`. The second passes were read after the owner's answer to the Founder session's ruling 8 of 2026-12-11, "Yes, keep reading", as the Founder session relayed it. Each record ends with what is still unread there. Areas B and D are not started.
 
 ## The numbers (the Founder session's rulings of 2026-12-11, owner item 440)
 
@@ -38,11 +38,23 @@ Owner item 487 gave the one ultrareview run to the root of trust and the rest of
 | 313 | E-1 and E-3: the secure attention key after a lost byte or a resync | Medium and low | Lane B, with the Founder session, which decided ADR-0022 | After the alpha |
 | 316 | A-6 (a records fix and a check), A-7, A-9 to A-15; E-4 to E-17, E-21; the first pass's info and latent items of A and E | Low to low–medium | The coordinating session gives units to free lanes | Normal priority |
 | 321 | The rest of the second pass: E-19, E-20, E-22 to E-27, E-29 to E-32; C287-C7, C8, C11 to C13, C15 to C26, C28 to C30; their info items | Info to low | The coordinating session gives units to free lanes | Normal priority, after the alpha |
+| 322 | A-17: the boot processor's LVT entries left as the firmware set them | Medium (depends on firmware) | Lane A | After the alpha. Before the first real machine; its test is a host test of the writes, since QEMU leaves them masked |
+| 323 | A-16: the clock accepted when nothing independent checked its rate | Medium | Lane A | After the alpha. The boot line says so plainly first; whether such a boot fails is lane A's proposal, with the Chief Security Architect |
+| 324 | A-22: a refused BAR stays decoded, the ROM BAR is unchecked, and nothing checks ACS | Low–medium | Lane A; ACS to the Chief Security Architect for the IOMMU model | After item 308. ACS is settled before any claim about real hardware |
+| 325 | A-19: no lock or interrupt discipline enforced (none violated) | Medium | Lane A: a design item under ADR-0020 | After the alpha |
+| 326 | A-18 and A-37: the Loom models' interrupts-off sections, and `skip_branch` | Medium and low | The Chief Researcher reads Loom 0.7.2's `skip_branch`; then lane B, in `sync/models.rs` | After item 313 |
+| 327 | A-20 and A-34: machine-check banks past 32 and SMCA; HWP_STATUS bits 4 and 5 | Low–medium and low | The Chief Researcher settles both premises from AMD's and Intel's documents; then lane A | After the alpha. A-20 before the first real AMD machine |
+| 328 | A-23: UMIP proven on the boot processor only | Low | Lane A; the Chief Security Architect for the register | After the alpha |
+| 329 | The rest of area A's second pass: A-21, A-24 to A-33, A-35, A-36, A-38, A-39 | Info to low–medium | The coordinating session gives units to free lanes | Normal priority, after the alpha |
+| 330 | A `vnbf-pack` test that fails only when run as root (the Project's build-check thread) | Low | Lane C; never lane D | After item 315 |
 | — | A-8: a nested NMI or #MC overwrites its IST frame | Low | Already SF-4 in `SECURITY_FINDINGS.md` (ADR-0017 Z12) | With SF-4 |
 
 **The security register** (`docs/engineering/SECURITY_FINDINGS.md`, kept by the Chief Security Architect, which read each code premise again at `4f1fe3c3`):
 - SF-19 (A-1, TASKS 305), SF-20 (A-3, 311), SF-21 (A-4, 308), SF-22 (E-1, 313) and SF-23 (E-3, 313), with A-8's two paths under SF-4.
 - SF-24 (A-5, 310), SF-25 (A-12 with A-13, 316), SF-26 (the keyboard lend's order, from area E's info items, 316), SF-27 (E-8, 316), SF-28 (C287-C2, 307), SF-29 (C287-C3, 314) and SF-30 (C287-C4, 315).
-- Its Rulings row says why the other findings are not entered.
+- SF-31 (C287-C27, TASKS 22, ruled: before any program not built here runs and before the first real machine), SF-32 (C287-C6, 319), SF-33 (C287-C10 and C12, 319), SF-34 (C287-C9, 320) and SF-35 (C287-C14, 317).
+- Its Rulings row says why the other findings are not entered. Area A's second pass is with it: A-22's ACS for the IOMMU threat model, and A-23 for the register.
+
+**Also from the Project, 2026-12-11:** its build-check thread found `cargo xtask check` passing there, and one `vnbf-pack` test failing when run as root (item 330). Its threads could not boot QEMU, since the Project's network settings, which are the owner's, deny QEMU's download site.
 
 **Records fixes the review asked for:** ADR-0007 A2 cites 48882 §2.2.2 (A-6); ADR-0007 I8 cites the A-3 decision; ADR-0017 Z10 is corrected on overflow checks (C287-C27); TASKS item 289's Landed line is corrected and item 285's added (C287-C2). Each is a dated note.
