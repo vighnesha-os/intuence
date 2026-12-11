@@ -1409,6 +1409,13 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **It does not hold up the alpha:** its start file always gives 512 MiB, and the testers' page says to close the window after 2 minutes without a new dot and to send the record.
     - **Moved before the alpha** on 2026-12-11 by the Founder session under owner item 440: a tester's report of a fault is useful only if the record names what was running when the start stopped. Lane A builds it after item 261. Its plan comes to the coordinating session first, with any new words for page 2, since the screens' page is final.
     - **Added to it the same day (the Founder session's ruling on QA's test D9):** on a screen larger than 1280 by 800 the alpha shows the kernel's lines instead of its pages, a limit the screens' page now publishes. There the result asks for a report without naming why. The record and the last page name the reason. The size limit itself stays: no larger picture of the log, and no change to the kernel for it.
+    - **Planned and ruled on 2026-12-11.** Lane A's plan was accepted by the coordinating session under conditions M1 to M7:
+      - a line `intuence-kernel: begins: <name>` before each check's run, in every build, whose order the boot tests hold;
+      - a memory threshold measured at the largest processor count our boots use, and held by a pair of boots;
+      - on a large screen, who runs the processor is recorded before the size test, and the last page's failure rows also go into the record.
+    - **Its words** (the begin line, the two memory lines, the start files' sentences, page 2's row and the record's failure rows) were lane A's first draft, accepted by the Founder session under owner item 440 the same day, with two changes:
+      - the start files end "start it again from the start file, unchanged";
+      - the threshold is the least free memory at which every check passed, rounded **up** to a whole MiB (104 MiB as first measured), so that the figure the lines give was seen to pass.
 
 265. **A quick gate compiles the Kani proofs. Numbered by the coordinating session on 2026-12-04; lane C, after item 246's turns and on a word of its own.**
     - **Why:** the quick gates do not compile the proof harnesses. A change that breaks one, or that brings a warning into a proof file, is seen only by CI's jobs for Kani, after the batch is pushed.
