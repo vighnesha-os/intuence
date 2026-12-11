@@ -2332,6 +2332,13 @@ The coordinating session read those words as the first message of that session's
     - **The tree clause, 2026-12-10.** A push to `main` whose tree equals the head of a pull request whose run passed is not run again after a failure of infrastructure. The newest push to `main` is the one that counts. It was used on `c9d52a6c` and `b51a4c8f` (no runner) on 2026-12-10, and again on 2026-12-11 for `dc90a72e`'s 403, whose tree `f3b4a39d` equals that of `14fe5d11`.
     - **A citation corrected:** the Founder session first gave this rule on 2026-12-10 under "item 527 (6)". That was a mistake, since 527 (6) says where the formats' set is written. The rule belongs to item 441.
     - Decided by the Founder session under item 441. You may overturn it. No person has reviewed this note.
+- **A dated note, 2026-12-11: where QA's pass is run (TASKS item 258).** The rule that QA passes the alpha's package on a Mac, on Linux and on Windows was the Founder session's own, of 2026-12-03 under this item, and not the words of item 456. It narrowed that rule, with no new number:
+  - QA runs its whole list on macOS.
+  - On Linux and on Windows, CI's package jobs count: each starts the file as a tester would and comes to the verdict, and QA keeps its record. Linux's jobs count for the file under test only where their SHA-256 is its own. Windows's job builds a file of other bytes (item 517), and counts for that system and its start file.
+  - QA's report and the tester's page say plainly that no person has run it on Linux or on Windows.
+  - No rental and no VirtualBox.
+  - The same day it moved TASKS items 261 and 264 before the alpha, made QA's driver a tool in the repository (TASKS item 302), and set the order: QA's sixth report on the package `main` builds once 261 and 264 have landed, then the Founder session's start from the tester's page alone, then yours.
+  - `QA.md`'s rule 3 and `ALPHA_PLAN.md` carry it. Decided by the Founder session under item 440. You may overturn it. No person has reviewed this note.
 - **Where it is written:** this sheet, and the requirements README's list of items without rows.
 
 ### How the sessions work together (item 438), and branch protection on `main` (item 439): decided by the Founder session under item 440, 2026-12-01

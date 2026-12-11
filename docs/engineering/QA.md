@@ -16,13 +16,20 @@
    3. One start with its window, to the last page, and the last page read by QA's script.
    4. The report gets a dated line with the new commit, the new SHA-256, and what was compared.
 2. **The result is written,** in `docs/engineering/`, one file for each package tested. It gives the file's SHA-256; each system with its version, its processor and its QEMU version; each test as **pass**, **fail** or **not run**, with what was seen; and who ran it.
-3. **"Not run" is never a pass.** The package passes only when every test of this list passes on macOS, Linux and Windows. A test that cannot run on one system says why, and the pass says so in its first lines. Whether that is enough is the Founder session's decision, not QA's.
+3. **"Not run" is never a pass.** The package passes only when every test of this list passes on macOS, and CI's package jobs on Linux and Windows (`package.yml`) each start the file as a tester would, come to the verdict and pass. On those two systems the jobs count, and nothing else:
+   - **Linux's two jobs** count for the file under test only where their SHA-256 is its own. The job "the same bytes on each host" holds them equal to macOS's.
+   - **Windows's job** builds a file of other bytes (owner item 517), so it counts for that system and its start file. The result names the file it started.
+   - **The record is kept.** The result names each run and job, and QA keeps each job's log with its evidence on the day it reads it, since GitHub's logs expire. The logs stay out of the repository, because they hold the runners' own names.
+   - **Said plainly:** the result and the tester's page say that no person has run it on Linux or on Windows.
+
+   A test that cannot run on macOS says why, and the pass says so in its first lines. Whether that is enough is the Founder session's decision, not QA's.
+   *(The Founder session, 2026-12-11, under owner item 440. Until then this rule asked for every test on all three systems. No rental and no VirtualBox is used for it.)*
 4. **A failure goes to the package's owner** with the file's SHA-256, the system, the steps, what was seen and the log. QA does not repair what it tests.
 5. **The tester has the tester's page and nothing else:** no source tree, no Rust, no help from this project's notes. Where the page does not say what to do, that is a failure of the page.
 
 ## The test list
 
-Each test says what is done, what must be seen, and what counts as a failure. Each runs on all three systems unless it says otherwise.
+Each test says what is done, what must be seen, and what counts as a failure. Each runs on macOS. On Linux and Windows, rule 3 says what counts.
 
 ### A. The file
 
@@ -48,7 +55,7 @@ Each test says what is done, what must be seen, and what counts as a failure. Ea
 
 ### C. How long it takes
 
-Times are taken with a clock, from the command or double-click, three runs on each system. The slowest counts, and all are recorded. **A time on QEMU's software processor says nothing about a real one.**
+Times are taken with a clock, from the command or double-click, three runs on macOS. The slowest counts, and all are recorded. The times that CI's jobs on Linux and Windows print are recorded beside them, as the runners' own. **A time on QEMU's software processor says nothing about a real one.**
 
 | # | Done | Must be seen | A failure is |
 |---|---|---|---|
@@ -57,7 +64,7 @@ Times are taken with a clock, from the command or double-click, three runs on ea
 | C3 | Time until the last page | At most 120 s, which is `boot-test`'s own limit for a boot. **Provisional:** no slow PC has been measured | Over the limit |
 | C4 | From opening the tester's page to the last page, for someone who has QEMU | Under ten minutes (`docs/ALPHA_PLAN.md`) | Over it |
 
-**The two figures that no screen says** are QA's to give (the screens' page, question 5). Both come from part 2's runs on the three systems, by a rule fixed now, before there is anything to measure:
+**The two figures that no screen says** are QA's to give (the screens' page, question 5). Both come from QA's runs on macOS and CI's jobs on Linux and Windows (rule 3), by a rule fixed now, before there is anything to measure:
 
 - **How long a start takes:** from the fastest to the slowest of all runs, each rounded outwards to a half minute, with the kinds of computer they ran on. A range and not a mean, since a tester has one computer.
 - **After how long without a new dot it is stuck:** three times the longest stretch C2 found on any system, and at least two minutes, rounded up to a whole minute. Three times, because a tester's computer may be slower than ours, and calling a slow start stuck costs more than a minute's wait. At least two minutes, because a check can wait up to 30 seconds for each thing it tests before it says that it failed. **Both numbers are my judgement, and no slow computer has been measured.**
@@ -166,19 +173,21 @@ Another program has other firmware and other devices, so it finds other faults. 
 
 **Until one of them has run, every text of ours says: "started in QEMU; VirtualBox not tried".**
 
+**Not for the alpha** (the Founder session, 2026-12-11, under owner item 440): no VirtualBox and no rental. Rule 3 says what counts on Linux and Windows.
+
 ## Where the list itself runs
 
 | System | Where | What it cannot show |
 |---|---|---|
 | **macOS** | The development Mac, with a window on its screen | An Intel Mac. The processor is emulated, so times are long |
-| **Linux** | GitHub's runner, through the launcher as item 253's CI does, with pictures of the window | What a person notices: whether a window comes to the front, how it feels |
-| **Windows** | GitHub's runner, the same | The same, and the questions Windows asks about a file from the internet (A2, B4), which a runner may not ask |
+| **Linux** | CI's two package jobs on GitHub's runner (`package.yml`), through the start file, with KVM: their start and verdict count (rule 3) | What a person notices: whether a window comes to the front, how it feels |
+| **Windows** | CI's package job on GitHub's runner, the same, for a file of other bytes (rule 3) | The same, and the questions Windows asks about a file from the internet (A2, B4), which a runner may not ask. It is Windows Server, not Windows 10 or 11 |
 
-- **The file on the runners:** item 253 says that nothing is published, a CI artifact included. So each runner has to build the file itself, and QA accepts it only if its SHA-256 is the tested file's. **Whether Windows can build it is open,** and it is a question for item 253's contract.
+- **The file on the runners:** item 253 says that nothing is published, a CI artifact included. So each runner has to build the file itself, and QA accepts it only if its SHA-256 is the tested file's. **Windows builds a file of other bytes** (TASKS item 294, owner item 517), so its job counts for that system and its start file alone.
 - **Three tests want a person at a real PC:** A2, B4 and D8 on Windows and on Linux. I will mark them "not run", with this reason, unless the owner names a PC.
 
 ## Questions, with a recommendation each
 
 1. **Answered (2026-12-03, TASKS item 253): not in the first package.** The question was whether the package holds a raw disk image, instead of a folder that QEMU shows as a disk. An image needs FAT32 with long names, whose specification opens with an agreement that only the owner can accept, and nobody has. So the first package starts in QEMU alone. VirtualBox waits for an image, and so do the tests on it. B5 damages each file in the folder.
 2. **Answered.** The HCI Architect's page is final: it puts both examples' results on page 2, sets no limits of time, and asks QA for the two figures under C.
-3. **For the owner, later, with the package:** VirtualBox on GitHub's Linux runner, and a PC for the three tests above. Nothing waits for it today.
+3. **For the owner, later, with the package:** VirtualBox on GitHub's Linux runner, and a PC for the three tests above. Nothing waits for it today, and the alpha does not (rule 3).
