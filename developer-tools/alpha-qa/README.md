@@ -18,7 +18,8 @@ on Linux. Elsewhere it compiles, says so, and exits non-zero.
   `-monitor none` with a monitor on a Unix socket in the tool's own temporary folder. It makes at
   most one change the test asks for, and then it becomes the real QEMU, which keeps its process
   number.
-- It reads the machine's screen four times a second through that monitor (`screendump`), and
+- It reads the machine's screen four times a second through that monitor (`screendump`), once a
+  second on a screen larger than the start file's 1280 by 800, which shows no page, and
   reads it into letters with the font's glyphs in
   [`tests/fixtures/letters.txt`](tests/fixtures/letters.txt). It compares the two pages with
   [`docs/design/ALPHA_SCREENS.md`](../../docs/design/ALPHA_SCREENS.md) letter by letter. Only the

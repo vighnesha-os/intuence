@@ -1119,11 +1119,9 @@ fn d9(cx: &mut Context<'_>, at: &Unpacked) -> Result<()> {
                 .final_screen
                 .as_ref()
                 .map_or(0, |s| s.rows.iter().filter(|r| !r.is_empty()).count());
-            cx.check(
-                &test,
-                seen.first_page.is_none() && lines > 0,
-                format!("no page; {lines} rows of the log's lines on the screen at the end"),
-            )?;
+            let (outcome, words) =
+                d9_small(lines, seen.first_page.is_some(), seen.record.lines.len());
+            cx.add(&test, outcome, words)?;
             if larger {
                 // TASKS item 264: there the kernel's lines are the screen, and the record's
                 // failure rows under the result say why it is what it is. Read in the record.
@@ -2412,6 +2410,27 @@ fn manifest_flip(text: &str) -> Option<usize> {
     None
 }
 
+/// D9 on a screen with no pages: `lines` rows of text on the screen at the end, whether page 1
+/// came, and how many lines the record has. A screen that stays black while the record stays
+/// empty is QEMU's firmware giving nothing at that size, so the package was never reached: not
+/// run, and no failure of the package (report 6, TASKS item 258: 640 by 360).
+fn d9_small(lines: usize, page: bool, record_lines: usize) -> (Outcome, String) {
+    if lines == 0 && !page && record_lines == 0 {
+        return (
+            Outcome::NotRun,
+            "QEMU's firmware left the screen black and wrote no line, so the package was never reached at this size".to_owned(),
+        );
+    }
+    (
+        if !page && lines > 0 {
+            Outcome::Passed
+        } else {
+            Outcome::Failed
+        },
+        format!("no page; {lines} rows of the log's lines on the screen at the end"),
+    )
+}
+
 /// Keeps the record that a start in `folder` left, beside its terminal's words in `top`, as
 /// `record-<label>.txt`. Starts share a folder, and each moves the record before it aside, so
 /// without this only the last two of a group are left (report 6, TASKS item 258). `top` lies in
@@ -2456,6 +2475,16 @@ fn panicked_on_page_two(last_page_seen: bool, record: &Record) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn d9_is_not_run_where_the_firmware_gives_nothing() {
+        // Report 6 (TASKS item 258): at 640 by 360, QEMU's firmware left the screen black and
+        // wrote no line in 150 s, so the package was never reached; the tool counted a failure.
+        assert_eq!(d9_small(0, false, 0).0, Outcome::NotRun);
+        assert_eq!(d9_small(8, false, 520).0, Outcome::Passed);
+        assert_eq!(d9_small(0, false, 520).0, Outcome::Failed);
+        assert_eq!(d9_small(25, true, 520).0, Outcome::Failed);
+    }
 
     #[test]
     fn each_starts_record_is_kept() {
