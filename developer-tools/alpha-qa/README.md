@@ -113,7 +113,7 @@ A real run belongs inside `cargo xtask exclusive`, with each step given a time l
 | `file` | A1 (against the `.lines.txt` file beside the package, if there is one), A3, A5 |
 | `start` | One headless start: B1 and B4 without a window, E8, E9, H1 to H3, and its pages where a reading falls on them. Three starts in a window kept off the screen: C1 to C3, D1 to D5 each, G1. Then G2 and F3 |
 | `window` | B1 in a window, D7 at the window's first size, F1 ended from outside, F2 both ways, G3, G4 |
-| `machine` | B2, B3 with made-up versions, B4 as user 0, B5, B6, B7, D9, E1 to E5 |
+| `machine` | B2, B3 with made-up versions, B4 as user 0, B5, B6, B7, D9, E1 to E5. E3 and E5 never end by themselves: each is ended at its limit as a person ends it, and its terminal is read. E5 runs with `--headless`, ended by Control+C's signal, and in a window, closed through QEMU's monitor |
 | `long` | D6: the last page watched for ten minutes, with QEMU's window kept off the screen |
 | `timer` | The timer (TASKS item 267), report 5's rows. QEMU is held back 15 ms of every 20 from the kernel's measured rate (three starts) and from QEMU's first moment (five starts), the last of each without the test disk. Each must reach a last page that reads right. Two starts held back 55 ms of every 60 are written as notes and not counted: that is far slower than anything the texts promise |
 | `fullscreen` | A start that fills a Mac's screen (item 473), with QEMU's window replaced by none. Refused with `--headless` and without a terminal. Stopped before Enter by a "no", by the input's end and by Control+C. After Enter, Control+C on page 1 and on the last page. On macOS only |

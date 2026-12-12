@@ -132,6 +132,9 @@ pub struct Plan {
     pub answer: Option<Answer>,
     /// How a start that stays on its last page is ended once it has been watched for `stay`.
     pub leave: Ending,
+    /// How a start that is still running at its limit is ended first, as a person would end it,
+    /// before its group is ended. `None` ends the group at once.
+    pub at_limit: Option<Ending>,
 }
 
 impl Plan {
@@ -154,6 +157,7 @@ impl Plan {
             hold: None,
             answer: None,
             leave: Ending::Quit,
+            at_limit: None,
         }
     }
 
@@ -408,6 +412,7 @@ fn watched(
         let now = Instant::now();
         if now - since > plan.limit {
             seen.timed_out = true;
+            ending = plan.at_limit;
             break;
         }
         // The answer, once the start file has asked for Enter in its terminal.

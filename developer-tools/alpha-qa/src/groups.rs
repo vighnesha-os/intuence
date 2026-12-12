@@ -1235,6 +1235,8 @@ fn e3_e5(cx: &mut Context<'_>, at: &Unpacked) -> Result<()> {
         let mut plan = Plan::headless();
         plan.change = Change::Cpu(cpu.to_owned());
         plan.limit = Duration::from_secs(60);
+        // A start the kernel refuses never ends by itself: Control+C ends it, as a tester would.
+        plan.at_limit = Some(Ending::Interrupt);
         let seen = cx.start(at, &plan, &format!("e3-{cpu}"))?;
         let banners = seen
             .record
@@ -1250,7 +1252,18 @@ fn e3_e5(cx: &mut Context<'_>, at: &Unpacked) -> Result<()> {
         cx.check(
             test,
             banners == 1 && says && seen.record.kernel().next().is_none(),
-            format!("with -cpu {cpu}: {}", describe_end(&seen)),
+            format!(
+                "with -cpu {cpu}: {}{}",
+                describe_end(&seen),
+                if seen.timed_out {
+                    format!(
+                        "; ended by Control+C's signal, the terminal then said {:?}",
+                        last_words(&seen.terminal)
+                    )
+                } else {
+                    String::new()
+                }
+            ),
         )?;
     }
     let mut plan = Plan::headless();
@@ -1270,24 +1283,47 @@ fn e3_e5(cx: &mut Context<'_>, at: &Unpacked) -> Result<()> {
         on_screen && !calm && seen.record.kernel().any(|l| l.contains("SMAP")),
         format!("without SMAP: {}", describe_end(&seen)),
     )?;
+    let says = |text: &str| {
+        let text = text.to_ascii_lowercase();
+        ["too little memory", "not enough memory", "more memory"]
+            .iter()
+            .any(|w| text.contains(w))
+    };
+    let names = |named: bool| {
+        if named {
+            "names it"
+        } else {
+            "does not name it"
+        }
+    };
     for mib in [64, 96] {
-        let mut plan = Plan::headless();
-        plan.change = Change::Memory(mib);
-        plan.limit = Duration::from_secs(120);
-        let seen = cx.start(at, &plan, &format!("e5-{mib}"))?;
-        let says = |text: &str| {
-            let text = text.to_ascii_lowercase();
-            ["too little memory", "not enough memory", "more memory"]
-                .iter()
-                .any(|w| text.contains(w))
-        };
-        let names = seen.final_screen.as_ref().is_some_and(|s| says(&s.text()))
-            && says(&seen.record.text());
-        cx.check(
-            &format!("E5, {mib} MiB"),
-            names && !seen.timed_out,
-            format!("with {mib} MiB: {}", describe_end(&seen)),
-        )?;
+        for (way, plan) in e5_plans(mib) {
+            let short = if plan.options.is_empty() {
+                "window"
+            } else {
+                "headless"
+            };
+            let seen = cx.start(at, &plan, &format!("e5-{mib}-{short}"))?;
+            let record = says(&seen.record.text());
+            let screen = seen.final_screen.as_ref().is_some_and(|s| says(&s.text()));
+            let terminal = says(&seen.terminal);
+            cx.check(
+                &format!("E5, {mib} MiB, {way}"),
+                record && terminal,
+                format!(
+                    "with {mib} MiB: the record {}, the screen at the end {}, and the terminal {}{}; its last words {:?}",
+                    names(record),
+                    names(screen),
+                    names(terminal),
+                    if seen.timed_out {
+                        ", once the start was ended at its limit as a person ends it"
+                    } else {
+                        ""
+                    },
+                    last_words(&seen.terminal)
+                ),
+            )?;
+        }
     }
     Ok(())
 }
@@ -2375,6 +2411,25 @@ fn manifest_flip(text: &str) -> Option<usize> {
     None
 }
 
+/// E5's starts with `mib` MiB, each with how it is made. The kernel stops and the start never ends
+/// by itself, so each is ended at its limit as a person ends it, and its terminal then shows what
+/// a tester reads: with `--headless` by Control+C's signal, and in a window, kept off the screen,
+/// by closing it through QEMU's monitor.
+fn e5_plans(mib: u32) -> Vec<(&'static str, Plan)> {
+    let ways = [
+        ("with --headless", Plan::headless(), Ending::Interrupt),
+        ("in a window", Plan::off_screen(), Ending::Quit),
+    ];
+    ways.into_iter()
+        .map(|(way, mut plan, ending)| {
+            plan.change = Change::Memory(mib);
+            plan.limit = Duration::from_secs(120);
+            plan.at_limit = Some(ending);
+            (way, plan)
+        })
+        .collect()
+}
+
 /// E7 with a panic once the last page is up: whether the page was up when the kernel panicked.
 /// A reading of the screen shows it, or else the record: the kernel draws the last page and then
 /// writes its result (`framekernel/src/alpha.rs`, `finished`), so a result before the panic's first
@@ -2386,6 +2441,29 @@ fn panicked_on_page_two(last_page_seen: bool, record: &Record) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn e5_ends_each_start_as_a_person_does() {
+        // Report 6 (TASKS item 258): a start that never ended was ended at its limit by SIGTERM,
+        // so the terminal never showed what Control+C or closing the window gives a tester.
+        let plans = e5_plans(64);
+        let ways: Vec<(&str, Option<Ending>, bool)> = plans
+            .iter()
+            .map(|(way, plan)| (*way, plan.at_limit, plan.options.is_empty()))
+            .collect();
+        assert_eq!(
+            ways,
+            [
+                ("with --headless", Some(Ending::Interrupt), false),
+                ("in a window", Some(Ending::Quit), true)
+            ]
+        );
+        assert!(
+            plans
+                .iter()
+                .all(|(_, plan)| matches!(plan.change, Change::Memory(64)))
+        );
+    }
 
     #[test]
     fn a_panic_after_the_last_page_is_known_from_the_record() {
