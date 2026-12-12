@@ -76,8 +76,9 @@ on Linux. Elsewhere it compiles, says so, and exits non-zero.
   They are not looked for inside the project's own public address, which the package's source
   of `START-HERE.txt` gives (`developer-tools/alpha-package/src/START-HERE.txt`, read from the
   folder the tool runs in): a user name can stand in the name of a GitHub organisation.
-- **C7.** Results go to `--out`, which must be outside every worktree. Neither `results.txt` nor
-  the pictures it keeps are ever committed.
+- **C7.** Results go to `--out`, which must be outside every worktree. Beside each start's
+  terminal words, `terminal-<start>.txt`, it keeps that start's record, `record-<start>.txt`.
+  Neither `results.txt` nor the pictures and records it keeps are ever committed.
 - It opens no network port and uses no network. It writes nothing outside `--out`,
   `--into` and the system's temporary folder, where its own folders begin with `alpha-qa-` and
   are deleted.

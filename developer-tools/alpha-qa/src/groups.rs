@@ -244,11 +244,12 @@ impl Context<'_> {
         start::unpack(&self.run.package, &self.folder(name)?)
     }
 
-    /// A start, with what its terminal said kept beside the package's folder.
+    /// A start, with what its terminal said and its record kept beside the package's folder.
     fn start(&mut self, at: &Unpacked, plan: &Plan, label: &str) -> Result<Seen> {
         let terminal = at.top.join(format!("terminal-{label}.txt"));
         self.note(&format!("start {label}: {}", describe_plan(plan)))?;
         let seen = start::start(&at.folder, plan, &self.real, &self.letters, &terminal)?;
+        keep_record(&at.folder, &at.top, label)?;
         for trouble in &seen.trouble {
             self.note(&format!("start {label}: {trouble}"))?;
         }
@@ -2411,6 +2412,20 @@ fn manifest_flip(text: &str) -> Option<usize> {
     None
 }
 
+/// Keeps the record that a start in `folder` left, beside its terminal's words in `top`, as
+/// `record-<label>.txt`. Starts share a folder, and each moves the record before it aside, so
+/// without this only the last two of a group are left (report 6, TASKS item 258). `top` lies in
+/// the results' folder (C7). A start that wrote no record keeps nothing.
+fn keep_record(folder: &Path, top: &Path, label: &str) -> Result<Option<PathBuf>> {
+    let record = folder.join("intuence-log.txt");
+    if !record.is_file() {
+        return Ok(None);
+    }
+    let kept = top.join(format!("record-{label}.txt"));
+    std::fs::copy(&record, &kept)?;
+    Ok(Some(kept))
+}
+
 /// E5's starts with `mib` MiB, each with how it is made. The kernel stops and the start never ends
 /// by itself, so each is ended at its limit as a person ends it, and its terminal then shows what
 /// a tester reads: with `--headless` by Control+C's signal, and in a window, kept off the screen,
@@ -2441,6 +2456,32 @@ fn panicked_on_page_two(last_page_seen: bool, record: &Record) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_starts_record_is_kept() {
+        // Report 6 (TASKS item 258): starts share a folder, and each moves the record before it
+        // aside, so only the last two of a group were left to read.
+        let top =
+            std::env::temp_dir().join(format!("alpha-qa-groups-{}-record", std::process::id()));
+        let _ = std::fs::remove_dir_all(&top);
+        let folder = top.join("package");
+        std::fs::create_dir_all(&folder).unwrap();
+        assert_eq!(keep_record(&folder, &top, "e5-64-headless").unwrap(), None);
+        std::fs::write(
+            folder.join("intuence-log.txt"),
+            "intuence-kernel: one line\n",
+        )
+        .unwrap();
+        let kept = keep_record(&folder, &top, "e5-64-headless")
+            .unwrap()
+            .unwrap();
+        assert_eq!(kept, top.join("record-e5-64-headless.txt"));
+        assert_eq!(
+            std::fs::read_to_string(&kept).unwrap(),
+            "intuence-kernel: one line\n"
+        );
+        std::fs::remove_dir_all(&top).unwrap();
+    }
 
     #[test]
     fn e5_ends_each_start_as_a_person_does() {
