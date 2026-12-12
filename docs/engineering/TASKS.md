@@ -774,7 +774,7 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **What:** a second parser of ONBF images, written from `docs/spec/ONBF.md` and its errata by a different session that does not read `onbf-format`, host-only, which must agree with the first on the whole corpus (the fuzz seeds, the malicious corpus and the images the build makes). A disagreement is a specification bug, settled in the errata.
     - **Why now:** ONBF v1.0 becomes final only after §13's tests pass, and item 6 had no TASKS item.
     - **The clean room's excluded files, 2026-12-11** (the Founder session's rulings of that day, owner item 440, after TASKS item 302's exposure). The list names source files as well as the artifacts they produce: any file that holds the excluded crates' names and settings is excluded too.
-      - **For the second side** (lane D, and any session writing or reviewing the second parser): `runtime/vnbf/format`, `developer-tools/vnbf-pack`, `developer-tools/vnbf-sign` and the rest of `runtime/vnbf`; `tests/vnbf-nversion/first/`; the fuzz targets `vnbf_image`, `vnbf_image_built`, `vcbor` and `vcbor_built`.
+      - **For the second side** (lane D, and any session writing or reviewing the second parser): `runtime/vnbf/format`, `developer-tools/vnbf-pack`, `developer-tools/vnbf-sign` and the rest of `runtime/vnbf`; `tests/vnbf-nversion/first/`; the fuzz targets `vnbf_image`, `vnbf_image_built`, `vcbor` and `vcbor_built`; and three checks in xtask's `main.rs` that `cargo xtask check` runs, `check_signing_path`, `signing_has_no_secret_branches` and `signing_stays_off_the_os_lint`, since they read `vnbf-sign`'s assembly and may name its functions (the Founder session's note of 2026-12-11; the lead sentence above already covered them).
       - **For every session but the second side's own writer:** the compare and second-side hunks of `tests/vnbf-nversion`.
       - **For every session:** the bodies of xtask `main.rs`'s signing and tamper functions (`tamper_scenario`, `pack_kernel_to`, `tampered`, `sign_kernel`, `flipped`, `signature_fields`, `substituted`), found by listing the file's function boundaries before reading any range.
       - **For every lane and every cloud brief:** `developer-tools/xtask/src/coverage.rs` itself and anything under `coverage/`, with the coverage job's artifact and every lcov file `cargo xtask coverage` writes under `target/xtask/coverage/`. Only a coverage step's table of packages and counts may be read.
@@ -1674,10 +1674,12 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 314. **The merge rule's judge does not hold its own job list (TASKS item 287, finding C287-C3, low; TASKS item 229). Numbered by the coordinating session on 2026-12-11 from TASKS item 287's review (`docs/engineering/REVIEW_2026-12-09_*.md`), under the Founder session's rulings of that day (owner item 440); lane C, after item 317.**
     - **What.** `refusals` in `developer-tools/xtask/src/merge_rule.rs` requires a result for every job in its own `JOBS`. Item 229's limit stands: a pull request's own workflow can replace the judge.
     - **2026-12-11: built** by lane C on `claude/lane-c-t314`, from `main` at `cf1f2d60`, under the coordinating session's ruling of that day on decision 1 and the Founder session's on decision 2. The entry under "Task contracts" holds them. Not on `main`. **No person has reviewed it.**
+    - **Landed** on `main` on 2026-12-11, in batch 30 with TASKS items 317 and 315: PR 385, merge `3d469df1`, on the Founder session's word (owner item 441). **No person has reviewed it.**
 315. **`cargo-fuzz` is pinned by version alone (TASKS item 287, finding C287-C4, info to low; CLAUDE.md §60). Numbered by the coordinating session on 2026-12-11 from TASKS item 287's review (`docs/engineering/REVIEW_2026-12-09_*.md`), under the Founder session's rulings of that day (owner item 440); lane C, after item 314.**
     - **What.** Install it the way `cargo-deny` is installed, by the `.crate` file's SHA-256, or record a ruling like R143-13.
     - **Ruled 2026-12-11** by the Founder session under owner item 440 (security register SF-30): the `.crate` file's SHA-256 pin, as role 16 preferred, since `cargo-fuzz` runs before the seal and sees a finding's input in the clear (SF-18). No ruling like R143-13 is recorded. The test: a planted wrong hash fails the install, as for `cargo-deny`.
     - **2026-12-11: built** by lane C on `claude/lane-c-t315`, from `main` at `b9da7cf4`, under the ruling above and the coordinating session's answers of the same day. The entry under "Task contracts" holds them. Not on `main`. **No person has reviewed it.**
+    - **Landed** on `main` on 2026-12-11, in batch 30 with TASKS items 317 and 314: PR 385, merge `3d469df1`, on the Founder session's word (owner item 441), with role 16's condition IF1. **No person has reviewed it.**
 316. **The rest of the review's findings in areas A and E, as one batch (TASKS item 287: A-6, A-7, A-9 to A-15, E-4 to E-17, and the info and latent items of both). Numbered by the coordinating session on 2026-12-11 from TASKS item 287's review (`docs/engineering/REVIEW_2026-12-09_*.md`), under the Founder session's rulings of that day (owner item 440); normal priority, given to lanes in units by the coordinating session.**
     - **What.** Each finding as `REVIEW_2026-12-09_A.md` and `E.md` give it, read again against the code before it is built, with a regression check each.
     - **Not built:** A-8, which is SF-4 in the security register; and the `shootdown.rs` item, since that file stays unchanged.
@@ -1688,6 +1690,9 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
     - **C14.** The `check` job's checkout gets `fetch-depth: 0`, or the document gate fails on a shallow clone, so its history half reads the whole pull request.
     - **Tests.** A control for each: a planted domains failure the judge must refuse, and a planted shallow clone the gate must refuse or the job must not have.
     - **2026-12-11: built** by lane C on `claude/lane-c-t317`, from `main` at `b1f53402`, under the coordinating session's rulings of that day: every phrase the kernel prints on such a failure is added, the table stays in `main.rs`, and C14 takes both changes. The entry under "Task contracts" holds them. Not on `main`. **No person has reviewed it.**
+    - **Landed** on `main` on 2026-12-11, in batch 30 with TASKS items 314 and 315: PR 385, merge `3d469df1`, on the Founder session's word (owner item 441). **No person has reviewed it.**
+      - The keeper session's gates for batch 30 found no boot line with any of the five phrases this item adds.
+      - **On CI,** attempt 1 of the pull request's run failed one job, the AML interpreter against ACPICA's `acpiexec`, while it built QEMU: the runner image's own Microsoft package source refused `apt-get update`. The merge rule judged that job red, as it should. The Founder session ruled it a transient runner fault and reran the failed jobs once, and attempt 2 passed every job. No task was numbered for it.
 318. **A server with more than four I/O APICs gets no keyboard, and the boot still passes (TASKS item 287, finding E-18, medium for the Server edition; ADR-0014; TASKS item 296). Numbered by the coordinating session on 2026-12-11 from TASKS item 287's second pass (`docs/engineering/REVIEW_2026-12-09_*.md`), under the Founder session's rulings of that day (owner item 440); lane A, after the alpha, after item 311.**
     - **What.** The MADT's I/O APIC and override lists in `framekernel/src/irq.rs` are sized as `pcie.rs:606` already sizes the same list, every I/O APIC is used, and the record says whether "IRQ 1 is not routed" should still count as a pass.
     - **Tests.** Host tests with a planted MADT of 5 and more I/O APICs, and one with IRQ 1's GSI on the second.
@@ -1734,11 +1739,33 @@ Nothing else is forgiven or run again, and nothing in the kernel changes. Host t
 330. **A `vnbf-pack` test fails only when run as root (TASKS item 287, from the cloud Project's build-check thread, low). Numbered by the coordinating session on 2026-12-11; lane C, after item 315.**
     - **What.** Find the test, and make its result independent of the user it runs as, or record why it cannot be. CI and the developers' machines do not run tests as root, so nothing fails there today.
     - **Never lane D**, which never sees `vnbf-pack`.
+    - **2026-12-11: built** by lane C on `claude/lane-c-t330`, from `main` at `3e63367a`, under the coordinating session's word of that day. The entry under "Task contracts" holds it. Not on `main`. **No person has reviewed it.**
+    - **Landed** on `main` on 2026-12-12, in batch 31 with TASKS items 333 and 332: PR 386, merge `e62fe8c1`, on the Founder session's word (owner item 441). **No person has reviewed it.**
 331. **A timer refusal with an undecided rate says "APIC timer is wrong" (low; CLAUDE.md §1 role 26, §69; TASKS items 266 and 278). Numbered by the coordinating session on 2026-12-11 from a boot in the cloud Project reported by the Founder session that day (owner item 440); lane A, after the alpha.**
     - **The data point.** A boot of `main` at `b1f53402` under QEMU's software processor, with 65 virtual processors on four real cores and no KVM, outside every host CI declares. `boot-matrix` under the Intel IOMMU was refused on the first of four timer runs, and the line ended "period undecided, run 1 of 4): APIC timer is wrong". `boot-test` on the same host passed the timer and stopped on "CPU accounting not measured", which the boot test fails as TASKS item 278 requires. Neither is a finding against the kernel, and no more boots of that size run in the cloud: CI covers them.
     - **What holds.** In `framekernel/frame/src/apic.rs`, `tick_verdict` judges a wrong delivery before an undecided rate, and `hosted_verdict` excuses late interrupts only when the rate is decided and in bounds (TASKS item 266). So the refusal is the designed fail-closed result: with no rate decided, the kernel cannot tell a slow timer from a slow host. That stays.
     - **What.** The refusal line, printed in `framekernel/frame/src/timer.rs`, says what was measured: when the rate is undecided, it says that the interrupts came wrong and the rate was not decided, rather than that the timer is wrong. The verdict, the refusal and every boot test stay unchanged. xtask matches the line's ending as `TIMER_WRONG` in `main.rs`, so its matcher and any scenario that expects the line change with it, in the same commit.
     - **Tests.** A host test of the line's words for each pair of rate and delivery that refuses, and a boot whose refusal is planted with an undecided rate, read by xtask as a refusal.
+332. **A `vnbf-pack` test expects the public key files to be exactly 0644, whatever the umask (low; CLAUDE.md §59, §60). Numbered by the coordinating session on 2026-12-11 from what lane C found while planning TASKS item 330; lane C, after item 330.**
+    - **The finding.** `developer-tools/vnbf-pack/tests/rustc_kernel.rs` asserts that `keygen`'s public files have exactly mode 0644. They are created with a mode that the process's umask narrows, so a developer whose umask is 027 or 077 fails the test, though nothing is wrong with the files. It does not depend on running as root, which is item 330.
+    - **What.** A plan first, before any code. It weighs the tool setting the public files' mode explicitly, whatever the umask, against the test accepting the mode the umask leaves, and says which the key files' security wants. The private key files must never become wider than they are today, under any umask.
+    - **Tests.** The chosen behaviour under umasks 022, 027 and 077, run as the developer, never as root, with the private files' modes checked in each.
+    - **Never lane D**, which never sees `vnbf-pack`.
+    - **2026-12-11: built** by lane C on `claude/lane-c-t332`, from `main` at `3e63367a`, under the coordinating session's word of that day. The entry under "Task contracts" holds it. **No person has reviewed it.**
+    - **Landed** on `main` on 2026-12-12, in batch 31 with TASKS items 333 and 330: PR 386, merge `e62fe8c1`, on the Founder session's word (owner item 441). **No person has reviewed it.**
+333. **The coverage step stops at its 50-minute limit and writes no report (low; CLAUDE.md §72; TASKS item 161). Numbered by the coordinating session on 2026-12-11 at the Founder session's request (owner item 440); lane C, plan first.**
+    - **What was seen.** In the job "coverage of the host tests", the coverage step reached its 50-minute limit and wrote no report: first on `main`'s push run at `8804a3ec` and on batch 29's pull request at `f1bee7d7`, which the Founder session read from the jobs' annotations and timings alone. Lane C then read the timings of the 31 most recent coverage runs and found 16 that reached the limit, so the report is lost about half the time. The job fails nothing, so no run was blocked.
+    - **What.** Set the job's time budget against its real duration, measured across recent runs from the jobs' and steps' start and end times as GitHub records them, with a margin. If the time itself must come down, say how. The change is made in `ci.yml`, or on the xtask side.
+    - **Within item 164's clean room.** No session opens the coverage step's log, artifact or lcov files, `developer-tools/xtask/src/coverage.rs` or `coverage/` to diagnose it. Only a coverage step's table of packages and counts may be read. An edit to `coverage.rs`, if one is needed, is given to the keeper in words and made by the keeper alone.
+    - **The API.** Reading the runs' timings uses GitHub's API sparingly: one read per run, never a fast poll (the Founder session's rule of 2026-12-11, after four waiters polling every 3 seconds spent the whole hour's allowance).
+    - **2026-12-11: its first change built** by lane C on `claude/lane-c-t333`, from `main` at `3e63367a`, under the coordinating session's word of that day: the step's limit is 100 minutes and the job's 110 while the duration is measured, and a first step reports the runner's processor. The entry under "Task contracts" holds it. **No person has reviewed it.**
+    - **Landed** on `main` on 2026-12-12, in batch 31 with TASKS items 330 and 332: PR 386, merge `e62fe8c1`, on the Founder session's word (owner item 441). **No person has reviewed it.**
+      - **Its second change waits** for ten readings: every completed coverage run with the 100-minute limit, from PR 386's own run on, pull requests and pushes to `main` alike, each read from the jobs API's timing of the step "Measure what the host tests cover" and from the notice of "Which processor is this?" only (the Founder session's ruling of 2026-12-11, under owner item 440). A run stopped at the limit goes to the Founder session.
+      - **Reading 1:** PR 386's run, attempt 1: the step took 27 min 5 s and the job 27 min 31 s, on an AMD EPYC 9V74 (family 25, model 17).
+334. **The alpha's texts say "QEMU only" as an instruction, not a description (low; SF-19 and SF-31; `SECURITY_FINDINGS.md`, the Rulings, 2026-12-12). Numbered by the coordinating session on 2026-12-12, from the Chief Security Architect session's recommendation, which the Founder session accepted under owner item 440; lane D, plan first, documents only, before the alpha's release.**
+    - **Why.** The project's own first boot on a real machine is SF-31's and SF-19's deadline, so neither finding holds the alpha. What protects a tester is that build 0 is never started on a computer, since it meets none of the roadmap's "Before a first boot on a machine in scope" list. Today the alpha's texts only describe that: `developer-tools/alpha-package/src/START-HERE.txt` (lines 8 and 9) and `docs/ALPHA_TEST_GUIDE.md` (line 26) say it "starts in QEMU only, and not on a computer itself".
+    - **What.** Both say it as a plain instruction: do not start build 0 on a computer itself, only through the alpha's launcher in QEMU, with a one-line reason, that it has none of the protections a real machine needs.
+    - **One question, answered in the plan in a line or two, with nothing built:** could the loader refuse to start build 0 when no hypervisor is present (CPUID leaf 1, ECX bit 31), and at what cost? It must not touch the project's own first boot on a real machine later. It is built only on the Founder session's word.
 
 ## Waiting on the owner
 
@@ -15759,7 +15786,7 @@ Numbered by the coordinating session on 2026-12-07, on the Chief Security Archit
     - its `uses:` are exactly the pinned checkout and the pinned upload-artifact;
     - its one upload step is exactly as committed;
     - its commands are exactly its five, in order, its only shell is `bash`, and the fuzz step itself runs under `shell: bash` (the Chief Security Architect's §12);
-    - no line names `gh`, `curl`, `wget` or another program that sends files;
+    - no line names `gh`, `curl`, `wget` or another program that sends files. One script is the exception, and only it: the job's second command runs `.github/ci/install-cargo-fuzz.sh`, a test holds that script whole, and it runs `curl` once, to download one crate, `cargo-fuzz` at its pinned SHA-256, from `static.crates.io` before any target builds (TASKS item 315; the Chief Security Architect's condition IF2 of 2026-12-11);
     - nothing names a cache, a container or a service;
     - its own keys are exactly the eight it holds: `name`, `needs`, `if`, `runs-on`, `timeout-minutes`, `strategy`, `env` and `steps`; its `env` is `TARGET` alone; and a step's keys are only `name`, `if`, `continue-on-error`, `uses`, `with`, `run` and `shell`. So `defaults:`, a step's `working-directory:` or `env:`, and any other variable are refused (RR2, §12).
   - **The frame (FR3).** Another host test holds the workflow's frame:
@@ -17421,7 +17448,7 @@ Numbered by the coordinating session on 2026-12-11; lane C, under the Founder se
 
 **The ruling** (the Founder session, 2026-12-11, under owner item 440; SF-30): pin the `.crate` file's SHA-256, as role 16 preferred. No ruling like R143-13 is recorded. The test: a planted wrong hash fails the install, as for `cargo-deny`.
 
-**Role 16's condition IF1** (the Chief Security Architect, 2026-12-11, before PR 384 merges; a second commit of this item): `fuzz.rs` holds the installer whole, against the test's own copy of its text, so a line added anywhere in it is refused, not only a change to the lines the other checks name. A process left running past the install step could see a finding before it is sealed (SF-18). The copy is the script's exact text rather than its SHA-256: a change to the script must then change the copy in the same diff, where a reviewer reads both, and a problem quotes the lines that differ, where a digest would say only that the file changed. `the_installer_is_held_whole` plants a second `curl` that sends a file, and a line that leaves a process in the background. Each is named by one problem that quotes it, though the checks of the release, the digest and the order find nothing wrong with either. Role 16 also confirmed that no executed wrong-digest control is needed: under `set -euo pipefail`, every failure stops the script.
+**Role 16's condition IF1** (the Chief Security Architect, 2026-12-11, before PR 384 merges; a second commit of this item): `fuzz.rs` holds the installer whole, against the test's own copy of its text, so a line added anywhere in it is refused, not only a change to the lines the other checks name. A process left running past the install step could see a finding before it is sealed (SF-18). The copy is the script's exact text rather than its SHA-256: a change to the script must then change the copy in the same diff, where a reviewer reads both, and a problem quotes the lines that differ, where a digest would say only that the file changed. `the_installer_is_held_whole` plants a second `curl` that sends a file, and a line that leaves a process in the background. Each is named by one problem that quotes it, though the checks of the release, the digest and the order find nothing wrong with either. Role 16 also confirmed that no executed wrong-digest control is needed: under `set -euo pipefail`, every way the digest's check can fail stops the script.
 
 **The coordinating session's answers** (2026-12-11, on lane C's plan):
 1. **A third source: yes.** One read of crates.io's API record for cargo-fuzz 0.13.2, held in memory with nothing saved, taking only its checksum and whether it is yanked. No crate was downloaded, and no other version or crate was read. Had the three disagreed, the work would have stopped there.
@@ -17455,6 +17482,156 @@ The provenance file had recorded its first eight digits since TASKS item 144. Th
 - The installer is not run by any test. CI runs it once for each of the fuzz job's targets, on every pull request that changes code.
 - The development Mac's cargo-fuzz was built from the same crate, the one whose digest is pinned, by `cargo install --locked`. A new install on the Mac trusts crates.io's index, as before.
 - The release stays 0.13.2. A newer one is a toolchain task (CLAUDE.md §15), under the 14-day ruling.
+
+### 333. The coverage step reaches its 50-minute limit in about half the runs (owner item 377; TASKS item 161; low)
+
+Numbered by the coordinating session on 2026-12-11; lane C, under that session's word of the same day. Its line in the list is in that session's records branch. No person has reviewed this entry.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 333 |
+| Objective | The coverage job writes its report in every run, so the coverage owner item 377 asked for is measured each time. The step's limit is set against its real duration, with a margin |
+| Source ownership | In `.github/workflows/ci.yml`, the `coverage` job's two `timeout-minutes`, the comment on its step, and its new first step after the checkout, "Which processor is this?" |
+| Architecture contract | TASKS item 161's job: the step has a limit of its own inside the job's, and `continue-on-error`, so a run too long for its limit fails the step and not the job, and the steps after it still run |
+| Relevant specifications | GitHub's documentation, read on 2026-12-11 at about 20:03Z: a job on a GitHub-hosted runner may run for 6 hours; the free plan runs 20 jobs at once on standard runners; standard runners are free in public repositories; `ubuntu-24.04` there has 4 processors and 16 GB |
+| Required dependencies | None |
+| Security invariants | One new step, which runs `processor-report.sh` as the boot jobs do. No new action, permission or secret. The clean room of TASKS item 164 holds: nothing of the coverage step's output was read, and no session read `coverage.rs` for this item |
+| Performance constraints | The limits below. The job stays off the run's critical path |
+| Required tests | xtask's tests, which read `ci.yml`, `merge_rule`'s among them, and Clippy. Of their output only the summary and the names of failing tests are read: a failing test under `coverage` stops the work, and only its name goes to the coordinating session |
+| Actual deliverables | The two limits, the processor step, the comments, and this record. The second change, the limits set from the measuring, comes under this item later |
+| Acceptance | xtask's tests and Clippy, the product-name gate both ways, the 31 quick gates on a clean tree, both scans, and CI on the pull request |
+
+**The coordinating session's word** (2026-12-11):
+- **Q1, (a): measure, then set.** The step's limit goes from 50 to 100 minutes now, and the job's from 60 to 110. After the next 10 runs that run coverage, a second change under this item sets the step's limit to 1.25 times the longest duration seen, rounded up to 5 minutes, and the job's limit 10 minutes above that. A longest run over 80 minutes means cutting the time, not raising the limit.
+- **The five ways to cut the time** stay in lane C's plan. None is built. If the measuring crosses 80 minutes, the first three, which need `coverage.rs`, go to the keeper in words, and the last two, which take away part of owner item 377's figures, go to the Founder session, which will not take them without the owner.
+
+**The Founder session's word** (2026-12-11, under owner item 440): Q1 (a) stands, and Q2, the coverage job's processor line, is yes, within four limits:
+1. The processor is read only from `processor-report.sh`'s own notice annotation. The script writes it as a `::notice title=Processor (coverage)::…` line, and one call reads it for each completed run: `GET /repos/{owner}/{repo}/check-runs/{job id}/annotations`, where a job's id is its check run's. Nothing reads the job's summary for it, since the summary also holds the coverage step's figures, nor any log or artifact.
+2. Completed runs only, one read each, with no polling.
+3. If the processor could be had only from the coverage step's log, Q2 would be dropped.
+4. The report step runs before the coverage step. It is held by whatever tests already hold this job's steps and their order. It takes no path argument, since the processors job collects only the boot jobs' lines (`processor-*` artifacts), and the coverage job uploads none.
+
+**`coverage.rs` was not read for this item.** The coordinating session first asked the keeper whether `coverage.rs`'s tests hold the job's limits or its steps, then withdrew the request: its own tooling had refused a read of that file that day, and asking another session to read it would have worked around that refusal. So the change was built without that answer. xtask's tests were run, and only their summary and the names of any failing tests were read.
+
+**What the timings showed.** Lane C read GitHub's API on 2026-12-11 from 19:56Z, after the hour's limit reset, with no polling: two lists of `ci.yml`'s last 60 runs, and one jobs list for each of the 52 that had finished and were not cancelled, and for attempt 1 of `f1bee7d7`'s run. Only the coverage job's step names and their start and end times were kept. No log, summary, artifact or lcov file was opened.
+- **The runs:** from 2026-12-09 09:30Z to 2026-12-11 19:14Z. Of the 52 read, 21 changed documents only and skipped the job; 31 ran it.
+
+| | Runs | The step, in minutes |
+|---|---|---|
+| Finished within the limit | 15 | median 33.1, longest 48.3, shortest 23.8 |
+| Stopped at the 50-minute limit | 16 | 50.2 each, with no report |
+
+- **The two runs the coordinating session named** are among the 16: `main`'s push at `8804a3ec` (run 48790713643) and attempt 1 of pull request 382's at `f1bee7d7` (run 48848501846).
+- **A timeout reads as success.** The jobs API reports a step with `continue-on-error` that reached its limit as `success`. Only its duration, the limit plus the seconds the runner takes to stop it, shows the timeout.
+- **The finished runs group** at about 24, 29 to 36, and 45 to 48 minutes, and the groups interleave across the three days. So the duration follows the runner, not the tree. The job does not record its runner's processor.
+- **The job is off the merge path.** A run took 82 to 157 minutes, and the coverage job ended 25 to 60 minutes after its run began. The merge rule waits for it, but other jobs end later.
+
+**What the new limits cost,** at the count of 2026-12-11: 15 runs that day ran coverage, 105 a week.
+- **Today:** the job averages 42.1 minutes, about 4,400 runner minutes a week.
+- **Added,** only on the runs that reach 50 minutes now, about half: at most 50 minutes each, about 2,650 minutes a week. If the slowest runs take 55 to 65 minutes, as the groups suggest, it is 270 to 800 minutes a week.
+- **In money: nothing.** Standard runners are free in a public repository.
+- **A runner slot:** a slow coverage job holds one of the free plan's 20 for up to 110 minutes, where it held one for up to 60.
+
+**Limits.**
+- The 16 runs at the limit say only "more than 50 minutes". The second change rests on the next 10 runs, and if none of them is slow, on fewer than the slowest runner gives.
+- GitHub chooses each job's processor. The processor line records which one ran, and requires none.
+
+### 330. A `vnbf-pack` test fails only when run as root (TASKS item 287, from the cloud Project's build-check thread, low)
+
+Numbered by the coordinating session on 2026-12-11; lane C, under that session's word of the same day. No person has reviewed this entry.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 330 |
+| Objective | `vnbf-pack`'s test of finding F7 gives the same result whoever runs it, root included |
+| Source ownership | `the_command_line_reads_only_the_files_its_description_owns` and its helpers in `developer-tools/vnbf-pack/tests/rustc_program.rs` |
+| Architecture contract | Finding F7 of the review of 2026-11-14: `vnbf-pack carried` reads only the files its description owns in `--out`, and one it owns but cannot read stops it before anything is written |
+| Relevant specifications | POSIX `read`: a folder's bytes cannot be read, whatever the caller's privilege (`EISDIR`). A file's mode bits refuse an ordinary user and not root |
+| Required dependencies | None |
+| Security invariants | F7's two claims, each shown for every user: a file `--out` holds that the description does not own is never read, and an owned one that cannot be read refuses the run with nothing written |
+| Performance constraints | None |
+| Required tests | The test, changed, passing. The same read failure as before the change, with only the system's error text different. Two controls in a scratch copy: the tool reading every entry fails part 1, and the tool passing over an unreadable owned entry fails part 2 |
+| Actual deliverables | The test's change, and this record. No code of `vnbf-pack` changes |
+| Acceptance | `vnbf-pack`'s tests and Clippy, the product-name gate both ways, the 31 quick gates on a clean tree, both scans, and CI on the pull request |
+
+**The coordinating session's word** (2026-12-11):
+- Lane C may read `vnbf-pack`'s tests and the code they drive, for this item alone. Item 164's list keeps `vnbf-pack` from the second side, and lane C is not the second side.
+- Nothing written for this item goes to lane D.
+- No test runs as root, and none uses `sudo`.
+
+**Why the test depended on the user.** It made two files unreadable with mode `000`, and root reads such a file anyway:
+- **Part 2,** an owned stale `probe.9.bin` that cannot be read, must refuse the run with "cannot read". As root, the read succeeds. `carried::stale` then refuses the folder as not one the tool wrote to, since it holds no `probe.rs`. The run still exits 1 and writes nothing, but its error does not say "cannot read", so the test failed.
+- **Part 1,** a foreign `notes.txt` that cannot be read, must never be opened. As root, the test passed, but proved nothing: a read of the file would have succeeded too.
+
+This was shown from the code. No run was made as root. The crate's other tests that set modes, the key files' in `tests/rustc_kernel.rs`, read mode bits and use `create_new`, which root does not change.
+
+**The change.** Each unreadable file is now a folder of the same name. Reading a folder's bytes fails for every user, root included, on Linux and on macOS. The `mode` helper and its two calls that put the modes back are gone, and the test's doc says why it uses a folder. No code of `vnbf-pack` changes: the tool was right, and only the test's way of making a file unreadable depended on the user.
+
+**The same path as before** (the coordinating session's added proof). Run as lane C's own user, in a scratch copy at `3e63367a`, with one print of part 2's error added and no assertion changed:
+- **Before the change,** with mode `000`, part 2's error was "cannot read …/fresh/probe.9.bin: Permission denied (os error 13)".
+- **After it,** with a folder, it was "cannot read …/fresh/probe.9.bin: Is a directory (os error 21)".
+- **Both come from the one read-failure branch,** `write_description`'s `fs::read` of an owned entry in `developer-tools/vnbf-pack/src/main.rs`. They differ only in the system's error text. That branch reaches an entry by its name alone: it lists the folder and tests the name with `carried::owned`, and asks nothing of the entry's type, so a folder is never refused for being one.
+
+**The controls,** in the same scratch copy, never committed:
+- **(i) The tool reads every entry,** with `owned`'s filter taken out: the test fails in part 1, with "cannot read …/out/notes.txt: Is a directory (os error 21)". The refusal is the read's, not the type's.
+- **(ii) The tool passes over an owned entry it cannot read,** where it should stop: the test fails in part 2, since the run exits 0.
+
+**Limits.**
+- No run as root. The change rests on `read` refusing a folder whoever asks.
+- The key files' modes under a narrow umask, found while reading for this item, are their own item, TASKS item 332, numbered by the coordinating session on 2026-12-11.
+
+### 332. `vnbf-pack`'s key-file test fails under a narrow umask (TASKS item 330, found on the way; low)
+
+Numbered by the coordinating session on 2026-12-11; lane C, under that session's word of the same day. Its line in the list is in that session's records branch. No person has reviewed this entry.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 332 |
+| Objective | `vnbf-pack`'s test of its key files passes for every user, whatever their umask, and still holds the key files' security properties |
+| Source ownership | `command_line_keys` and its helpers in `developer-tools/vnbf-pack/tests/rustc_kernel.rs` |
+| Architecture contract | ADR-0011 Amendment 4, T1: `keygen` writes the private key asking for mode 0600 and the public halves asking for 0644, never over an existing path and all or none; the key reader accepts a key file only if its group and others have no bit |
+| Relevant specifications | POSIX `open` with `O_CREAT`: the file's mode is the mode asked for, less the bits the process's umask names. A umask only clears bits |
+| Required dependencies | None |
+| Security invariants | A private key file is never wider than `keygen` asks: no group or other bit, and its owner can read it. A public key file can be written by no one but its owner |
+| Performance constraints | None |
+| Required tests | The test, changed, passing under the umasks 022, 027 and 077. Today's test failing under 027 and 077. Two controls in a scratch copy: the private key asked at 0644, under umask 022, and the public files asked at 0666, under umask 002, each failing the test |
+| Actual deliverables | The test's change, and this record. No code of `vnbf-pack` changes |
+| Acceptance | `vnbf-pack`'s tests and Clippy, the product-name gate both ways, the 31 quick gates on a clean tree, both scans, and CI on the pull request |
+
+**The coordinating session's word** (2026-12-11), on lane C's plan:
+- **Q1, (b):** the test accepts what the umask leaves, and the tool does not change. A user's umask is their choice. Setting the modes exactly after creating the files, (a), would widen them against it for no protection: a public key being readable by others protects nothing. The item's condition, that a private key is never wider than it is now, holds under (b) with no code path that could break it.
+- **The private key's property** includes that its owner can read it. A key file narrowed to 0000 by an odd umask would be unusable, and the test names that rather than passing on it.
+- **The probes** are made in the test's own folder, with the same `create_new` and `mode` calls as `write_new`. Their doc comment says why, so that nobody later replaces them with a fixed 0644.
+- **No run as root, and no `sudo`.** The other umasks are set in a subshell, for one command, as lane C's own user.
+- Lane C may read `vnbf-pack` for this item, as for item 330. Nothing written for it goes to lane D.
+
+**Why the test depended on the user.** `write_new` creates each key file with `OpenOptions::mode`, which the process's umask narrows. The test asserted the modes exactly: 0600 for both private keys it makes, and 0644 for the two public files.
+- Under umask 022 or 002 the files come out 0600 and 0644, and the test passed.
+- Under 027 the public files come out 0640, and under 077 0600. The test failed on them, for files that are as safe as before, or safer.
+- The private key comes out 0600 under every usual umask. Only an odd one, such as 0277, narrows it, to 0400, which the reader still accepts.
+
+**The change.**
+- **`mode_left`** makes a probe file in the test's own folder the way `write_new` makes a key file, with `create_new` and `mode`. It reads the mode left, and removes the probe. The test makes two probes: one asking 0600 and one asking 0644.
+- **The key files are held to the probes:** each private key's mode equals the 0600 probe's, and each public file's equals the 0644 probe's.
+- **Two properties are asserted, whatever the umask:**
+  - `assert_private`: the owner can read the key, and its group and others have no bit;
+  - `assert_public`: no one but the owner can write the file.
+- **Under CI's umask 022,** the probes are 0600 and 0644, so the test asserts exactly what it asserted before.
+- **No code of `vnbf-pack` changes.**
+
+**The runs,** each umask set in a subshell for the one command, as lane C's own user, never as root. Today's test ran in a scratch copy at `3e63367a`, and the changed test on the branch:
+- **Today's test fails under the narrow umasks,** on the first public file:
+  - under umask 077, `fresh.ed25519` was 0600 (384), where the test asserted 0644 (420);
+  - under umask 027, it was 0640 (416).
+- **The changed test passes** under umask 022, the Mac's and CI's, and under 027 and 077.
+
+**The controls,** each a change to `keygen`'s modes in `src/main.rs`, planted in the same scratch copy with the changed test, never committed. Each fails the test:
+- **(i) The private key asked at 0644,** under umask 022: the key was 0644 (420), where the 0600 probe left 0600 (384).
+- **(ii) The public files asked at 0666,** under umask 002: `fresh.ed25519` was 0664 (436), where the 0644 probe left 0644 (420). Under 022 the umask would clear the bits this plants, which is why it runs under 002.
+
+**Limits.**
+- No run as root. The test reads mode bits, which a umask narrows the same way for root as for anyone else.
+- `assert_private`'s owner-read check cannot fail under any umask the runs used. It names a key that a umask such as 0477 would leave unreadable, and no run set one.
 
 ### 305. A SYSCALL run with TF set no longer stops the processor (TASKS item 287, finding A-1; `SECURITY_FINDINGS.md` SF-19; `THREAT_MODEL_SYSCALLS.md` E2; CLAUDE.md §24, §58)
 
