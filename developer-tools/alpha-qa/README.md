@@ -134,16 +134,35 @@ in the copy's own `.git`, with one commit of everything in it:
 - **Under a made-up name only:** `alpha-qa <alpha-qa@example.invalid>`, as author and as
   committer, at the fixed time 2000-01-01 00:00 UTC, so the same copy has the same commit each
   time.
-- **Shut off from the person's own Git:** no global or system settings (`GIT_CONFIG_GLOBAL` is
-  `/dev/null` and `GIT_CONFIG_NOSYSTEM` is set), every `GIT_` variable the tool was given taken
-  away, no signing, no template, and hooks only from an empty folder of the tool's own, which
-  goes when `plant` ends.
+- **Shut off from the person's own Git:** every git command the tool runs, the reads of the
+  checkout included, has every `GIT_` variable taken away: `GIT_DIR`, `GIT_WORK_TREE`,
+  `GIT_INDEX_FILE`, `GIT_OBJECT_DIRECTORY`, `GIT_ALTERNATE_OBJECT_DIRECTORIES` and the rest. So a
+  tool started from a hook or inside a worktree cannot write into that repository. Then it gets
+  no global or system settings (`GIT_CONFIG_GLOBAL` is `/dev/null` and `GIT_CONFIG_NOSYSTEM` is
+  set), no optional lock, and the made-up name and time. The copy's commands also get no signing
+  of commits or tags, no credential helper, no template, and hooks only from an empty folder of
+  the tool's own, which goes when `plant` ends.
+- **Only in its own repository:** after `git init`, the copy must be git's top and its `.git`
+  git's folder, or nothing is committed. Every git command names its folder with `-C`.
+- **The checkout is only read:** its status, its commit and `git archive`, with no optional lock,
+  so not even `status` writes its index. A checkout with anything uncommitted, or a folder inside
+  a worktree as the copy, is refused, as before. A file that only the person's own global
+  settings ignore counts as uncommitted.
 - **Never the project's:** it has no remote and is never pushed. It goes when the copy is deleted.
 
 **What a plant's package names as its source** is that commit, the copy's own, and not the
-project's: in the package's file name and in its `MANIFEST.txt`. The project's commit stands in
-`QA-PLANTS.txt` and in the copy's commit message. Such a package is for QA alone, and is never
-published.
+project's. `cargo xtask package` writes the commit in two places only: the package's name, which
+is its ZIP file's and its folder's (`intuence-operating-system-<version>-<12 digits of the
+commit>-not-for-publication`), and the line `# Source: commit <commit>` of its `MANIFEST.txt`. No
+image in the package holds it. So a plant's package is never taken for a real one:
+
+- its name carries a commit that is no commit of the project's: a first commit by `alpha-qa`,
+  dated 2000-01-01;
+- like every package, its name says it is not for publication;
+- it is written only into the copy's own `target/package`, and goes when the copy is deleted.
+
+The project's commit stands in `QA-PLANTS.txt` and in the copy's commit message. Such a package
+is for QA alone, and is never published.
 
 | Plant | Test | What |
 |---|---|---|

@@ -267,12 +267,32 @@ pub struct Copied {
     pub commit: String,
 }
 
-/// The environment `git` gets in the copy, beside the removal of every `GIT_` variable the tool
-/// itself was given: no global or system settings, and the made-up name, address and time.
-fn copy_environment() -> [(&'static str, &'static str); 8] {
+/// The `GIT_` variables that would point git at another repository, work tree, index or object
+/// store, or carry settings in. Every git command the tool runs has each of them taken away, as
+/// well as any other `GIT_` variable the tool was given, so that a tool started from a hook or
+/// inside a worktree cannot write into that repository.
+const CLEARED: [&str; 11] = [
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_COMMON_DIR",
+    "GIT_NAMESPACE",
+    "GIT_CEILING_DIRECTORIES",
+    "GIT_CONFIG",
+    "GIT_CONFIG_PARAMETERS",
+    "GIT_CONFIG_COUNT",
+];
+
+/// What every git command the tool runs is given after that: no global or system settings, no
+/// optional lock (so `status` in the checkout read never writes its index), and the made-up name,
+/// address and time.
+fn isolated_environment() -> [(&'static str, &'static str); 9] {
     [
         ("GIT_CONFIG_GLOBAL", "/dev/null"),
         ("GIT_CONFIG_NOSYSTEM", "1"),
+        ("GIT_OPTIONAL_LOCKS", "0"),
         ("GIT_AUTHOR_NAME", COPY_NAME),
         ("GIT_AUTHOR_EMAIL", COPY_EMAIL),
         ("GIT_COMMITTER_NAME", COPY_NAME),
@@ -282,13 +302,30 @@ fn copy_environment() -> [(&'static str, &'static str); 8] {
     ]
 }
 
+/// `git -C folder`, with every `GIT_` variable taken away and the isolated ones set.
+fn isolated_git(folder: &Path) -> Command {
+    let mut command = Command::new("git");
+    for (name, _) in std::env::vars_os() {
+        if name.to_string_lossy().starts_with("GIT_") {
+            command.env_remove(name);
+        }
+    }
+    for name in CLEARED {
+        command.env_remove(name);
+    }
+    command.envs(isolated_environment()).arg("-C").arg(folder);
+    command
+}
+
 /// The settings `git` gets on its command line in the copy. `empty` is a folder of the tool's own
-/// with nothing in it, so that no hook of anyone's can run.
+/// with nothing in it, so that no hook of anyone's can run. No signing, and no credential helper.
 fn copy_settings(empty: &Path) -> Vec<String> {
     [
         format!("user.name={COPY_NAME}"),
         format!("user.email={COPY_EMAIL}"),
         "commit.gpgsign=false".to_owned(),
+        "tag.gpgsign=false".to_owned(),
+        "credential.helper=".to_owned(),
         format!("core.hooksPath={}", empty.display()),
     ]
     .into_iter()
@@ -298,19 +335,31 @@ fn copy_settings(empty: &Path) -> Vec<String> {
 
 /// `git` in the copy, shut off from the person's own Git settings, variables and hooks.
 fn copy_git(copy: &Path, empty: &Path, args: &[&str]) -> Command {
-    let mut command = Command::new("git");
-    for (name, _) in std::env::vars_os() {
-        if name.to_string_lossy().starts_with("GIT_") {
-            command.env_remove(name);
-        }
+    let mut command = isolated_git(copy);
+    command.args(copy_settings(empty)).args(args);
+    command
+}
+
+/// That the repository `git init` made is the copy's own: its top is the copy and its `.git` the
+/// copy's. Anything else, and nothing is committed.
+fn own_repository(copy: &Path, top: &str, git_dir: &str) -> Result<()> {
+    let canonical = |path: &Path| {
+        path.canonicalize()
+            .map_err(|e| Error(format!("{}: {e}", path.display())))
+    };
+    let copy = canonical(copy)?;
+    let top = canonical(Path::new(top.trim()))?;
+    let git_dir = canonical(Path::new(git_dir.trim()))?;
+    if top == copy && git_dir == copy.join(".git") {
+        Ok(())
+    } else {
+        error(format!(
+            "the copy {} is not its own repository: git's top is {} and its folder {}, so nothing is committed",
+            copy.display(),
+            top.display(),
+            git_dir.display()
+        ))
     }
-    command
-        .envs(copy_environment())
-        .arg("-C")
-        .arg(copy)
-        .args(copy_settings(empty))
-        .args(args);
-    command
 }
 
 /// The three steps that make the copy a repository of its own with one commit: no template's
@@ -350,10 +399,19 @@ fn commit_copy(into: &Path, message: &str) -> Result<String> {
                 ))
             }
         };
-        for step in copy_steps(empty_text, message) {
+        let [init, add, commit] = copy_steps(empty_text, message);
+        let run = |step: &[String]| -> Result<String> {
             let args: Vec<&str> = step.iter().map(String::as_str).collect();
-            said(&args)?;
-        }
+            said(&args)
+        };
+        run(&init)?;
+        own_repository(
+            into,
+            &said(&["rev-parse", "--show-toplevel"])?,
+            &said(&["rev-parse", "--absolute-git-dir"])?,
+        )?;
+        run(&add)?;
+        run(&commit)?;
         // What `cargo xtask package` asks of a checkout: no tracked file that differs.
         let changed = said(&["status", "--porcelain", "--untracked-files=no"])?;
         if !changed.trim().is_empty() {
@@ -428,13 +486,11 @@ pub fn copy(source: &Path, into: &Path, names: &[String]) -> Result<Copied> {
     Ok(Copied { files, commit })
 }
 
-/// What `git` says in `folder`, or an error with what it said otherwise.
+/// What `git` says in `folder`, or an error with what it said otherwise. It runs shut off as in
+/// the copy, and the checkout it is used on is only read: no optional lock, so not even `status`
+/// writes its index.
 fn git(folder: &Path, args: &[&str]) -> Result<String> {
-    let output = Command::new("git")
-        .arg("-C")
-        .arg(folder)
-        .args(args)
-        .output()?;
+    let output = isolated_git(folder).args(args).output()?;
     if output.status.success() {
         Ok(String::from_utf8_lossy(&output.stdout).into_owned())
     } else {
@@ -664,30 +720,18 @@ mod tests {
                 )
             })
             .collect();
-        let set = |name: &str| {
-            envs.iter()
-                .find(|(k, _)| k == name)
-                .and_then(|(_, v)| v.clone())
-        };
-        for (name, value) in [
-            ("GIT_CONFIG_GLOBAL", "/dev/null"),
-            ("GIT_CONFIG_NOSYSTEM", "1"),
-            ("GIT_AUTHOR_NAME", "alpha-qa"),
-            ("GIT_AUTHOR_EMAIL", "alpha-qa@example.invalid"),
-            ("GIT_COMMITTER_NAME", "alpha-qa"),
-            ("GIT_COMMITTER_EMAIL", "alpha-qa@example.invalid"),
-            ("GIT_AUTHOR_DATE", "2000-01-01T00:00:00+0000"),
-            ("GIT_COMMITTER_DATE", "2000-01-01T00:00:00+0000"),
-        ] {
-            assert_eq!(set(name).as_deref(), Some(value), "{name}");
-        }
-        // Any other GIT_ variable the tool was given is taken away, never passed on.
-        for (name, value) in &envs {
-            assert!(
-                value.is_none() || copy_environment().iter().any(|(n, _)| n == name),
-                "{name} is passed on"
-            );
-        }
+        isolated(&envs);
+        // The checkout that is copied is read the same way.
+        let read: Vec<(String, Option<String>)> = isolated_git(Path::new("/the/checkout"))
+            .get_envs()
+            .map(|(k, v)| {
+                (
+                    k.to_string_lossy().into_owned(),
+                    v.map(|v| v.to_string_lossy().into_owned()),
+                )
+            })
+            .collect();
+        isolated(&read);
         let args: Vec<String> = command
             .get_args()
             .map(|a| a.to_string_lossy().into_owned())
@@ -697,6 +741,8 @@ mod tests {
             "user.name=alpha-qa",
             "user.email=alpha-qa@example.invalid",
             "commit.gpgsign=false",
+            "tag.gpgsign=false",
+            "credential.helper=",
             "core.hooksPath=/an/empty/folder",
         ] {
             assert!(
@@ -717,5 +763,71 @@ mod tests {
         );
         assert_eq!(add, ["add", "-A"]);
         assert_eq!(commit, ["commit", "-q", "--no-verify", "-m", "the message"]);
+    }
+
+    /// The environment of a git command the tool runs: each variable that could point it at
+    /// another repository taken away, and the isolated ones set.
+    fn isolated(envs: &[(String, Option<String>)]) {
+        let set = |name: &str| envs.iter().find(|(k, _)| k == name).map(|(_, v)| v.clone());
+        for name in [
+            "GIT_DIR",
+            "GIT_WORK_TREE",
+            "GIT_INDEX_FILE",
+            "GIT_OBJECT_DIRECTORY",
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+            "GIT_COMMON_DIR",
+            "GIT_CONFIG_PARAMETERS",
+        ] {
+            assert_eq!(set(name), Some(None), "{name} is not taken away");
+        }
+        for (name, value) in [
+            ("GIT_CONFIG_GLOBAL", "/dev/null"),
+            ("GIT_CONFIG_NOSYSTEM", "1"),
+            ("GIT_OPTIONAL_LOCKS", "0"),
+            ("GIT_AUTHOR_NAME", "alpha-qa"),
+            ("GIT_AUTHOR_EMAIL", "alpha-qa@example.invalid"),
+            ("GIT_COMMITTER_NAME", "alpha-qa"),
+            ("GIT_COMMITTER_EMAIL", "alpha-qa@example.invalid"),
+            ("GIT_AUTHOR_DATE", "2000-01-01T00:00:00+0000"),
+            ("GIT_COMMITTER_DATE", "2000-01-01T00:00:00+0000"),
+        ] {
+            assert_eq!(set(name), Some(Some(value.to_owned())), "{name}");
+        }
+        // Any other GIT_ variable the tool was given is taken away, never passed on.
+        for (name, value) in envs {
+            assert!(
+                value.is_none() || isolated_environment().iter().any(|(n, _)| n == name),
+                "{name} is passed on"
+            );
+        }
+    }
+
+    /// Nothing is committed unless the repository is the copy's own (the Founder session's
+    /// condition 2): a folder inside another repository is refused until it has its own.
+    #[test]
+    fn a_copy_inside_another_repository_is_refused_until_it_has_its_own() {
+        let folder = scratch("own");
+        let outer = folder.join("outer");
+        let inner = outer.join("inner");
+        std::fs::create_dir_all(&inner).unwrap();
+        let said = |at: &Path, args: &[&str]| {
+            let out = isolated_git(at).args(args).output().unwrap();
+            assert!(out.status.success(), "{args:?}");
+            String::from_utf8_lossy(&out.stdout).into_owned()
+        };
+        said(&outer, &["init", "-q"]);
+        let top = |at: &Path| {
+            (
+                said(at, &["rev-parse", "--show-toplevel"]),
+                said(at, &["rev-parse", "--absolute-git-dir"]),
+            )
+        };
+        let (t, d) = top(&inner);
+        let refused = own_repository(&inner, &t, &d).unwrap_err();
+        assert!(refused.0.contains("not its own repository"), "{refused}");
+        said(&inner, &["init", "-q"]);
+        let (t, d) = top(&inner);
+        own_repository(&inner, &t, &d).unwrap();
+        std::fs::remove_dir_all(folder).unwrap();
     }
 }
