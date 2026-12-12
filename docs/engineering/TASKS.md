@@ -18060,6 +18060,89 @@ Numbered by the coordinating session on 2026-12-12; its entry under "Next, in or
 
 **Review:** none. One AI session wrote this, and no person has reviewed it.
 
+### 336. The file index workflow's three Node.js 20 actions move to their Node 24 releases (low)
+
+Numbered by the coordinating session on 2026-12-12; lane C, under that session's word of the same day and the Founder session's ruling under item 440. Its line in the list is in that session's records branch. No person has reviewed this entry.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 336 |
+| Objective | `public-index.yml` runs no action on Node.js 20, which GitHub has deprecated, and the file index still builds, deploys and is served |
+| Source ownership | Three `uses:` lines of `.github/workflows/public-index.yml`: line 34, `actions/upload-pages-artifact`; line 57, `actions/configure-pages`; line 60, `actions/deploy-pages` |
+| Architecture contract | Every action is pinned by the full commit of a release tag in its own repository, with the release named in a comment. The workflow's triggers, permissions, conditions and inputs are unchanged |
+| Relevant specifications | Each action's `action.yml` and release notes, read through GitHub's API on 2026-12-12 |
+| Required dependencies | None |
+| Security invariants | No new action, permission, input or secret. Each action is pinned by commit. The deploy job keeps `pages: write` and `id-token: write` alone, and the build job reads only |
+| Performance constraints | None |
+| Required tests | The file index's own tests, and its build from the commit: `build.py`'s `build`, run without the visibility check that `build.py`'s `main()` makes first, since that check asks GitHub. These are the two steps a pull request runs. The first push run after the merge is the real check (below) |
+| Actual deliverables | The three lines, and this record |
+| Acceptance | The file index's tests and build, the new pins on the workflow's rendered page, the product-name gate both ways, the 31 quick gates on a clean tree, and both scans. The pull request's run is green, though it is not the evidence. Then "done", in the Founder session's words: the first push run of `public-index.yml` after the merge, with its build and deploy jobs green, no "Node.js 20 is deprecated" annotation on either job, and the site served |
+
+**The coordinating session's word** (2026-12-12):
+- **What was seen.** On `main`'s push runs at `817f517a` and at `79655748`, `public-index.yml` raised "Node.js 20 is deprecated" twice. The build job raised it for `actions/upload-artifact` at `ea165f8d…`, which no workflow pins: it runs inside `actions/upload-pages-artifact`. The deploy job raised it for `actions/configure-pages` and `actions/deploy-pages`. This is that session's reading. Lane C did not read the runs.
+- **The scope, which the Founder session confirmed:** these three pins only. The 15 direct pins of `actions/upload-artifact` at v7.0.2 (`cf430e03…`: `ci.yml` 11, `advisories.yml` 2, `processor-sweep.yml` 2) raise no warning and stay.
+- **The rules:**
+  - each pin moves to the action's Node 24 release, pinned by the full commit of its tag, read on the day;
+  - an annotated tag is dereferenced to its commit;
+  - each release's notes are read for breaking changes;
+  - every workflow that pins them changes, and nothing else;
+  - if upload-pages-artifact had no Node 24 release, the work would stop and be reported, without reaching inside it;
+  - nothing of the actions' code is downloaded or run, and the API is used sparingly.
+- **deploy-pages at v5.0.1,** today's version, as lane C proposed. The coordinating session read the three new tags again itself, one read each, and they matched.
+- **The Founder session approved** v5.0.0, v6.0.0 and v5.0.1, each pinned by its full commit and `node24` at that commit, and worded "done" itself (below). Lane C had proposed the wording, and it changed that session's condition.
+
+**Where they are pinned.** A search of `main` finds the three actions, and the inner pin `ea165f8d`, only in `public-index.yml`.
+- No gate, test or record holds them. `supply_chain.rs`'s pin check reads `advisories.yml` alone.
+- The file index's tests and `build.py` do not read the workflow.
+
+**How they were read.** 21 read-only calls to GitHub's API, on 2026-12-12, with no poll and no download:
+- one list of releases per action;
+- one `git/ref/tags/<tag>` per tag, for the three old tags and the three new ones;
+- `action.yml` at each of the six commits, through `contents/`;
+- for the `actions/upload-artifact` that upload-pages-artifact v5.0.0 pins inside: its tag's ref, its `action.yml` and its releases;
+- one `git/matching-refs/tags/<major>` per action, to see every newer tag.
+
+Every tag read is lightweight: its ref is the commit, and no annotated tag needed dereferencing.
+
+| | upload-pages-artifact | configure-pages | deploy-pages |
+|---|---|---|---|
+| **Was** | v4.0.0, `7b1f4a764d45c48632c6b24a0339c27f5614fb0b` | v5.0.0, `983d7736d9b0ae728b81ab479565c72886d7745b` | v4.0.5, `d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e` |
+| **Its runtime** | `composite`, with `actions/upload-artifact` v4.6.2 (`ea165f8d…`) inside: `node20` | `node20` | `node20` |
+| **Is** | **v5.0.0**, `fc324d3547104276b827a68afc52ff2a11cc49c9`, released 2026-04-10 | **v6.0.0**, `45bfe0192ca1faeb007ade9deae92b16b8254a0d`, released 2026-03-25 | **v5.0.1**, `368f82528645a54fb793d4d04e342629a3f51346`, released 2026-09-01 |
+| **Its runtime** | `composite`, with `actions/upload-artifact` v7.0.0 (`bbbca2ddaa5d8feaa63e36b76fdaad77386f024f`, that tag's commit) inside: `node24` | `node24` | `node24` |
+| **Newer tags** | none: the moving `v5` is this commit | none: `v6` is this commit | none: `v5` is this commit, and v5.0.0 (`cd2ce8fc…`) is older |
+
+**Why each tag.** Each is the newest release of the first major version that runs on Node 24. deploy-pages' `v3.0.2-node.24` is a backport that its notes say is for GitHub Enterprise Server, and it is not taken.
+
+**What the releases change, and why no input changes.** Each `action.yml` was compared, old against new, line by line, and the notes of every release in between were read.
+- **upload-pages-artifact v4.0.0 → v5.0.0:**
+  - **A new input, `include-hidden-files`, defaults to `"false"`.** With it false, `tar` gets the same `--exclude=.[^/]*` as before, so dotfiles are still left out. `build.py`'s renaming of a leading dot to `dot-` is still needed and still right.
+  - **`name`, `path` and `retention-days` are unchanged.** The workflow sets only `path`.
+  - **The inner `actions/upload-artifact` moves from v4.6.2 to v7.0.0,** called with the same inputs:
+    - v5.0.0 brought Node 24 support, which its notes treat as breaking;
+    - v6.0.0 runs on Node 24 by default, and needs runner 2.327.1 or later. `ci.yml` already runs `actions/upload-artifact` v7.0.2, which is `node24`, on the same `ubuntu-24.04` hosted runners;
+    - v7.0.0 brought ESM, and an `archive` input that only changes anything when it is `false`. upload-pages-artifact does not set it.
+- **configure-pages v5.0.0 → v6.0.0:** `action.yml` differs only in `using: node24`. The notes list no breaking change, and the workflow sets no input.
+- **deploy-pages v4.0.5 → v5.0.1:**
+  - `action.yml` differs in `using: node24`, and in the description of `reporting_interval`, whose default is unchanged;
+  - the notes list Node 24 and the removal of an error message about file permissions (v5.0.0), and backoff and jitter in polling the deployment's status (v5.0.1). They name no breaking change;
+  - the workflow sets no input, and reads only the `page_url` output, which is unchanged.
+
+**Why the pull request's run cannot show it.** In `public-index.yml`, the upload step (line 33) and the whole deploy job (line 40) run only on a push to `main`. A pull request that changes the file starts the workflow through its `paths` filter, but runs only the tests and `build.py`.
+- **None of the three actions runs there,** old or new, so that run is free of the warning either way.
+- **The pull request's run must still be green,** but it is not the evidence for the change.
+- **"Done", in the Founder session's words,** is the first push run of `public-index.yml` after the merge, with:
+  - its build and deploy jobs green: the build job uploads the site through upload-pages-artifact v5.0.0, and the deploy job runs configure-pages v6.0.0 and deploy-pages v5.0.1;
+  - no "Node.js 20 is deprecated" annotation on either job;
+  - the site served: the `page_url` that deploy-pages reports answers with the site, checked with one plain read. The coordinating session makes that read, as the session that watches `main`'s push runs.
+- **No run or dispatch is added** to reach that sooner.
+- **If that deploy fails,** Pages keeps serving the last site it deployed. The way back is a pull request that reverts the three lines, and nothing else is tried. It goes to the Founder session as a code pull request under item 441, not item 430.
+
+**Limits.**
+- **The inner `actions/upload-artifact` is v7.0.0, not v7.0.2** like the direct pins. upload-pages-artifact v5.0.0 fixes it, and the work does not reach inside. Both are `node24`.
+- **"Runs on Node 24" rests on each `action.yml`'s `using` line,** read through the API: the line GitHub raises its warning from. Nothing of the actions' code was downloaded or run.
+- **The release notes are GitHub's own text.** Each claim drawn from them was checked against `action.yml` where `action.yml` can show it: the inputs, their defaults, the runtimes and the inner pin.
+
 ### 338. A start without a window ends by itself where the system stops before its result, and says why; START-HERE.txt is at most 80 wide as testers read it (QA reports 6 and 7; TASKS item 258; CLAUDE.md §21, §69)
 
 Numbered by the coordinating session on 2026-12-12 at the Founder session's ruling (owner item 440) on QA's sixth report; its line is under "Next, in order". Lane C, at that session's word of the same day on lane C's plan, with the Founder session's six conditions, the HCI Architect's nine changes and the Founder session's two rulings on them, the row for the memory map with the HCI Architect's three points on it, and the Founder session's ruling that a fault's rows say "an error". START-HERE.txt's widths were added the same day, at the Founder session's word under item 440 on QA's seventh report, with four conditions. No person has reviewed this entry.
