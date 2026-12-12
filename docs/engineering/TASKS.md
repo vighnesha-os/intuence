@@ -17956,3 +17956,67 @@ No format code or API was seen, and no function or file list, lcov data or cover
 - **No real full screen** is ever made. The stand-in gives QEMU no window, so how the page fills a Mac's screen, and Command+Tab and then Control+C, stay a person's. "In another window than the Mac's" is not run: CI's package jobs on Linux and Windows refuse `--full-screen` (report 5).
 - **The timer's hold** goes to the start's whole process group, `start.sh` with QEMU, where report 5's driver stopped QEMU's process alone (C4). `start.sh` only waits for QEMU meanwhile. Each signal is sent by the system's `kill`, a few milliseconds each, and the share stopped is measured from sending to sending, so it is an estimate. A start held back in a terminal of its own is refused: `script` puts QEMU in a session of its own.
 - **The two rows of 55 ms in every 60** are notes, not counted, as in report 5: far slower than anything the texts promise.
+
+### 334. The alpha's texts say "QEMU only" as an instruction, not a description (low; SF-19 and SF-31)
+
+Numbered by the coordinating session on 2026-12-12; its entry under "Next, in order" is on `records/t332-if2`. Lane D, at that session's word of the same day on lane D's plan. No person has reviewed this entry.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 334 |
+| Objective | The alpha's two texts tell a tester to start build 0 only in QEMU, with its start file, and never on a computer itself, and say why. Since the Founder session's ruling of 2026-12-12 they also tell a tester never to copy its files to the partition a computer starts from |
+| Source ownership | `developer-tools/alpha-package/src/START-HERE.txt` ("What this is"); `docs/ALPHA_TEST_GUIDE.md`, the first two rules under "What you must know first" and the QEMU line under "What you need"; this record |
+| Architecture contract | None changes. The list "What you must not trust it with" comes from the kernel's alpha page (`framekernel::alpha_page::limits()`), and is not touched |
+| Relevant specifications | None |
+| Required dependencies | None |
+| Security invariants | None changes. Until SF-19's and SF-31's deadline, the project's own first boot on a real machine, these texts are what keeps build 0 off a computer |
+| Performance constraints | None |
+| Required tests | `alpha-package`'s tests; the 31 quick gates, the public-index gate among them; the product-name gate; `cargo xtask package` twice, for the same bytes; `cargo xtask package-test` once |
+| Actual deliverables | The two texts, and this record |
+| Acceptance | Every required test passes, on a clean tree |
+
+**Built** on 2026-12-12, on `claude/lane-d-t334`, cut from `main` at `3d469df1`:
+- **The sentence, in both texts:** "Start this version only in QEMU, with its start file: never in another virtual machine program, and never on a computer itself. It has none of the protections that a real computer needs." In `START-HERE.txt` it wraps at 72, 73 and 45 columns.
+- **The guide's first rule** says "Use it only in QEMU", in place of "in a virtual machine", so the three places agree. Its second sentence, "It has never fully started elsewhere", stays: it says what has been tried, and does not repeat the new reason.
+- **The package's bytes change.** `launcher::write` puts `START-HERE.txt` into the package through `include_str!`, so the ZIP file, `MANIFEST.txt`'s line for that file and the package's SHA-256 change. No image, disk, start script, boot marker or `check_kernel_log` line changes. No package hash is recorded in the repository.
+- **No test or fixture quotes the old sentence.** Only the two texts held it. The tests that read `START-HERE.txt` check its width, its characters, its filled names, its Windows QEMU line and its paragraph on added files, and those lines are unchanged.
+- **The second commit, at the Founder session's ruling** (2026-12-12, under owner item 440): one more instruction, in both texts. In `START-HERE.txt`, under the first, at 73, 67, 71 and 62 columns, and in the guide as the second rule under "What you must know first": "Keep its files in the folder you unpack them to. Never copy them to the partition a computer starts from. Copied over that computer's own `EFI\BOOT\BOOTX64.EFI`, this version's boot file could start it on that computer, or stop the computer from starting its own system." (The guide adds "its EFI system partition".)
+  - **Its second sentence was rewritten in a fourth commit,** at the Founder session's word of 2026-12-12: the first form, "over that computer's own `EFI\BOOT\BOOTX64.EFI`, its boot file could start this version there, or keep the computer from starting its own system", was hard to read, and "its boot file" could be read as the computer's own.
+  - **Why it names the partition, not the disk:** the ruling's words were "never copy the alpha's files onto a computer's own disk", but unpacking the ZIP file puts them on that disk, as the guide asks. The harm the ruling names comes from a copy over the computer's own `EFI\BOOT\BOOTX64.EFI`, which is on the partition the computer starts from.
+- **The evidence** is in lane D's hand-over to the coordinating session: the full gate turn on the fourth commit, and before it the full turn on the second and the gates that read records on the third, which holds only this record.
+
+**What build 0 writes on a real computer: nothing that lasts but one count.** This is the Chief Security Architect session's reading of `main` at `3d469df1`, with its citations, each checked by that session against the file on 2026-12-12 and given through the coordinating session. Lane D has not checked them again.
+1. **NVMe writes and flushes go only to the marked test disk.**
+   - `framekernel/src/storage.rs:1080`: `known` is the test disk's geometry and pattern (`holds_pattern`).
+   - `storage.rs:1087-1096`: the mark is looked for only if `known`; otherwise `NotTheTestDisk`.
+   - `storage.rs:1099`: `writes` is the mark's span, or none.
+   - `storage.rs:1121` (the polled queue) and `storage.rs:1993` (the processors' queues): the only places a queue's writes are set.
+   - `storage.rs:320-322`: `submit_on` builds the command once and calls `nvme::permitted` before a slot is taken. Lines 334-342 write that same command.
+   - `framekernel/src/nvme.rs:744-789`, `permitted`:
+     - 759: namespace 0, or the broadcast namespace, is refused;
+     - 762: no mark, no write or flush;
+     - 765: another namespace is refused;
+     - 773: a write's blocks must lie inside the span.
+   - `nvme.rs:647-664`: `Writable` and `contains`, with `checked_add`.
+   - `framekernel/src/blockcache.rs:567-600`: `test_disk::mark` needs a protective MBR, both GPT copies agreeing, the backup at the last block, exactly one entry of type `MARK` (`:440`), and not `Required`.
+2. **Admin commands are limited.** `nvme.rs:745-753` allows only Identify, Create I/O Completion Queue and Create I/O Submission Queue (747), and Set Features of Number of Queues, not saved (748; the constant is at `:791`). Anything else is refused (749-750).
+3. **The one effect that lasts is a single count of an unsafe shutdown per power-off.**
+   - The records: `docs/engineering/OWNER_DECISIONS.md:1872` (item 383's note), `PROGRESS.md:758` (S33-12, not started), and `docs/engineering/SOURCE_PROVENANCE.md:5222`.
+   - The code: `nvme.rs:316-321`, where `cc_config` writes CC with no shutdown. A search found no write of CC.SHN.
+   - No section of the specification is cited: the CSA session did not read the health log's definition.
+4. **The loader and the kernel write no firmware state.**
+   - **Read-only:** `boot/uefi/src/main.rs:1230` and `:1723` open files with `FILE_MODE_READ`, the only mode defined (`boot/uefi/src/protocols.rs:318-319`).
+   - **Runtime services:** `boot/uefi/src/uefi.rs:115`, "not used yet". `ResetSystem` is in bench builds only (`main.rs:1899-1900`).
+   - **No `SetVariable` or `UpdateCapsule`:** `git grep -i -E "set_?variable|update_?capsule" 3d469df1 -- boot framekernel` finds no line.
+   - **CMOS:** `framekernel/frame/src/port.rs:128-148` has `read` only. `port.rs:28` lists ports 0x70 and 0x71 as reserved, and `:63` refuses them to `PortRange`. The only caller is `framekernel/src/time.rs:209`.
+   - **No `unsafe` outside the frame crate:** `framekernel/src/lib.rs:121`, `forbid(unsafe_code)`.
+   - **AML:** `framekernel/src/aml_proof.rs:139-160`. `BootHost` refuses region reads and writes, bridge numbers and buffer transfers in every space, the embedded controller's among them.
+   - **No SPI or embedded-controller driver:** `git grep -i -w -E "spi|embedded controller|EmbeddedControl" 3d469df1 -- framekernel/src framekernel/frame/src boot` finds no line of code.
+   - `boot/uefi/src/main.rs` is the loader's `main.rs`, not xtask's.
+
+**The loader's check: answered, and not built.** The Founder session ruled on 2026-12-12, under owner item 440, that the alpha has no loader check: the texts are enough.
+- **What lane D answered:** the loader could refuse to start when CPUID leaf 1's ECX bit 31, the bit a hypervisor sets, is clear. It reads that leaf already, so no new `unsafe` is needed. It would key on a switch that only `cargo xtask package` sets, never on build 0, so the project's own first boot on a real machine is untouched. It guards against accidents only, since the test key is public.
+- **Why it is not a task now:** it would add a premise to prove, that the bit reads 1 under QEMU's software processor on every host the launcher supports.
+- **What reopens it:** any new write path before the alpha's release, among them a normal shutdown (S33-12), a FAT writer, a real network driver or any new storage driver. That goes to the Founder session and the Chief Security Architect session.
+
+**Review:** none. One AI session wrote this, and no person has reviewed it.
