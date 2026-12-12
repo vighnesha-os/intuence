@@ -8318,7 +8318,7 @@ Written by batch 13's lane D session on 2026-11-30: the session that wrote `vnbf
 - **`unsafe`:** none added. `machine_check` keeps its five sites in `cpu.rs`, a file the gate lists; `mca.rs` forbids it.
 - **Dependencies:** none added.
 - **Licensing:** MIT OR Apache-2.0 (the workspace's `license`). **Firmware and data:** none.
-- **Test evidence:** the host tests; the static counts; the gates; the control C327-1, in a scratch copy. All in TASKS item 327's entry.
+- **Test evidence:** the 8 host tests in `mca.rs`, which are the evidence for the decision; the static counts; the gates. The control C327-1 was **not run**: QEMU 11.1.3 did not deliver the machine check it was asked for, so it could not reach its path, and no machine-check delivery was tested. All in TASKS item 327's entry.
 - **Review:** AI review: none so far. No person has reviewed this change.
 - **Known limits:** in TASKS item 327's entry.
 
