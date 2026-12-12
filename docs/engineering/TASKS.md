@@ -17448,3 +17448,32 @@ The provenance file had recorded its first eight digits since TASKS item 144. Th
 - The installer is not run by any test. CI runs it once for each of the fuzz job's targets, on every pull request that changes code.
 - The development Mac's cargo-fuzz was built from the same crate, the one whose digest is pinned, by `cargo install --locked`. A new install on the Mac trusts crates.io's index, as before.
 - The release stays 0.13.2. A newer one is a toolchain task (CLAUDE.md §15), under the 14-day ruling.
+
+### 334. The alpha's texts say "QEMU only" as an instruction, not a description (low; SF-19 and SF-31)
+
+Numbered by the coordinating session on 2026-12-12; its entry under "Next, in order" is on `records/t332-if2`. Lane D, at that session's word of the same day on lane D's plan. No person has reviewed this entry.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 334 |
+| Objective | The alpha's two texts tell a tester to start build 0 only in QEMU, with its start file, and never on a computer itself, and say why |
+| Source ownership | `developer-tools/alpha-package/src/START-HERE.txt` ("What this is"); `docs/ALPHA_TEST_GUIDE.md`, the first rule under "What you must know first" and the QEMU line under "What you need"; this record |
+| Architecture contract | None changes. The list "What you must not trust it with" comes from the kernel's alpha page (`framekernel::alpha_page::limits()`), and is not touched |
+| Relevant specifications | None |
+| Required dependencies | None |
+| Security invariants | None changes. Until SF-19's and SF-31's deadline, the project's own first boot on a real machine, these texts are what keeps build 0 off a computer |
+| Performance constraints | None |
+| Required tests | `alpha-package`'s tests; the 31 quick gates, the public-index gate among them; the product-name gate; `cargo xtask package` twice, for the same bytes; `cargo xtask package-test` once |
+| Actual deliverables | The two texts, and this record |
+| Acceptance | Every required test passes, on a clean tree |
+
+**Built** on 2026-12-12, on `claude/lane-d-t334`, cut from `main` at `3d469df1`:
+- **The sentence, in both texts:** "Start this version only in QEMU, with its start file: never in another virtual machine program, and never on a computer itself. It has none of the protections that a real computer needs." In `START-HERE.txt` it wraps at 72, 73 and 45 columns.
+- **The guide's first rule** says "Use it only in QEMU", in place of "in a virtual machine", so the three places agree. Its second sentence, "It has never fully started elsewhere", stays: it says what has been tried, and does not repeat the new reason.
+- **The package's bytes change.** `launcher::write` puts `START-HERE.txt` into the package through `include_str!`, so the ZIP file, `MANIFEST.txt`'s line for that file and the package's SHA-256 change. No image, disk, start script, boot marker or `check_kernel_log` line changes. No package hash is recorded in the repository.
+- **No test or fixture quotes the old sentence.** Only the two texts held it. The tests that read `START-HERE.txt` check its width, its characters, its filled names, its Windows QEMU line and its paragraph on added files, and those lines are unchanged.
+- **The evidence** is the gate turn on this commit, in lane D's hand-over to the coordinating session.
+
+**The loader's check: not built; the Founder session decides.** The loader could refuse to start when CPUID leaf 1's ECX bit 31, the bit a hypervisor sets, is clear: it reads that leaf already, so no new `unsafe` is needed. It would key on a switch that only `cargo xtask package` sets, never on build 0, which every development build is, so the project's own first boot on a real machine is untouched, and it would need an ADR-0002 amendment, a cost-ledger row and tests of its own. It guards against accidents only, since the test key is public, and lane D recommends it, if it is wanted at all, as a task of its own after the alpha.
+
+**Review:** none. One AI session wrote this, and no person has reviewed it.
