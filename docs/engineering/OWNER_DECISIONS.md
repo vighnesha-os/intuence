@@ -3749,3 +3749,21 @@ and then, in the same chat:
 - **Performance cost** (ADR-0018 V3): none, by construction. It changes no code.
 - **Checked against:** `CLAUDE.md` 7.11 §1 ("Reserve the owner's decisions") and §74; items 440 and 540. An account's setting is yours (item 440); this one was changed at your own request. Given in the Founder session's chat and relayed by it to the coordinating session, which did not see it typed. The words are yours, quoted word for word as relayed; no person has reviewed this entry.
 - **Where it is written:** this sheet; the list of items without rows in `docs/requirements/README.md`.
+
+### Intel's manuals and the NVMe specifications you downloaded, used freely (item 542): your words, 2026-12-12
+
+The Chief Researcher session's list of specification terms, of 2026-12-11, left two questions for you, and for an attorney if you chose: Intel's patent licence-back term, in the Software Developer's Manual and with it in the VT-d specification; and the NVMe specifications' notice and acknowledgment, for NVMe Base 2.4, the NVM Command Set 1.3 and NVMe over PCIe Transport 1.4, which about 30 files on `main` cite without an acknowledgment line. On 2026-12-12, in the Founder session's chat, you typed:
+
+> "Intels manuals and NVMe specifications, I downloaded use them freely"
+
+| # | Question | Answer |
+|---|---|---|
+| 542, your text | May the project's sessions use the Intel manuals and the NVMe specifications you downloaded? | **"Intels manuals and NVMe specifications, I downloaded use them freely"** |
+
+- **What it records:** the Founder session's reading under item 440, beside your words:
+  1. Every session may read and use the Intel Software Developer's Manual, the VT-d specification and the three NVMe specifications to design, implement and test. They are your own downloads, in the specifications folder. None of this waits on an attorney. The two questions above are closed by your decision, and no line is added to the files that cite these specifications.
+  2. "Freely" means use. It does not loosen what a public repository requires: the documents stay out of the repository, in the git-ignored specifications folder (`CLAUDE.md` §17); sessions paraphrase them and cite them by section, and copy no text, tables or figures from them; and no session files or plans a patent.
+  3. It covers those documents only. AMD's APM stays paraphrase-only, with no quotation; AMD's IOMMU specification stays under item 474's answer; USB4 stays closed until M10; the UEFI and ACPI specifications and AMD's processor programming references are unchanged.
+- **Performance cost** (ADR-0018 V3): none, by construction. It changes no code.
+- **Checked against:** `CLAUDE.md` 7.11 §1 ("Reserve the owner's decisions"), §3 and §17; items 440 and 474. A question of a document's terms is yours (item 440). Given in the Founder session's chat and relayed by it to the coordinating session, which did not see it typed. The words are yours, quoted word for word as relayed; no person has reviewed this entry.
+- **Where it is written:** this sheet; the list of items without rows in `docs/requirements/README.md`.
