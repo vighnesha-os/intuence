@@ -1372,7 +1372,7 @@ fn faults_group(cx: &mut Context<'_>) -> Result<()> {
             .is_some_and(|s| s.text().contains("panic"));
         let page = seen.final_screen.as_ref().map(|s| screens::kind(&s.rows));
         let when_ok = if has("panic-page-two") {
-            seen.last_page.is_some()
+            panicked_on_page_two(seen.last_page.is_some(), &seen.record)
         } else {
             seen.last_page.is_none()
         };
@@ -2375,9 +2375,33 @@ fn manifest_flip(text: &str) -> Option<usize> {
     None
 }
 
+/// E7 with a panic once the last page is up: whether the page was up when the kernel panicked.
+/// A reading of the screen shows it, or else the record: the kernel draws the last page and then
+/// writes its result (`framekernel/src/alpha.rs`, `finished`), so a result before the panic's first
+/// line means the page had been drawn. The panic can follow at once, before any reading.
+fn panicked_on_page_two(last_page_seen: bool, record: &Record) -> bool {
+    last_page_seen || record.result_before_panic()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_panic_after_the_last_page_is_known_from_the_record() {
+        // Report 6 (TASKS item 258): the panic came at once after the page was drawn, so no
+        // reading fell on the page, and the tool counted E7 as failed.
+        let record = Record::parse(
+            b"intuence-kernel: alpha: RESULT: 86 of 87 checks passed. 1 FAILED, as expected here.\n\
+              intuence-kernel: panic: panicked at framekernel/src/alpha.rs:231:5:\n\
+              QA plant panic-page-two\n",
+        );
+        assert!(panicked_on_page_two(false, &record));
+        let while_starting =
+            Record::parse(b"intuence-kernel: panic: panicked at framekernel/src/x.rs:1:1:\n");
+        assert!(!panicked_on_page_two(false, &while_starting));
+        assert!(panicked_on_page_two(true, &Record::default()));
+    }
 
     /// A manifest as `cargo xtask package` writes it: comment lines, then a checksum a line.
     const MANIFEST: &str = concat!(
