@@ -2505,6 +2505,10 @@ fn recover_on_tail(frame: &mut ExceptionFrame, here: crate::trap::Here<'_>) -> b
 
 /// DR6.BS: the debug exception was a single-step trap.
 const DR6_BS: u64 = 1 << 14;
+/// DR6's low half. In 64-bit mode its bits 63:32 are reserved and must be written as zero, and a 1
+/// written there raises #GP(0) (Intel SDM 093, Vol. 3B §20.2.3), which says nothing of how they
+/// read. So a value read from DR6 is written back through this mask.
+const DR6_LOW: u64 = 0xFFFF_FFFF;
 
 /// `dispatch`'s #DB branch (TASKS item 305; finding A-1 of TASKS item 287's review). A program
 /// that sets RFLAGS.TF with `popfq` and runs `syscall` next runs SYSCALL with TF set: FMASK
@@ -2535,10 +2539,12 @@ fn resume_entry_step(frame: &ExceptionFrame) -> bool {
     // the flags, which Intel leaves undefined after a move from a debug register and which this
     // block does not claim to preserve.
     unsafe { asm!("mov {}, dr6", out(reg) dr6, options(nomem, nostack)) };
-    // SAFETY: as above. The value written is the one read with BS cleared: every other bit,
-    // reserved ones included, is written back as the processor gave it, and BS only tells a #DB's
-    // handler that a single step raised it. The flags are not preserved, as above.
-    unsafe { asm!("mov dr6, {}", in(reg) dr6 & !DR6_BS, options(nostack)) };
+    // SAFETY: as above. The value written is the one read with BS cleared and bits 63:32 cleared:
+    // those must be written as zero ([`DR6_LOW`]), so the write rests on nothing they read as. Every
+    // other bit of the low half, reserved ones included, is written back as the processor gave it,
+    // and BS only tells a #DB's handler that a single step raised it. The flags are not preserved,
+    // as above.
+    unsafe { asm!("mov dr6, {}", in(reg) dr6 & !DR6_BS & DR6_LOW, options(nostack)) };
     ENTRY_STEPS.fetch_add(1, Ordering::SeqCst);
     true
 }
