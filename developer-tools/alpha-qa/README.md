@@ -67,7 +67,9 @@ on Linux. Elsewhere it compiles, says so, and exits non-zero.
 - **C4.** It signals only the process groups that it started itself. It never kills or looks
   for a process by its name, so another QEMU on the computer is never touched.
 - **C5.** A plant's anchor must stand exactly once in its file, or the plant is refused by its
-  name. Plants go only into a `git archive` copy outside every worktree, from a clean tree.
+  name. Plants go only into a `git archive` copy outside every worktree, from a clean tree. The
+  copy's own repository, which `cargo xtask package` needs, holds nothing of the person's (see
+  [The plants](#the-plants)).
 - **C6.** The fixtures hold no value of the computer they were made on. The person's own values
   (user name, home folder, computer names, network addresses, serial number) are read into
   memory to be looked for, and a result names only the kind of value found, never the value.
@@ -124,6 +126,24 @@ A real run belongs inside `cargo xtask exclusive`, with each step given a time l
 commit with `git archive`, applies the plants named, and writes `QA-PLANTS.txt`. Build that copy
 with `cargo xtask package`, and run the `faults` group on its file with the same `--plant`.
 `alpha-qa plant --check <checkout>` says whether every anchor stands exactly once.
+
+`cargo xtask package` builds only a checkout whose tracked files are those of its commit, and it
+names that commit as the package's source. So `plant` makes the copy a repository of its own,
+in the copy's own `.git`, with one commit of everything in it:
+
+- **Under a made-up name only:** `alpha-qa <alpha-qa@example.invalid>`, as author and as
+  committer, at the fixed time 2000-01-01 00:00 UTC, so the same copy has the same commit each
+  time.
+- **Shut off from the person's own Git:** no global or system settings (`GIT_CONFIG_GLOBAL` is
+  `/dev/null` and `GIT_CONFIG_NOSYSTEM` is set), every `GIT_` variable the tool was given taken
+  away, no signing, no template, and hooks only from an empty folder of the tool's own, which
+  goes when `plant` ends.
+- **Never the project's:** it has no remote and is never pushed. It goes when the copy is deleted.
+
+**What a plant's package names as its source** is that commit, the copy's own, and not the
+project's: in the package's file name and in its `MANIFEST.txt`. The project's commit stands in
+`QA-PLANTS.txt` and in the copy's commit message. Such a package is for QA alone, and is never
+published.
 
 | Plant | Test | What |
 |---|---|---|

@@ -95,13 +95,21 @@ pub fn run(options: &Options, out: &mut dyn Write) -> Result<u8> {
             into,
             names,
         } => {
-            for file in plant::copy(source, into, names)? {
+            let copied = plant::copy(source, into, names)?;
+            for file in &copied.files {
                 writeln!(out, "planted: {}", file.display())?;
             }
             writeln!(
                 out,
-                "The copy is in {}. Build it there with `cargo xtask package`, then run the faults group on its file.",
-                into.display()
+                "The copy is in {}, a repository of its own: one commit, {}, under the made-up name {} <{}>. A package built from it names that commit, not the project's. Never push the copy, and never publish what is built from it.",
+                into.display(),
+                copied.commit,
+                plant::COPY_NAME,
+                plant::COPY_EMAIL
+            )?;
+            writeln!(
+                out,
+                "Build it there with `cargo xtask package`, then run the faults group on its file."
             )?;
             Ok(0)
         }

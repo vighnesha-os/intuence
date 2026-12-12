@@ -7,6 +7,14 @@
 //! copy made with `git archive` from a checkout with nothing uncommitted, in a new folder outside
 //! every Git worktree, and never to a worktree. The copy is built there by whoever runs the tests,
 //! with `cargo xtask package`; this tool builds nothing.
+//!
+//! `cargo xtask package` builds only a checkout whose tracked files are those of its commit, and
+//! names that commit as the package's source. So the copy is made a repository of its own, inside
+//! the copy, with one commit of everything in it. That commit is made under a made-up name and
+//! address, at a fixed time, with the person's own Git settings and hooks shut out, so that
+//! nothing of the person can enter it and the same copy has the same commit each time. It is
+//! never the project's repository: it has no remote and is never pushed, and a package built from
+//! it names the copy's commit, not the project's, and is never published.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -243,10 +251,128 @@ pub fn check(root: &Path) -> Result<Vec<String>> {
     }
 }
 
+/// The made-up name of the copy's one commit, as author and as committer: never the person's.
+pub const COPY_NAME: &str = "alpha-qa";
+/// The made-up address of that commit, in a domain that cannot exist (RFC 2606).
+pub const COPY_EMAIL: &str = "alpha-qa@example.invalid";
+/// The fixed time of that commit, so that the same copy has the same commit each time.
+pub const COPY_DATE: &str = "2000-01-01T00:00:00+0000";
+
+/// What `plant` made.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Copied {
+    /// The files the plants changed.
+    pub files: Vec<PathBuf>,
+    /// The copy's own commit, which a package built from it names as its source.
+    pub commit: String,
+}
+
+/// The environment `git` gets in the copy, beside the removal of every `GIT_` variable the tool
+/// itself was given: no global or system settings, and the made-up name, address and time.
+fn copy_environment() -> [(&'static str, &'static str); 8] {
+    [
+        ("GIT_CONFIG_GLOBAL", "/dev/null"),
+        ("GIT_CONFIG_NOSYSTEM", "1"),
+        ("GIT_AUTHOR_NAME", COPY_NAME),
+        ("GIT_AUTHOR_EMAIL", COPY_EMAIL),
+        ("GIT_COMMITTER_NAME", COPY_NAME),
+        ("GIT_COMMITTER_EMAIL", COPY_EMAIL),
+        ("GIT_AUTHOR_DATE", COPY_DATE),
+        ("GIT_COMMITTER_DATE", COPY_DATE),
+    ]
+}
+
+/// The settings `git` gets on its command line in the copy. `empty` is a folder of the tool's own
+/// with nothing in it, so that no hook of anyone's can run.
+fn copy_settings(empty: &Path) -> Vec<String> {
+    [
+        format!("user.name={COPY_NAME}"),
+        format!("user.email={COPY_EMAIL}"),
+        "commit.gpgsign=false".to_owned(),
+        format!("core.hooksPath={}", empty.display()),
+    ]
+    .into_iter()
+    .flat_map(|setting| ["-c".to_owned(), setting])
+    .collect()
+}
+
+/// `git` in the copy, shut off from the person's own Git settings, variables and hooks.
+fn copy_git(copy: &Path, empty: &Path, args: &[&str]) -> Command {
+    let mut command = Command::new("git");
+    for (name, _) in std::env::vars_os() {
+        if name.to_string_lossy().starts_with("GIT_") {
+            command.env_remove(name);
+        }
+    }
+    command
+        .envs(copy_environment())
+        .arg("-C")
+        .arg(copy)
+        .args(copy_settings(empty))
+        .args(args);
+    command
+}
+
+/// The three steps that make the copy a repository of its own with one commit: no template's
+/// files (and so no sample hooks), everything in the copy added, and the commit made without
+/// running any hook.
+fn copy_steps(empty: &str, message: &str) -> [Vec<String>; 3] {
+    let owned = |args: &[&str]| args.iter().map(|&a| a.to_owned()).collect::<Vec<_>>();
+    [
+        owned(&[
+            "init",
+            "-q",
+            &format!("--template={empty}"),
+            "--initial-branch=plant",
+        ]),
+        owned(&["add", "-A"]),
+        owned(&["commit", "-q", "--no-verify", "-m", message]),
+    ]
+}
+
+/// Makes the copy a repository of its own with one commit, and gives that commit.
+fn commit_copy(into: &Path, message: &str) -> Result<String> {
+    let empty = crate::system::temporary("plant-git")?;
+    let done = (|| {
+        let empty_text = empty
+            .to_str()
+            .ok_or_else(|| Error("the temporary folder's name is not UTF-8".into()))?;
+        let said = |args: &[&str]| -> Result<String> {
+            let output = copy_git(into, &empty, args).output()?;
+            if output.status.success() {
+                Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+            } else {
+                error(format!(
+                    "git {} in the copy {}: {}",
+                    args.first().copied().unwrap_or(""),
+                    into.display(),
+                    String::from_utf8_lossy(&output.stderr).trim()
+                ))
+            }
+        };
+        for step in copy_steps(empty_text, message) {
+            let args: Vec<&str> = step.iter().map(String::as_str).collect();
+            said(&args)?;
+        }
+        // What `cargo xtask package` asks of a checkout: no tracked file that differs.
+        let changed = said(&["status", "--porcelain", "--untracked-files=no"])?;
+        if !changed.trim().is_empty() {
+            return error(format!(
+                "the copy's own commit leaves files that differ: {}",
+                changed.trim()
+            ));
+        }
+        Ok(said(&["rev-parse", "HEAD"])?.trim().to_owned())
+    })();
+    let _ = std::fs::remove_dir_all(&empty);
+    done
+}
+
 /// Makes the copy: refuses a checkout with anything uncommitted, and a folder that is there
 /// already or lies inside a Git worktree; copies the checkout's last commit there with `git
-/// archive`, through a file in the system's temporary folder; and applies the plants.
-pub fn copy(source: &Path, into: &Path, names: &[String]) -> Result<Vec<PathBuf>> {
+/// archive`, through a file in the system's temporary folder; applies the plants; and makes the
+/// copy a repository of its own with one commit, under the made-up name.
+pub fn copy(source: &Path, into: &Path, names: &[String]) -> Result<Copied> {
     for name in names {
         find(name)?;
     }
@@ -284,14 +410,22 @@ pub fn copy(source: &Path, into: &Path, names: &[String]) -> Result<Vec<PathBuf>
             into.display()
         ));
     }
-    let changed = apply_all(into, names)?;
+    let files = apply_all(into, names)?;
     let note = format!(
-        "A copy of commit {} made by alpha-qa, with the plants {} (TASKS item 302). Never commit it.\n",
+        "A copy of commit {} made by alpha-qa, with the plants {} (TASKS item 302). It is a \
+         repository of its own, whose one commit a package built here names as its source. Never \
+         push it, and never publish what is built from it.\n",
         commit.trim(),
         names.join(", ")
     );
     std::fs::write(into.join("QA-PLANTS.txt"), note)?;
-    Ok(changed)
+    let message = format!(
+        "QA plants {} on a copy of {} (alpha-qa, TASKS item 302): not the project's, never published",
+        names.join(", "),
+        commit.trim()
+    );
+    let commit = commit_copy(into, &message)?;
+    Ok(Copied { files, commit })
 }
 
 /// What `git` says in `folder`, or an error with what it said otherwise.
@@ -427,7 +561,7 @@ mod tests {
             ],
         );
         let into = folder.join("copy");
-        copy(
+        let copied = copy(
             &source,
             &into,
             &["never-ending".to_owned(), "kvm".to_owned()],
@@ -443,8 +577,54 @@ mod tests {
                 .unwrap()
                 .contains("Host::Kvm")
         );
-        assert!(!into.join(".git").exists());
         assert!(into.join("QA-PLANTS.txt").exists());
+        // A repository of its own, with one clean commit under the made-up name, at the fixed
+        // time, and the same commit for the same copy made again.
+        assert!(into.join(".git").is_dir());
+        let said = |folder: &Path, args: &[&str]| {
+            let out = Command::new("git")
+                .arg("-C")
+                .arg(folder)
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{args:?}");
+            String::from_utf8_lossy(&out.stdout).trim().to_owned()
+        };
+        assert_eq!(said(&into, &["rev-parse", "HEAD"]), copied.commit);
+        assert_eq!(said(&into, &["rev-list", "--count", "HEAD"]), "1");
+        assert_eq!(
+            said(&into, &["status", "--porcelain", "--untracked-files=all"]),
+            ""
+        );
+        assert_eq!(
+            said(
+                &into,
+                &["log", "-1", "--format=%an <%ae>|%cn <%ce>|%at|%ct"]
+            ),
+            // 946684800 s after 1970 is 2000-01-01 00:00 UTC.
+            "alpha-qa <alpha-qa@example.invalid>|alpha-qa <alpha-qa@example.invalid>|946684800|946684800"
+        );
+        assert_eq!(said(&into, &["remote"]), "");
+        assert!(
+            said(&into, &["log", "-1", "--format=%s"]).contains("never published"),
+            "the commit's message"
+        );
+        assert!(
+            copied.files.iter().any(|f| f.ends_with(TALLY)),
+            "{:?}",
+            copied.files
+        );
+        let again = folder.join("copy-again");
+        let copied_again = copy(
+            &source,
+            &again,
+            &["never-ending".to_owned(), "kvm".to_owned()],
+        )
+        .unwrap();
+        assert_eq!(copied_again.commit, copied.commit);
+        // The source is its own repository still, and the copy is none of its worktrees.
+        assert_ne!(said(&source, &["rev-parse", "HEAD"]), copied.commit);
         // The source is untouched.
         assert!(
             !std::fs::read_to_string(source.join(TALLY))
@@ -461,10 +641,81 @@ mod tests {
                 .contains("Git worktree")
         );
         assert!(!inside.exists());
+        std::fs::remove_dir_all(&again).unwrap();
         std::fs::write(source.join("framekernel/src/new.rs"), "// not committed\n").unwrap();
         let refused = copy(&source, &folder.join("copy2"), &["kvm".to_owned()]).unwrap_err();
         assert!(refused.0.contains("not committed"), "{refused}");
         assert!(!folder.join("copy2").exists());
         std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    /// Every setting that keeps the person out of the copy's commit. Taking any one away fails
+    /// this test.
+    #[test]
+    fn the_copy_s_git_is_shut_off_from_the_person_s_settings() {
+        let empty = Path::new("/an/empty/folder");
+        let command = copy_git(Path::new("/the/copy"), empty, &["commit"]);
+        let envs: Vec<(String, Option<String>)> = command
+            .get_envs()
+            .map(|(k, v)| {
+                (
+                    k.to_string_lossy().into_owned(),
+                    v.map(|v| v.to_string_lossy().into_owned()),
+                )
+            })
+            .collect();
+        let set = |name: &str| {
+            envs.iter()
+                .find(|(k, _)| k == name)
+                .and_then(|(_, v)| v.clone())
+        };
+        for (name, value) in [
+            ("GIT_CONFIG_GLOBAL", "/dev/null"),
+            ("GIT_CONFIG_NOSYSTEM", "1"),
+            ("GIT_AUTHOR_NAME", "alpha-qa"),
+            ("GIT_AUTHOR_EMAIL", "alpha-qa@example.invalid"),
+            ("GIT_COMMITTER_NAME", "alpha-qa"),
+            ("GIT_COMMITTER_EMAIL", "alpha-qa@example.invalid"),
+            ("GIT_AUTHOR_DATE", "2000-01-01T00:00:00+0000"),
+            ("GIT_COMMITTER_DATE", "2000-01-01T00:00:00+0000"),
+        ] {
+            assert_eq!(set(name).as_deref(), Some(value), "{name}");
+        }
+        // Any other GIT_ variable the tool was given is taken away, never passed on.
+        for (name, value) in &envs {
+            assert!(
+                value.is_none() || copy_environment().iter().any(|(n, _)| n == name),
+                "{name} is passed on"
+            );
+        }
+        let args: Vec<String> = command
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(args[..2], ["-C", "/the/copy"]);
+        for setting in [
+            "user.name=alpha-qa",
+            "user.email=alpha-qa@example.invalid",
+            "commit.gpgsign=false",
+            "core.hooksPath=/an/empty/folder",
+        ] {
+            assert!(
+                args.windows(2).any(|w| w[0] == "-c" && w[1] == setting),
+                "{setting}: {args:?}"
+            );
+        }
+        assert_eq!(args.last().map(String::as_str), Some("commit"));
+        let [init, add, commit] = copy_steps("/an/empty/folder", "the message");
+        assert_eq!(
+            init,
+            [
+                "init",
+                "-q",
+                "--template=/an/empty/folder",
+                "--initial-branch=plant"
+            ]
+        );
+        assert_eq!(add, ["add", "-A"]);
+        assert_eq!(commit, ["commit", "-q", "--no-verify", "-m", "the message"]);
     }
 }
