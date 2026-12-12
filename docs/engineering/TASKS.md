@@ -17456,8 +17456,8 @@ Numbered by the coordinating session on 2026-12-12; its entry under "Next, in or
 | Field | |
 |---|---|
 | Task ID | TASKS item 334 |
-| Objective | The alpha's two texts tell a tester to start build 0 only in QEMU, with its start file, and never on a computer itself, and say why |
-| Source ownership | `developer-tools/alpha-package/src/START-HERE.txt` ("What this is"); `docs/ALPHA_TEST_GUIDE.md`, the first rule under "What you must know first" and the QEMU line under "What you need"; this record |
+| Objective | The alpha's two texts tell a tester to start build 0 only in QEMU, with its start file, and never on a computer itself, and say why. Since the Founder session's ruling of 2026-12-12 they also tell a tester never to copy its files to the partition a computer starts from |
+| Source ownership | `developer-tools/alpha-package/src/START-HERE.txt` ("What this is"); `docs/ALPHA_TEST_GUIDE.md`, the first two rules under "What you must know first" and the QEMU line under "What you need"; this record |
 | Architecture contract | None changes. The list "What you must not trust it with" comes from the kernel's alpha page (`framekernel::alpha_page::limits()`), and is not touched |
 | Relevant specifications | None |
 | Required dependencies | None |
@@ -17472,8 +17472,42 @@ Numbered by the coordinating session on 2026-12-12; its entry under "Next, in or
 - **The guide's first rule** says "Use it only in QEMU", in place of "in a virtual machine", so the three places agree. Its second sentence, "It has never fully started elsewhere", stays: it says what has been tried, and does not repeat the new reason.
 - **The package's bytes change.** `launcher::write` puts `START-HERE.txt` into the package through `include_str!`, so the ZIP file, `MANIFEST.txt`'s line for that file and the package's SHA-256 change. No image, disk, start script, boot marker or `check_kernel_log` line changes. No package hash is recorded in the repository.
 - **No test or fixture quotes the old sentence.** Only the two texts held it. The tests that read `START-HERE.txt` check its width, its characters, its filled names, its Windows QEMU line and its paragraph on added files, and those lines are unchanged.
-- **The evidence** is the gate turn on this commit, in lane D's hand-over to the coordinating session.
+- **The second commit, at the Founder session's ruling** (2026-12-12, under owner item 440): one more instruction, in both texts. In `START-HERE.txt`, under the first, at 73, 60, 77 and 44 columns, and in the guide as the second rule under "What you must know first": "Keep its files in the folder you unpack them to. Never copy them to the partition a computer starts from: over that computer's own `EFI\BOOT\BOOTX64.EFI`, its boot file could start this version there, or keep the computer from starting its own system." (The guide adds "its EFI system partition".)
+  - **Why it names the partition, not the disk:** the ruling's words were "never copy the alpha's files onto a computer's own disk", but unpacking the ZIP file puts them on that disk, as the guide asks. The harm the ruling names comes from a copy over the computer's own `EFI\BOOT\BOOTX64.EFI`, which is on the partition the computer starts from.
+- **The evidence** is in lane D's hand-over to the coordinating session: the full gate turn on the second commit, and the gates that read records on the third, which holds only this record.
 
-**The loader's check: not built; the Founder session decides.** The loader could refuse to start when CPUID leaf 1's ECX bit 31, the bit a hypervisor sets, is clear: it reads that leaf already, so no new `unsafe` is needed. It would key on a switch that only `cargo xtask package` sets, never on build 0, which every development build is, so the project's own first boot on a real machine is untouched, and it would need an ADR-0002 amendment, a cost-ledger row and tests of its own. It guards against accidents only, since the test key is public, and lane D recommends it, if it is wanted at all, as a task of its own after the alpha.
+**What build 0 writes on a real computer: nothing that lasts but one count.** This is the Chief Security Architect session's reading of `main` at `3d469df1`, with its citations, each checked by that session against the file on 2026-12-12 and given through the coordinating session. Lane D has not checked them again.
+1. **NVMe writes and flushes go only to the marked test disk.**
+   - `framekernel/src/storage.rs:1080`: `known` is the test disk's geometry and pattern (`holds_pattern`).
+   - `storage.rs:1087-1096`: the mark is looked for only if `known`; otherwise `NotTheTestDisk`.
+   - `storage.rs:1099`: `writes` is the mark's span, or none.
+   - `storage.rs:1121` (the polled queue) and `storage.rs:1993` (the processors' queues): the only places a queue's writes are set.
+   - `storage.rs:320-322`: `submit_on` builds the command once and calls `nvme::permitted` before a slot is taken. Lines 334-342 write that same command.
+   - `framekernel/src/nvme.rs:744-789`, `permitted`:
+     - 759: namespace 0, or the broadcast namespace, is refused;
+     - 762: no mark, no write or flush;
+     - 765: another namespace is refused;
+     - 773: a write's blocks must lie inside the span.
+   - `nvme.rs:647-664`: `Writable` and `contains`, with `checked_add`.
+   - `framekernel/src/blockcache.rs:567-600`: `test_disk::mark` needs a protective MBR, both GPT copies agreeing, the backup at the last block, exactly one entry of type `MARK` (`:440`), and not `Required`.
+2. **Admin commands are limited.** `nvme.rs:745-753` allows only Identify, Create I/O Completion Queue and Create I/O Submission Queue (747), and Set Features of Number of Queues, not saved (748; the constant is at `:791`). Anything else is refused (749-750).
+3. **The one effect that lasts is a single count of an unsafe shutdown per power-off.**
+   - The records: `docs/engineering/OWNER_DECISIONS.md:1872` (item 383's note), `PROGRESS.md:758` (S33-12, not started), and `docs/engineering/SOURCE_PROVENANCE.md:5222`.
+   - The code: `nvme.rs:316-321`, where `cc_config` writes CC with no shutdown. A search found no write of CC.SHN.
+   - No section of the specification is cited: the CSA session did not read the health log's definition.
+4. **The loader and the kernel write no firmware state.**
+   - **Read-only:** `boot/uefi/src/main.rs:1230` and `:1723` open files with `FILE_MODE_READ`, the only mode defined (`boot/uefi/src/protocols.rs:318-319`).
+   - **Runtime services:** `boot/uefi/src/uefi.rs:115`, "not used yet". `ResetSystem` is in bench builds only (`main.rs:1899-1900`).
+   - **No `SetVariable` or `UpdateCapsule`:** `git grep -i -E "set_?variable|update_?capsule" 3d469df1 -- boot framekernel` finds no line.
+   - **CMOS:** `framekernel/frame/src/port.rs:128-148` has `read` only. `port.rs:28` lists ports 0x70 and 0x71 as reserved, and `:63` refuses them to `PortRange`. The only caller is `framekernel/src/time.rs:209`.
+   - **No `unsafe` outside the frame crate:** `framekernel/src/lib.rs:121`, `forbid(unsafe_code)`.
+   - **AML:** `framekernel/src/aml_proof.rs:139-160`. `BootHost` refuses region reads and writes, bridge numbers and buffer transfers in every space, the embedded controller's among them.
+   - **No SPI or embedded-controller driver:** `git grep -i -w -E "spi|embedded controller|EmbeddedControl" 3d469df1 -- framekernel/src framekernel/frame/src boot` finds no line of code.
+   - `boot/uefi/src/main.rs` is the loader's `main.rs`, not xtask's.
+
+**The loader's check: answered, and not built.** The Founder session ruled on 2026-12-12, under owner item 440, that the alpha has no loader check: the texts are enough.
+- **What lane D answered:** the loader could refuse to start when CPUID leaf 1's ECX bit 31, the bit a hypervisor sets, is clear. It reads that leaf already, so no new `unsafe` is needed. It would key on a switch that only `cargo xtask package` sets, never on build 0, so the project's own first boot on a real machine is untouched. It guards against accidents only, since the test key is public.
+- **Why it is not a task now:** it would add a premise to prove, that the bit reads 1 under QEMU's software processor on every host the launcher supports.
+- **What reopens it:** any new write path before the alpha's release, among them a normal shutdown (S33-12), a FAT writer, a real network driver or any new storage driver. That goes to the Founder session and the Chief Security Architect session.
 
 **Review:** none. One AI session wrote this, and no person has reviewed it.
