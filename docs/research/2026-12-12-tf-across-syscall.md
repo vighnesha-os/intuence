@@ -31,7 +31,7 @@
 | Intel Xeon 6975P-C | 06_ADH, 1 | Granite Rapids; outside the declared scope | 58 | 0 in all 58 |
 
 - In every boot the program went on.
-- TF came back to the program through SYSRET's R11, and the program ended by its own #DB in ring 3.
+- TF came back to the program in the RFLAGS that SYSCALL saved in R11, which the kernel restored with IRETQ. The program then ended by its own #DB in ring 3.
 - Under QEMU's software processor, N was also 0 in every boot (TASKS item 305's entry). That is a model, not hardware evidence.
 
 ## 3. What this does to the inference
