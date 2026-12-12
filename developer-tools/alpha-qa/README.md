@@ -35,7 +35,8 @@ on Linux. Elsewhere it compiles, says so, and exits non-zero.
 - A start whose last page must be read is made as `sh start.sh` makes it, in a window, with
   the stand-in keeping QEMU's window off the screen (`-display none`). A headless start ends
   within a second of its last page; this one stays on it until the tool ends it through the
-  monitor.
+  monitor. When none of a headless start's readings falls on its last page, D2 to D5 are "not
+  run" for it, not failed.
 - **It never fills the screen.** Whenever the start file asks QEMU for `full-screen=on`, the
   stand-in gives QEMU `-display none` instead, whatever its group asked for. The `fullscreen`
   group runs the start file in a terminal of its own, made by the system's `script`, and

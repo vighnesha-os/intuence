@@ -1574,6 +1574,35 @@ fn timing(cx: &mut Context<'_>, seens: &[Seen]) -> Result<()> {
     )
 }
 
+/// D2 for one start: page 1, just before the picture, has its six rows, and a last page came
+/// after it. `raced` is the case in which D3 to D5 are not run: a headless start that ended by
+/// itself, its record finished, with no reading standing still on its last page. There, a last
+/// page that no reading caught says nothing of page 1, and D2 is not run either (report 7,
+/// TASKS item 258).
+fn d2(rows_there: bool, last_page_seen: bool, raced: bool) -> (Outcome, &'static str) {
+    if !rows_there {
+        (
+            Outcome::Failed,
+            "page 1 just before the picture lacks a row",
+        )
+    } else if last_page_seen {
+        (
+            Outcome::Passed,
+            "page 1 stayed until the picture, with its six rows; the marks came one by one (C2)",
+        )
+    } else if raced {
+        (
+            Outcome::NotRun,
+            "page 1 had its six rows; the start ended by itself within a second of its last page, and no reading fell on that page (D3 to D5)",
+        )
+    } else {
+        (
+            Outcome::Failed,
+            "page 1 had its six rows, and no last page came after it",
+        )
+    }
+}
+
 /// D1 to D5 for one start. `ends_by_itself` says it is a headless start, whose last page
 /// stands less than a second before the start file ends QEMU.
 fn pages(cx: &mut Context<'_>, seen: &Seen, label: &str, ends_by_itself: bool) -> Result<()> {
@@ -1607,21 +1636,10 @@ fn pages(cx: &mut Context<'_>, seen: &Seen, label: &str, ends_by_itself: bool) -
         .iter()
         .all(|r| s.rows.iter().any(|row| row.trim_start().starts_with(r)))
     });
-    let (stayed, why) = if !rows_there {
-        (false, "page 1 just before the picture lacks a row")
-    } else if seen.last_page.is_none() {
-        (
-            false,
-            "page 1 had its six rows, and no last page came after it",
-        )
-    } else {
-        (
-            true,
-            "page 1 stayed until the picture, with its six rows; the marks came one by one (C2)",
-        )
-    };
-    cx.check(&format!("D2{label}"), stayed, why.to_owned())?;
-    if !seen.last_settled && ends_by_itself && seen.record.finished() {
+    let raced = !seen.last_settled && ends_by_itself && seen.record.finished();
+    let (outcome, why) = d2(rows_there, seen.last_page.is_some(), raced);
+    cx.add(&format!("D2{label}"), outcome, why)?;
+    if raced {
         let why = format!(
             "the start ended by itself within a second of its last page, and no reading (at least every {:.2} s) stood still on it: none after the record's last line, and no two in a row the same{}",
             seen.slowest.as_secs_f64(),
@@ -2484,6 +2502,18 @@ mod tests {
         assert_eq!(d9_small(8, false, 520).0, Outcome::Passed);
         assert_eq!(d9_small(0, false, 520).0, Outcome::Failed);
         assert_eq!(d9_small(25, true, 520).0, Outcome::Failed);
+    }
+
+    #[test]
+    fn d2_is_not_run_where_the_last_page_fell_between_readings() {
+        // Report 7 (TASKS item 258): the headless start ended within a second of its last page,
+        // and no reading fell on that page. D3 to D5 were not run, and D2 said FAILED.
+        assert_eq!(d2(true, false, true).0, Outcome::NotRun);
+        assert_eq!(d2(true, false, false).0, Outcome::Failed);
+        assert_eq!(d2(true, true, true).0, Outcome::Passed);
+        assert_eq!(d2(true, true, false).0, Outcome::Passed);
+        assert_eq!(d2(false, false, true).0, Outcome::Failed);
+        assert_eq!(d2(false, true, false).0, Outcome::Failed);
     }
 
     #[test]
