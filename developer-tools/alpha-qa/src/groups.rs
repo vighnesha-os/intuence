@@ -896,7 +896,11 @@ fn b5(cx: &mut Context<'_>, at: &Unpacked) -> Result<()> {
         let mut changed = bytes.clone();
         // One bit, in the middle of the file; in MANIFEST.txt, in its first checksum.
         let at_byte = if name == "MANIFEST.txt" {
-            original.find(|c: char| c.is_ascii_hexdigit()).unwrap_or(0)
+            let Some(at) = manifest_flip(&original) else {
+                problems.push("MANIFEST.txt: it has no checksum line to change".to_owned());
+                continue;
+            };
+            at
         } else {
             bytes.len() / 2
         };
@@ -2350,5 +2354,51 @@ fn describe_end(seen: &Seen) -> String {
                 }
             )
         }
+    }
+}
+
+/// Where B5 changes one byte of `MANIFEST.txt`: the first digit of its first checksum line, so
+/// the line still reads as a checksum and the start file must name the file it is for. The lines
+/// before it are comments, which the start file does not read: a letter changed there changes
+/// nothing that it checks (report 6, TASKS item 258).
+fn manifest_flip(text: &str) -> Option<usize> {
+    let mut at = 0;
+    for line in text.split_inclusive('\n') {
+        let body = line.trim_end_matches(['\n', '\r']);
+        if body.split_once("  ").is_some_and(|(hash, name)| {
+            hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()) && !name.is_empty()
+        }) {
+            return Some(at);
+        }
+        at += line.len();
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A manifest as `cargo xtask package` writes it: comment lines, then a checksum a line.
+    const MANIFEST: &str = concat!(
+        "# Intuence Operating System 0.1.0-dev, build 0, a development snapshot that is not for publication\n",
+        "# Source: commit 85eac19d9eedb08fe6c834b274a599897cdd84e4\n",
+        "# Below, the SHA-256 of every other file. A checksum shows a damaged file, not a forged one.\n",
+        "a3da613e0b9124f04d3b8bc1355a807f922533ef5e3bdcedd2e8ebe55476c33d  START-HERE.txt\n",
+        "759f11aa50722703c3b90d194bfdb6a95af91bb0ecaade81c561add8f153f022  start.cmd\n",
+    );
+
+    #[test]
+    fn b5_changes_a_digit_of_the_manifests_first_checksum() {
+        // Report 6 (TASKS item 258): the first hexadecimal letter of the file was a letter of the
+        // product's name in a comment, which the start file rightly does not read.
+        let at = manifest_flip(MANIFEST).unwrap();
+        let line = MANIFEST[..at].rsplit('\n').next().unwrap();
+        assert!(
+            line.is_empty(),
+            "the change is inside a line, after {line:?}"
+        );
+        assert!(MANIFEST[at..].starts_with("a3da613e"));
+        assert_eq!(manifest_flip("# comments only\n"), None);
     }
 }
