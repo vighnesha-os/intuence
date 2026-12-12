@@ -11,6 +11,7 @@ A **development snapshot, build 0**, of a new operating system: an early test ve
 **What you must know first:**
 
 - **Use it only in QEMU.** It has never fully started elsewhere.
+- **Keep its files in the folder you unpack them to.** Never copy them to the partition a computer starts from, its EFI system partition: over that computer's own `EFI\BOOT\BOOTX64.EFI`, its boot file could start this version there, or keep the computer from starting its own system.
 - **Start it only with its start file, and do not change QEMU's command,** for example to connect the machine to your own network. Its network is QEMU's own private one, and nothing outside QEMU takes part in it. The system's network check runs inside its kernel, so with another command it would talk to a real network from there.
 - **Never use it for real data.**
 - **AI tools wrote almost all of it. No person has reviewed the code line by line.** The [statement of authorship](AUTHORSHIP.md) says more.

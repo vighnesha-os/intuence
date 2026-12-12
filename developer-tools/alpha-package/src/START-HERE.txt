@@ -8,6 +8,10 @@ What this is
   Start this version only in QEMU, with its start file: never in another
   virtual machine program, and never on a computer itself. It has none of
   the protections that a real computer needs.
+  Keep its files in the folder you unpack them to. Never copy them to the
+  partition a computer starts from: over that computer's own
+  EFI\BOOT\BOOTX64.EFI, its boot file could start this version there, or keep
+  the computer from starting its own system.
 
 What you must not trust it with
 @LIMITS@
