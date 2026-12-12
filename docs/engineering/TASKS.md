@@ -17790,3 +17790,238 @@ Item 327's first piece, "fail closed" (the Founder session's rulings 2 and 3 of 
 - **No machine the project boots today reports more than 32 banks** (item 327's entry). The first that does stops at its first machine check, even a corrected one, until item 327's SMCA piece reads its banks.
 - **SMCA's banks and HWP_STATUS's bits 4 and 5** are item 327's other pieces, after the alpha.
 - **The SDM's sections were not read again** for this piece: the bits are those `machine_check` already read.
+
+### 302. QA's driver for the alpha's package, as a host tool (TASKS item 258; ADR-0011 N12 and Amendment 4, T1; CLAUDE.md §1 roles 24 and 32, §70, §72)
+
+Numbered and assigned to lane D by the coordinating session on 2026-12-11, under the Founder session's ruling 4 of that day (item 440): "QA's driver becomes a committed tool, so a scratch wipe can't lose it again." The plan (`t302-plan.md` in the coordinating session's notes) was accepted the same day, with answers 1 to 3 and conditions C1 to C9. Built on `claude/lane-d-t302`, cut from `main` at `2d89ec5a`. **No person has reviewed it.**
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 302 |
+| Objective | The driver behind QA's reports (TASKS item 258) becomes a committed host tool, `alpha-qa`, so a run like report 5's can be repeated from the repository and read against `docs/engineering/QA.md` test by test |
+| Source ownership | `developer-tools/alpha-qa/` (new); `developer-tools/xtask/src/main.rs` (its clippy and test steps in `check`) and `coverage.rs` (its place); the workspace's `Cargo.toml` and `Cargo.lock` |
+| Architecture contract | ADR-0011 N12 and Amendment 4, T1: a library first, with a thin command line. Std only. It takes files already built: it builds nothing, and `xtask` never starts it |
+| Relevant specifications | `docs/engineering/QA.md`; `docs/design/ALPHA_SCREENS.md`. QEMU's monitor and pictures as QEMU 11.1.3 gave them on 2026-12-11 |
+| Required dependencies | TASKS item 258's reports; the package of TASKS item 253 |
+| Security invariants | C1 to C9 below. It opens no network port and uses no network. It writes outside `--out`, `--into` and the system's temporary folder nothing at all |
+| Performance constraints | None: a host tool. A real run takes the machine through `cargo xtask exclusive` |
+| Required tests | Host tests with no QEMU (a picture read into letters, both pages against `ALPHA_SCREENS.md` with one that differs and fails, a record read into its checks, a plant applied to a copy and refused on a dirty tree or a worktree, options refused when a path is missing); one real run of the start and window groups on `main`'s package inside `cargo xtask exclusive`, and one of the timer and full-screen groups (the second commit) |
+| Actual deliverables | The crate, its README, its provenance row and entry, and this entry |
+| Acceptance | The host tests and Clippy, as `cargo xtask check` runs them for this crate; the 31 quick gates; the product-name gate; the real run, held against report 5 |
+
+**The conditions** (the coordinating session, 2026-12-11), and where each is kept:
+- **C1.** The stand-in never runs itself: `shim::install` resolves the real QEMU first, and `shim::refuse_itself` refuses a path that is the stand-in by canonical path or by device and inode; tested.
+- **C2.** It changes no setting of the computer. B7 takes the network from the start's own processes only (`sandbox-exec`). F4 is never run. Nothing is woken, unlocked or clicked.
+- **C3.** D7 reads QEMU's window alone, by the process number the stand-in wrote, and only four numbers leave `osascript`. No window's name is read (a test reads the script for it). A locked, asleep or remote screen makes D7 "not run".
+- **C4.** Signals go to the process groups the tool started (`system::Started`, `process_group(0)`), never by name. A group of 0 or 1 is refused; tested.
+- **C5.** Each plant's anchor must stand exactly once, or the plant is refused by its name; plants go only into a `git archive` copy outside every worktree, from a clean tree; tested. The anchors are checked again on report 6's commit.
+- **C6.** The fixtures hold no value of this Mac's; the identifier scan below.
+- **C7.** `--out` and `--into` must lie outside every worktree; tested. `results.txt` and the pictures are never committed.
+- **C8.** Off macOS and Linux it compiles, says it runs on macOS and Linux, and exits non-zero.
+- **C9.** The real run went inside `cargo xtask exclusive`, each step under a time limit.
+
+**What it is.** `developer-tools/alpha-qa`: a library with a thin `main.rs`, binary `alpha-qa`, `std` only, `publish = false`, `#![forbid(unsafe_code)]`.
+- `alpha-qa list` names the groups, their tests and the plants. `alpha-qa run --package <file>.zip --out <folder> <groups>` unpacks the file with the system's own tool, starts the package's own `start.sh` with a stand-in for QEMU first in `PATH`, reads the screen four times a second through QEMU's monitor on a Unix socket (`screendump`), reads `intuence-log.txt`, and writes `results.txt`: each test of `QA.md` passed, FAILED, not run, or for a person, with what was seen.
+- **The stand-in** is the same binary under QEMU's name. It records QEMU's command line and process number, puts the monitor on the socket in place of `-monitor none`, makes at most one change a test asks for, and becomes the real QEMU, which keeps the process number. With `hidden`, it gives QEMU `-display none`, so a start in a window is made as `sh start.sh` makes it with no window on the screen.
+  - **Never a full screen.** Whenever QEMU's `-display` asks for `full-screen=on`, the stand-in gives it `-display none`, whatever the settings say (`shim::final_args`; tested).
+- **Groups:** `file`, `start`, `window`, `machine`, `long`, `timer`, `fullscreen`, `faults` and `compare`. The README lists their tests. The paste lines of item 472 are not run: the tool opens no port to fetch from (answer 1).
+- **Plants:** `alpha-qa plant --source <clean checkout> --into <new folder> <names>` and `plant --check <checkout>`: nine plants for E6, E7, E11 and the KVM page, each at anchors that must stand exactly once. No plant touches VNBF's code, `xtask`'s signing or any file of the clean room. Since the sixth commit the copy is a repository of its own with one commit under a made-up name, so that `cargo xtask package` builds it.
+- **The pages** are read into letters with the glyphs of `framekernel`'s font that the pages use (`tests/fixtures/letters.txt`, answer 3), and held against `docs/design/ALPHA_SCREENS.md` letter by letter, where only the numbers and the words the page gives as cases may differ. The tool reads that document when it runs, from the folder it runs in or as `--screens` gives it, and its tests read it when they run. The merge-rule gate refused the first form, which compiled the document in (TASKS item 229): a change to a document alone runs only `check`. `check` runs this crate's tests, so such a change is still tested there. The gate cannot see a document read at run time, so this rests on that reasoning, not on the gate.
+- **A last page counts once it stands still:** two readings in a row the same, or one taken after the record had its last line. The kernel writes that line only after it has drawn the last page (`framekernel/src/kernel.rs`, after `alpha::finished`), and draws nothing after it.
+- **The picture is timed as the longest one picture stood unchanged** between page 1 and the last page. Before it, the screen can stand in one colour for a time while the test program holds the display. C2 lists each screen between page 1 and the last page, with the record's last line at that moment.
+
+**Host tests** (`cargo test --package alpha-qa`, no QEMU): 51 unit tests, 4 on real fixtures and 4 on a fixture in TASKS item 264's form, all passing; Clippy with `-D warnings` and `rustfmt --check` clean. The contract's required tests:
+- **A crop read into letters:** `a_piece_of_a_real_picture_reads_as_its_letters` (a row of a real page 1 at scale 2, against its text); `reads_what_it_draws_at_both_sizes`, `reads_a_coloured_letter_as_any_other`, `names_a_cell_it_does_not_know`, `picks_the_page_scale_where_the_page_is`, `refuses_a_broken_table`.
+- **Both pages against `ALPHA_SCREENS.md`, with one that differs:** `both_real_pages_read_as_the_screens_page_has_them`; `a_real_page_with_one_letter_changed_fails` (one letter of the last page changed: it fails, naming the line); `a_letter_changed_or_a_row_moved_fails`, `other_words_pass_where_the_screens_page_gives_them`, `the_screens_own_blocks_pass`, `refuses_a_screens_page_without_its_blocks`.
+- **A record read into its checks:** `the_real_record_reads_into_its_checks`, `reads_a_verdict_in_each_form`, `an_example_s_result_is_read_from_what_its_program_wrote`, `finds_the_last_check_that_began_and_a_panic`.
+- **A plant applied to a copy, and refused on a dirty tree or a worktree:** `copies_a_clean_checkout_and_refuses_a_dirty_one_or_a_worktree`, `an_anchor_must_stand_once`, `plants_at_one_anchor_go_together_and_nothing_is_written_on_a_refusal`.
+- **Options refused when a path is missing:** `refuses_a_missing_path`, `refuses_what_is_not_given_or_not_known`, `refuses_results_inside_a_worktree` (C7).
+- **The conditions:** `never_runs_itself` (C1), `the_script_reads_no_window_name` (C3), `refuses_to_signal_a_group_it_cannot_have_started` and `a_program_past_its_limit_is_stopped_with_its_group` (C4), `names_kinds_and_never_values` and `a_value_inside_the_projects_address_is_the_projects` (C6), `not_run_is_never_a_pass`.
+- **The second commit:** `never_lets_a_full_screen_through`; `the_lines_before_enter_are_the_screens_pages` (the three lines a start with `--full-screen` shows before Enter, found in `ALPHA_SCREENS.md` when the test runs); `the_start_befores_record_is_never_this_starts` (a record dated before the start began is not read for it).
+- **The fifth commit (TASKS item 264's forms):** in `record.rs`, `a_begin_line_names_every_check_of_its_run` (joined names split at "; "), `the_provisional_prefix_and_a_program_s_line_are_no_begin_lines` (the control: the form this tool had before, `alpha: begins: `, and a program's line are no begin lines), `reads_a_failure_s_row_in_each_form`, and `a_reason_is_taken_only_in_item_264_s_form` (recognised, and refused in eight other forms); `finds_the_last_check_that_began_and_a_panic` now reads item 264's form. In `tests/item_264.rs`, on `tests/fixtures/record-264.txt`: `item_264_s_begin_lines_name_each_run_s_checks`, `the_prefix_this_tool_had_before_is_no_begin_line`, `item_264_s_reason_is_recognised` and `a_reason_in_another_form_is_refused`. That fixture is a piece of a record put together from the examples in item 264's entry and `ALPHA_SCREENS.md`, not one a real start wrote.
+- **The sixth commit (the plant copy's own repository):** `the_copy_s_git_is_shut_off_from_the_person_s_settings` holds every setting below, so taking any one away fails it: the eight variables, the four settings on git's command line, every other `GIT_` variable taken away, and the three steps' arguments. `copies_a_clean_checkout_and_refuses_a_dirty_one_or_a_worktree` now checks the copy's repository. It has one commit with nothing left out, under the made-up name as author and committer at the fixed time, no remote, the message saying it is never published, and the same commit when the same copy is made again.
+- **The seventh commit (the Founder session's conditions):** `the_copy_s_git_is_shut_off_from_the_person_s_settings` also holds the eleven variables taken away, `GIT_OPTIONAL_LOCKS=0`, `tag.gpgsign=false` and `credential.helper=`, for the copy's commands and for the checkout's reads. `a_copy_inside_another_repository_is_refused_until_it_has_its_own` holds the check of git's top.
+
+**The real run** (C9), 2026-12-11 11:46:04 to 11:50:34Z, inside `cargo xtask exclusive`, each step under `perl -e 'alarm shift; exec @ARGV' N`, with the release build. The file: `main` `2d89ec5afc1ce140d09629f1aeb94a17098ce5f7`'s package, `intuence-operating-system-0.1.0-dev-2d89ec5afc1c-not-for-publication.zip`, SHA-256 `aba75d75dbcb3edf44d7a795177ff867e2dedfa28fb4b804e1ee7c68856eecab`. The host: macOS 27.0.1, Apple M1 Max, QEMU 11.1.3 from Homebrew, the screen locked. `alpha-qa plant --check .` found every anchor once. Groups `start` and `window`: **45 passed, 0 FAILED, 5 not run, 8 for a person.** No temporary folder of the tool was left. Held against report 5 (`main` `2643bb5a`, 85 checks then, 87 now):
+
+| Test | Report 5 | This run |
+|---|---|---|
+| B1 | passed | passed, without a window and in a window |
+| B4 | passed | passed without a window: no question asked, no port. The made-up user 0 is the `machine` group's, not run here |
+| C1 | page 1 after 2.1 to 2.4 s | 2.3 s in 3 starts, the screen read at least every 0.26 s |
+| C2 | at most 4.2 s without a new dot; the picture 8.0 to 8.1 s | at most 3.9 s; the picture 8.0 to 8.3 s unchanged |
+| C3 | 33.2 to 35.6 s | 34.7 to 35.8 s |
+| D1 to D3 | passed | passed in all five starts, letter by letter |
+| D4 | passed: 84 dots and one X make 85 | each statement has its line in the record, in all five starts. Page 1's marks: 86 dots and one X make 87 in start 1. In the other four, "not run": 75 or 82 dots and one X were seen, and the rest came less than a reading before page 1 left |
+| D5 | passed | passed in all five starts |
+| D7 | 640 by 432 points on a screen of 1920 by 1080 | **not run**: the screen was locked, and nothing woke it (C3) |
+| E8, E9 | passed | passed: 546 lines of plain text; none of the kinds of value looked for |
+| F1 | for a person; ended from outside, nothing left | passed as ended from outside through the monitor; closing the window by its button stays a person's |
+| F2 | passed | passed both ways: the window closed while page 1 was up, and Control+C to the start's process group |
+| F3 | passed | passed |
+| G1 to G4 | passed | passed |
+| H1 to H3 | passed | passed: no internet socket, 51 arguments all the package's or the firmware's, one user network with `restrict=on` |
+
+**Six runs before it** found three faults of the tool, each fixed before the run above:
+- The last page could be read while being drawn, with rows half there, and D3 failed on it twice. Now a last page counts only once it stands still.
+- A headless start ends within a second of its last page, and two equal readings did not always fall in it. The reading after the record's last line, and readings every 50 ms while a last page has not stood still, settle it.
+- The picture was first timed from page 1's leaving, then from the first letterless reading. The test program can hold the display for about 2.3 s before its picture comes, with the screen in one colour, so the picture read 10.2 to 10.7 s in some starts. Timed as the longest unchanged picture, it reads 8.0 to 8.3 s.
+
+**The `file` group** (A1, A3, A5), run after on the same file, 2026-12-11 12:25:56 to 12:26:33Z inside `cargo xtask exclusive`: **3 passed, 0 FAILED.** Its first run found a fourth fault of the tool. A3 took the project's public address in `START-HERE.txt` for the person's value, since the name of the GitHub organisation holds the user name. The values are no longer looked for inside that address, which the tool reads from the package's source of `START-HERE.txt` in the folder it runs in. Report 5's A3 judged it the same way: "outside the project's own public address".
+
+
+**The second commit's real run** (C9), 2026-12-11 18:51:53 to 19:07:07Z, inside `cargo xtask exclusive`, each step under a time limit, with the release build, on the same file (SHA-256 `aba75d75dbcb3edf44d7a795177ff867e2dedfa28fb4b804e1ee7c68856eecab`) and computer as above. Groups `timer` and `fullscreen`: **15 passed, 0 FAILED, 1 not run, 9 for a person.** The command's status is 1, for the test not run. No temporary folder of the tool was left. The run before it, 18:31:14 to 18:46:28Z on the same code but for the ninth fault's rule below, gave the same results.
+
+**The timer group,** held against report 5 (`main` `2643bb5a`):
+
+| Held back | From | Starts | Report 5 | This run |
+|---|---|---|---|---|
+| 15 ms of every 20 | once the kernel had measured its timer's rate | 3, the last without the test disk | started each time: the last line at 37.2 to 37.3 s, four late measurements with the rate right, the busy sentence under the good results, and a report asked for without the disk | **passed in all three.** Held 4.4 s, until the timer's verdict. The rate was 62,548 to 62,604 kHz, from a clean 10 ms window, with seven runs of the timer's check. The last page came at 38.6 s in each and read right. The results were "1 FAILED, as expected here" with the busy sentence, and without the disk "1 FAILED. Please report it." without it. Each failed only the speculation controls |
+| 15 ms of every 20 | QEMU's first moment | 5, the last without the test disk | started all five times: 8 to 413 disturbed windows thrown away, then a clean one of 50 ms, 62,501 to 62,508 kHz, the last page at 44.4 to 58.6 s | **passed in all five.** Held 15.2 to 22.7 s, until the timer's verdict. The kernel threw away 9 to 261 windows, then kept a clean one of 50 ms: 62,498 to 62,502 kHz. The last page came at 48.0 to 54.8 s and read right, with the results as in the row above |
+| 55 ms of every 60 | once the kernel had measured its timer's rate | 1, a note | refused: "APIC timer is wrong" | **Refused the same way:** "21 ticks in 2011332 us, not 50 in 500000 … APIC timer is wrong", then "boot refused: APIC timer failed; the kernel stops rather than run without it (ADR-0013)". QEMU ran on with the kernel stopped, and the tool ended it at its limit of 360 s. Its stall rule watches page 1, which had not come |
+| 55 ms of every 60 | the kernel's first line | 1, a note | refused: one disturbed window kept after 710, 76,960 kHz, then "APIC timer is wrong" | **Started.** The kernel threw away 340 windows, then kept a clean one of 10 ms at 62,535 kHz. QEMU was held until 60 s after the start, and no verdict had come by then. The last page came at 92.7 s and read right, with "1 FAILED, as expected here" |
+
+**How it was held, as measured:**
+- **The rows of 15 ms in every 20:** stopped 76% to 77% of the time held, in cycles of 27.0 to 27.4 ms, where 75% was asked. That is about 21 ms stopped and 6.5 ms running on average.
+- **The rows of 55 ms in every 60:** stopped 91%, in cycles of 69.6 to 70.2 ms, where 92% was asked.
+- **Why the cycles are longer:** each signal is sent by the system's `kill`, a program of its own, and the waits end late. Why the stopped part grows more was not looked into.
+- **Report 5's driver** sent its signals itself, and its cycles were not measured.
+
+**The full-screen group:** 7 passed, 1 not run and 1 for a person.
+- **Refusals:** with `--headless`, and without a terminal, each refusal's two sentences were there, and QEMU never started.
+- **Stopped before Enter:** answering "no", ending the input, and Control+C each stopped the start before Enter. In each, the three lines before Enter were there, then "Stopped. Intuence Operating System was not started.", and QEMU never started.
+- **Enter, then Control+C on page 1:** QEMU was asked for `full-screen=on` and `zoom-to-fit=on`, and the stand-in gave it no window. Page 1 read right. After Control+C came "Stopped." and the three lines on what to keep.
+- **Enter, then to the last page:** the last page came at 34.9 s and read right. After Control+C, the terminal gave the result.
+- Nothing ran on after any of them.
+
+**The runs before it found five faults of the tool,** each fixed before the run above:
+- **Fifth: the monitor's `stop`.** The first holder stopped QEMU through a second monitor. That halts QEMU's processor clock and not its real-time clock, which no computer does. All eight counted starts failed the kernel's clock check ("FAILED: clock sources, speculation controls"; a kept record has "one RTC second lasted 113679 us on the calibrated TSC"). Now STOP and CONT go to the start's process group.
+- **Sixth: the start before's record.** A group's starts share one unpacked folder, and `start.sh` moves the start before's record aside only once it runs. The holder read that old record and began at once: two of three starts were held from 0.0 s, for half a second. Now the holder and the watch count only a record dated since the start began (`record_has`; tested).
+- **Seventh: a cycle kept to the clock.** With every phase timed from the first signal, the cycle was exactly 20 ms. The kernel's 50 ms measuring window is 2.5 cycles, so every window began while QEMU ran and ended while it stood. All five starts from QEMU's first moment threw away more than 632 windows and kept one the kernel calls disturbed, at 66,082 to 70,541 kHz (6% to 13% high). None reached a last page within 360 s. Now each wait counts from its own signal, as report 5's driver did.
+- **Eighth: held to the last line.** The holder held QEMU until the record's last line. Report 5's driver, read again in this session's own log, let it go at the timer's verdict ("interrupts at 100 Hz" or "timer is wrong"), or 60 s after the start began. Held to the end, a start from the rate took 93.5 s with signals and 128 to 143 s through the monitor, where report 5 had 37 s. Now the holder lets go as report 5's did.
+- **Ninth: "2 FAILED" read as right.** In the fifth fault's run the tool counted only six of those eight starts as FAILED. The two without the test disk passed: their last page asks for a report in any case, and the page's numbers may differ, so "2 FAILED" read as "1 FAILED". Now a counted start may fail only the speculation controls, as E2 already holds, and its words name every failed check.
+
+**Seen in the seventh fault's run, for TASKS item 267, and not counted:** with no clean window in more than 632, the kernel kept a disturbed one 6% to 13% high, and no last page or result came within 360 s. Those records were not kept. No computer holds QEMU back in step with the kernel's window like that, so this is not counted. It is report 5's question to lane A again: is keeping a disturbed window meant?
+
+**Faults of the package:** none found.
+
+**Clean room: one exposure.** Lane D's clean-room list named coverage artifacts and lcov files, but not `developer-tools/xtask/src/coverage.rs` itself, so this item opened that file to give the crate its place. The coordinating session's list names the file. On 2026-12-11 there were three reads:
+- 08:06:59Z: its lines 1 to 50;
+- 08:07:05Z: a 17-line `git grep` of it;
+- 08:36:08Z: its lines 50 to 60 and 100 to 115.
+
+They showed names only:
+- the package constants of `vnbf-pack`, `vnbf-sign` and the N-version first side (`PACK_PACKAGE`, `SIGN_PACKAGE`, `NVERSION_FIRST_PACKAGE`), with their rows in the table of places;
+- the coverage folder and lcov paths;
+- the name `vnbf-format`, once.
+
+No format code or API was seen, and no function or file list, lcov data or coverage figure. No command printed coverage output. This account was taken from the session's own log by a script that printed line numbers and names, never the file's text. The coordinating session accepted the exposure on 2026-12-11. It judged the exposure lighter than TASKS item 163's, telling nothing of the first implementation's shape. It ruled that the change stays as committed: `QA_PACKAGE` in the `use` list, and one row `(QA_PACKAGE, Place::Covered(Tests::All))` after `alpha-package`'s. `coverage.rs` is not opened again, and a merge conflict in it goes to the keeper.
+
+**The fifth commit** (2026-12-11), on the merge of `main` `3e63367a` (PR 382, TASKS items 261 and 264), at the coordinating session's word: the tool takes item 264's forms, so that it does not report E11 FAILED against every package built from `main` from now on.
+- **Where the forms come from:** item 264's entry and `ALPHA_SCREENS.md` at `3e63367a`. `framekernel`'s `bootproof::BEGINS` ("intuence-kernel: begins: ") and `alpha_page::RECORDED_FAILED` ("intuence-kernel: alpha: FAILED: ") agree. The rasterizer's check begins alone (`kernel.rs`), so E11's plant leaves "begins: rasterizer" last. xtask's `main.rs` was not opened.
+- **What changed:**
+  - `record.rs` reads begin lines in item 264's form, only the kernel's own, and splits their names.
+  - It reads the record's failure rows, and `reason` takes a result and its rows only in item 264's form.
+  - E11 reads the new begin line.
+  - D9's "the result's reason" above 1280 by 800 is now checked, where it was "not run".
+- **C5:** item 264 moved `HOST.set(Host::of(cpu::cpuid))` to the top of `alpha::begin`, four spaces in where it had eight, so the `kvm` plant's anchor stood 0 times there and the plant would have refused. Its anchor and its edit follow the line. `alpha-qa plant --check .` on the merge's tree, with this change, found all nine plants' anchors once.
+- **No real run was made for this commit.** The real run against a package built with item 264 is report 6's step, as planned, and until then the forms stay provisional (Limits).
+
+**The sixth commit** (2026-12-12), at the coordinating session's word of 2026-12-11, before report 6: `alpha-qa plant` makes the copy a repository of its own.
+- **The fault, found in a dry run of report 6 on `main` `3d469df1`:** `cargo xtask package` refuses a copy that is no checkout. `package.rs`'s `commit` (lines 195 to 210, and `documents::git`, which runs `git -C <root>` with the arguments given) asks only two things of the folder it is built in. `git status --porcelain --untracked-files=no` must say nothing, and `git rev-parse HEAD` gives the commit the package names. The root is the checkout that holds `xtask` (`repo_root` in `main.rs`, outside the clean room's ranges). So the step the README gave, "Build that copy with `cargo xtask package`", could not work on a `git archive` copy. `package.rs` is not changed.
+- **What `plant` does now:** after the plants and `QA-PLANTS.txt`, it makes the copy a repository in the copy's own `.git`, with one commit of everything in it, and gives that commit.
+  - **The made-up identity:** `alpha-qa <alpha-qa@example.invalid>` (a domain that cannot exist, RFC 2606), as author and as committer, at the fixed time 2000-01-01 00:00 UTC. So the same copy has the same commit each time.
+  - **Shut off from the person's own Git:** every `GIT_` variable the tool was given is taken away. Then `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`, the four `GIT_AUTHOR_`/`GIT_COMMITTER_` names and addresses and the two dates are set. On git's command line go `user.name`, `user.email`, `commit.gpgsign=false` and `core.hooksPath` set to an empty folder of the tool's own, which goes when `plant` ends.
+  - **The steps:** `init` with that empty folder as its template (no sample hooks) and the branch `plant`; `add -A`; `commit --no-verify`. Then the copy must show no tracked file that differs, as `cargo xtask package` asks.
+  - **Never the project's:** no remote, never pushed. The repository is in the copy, outside every worktree, and goes when the copy goes. The ruling put it in the tool's own temporary folder. That folder goes when `plant` ends, before the copy is built, so the repository lives in the copy instead.
+- **What a plant's package names as its source:** the copy's own commit, in its file name and its `MANIFEST.txt`, not the project's. The project's commit stands in `QA-PLANTS.txt` and in the copy's commit message. Such a package is QA's alone, and is never published. The README says so.
+- **The evidence** is one real plant build in the gate turn: `fail-one` from `main` `3d469df1`'s clean checkout through `alpha-qa plant`, up to the package being made. A control in scratch, never committed, is in the same turn: a copy without the repository step, refused by `cargo xtask package`. Both are in the hand-over.
+
+**The seventh commit** (2026-12-12): the Founder session's six conditions on the sixth (under owner item 440), given through the coordinating session.
+1. **Every `GIT_` variable taken away** from every git command the tool runs, the reads of the checkout included. The list names `GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, `GIT_OBJECT_DIRECTORY`, `GIT_ALTERNATE_OBJECT_DIRECTORIES`, `GIT_COMMON_DIR`, `GIT_NAMESPACE`, `GIT_CEILING_DIRECTORIES`, `GIT_CONFIG`, `GIT_CONFIG_PARAMETERS` and `GIT_CONFIG_COUNT`, as well as any other the tool was given. Then `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`, `GIT_OPTIONAL_LOCKS=0`, the made-up name and the fixed dates are set again. A tool started from a hook or inside a worktree cannot write into that repository.
+2. **Only in its own repository:** after `git init`, `git rev-parse --show-toplevel` must be the copy and `--absolute-git-dir` the copy's `.git`, or nothing is committed. Every git command names its folder with `-C`. The repository is in the copy, not in the tool's temporary folder, as the sixth commit says.
+3. **Nothing left in the copy:** `commit.gpgsign=false`, `tag.gpgsign=false` and `credential.helper=` (none), on top of the empty folder for hooks. No remote, no push. The tool's temporary folder goes when `plant` ends.
+4. **The checkout is only read:** its status, its commit and `git archive` into the system's temporary folder, with no optional lock, so not even `status` writes its index. The refusal of a dirty checkout, and of a copy inside a worktree, stays.
+5. **Tests:** `the_copy_s_git_is_shut_off_from_the_person_s_settings` holds 1 to 3, for the copy's commands and for the checkout's reads. `a_copy_inside_another_repository_is_refused_until_it_has_its_own` holds 2: a folder inside another repository is refused, and accepted once it has its own. In the gate turn, in scratch and never committed:
+   - `GIT_DIR`, `GIT_WORK_TREE` and `GIT_INDEX_FILE` are set to a throwaway repository, and that repository is untouched after a plant: the same HEAD, the same refs, the same index file and no new object.
+   - The checkout's index file is unchanged by a plant.
+   - The control without the repository step, and the real `fail-one` plant build, run as before.
+6. **Where a package records its commit.** `package.rs` passes it to two places only: `contents::name`, the package's name (the ZIP file's and its folder's, with the commit's first 12 digits), and the identity that `alpha-package`'s `manifest::write` writes as `# Source: commit <commit>` in `MANIFEST.txt`. The kernel's build number comes from `intuence-version.toml`, not from git. The gate turn looks for the copy's commit in every file of the real plant's package.
+   - **A plant's package is never taken for a real one:** its name carries the copy's commit, a first commit by `alpha-qa` dated 2000-01-01 that is no commit of the project's; it says, as every package does, that it is not for publication; and it is written only into the copy's own `target/package`, which goes with the copy.
+   - **The made-up identity is the only name and address** in the copy's history, which is one commit.
+
+**Review:** AI review: none so far. No person has reviewed this change.
+
+**Limits:**
+- **Begin line:** E11's plant must show TASKS item 264's begin line naming the stuck check (C5). Since the fifth commit the tool reads item 264's form, `intuence-kernel: begins: ` with the run's names joined by "; ", and E11 passes only where the last begin line names the rasterizer alone, which begins alone. The form comes from item 264's entry and `ALPHA_SCREENS.md` at `main` `3e63367a`. **It is still provisional:** no real start of a package built with item 264 has been read by the tool yet. That run is report 6's step, where the anchors are checked again on its commit.
+- **D9:** `-device VGA,xres=…,yres=…` as D9's change is not yet tried under OVMF, and the `machine` group has not run. D9 follows `QA.md` as `main` has it since the Founder session's decision of 2026-12-11, after this branch's base: above 1280 by 800, today's screen of lines, as below 640 by 400. Its other half, a result that names the reason, is item 264's. Since the fifth commit it is read in the record, in item 264's form: a result that ends ", as expected here.", and one row `intuence-kernel: alpha: FAILED: ` for each check the verdict names as failed, marked "(expected here)" and with its text. Any other form is FAILED. The screen's lines are not read for it. It is provisional, as the begin line is, until report 6's real start.
+- **The host-tools gate:** its G1 knows `alpha-qa` as a first-party program, so `xtask` can start it nowhere. Its G2 does not read the library, which starts the host's programs by design, as `xtask` does.
+- **Timing:** each time is the reading's, at least every 0.26 s here. Page 1's last marks can come less than a reading apart before it leaves, so its marks are held against the record only as far as they were seen.
+- **One computer:** each result is one start on one computer. A run in QEMU qualifies no hardware (CLAUDE.md §74), and nothing like a person's run was made on Linux or Windows.
+- **No real full screen** is ever made. The stand-in gives QEMU no window, so how the page fills a Mac's screen, and Command+Tab and then Control+C, stay a person's. "In another window than the Mac's" is not run: CI's package jobs on Linux and Windows refuse `--full-screen` (report 5).
+- **The timer's hold** goes to the start's whole process group, `start.sh` with QEMU, where report 5's driver stopped QEMU's process alone (C4). `start.sh` only waits for QEMU meanwhile. Each signal is sent by the system's `kill`, a few milliseconds each, and the share stopped is measured from sending to sending, so it is an estimate. A start held back in a terminal of its own is refused: `script` puts QEMU in a session of its own.
+- **The two rows of 55 ms in every 60** are notes, not counted, as in report 5: far slower than anything the texts promise.
+
+### 334. The alpha's texts say "QEMU only" as an instruction, not a description (low; SF-19 and SF-31)
+
+Numbered by the coordinating session on 2026-12-12; its entry under "Next, in order" is on `records/t332-if2`. Lane D, at that session's word of the same day on lane D's plan. No person has reviewed this entry.
+
+| Field | |
+|---|---|
+| Task ID | TASKS item 334 |
+| Objective | The alpha's two texts tell a tester to start build 0 only in QEMU, with its start file, and never on a computer itself, and say why. Since the Founder session's ruling of 2026-12-12 they also tell a tester never to copy its files to the partition a computer starts from |
+| Source ownership | `developer-tools/alpha-package/src/START-HERE.txt` ("What this is"); `docs/ALPHA_TEST_GUIDE.md`, the first two rules under "What you must know first" and the QEMU line under "What you need"; this record |
+| Architecture contract | None changes. The list "What you must not trust it with" comes from the kernel's alpha page (`framekernel::alpha_page::limits()`), and is not touched |
+| Relevant specifications | None |
+| Required dependencies | None |
+| Security invariants | None changes. Until SF-19's and SF-31's deadline, the project's own first boot on a real machine, these texts are what keeps build 0 off a computer |
+| Performance constraints | None |
+| Required tests | `alpha-package`'s tests; the 31 quick gates, the public-index gate among them; the product-name gate; `cargo xtask package` twice, for the same bytes; `cargo xtask package-test` once |
+| Actual deliverables | The two texts, and this record |
+| Acceptance | Every required test passes, on a clean tree |
+
+**Built** on 2026-12-12, on `claude/lane-d-t334`, cut from `main` at `3d469df1`:
+- **The sentence, in both texts:** "Start this version only in QEMU, with its start file: never in another virtual machine program, and never on a computer itself. It has none of the protections that a real computer needs." In `START-HERE.txt` it wraps at 72, 73 and 45 columns.
+- **The guide's first rule** says "Use it only in QEMU", in place of "in a virtual machine", so the three places agree. Its second sentence, "It has never fully started elsewhere", stays: it says what has been tried, and does not repeat the new reason.
+- **The package's bytes change.** `launcher::write` puts `START-HERE.txt` into the package through `include_str!`, so the ZIP file, `MANIFEST.txt`'s line for that file and the package's SHA-256 change. No image, disk, start script, boot marker or `check_kernel_log` line changes. No package hash is recorded in the repository.
+- **No test or fixture quotes the old sentence.** Only the two texts held it. The tests that read `START-HERE.txt` check its width, its characters, its filled names, its Windows QEMU line and its paragraph on added files, and those lines are unchanged.
+- **The second commit, at the Founder session's ruling** (2026-12-12, under owner item 440): one more instruction, in both texts. In `START-HERE.txt`, under the first, at 73, 67, 71 and 62 columns, and in the guide as the second rule under "What you must know first": "Keep its files in the folder you unpack them to. Never copy them to the partition a computer starts from. Copied over that computer's own `EFI\BOOT\BOOTX64.EFI`, this version's boot file could start it on that computer, or stop the computer from starting its own system." (The guide adds "its EFI system partition".)
+  - **Its second sentence was rewritten in a fourth commit,** at the Founder session's word of 2026-12-12: the first form, "over that computer's own `EFI\BOOT\BOOTX64.EFI`, its boot file could start this version there, or keep the computer from starting its own system", was hard to read, and "its boot file" could be read as the computer's own.
+  - **Why it names the partition, not the disk:** the ruling's words were "never copy the alpha's files onto a computer's own disk", but unpacking the ZIP file puts them on that disk, as the guide asks. The harm the ruling names comes from a copy over the computer's own `EFI\BOOT\BOOTX64.EFI`, which is on the partition the computer starts from.
+- **The evidence** is in lane D's hand-over to the coordinating session: the full gate turn on the fourth commit, and before it the full turn on the second and the gates that read records on the third, which holds only this record.
+
+**What build 0 writes on a real computer: nothing that lasts but one count.** This is the Chief Security Architect session's reading of `main` at `3d469df1`, with its citations, each checked by that session against the file on 2026-12-12 and given through the coordinating session. Lane D has not checked them again.
+1. **NVMe writes and flushes go only to the marked test disk.**
+   - `framekernel/src/storage.rs:1080`: `known` is the test disk's geometry and pattern (`holds_pattern`).
+   - `storage.rs:1087-1096`: the mark is looked for only if `known`; otherwise `NotTheTestDisk`.
+   - `storage.rs:1099`: `writes` is the mark's span, or none.
+   - `storage.rs:1121` (the polled queue) and `storage.rs:1993` (the processors' queues): the only places a queue's writes are set.
+   - `storage.rs:320-322`: `submit_on` builds the command once and calls `nvme::permitted` before a slot is taken. Lines 334-342 write that same command.
+   - `framekernel/src/nvme.rs:744-789`, `permitted`:
+     - 759: namespace 0, or the broadcast namespace, is refused;
+     - 762: no mark, no write or flush;
+     - 765: another namespace is refused;
+     - 773: a write's blocks must lie inside the span.
+   - `nvme.rs:647-664`: `Writable` and `contains`, with `checked_add`.
+   - `framekernel/src/blockcache.rs:567-600`: `test_disk::mark` needs a protective MBR, both GPT copies agreeing, the backup at the last block, exactly one entry of type `MARK` (`:440`), and not `Required`.
+2. **Admin commands are limited.** `nvme.rs:745-753` allows only Identify, Create I/O Completion Queue and Create I/O Submission Queue (747), and Set Features of Number of Queues, not saved (748; the constant is at `:791`). Anything else is refused (749-750).
+3. **The one effect that lasts is a single count of an unsafe shutdown per power-off.**
+   - The records: `docs/engineering/OWNER_DECISIONS.md:1872` (item 383's note), `PROGRESS.md:758` (S33-12, not started), and `docs/engineering/SOURCE_PROVENANCE.md:5222`.
+   - The code: `nvme.rs:316-321`, where `cc_config` writes CC with no shutdown. A search found no write of CC.SHN.
+   - No section of the specification is cited: the CSA session did not read the health log's definition.
+4. **The loader and the kernel write no firmware state.**
+   - **Read-only:** `boot/uefi/src/main.rs:1230` and `:1723` open files with `FILE_MODE_READ`, the only mode defined (`boot/uefi/src/protocols.rs:318-319`).
+   - **Runtime services:** `boot/uefi/src/uefi.rs:115`, "not used yet". `ResetSystem` is in bench builds only (`main.rs:1899-1900`).
+   - **No `SetVariable` or `UpdateCapsule`:** `git grep -i -E "set_?variable|update_?capsule" 3d469df1 -- boot framekernel` finds no line.
+   - **CMOS:** `framekernel/frame/src/port.rs:128-148` has `read` only. `port.rs:28` lists ports 0x70 and 0x71 as reserved, and `:63` refuses them to `PortRange`. The only caller is `framekernel/src/time.rs:209`.
+   - **No `unsafe` outside the frame crate:** `framekernel/src/lib.rs:121`, `forbid(unsafe_code)`.
+   - **AML:** `framekernel/src/aml_proof.rs:139-160`. `BootHost` refuses region reads and writes, bridge numbers and buffer transfers in every space, the embedded controller's among them.
+   - **No SPI or embedded-controller driver:** `git grep -i -w -E "spi|embedded controller|EmbeddedControl" 3d469df1 -- framekernel/src framekernel/frame/src boot` finds no line of code.
+   - `boot/uefi/src/main.rs` is the loader's `main.rs`, not xtask's.
+
+**The loader's check: answered, and not built.** The Founder session ruled on 2026-12-12, under owner item 440, that the alpha has no loader check: the texts are enough.
+- **What lane D answered:** the loader could refuse to start when CPUID leaf 1's ECX bit 31, the bit a hypervisor sets, is clear. It reads that leaf already, so no new `unsafe` is needed. It would key on a switch that only `cargo xtask package` sets, never on build 0, so the project's own first boot on a real machine is untouched. It guards against accidents only, since the test key is public.
+- **Why it is not a task now:** it would add a premise to prove, that the bit reads 1 under QEMU's software processor on every host the launcher supports.
+- **What reopens it:** any new write path before the alpha's release, among them a normal shutdown (S33-12), a FAT writer, a real network driver or any new storage driver. That goes to the Founder session and the Chief Security Architect session.
+
+**Review:** none. One AI session wrote this, and no person has reviewed it.
