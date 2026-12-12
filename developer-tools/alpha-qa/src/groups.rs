@@ -1725,6 +1725,16 @@ fn pages(cx: &mut Context<'_>, seen: &Seen, label: &str, ends_by_itself: bool) -
     Ok(())
 }
 
+/// The order in which the last page lists the failed checks: the verdict's, which is the boot's,
+/// with "speculation controls" last, as the screens' page has it ("Each failure").
+fn page_order(failed: &[String]) -> Vec<&str> {
+    let (last, rest): (Vec<&str>, Vec<&str>) = failed
+        .iter()
+        .map(String::as_str)
+        .partition(|name| name.split(" (").next() == Some("speculation controls"));
+    rest.into_iter().chain(last).collect()
+}
+
 /// D4: the last page against the record.
 fn against_record(record: &Record, page: &Last) -> Vec<String> {
     let mut problems = Vec::new();
@@ -1740,15 +1750,14 @@ fn against_record(record: &Record, page: &Last) -> Vec<String> {
         .filter_map(|(head, _)| head.strip_prefix("FAILED: "))
         .map(|name| name.strip_suffix(" (expected here)").unwrap_or(name))
         .collect();
-    let named: Vec<&str> = verdict
-        .failed
-        .iter()
-        .map(String::as_str)
+    let named: Vec<&str> = page_order(&verdict.failed)
+        .into_iter()
         .take(shown.len())
         .collect();
     if shown != named {
         problems.push(format!(
-            "the FAILED rows are {shown:?}, the record's failed checks {:?}",
+            "the FAILED rows are {shown:?}, the record's failed checks in the page's order {:?} (its verdict: {:?})",
+            page_order(&verdict.failed),
             verdict.failed
         ));
     }
@@ -2514,6 +2523,50 @@ mod tests {
         assert_eq!(d2(true, true, false).0, Outcome::Passed);
         assert_eq!(d2(false, false, true).0, Outcome::Failed);
         assert_eq!(d2(false, true, false).0, Outcome::Failed);
+    }
+
+    #[test]
+    fn d4_reads_the_failures_in_the_pages_order() {
+        // TASKS item 302's run of the fail-one plant: the verdict is in boot order, and the
+        // last page has "speculation controls" last (the screens' page, "Each failure").
+        let result =
+            "85 of 87 checks passed. 2 FAILED (1 of them expected here). Please report it.";
+        let record = Record::parse(
+            format!(
+                "intuence-kernel: boot verdict: degraded: 85 of 87 proofs passed; failed: speculation controls, rasterizer\n\
+                 intuence-kernel: alpha: RESULT: {result}\n"
+            )
+            .as_bytes(),
+        );
+        let page = |heads: &[&str]| Last {
+            result: result.to_owned(),
+            rows: Vec::new(),
+            failures: heads
+                .iter()
+                .map(|h| ((*h).to_owned(), Vec::new()))
+                .collect(),
+            closing: Vec::new(),
+        };
+        let as_the_page_has_it = page(&[
+            "FAILED: rasterizer",
+            "FAILED: speculation controls (expected here)",
+        ]);
+        assert_eq!(
+            against_record(&record, &as_the_page_has_it),
+            Vec::<String>::new()
+        );
+        // Controls: the boot's order on the page breaks the page's rule, and a row for a check
+        // that did not fail is wrong in any order.
+        let in_boot_order = page(&[
+            "FAILED: speculation controls (expected here)",
+            "FAILED: rasterizer",
+        ]);
+        assert_eq!(against_record(&record, &in_boot_order).len(), 1);
+        let another = page(&[
+            "FAILED: NVMe",
+            "FAILED: speculation controls (expected here)",
+        ]);
+        assert_eq!(against_record(&record, &another).len(), 1);
     }
 
     #[test]
