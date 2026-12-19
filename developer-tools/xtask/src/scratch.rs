@@ -1,3 +1,4 @@
+// Control K2 of TASKS item 358: a line outside the public index's folder. A draft that never merges.
 //! The scratch copy of the tree that planted controls run in: `doctest-controls`' (TASKS item
 //! 166) and `kani`'s (TASKS item 204).
 //!
