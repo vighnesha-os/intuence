@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Control K4 of TASKS item 358: an earlier product name, Origin OS, which the product-name gate must refuse. A draft that never merges.
 """Build the public site of Intuence Operating System: a home page and a static, reviewed index of the public files.
 
 Python's standard library alone. Only regular blobs in HEAD and files.json are read. No source
