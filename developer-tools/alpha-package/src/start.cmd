@@ -863,6 +863,7 @@ goto its_end_again
 :asked
 (echo asked)>run\%asked%
 echo quit
+exit /b
 rem QEMU on Windows has been seen not to act on that (TASKS item 399). So this half waits @END_WAIT@ seconds for its
 rem status, looking each second, and then ends that one QEMU itself, by its own number, as start.sh ends its own by
 rem its process. From here on it writes only to files and to nul, since its output is QEMU's monitor, and says its
