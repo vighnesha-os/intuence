@@ -125,6 +125,8 @@ mod tests {
         let mut out = String::new();
         let memory = MemorySummary {
             usable_pages: 256 * 2014 + 255,
+            // Said as usable, this page would make it 2015 MiB.
+            reclaimable_pages: 1,
         };
         write_report(&mut out, &info(0x7fb7_e014), &memory).unwrap();
         let expected = format!(
@@ -144,7 +146,11 @@ mod tests {
     #[test]
     fn report_says_when_there_is_no_rsdp() {
         let mut out = String::new();
-        write_report(&mut out, &info(0), &MemorySummary { usable_pages: 0 }).unwrap();
+        let memory = MemorySummary {
+            usable_pages: 0,
+            reclaimable_pages: 0,
+        };
+        write_report(&mut out, &info(0), &memory).unwrap();
         let lines: Vec<&str> = out.lines().collect();
         assert_eq!(lines.len(), 4);
         assert_eq!(lines[3], "intuence-kernel: no ACPI RSDP");

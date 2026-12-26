@@ -198,6 +198,8 @@ fn locate<T>(addr: u64, count: u64) -> Option<(usize, usize)> {
 pub struct MemorySummary {
     /// Total 4 KiB pages in regions of kind [`RegionKind::Usable`].
     pub usable_pages: u64,
+    /// Total 4 KiB pages in regions of kind [`RegionKind::LoaderReclaimable`].
+    pub reclaimable_pages: u64,
 }
 
 impl MemorySummary {
@@ -205,16 +207,26 @@ impl MemorySummary {
     pub const fn usable_mib(&self) -> u64 {
         self.usable_pages / PAGES_PER_MIB
     }
+
+    /// The most bytes the kernel can ever have for its own use with this memory map: every page of the two kinds
+    /// that its frame allocator takes. `Usable` is the allocator's from the start, and `LoaderReclaimable` once the
+    /// loader's memory is taken back. What is reserved or kept in them only makes it less (TASKS item 424).
+    pub const fn most_bytes(&self) -> u64 {
+        self.usable_pages
+            .saturating_add(self.reclaimable_pages)
+            .saturating_mul(PAGE_SIZE)
+    }
 }
 
 /// Checks the region array against the boot-info contract (4 KiB-aligned bases, sorted by
 /// `base`, no overlaps, no region past the end of the 64-bit address space) and counts the
-/// usable pages.
+/// usable pages and those the kernel can take back from the loader.
 ///
 /// A region kind this kernel does not know counts as [`RegionKind::Reserved`], as the
 /// contract requires.
 pub fn summarize(regions: &[MemoryRegion]) -> Result<MemorySummary, InvalidBootInfo> {
     let mut usable_pages: u64 = 0;
+    let mut reclaimable_pages: u64 = 0;
     let mut previous_end: u64 = 0;
     for (index, region) in regions.iter().enumerate() {
         let end = region_end(region).ok_or(InvalidBootInfo::RegionBounds(index))?;
@@ -222,14 +234,20 @@ pub fn summarize(regions: &[MemoryRegion]) -> Result<MemorySummary, InvalidBootI
             return Err(InvalidBootInfo::RegionOrder(index));
         }
         previous_end = end;
-        if RegionKind::from_raw(region.kind) == Some(RegionKind::Usable) {
-            // Cannot overflow once the regions are disjoint and inside the address space.
-            usable_pages = usable_pages
-                .checked_add(region.pages)
-                .ok_or(InvalidBootInfo::RegionBounds(index))?;
-        }
+        let count = match RegionKind::from_raw(region.kind) {
+            Some(RegionKind::Usable) => &mut usable_pages,
+            Some(RegionKind::LoaderReclaimable) => &mut reclaimable_pages,
+            _ => continue,
+        };
+        // Cannot overflow once the regions are disjoint and inside the address space.
+        *count = count
+            .checked_add(region.pages)
+            .ok_or(InvalidBootInfo::RegionBounds(index))?;
     }
-    Ok(MemorySummary { usable_pages })
+    Ok(MemorySummary {
+        usable_pages,
+        reclaimable_pages,
+    })
 }
 
 /// The exclusive end address of `region`, or `None` if its base is not page aligned or the
@@ -690,20 +708,60 @@ mod tests {
         assert_eq!(summary.usable_pages, 255 + 0x201);
         // 768 pages = 3 MiB exactly.
         assert_eq!(summary.usable_mib(), 3);
+        // The loader's 7 pages are counted apart.
+        assert_eq!(summary.reclaimable_pages, 7);
+    }
+
+    /// TASKS item 424: the most memory the kernel can ever have is the pages of the two kinds its frame allocator takes,
+    /// and of no other kind, with one region of each kind there is, each of another size.
+    #[test]
+    fn the_most_memory_is_the_usable_and_the_loaders_pages_alone() {
+        let kinds: Vec<RegionKind> = (0..64).filter_map(RegionKind::from_raw).collect();
+        let mut at = 0;
+        let regions: Vec<MemoryRegion> = kinds
+            .iter()
+            .enumerate()
+            .map(|(i, &kind)| {
+                let pages = 1 << i;
+                let region = region(at, pages, kind);
+                at += pages * PAGE_SIZE;
+                region
+            })
+            .collect();
+        let pages = |kind: RegionKind| {
+            let i = kinds.iter().position(|&k| k == kind).expect("a kind");
+            1u64 << i
+        };
+        let summary = summarize(&regions).unwrap();
+        let (usable, loaders) = (
+            pages(RegionKind::Usable),
+            pages(RegionKind::LoaderReclaimable),
+        );
+        assert_eq!(
+            (summary.usable_pages, summary.reclaimable_pages),
+            (usable, loaders)
+        );
+        assert_eq!(summary.most_bytes(), (usable + loaders) * PAGE_SIZE);
+        // No sum wraps.
+        for (usable_pages, reclaimable_pages) in [(u64::MAX, 0), (0, u64::MAX), (u64::MAX, 1)] {
+            let summary = MemorySummary {
+                usable_pages,
+                reclaimable_pages,
+            };
+            assert_eq!(summary.most_bytes(), u64::MAX);
+        }
     }
 
     #[test]
     fn usable_mib_rounds_down() {
-        for (pages, mib) in [(0, 0), (255, 0), (256, 1), (511, 1), (512, 2)] {
-            let summary = MemorySummary {
-                usable_pages: pages,
-            };
-            assert_eq!(summary.usable_mib(), mib, "{pages} pages");
-        }
-        let summary = MemorySummary {
-            usable_pages: u64::MAX,
+        let of = |usable_pages| MemorySummary {
+            usable_pages,
+            reclaimable_pages: 0,
         };
-        assert_eq!(summary.usable_mib(), u64::MAX / 256);
+        for (pages, mib) in [(0, 0), (255, 0), (256, 1), (511, 1), (512, 2)] {
+            assert_eq!(of(pages).usable_mib(), mib, "{pages} pages");
+        }
+        assert_eq!(of(u64::MAX).usable_mib(), u64::MAX / 256);
     }
 
     #[test]

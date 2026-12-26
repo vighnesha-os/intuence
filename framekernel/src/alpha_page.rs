@@ -25,6 +25,10 @@ pub const COLUMNS: usize = 80;
 /// A page's rows.
 pub const ROWS: usize = 25;
 
+/// Seconds the first page stays after its last mark, before the picture or the last page takes its place, so that a person
+/// can see how the last checks ended (TASKS item 426).
+pub const PAGE_STAYS_SECONDS: u64 = 1;
+
 /// Seconds the test program's picture stays before the last page: "about 8 seconds" on the first page.
 pub const PICTURE_SECONDS: u64 = 8;
 

@@ -20,7 +20,7 @@ The leaf chooses words and nothing else. The verdict, the counts and the record 
 
 ## Page 1: the limits, with the progress under them
 
-Drawn before the first check, and left there until the last has ended. So it can be read in peace, and a person whose start hangs still sees how to leave. Here in case (a), while it runs:
+Drawn before the first check, and left there until one second after the last has ended (TASKS item 426), so that its last marks can be seen. So it can be read in peace, and a person whose start hangs still sees how to leave. Here in case (a), while it runs:
 
 ```text
   Intuence Operating System, Alpha 1                  A development snapshot
@@ -305,7 +305,7 @@ intuence-log.txt, says it had too little memory: 79 MiB free as its checks
 began, where they need 104 MiB.
 ```
 
-  A system that stops before it knows what it had for its checks can only say what it could use at most. Both start files know that line too, `intuence-kernel: too little memory: 50 MiB at most, and the checks need 104 MiB`. The system itself writes it from the second part of TASKS item 424 on, and until then no record has it:
+  A system that stops before it knows what it had for its checks can only say what it could use at most. Both start files know that line too, `intuence-kernel: too little memory: 50 MiB at most, and the checks need 104 MiB`. The system writes it since the second part of TASKS item 424, where it stops before it has measured its memory and could never have enough of it:
 
 ```
 It ended before Intuence Operating System had finished. Its record,

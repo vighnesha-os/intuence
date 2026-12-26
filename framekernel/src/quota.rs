@@ -633,6 +633,32 @@ impl Shortfall {
     }
 }
 
+/// A machine that can never have the free memory that the checks need ([`CHECKS_NEED`]), whatever the kernel does: all
+/// that it could ever use is less (TASKS item 424). It is known from the memory map, before the root is sized.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NeverEnough {
+    /// The most bytes the kernel could ever use.
+    most: u64,
+}
+
+impl NeverEnough {
+    /// What is known of a machine on which the kernel could use `most` bytes at most, if that is less than the need.
+    #[must_use]
+    pub const fn of(most: u64) -> Option<Self> {
+        if most < CHECKS_NEED {
+            Some(Self { most })
+        } else {
+            None
+        }
+    }
+
+    /// The whole MiB it could use at most, rounded down, so never as many as the checks need.
+    #[must_use]
+    pub const fn most_mib(self) -> u64 {
+        self.most >> 20
+    }
+}
+
 /// Bytes that payments are taken from: the kernel's root (G5).
 ///
 /// It holds nothing until it is sized, once, so a payment asked for before then is refused. A
@@ -773,6 +799,21 @@ mod tests {
         assert_eq!(Shortfall::of(0).map(Shortfall::free_mib), Some(0));
         // Today's figures: a byte short of 104 MiB free, printed as 103 MiB, and the need as 104 MiB.
         assert_eq!((short.free_mib(), Shortfall::need_mib()), (103, 104));
+    }
+
+    /// TASKS item 424: with the need or more there may be enough, and with a page less there never is.
+    #[test]
+    fn a_machine_never_has_enough_only_below_the_need() {
+        assert_eq!(NeverEnough::of(CHECKS_NEED), None);
+        assert_eq!(NeverEnough::of(u64::MAX), None);
+        let never = NeverEnough::of(CHECKS_NEED - 4096).expect("one page short");
+        assert_eq!((never.most_mib(), Shortfall::need_mib()), (103, 104));
+        assert_eq!(NeverEnough::of(0).map(NeverEnough::most_mib), Some(0));
+        // Where it holds, what is free as the root is sized is less than the need too, so the later line always has its
+        // turn: a boot never needs both.
+        for free in [0, 1, CHECKS_NEED - 4096] {
+            assert!(Shortfall::of(free).is_some(), "{free}");
+        }
     }
 
     /// Charges `count` until it refuses, and returns how many it took.

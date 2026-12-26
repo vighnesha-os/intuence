@@ -945,4 +945,57 @@ mod tests {
              it, {held_back} second reclaims with frames of the kind in use"
         );
     }
+
+    /// TASKS item 424: over many made-up memory maps, with regions of any kind there is and of kinds nobody knows, the
+    /// allocator never has more free frames than the map's summary says the kernel can have at most, before the
+    /// loader's memory is taken back and after. The draws where it has exactly as many are counted too: they are what
+    /// one page left out of the sum fails.
+    #[test]
+    fn no_map_gives_more_frames_than_its_summary_says_at_most() {
+        let mut rng = crate::testing::Rng::new(0x5851_F42D_4C95_7F2D);
+        let mut draw = |n: u64| rng.below(n as usize) as u64;
+        let (mut exact, mut fewer) = (0, 0);
+        for case in 0..crate::testing::cases(5_000) {
+            let mut regions = Vec::new();
+            let mut at = draw(3);
+            for _ in 0..draw(8) {
+                at += draw(24);
+                let pages = draw(40);
+                let mut r = region(at * FRAME, pages, RegionKind::Usable);
+                // The two kinds that the kernel takes come often, and every other one now and then.
+                r.kind = match draw(3) {
+                    0 => RegionKind::Usable as u32,
+                    1 => RegionKind::LoaderReclaimable as u32,
+                    _ => draw(24) as u32,
+                };
+                regions.push(r);
+                at += pages;
+            }
+            let reserved = if draw(2) == 0 {
+                Vec::new()
+            } else {
+                vec![(draw(260) * FRAME + draw(2), draw(6))]
+            };
+            let most = crate::boot::summarize(&regions)
+                .expect("the regions are in order and apart")
+                .most_bytes();
+            let mut bits = vec![0; words_for(covered_end(&regions)) as usize];
+            let mut a = FrameAllocator::new(&mut bits, &regions, &reserved).unwrap();
+            let context = format!("case {case}: {regions:?}, {reserved:?}");
+            assert!(a.free_frames() * FRAME <= most, "{context}");
+            // As `Early::reclaim_loader_memory` takes it, with nothing kept, which can only give more.
+            a.reclaim_except(RegionKind::LoaderReclaimable, []);
+            let free = a.free_frames() * FRAME;
+            assert!(free <= most, "{free} of {most}: {context}");
+            if most > 0 && free == most {
+                exact += 1;
+            } else if free < most {
+                fewer += 1;
+            }
+        }
+        assert!(
+            exact >= 100 && fewer >= 100,
+            "each at least 100 times: {exact} with all there can be, {fewer} with fewer"
+        );
+    }
 }

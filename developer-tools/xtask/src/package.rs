@@ -654,12 +654,15 @@ mod tests {
     }
 
     /// TASKS item 424: the words by which both start files know too little memory, as the package fills them, are those of
-    /// whoever writes them: the kernel's three, and the loader's for memory that it did not get. The kernel writes the form
-    /// of its checks' beginning with them, and the loader ends the start with its two lines.
+    /// whoever writes them: the kernel's three, and the loader's for memory that it did not get. The kernel writes both forms
+    /// of its line with them, and the loader ends the start with its two lines.
     #[test]
     fn the_words_on_memory_are_the_kernel_s_and_the_loader_s() {
         use alpha_package::launcher::{NO_MEMORY, NOT_ALLOCATED, NOT_READ};
-        use framekernel::bootproof::{TOO_LITTLE_AT_MOST, TOO_LITTLE_FREE, TOO_LITTLE_MEMORY};
+        use framekernel::bootproof::{
+            TOO_LITTLE_AT_MOST, TOO_LITTLE_FREE, TOO_LITTLE_MEMORY, write_memory_at_a_stop,
+        };
+        use framekernel::quota::{NeverEnough, Shortfall};
         let files = alpha_package::launcher::write(&texts());
         for name in ["start.sh", "start.cmd"] {
             let file = files.iter().find(|file| file.name == name).expect(name);
@@ -675,11 +678,22 @@ mod tests {
                 assert!(text.contains(words), "{name} does not have {words:?}");
             }
         }
+        // The kernel's line in each form, as the kernel itself writes it when it stops.
+        let line = |short, never| {
+            let mut line = String::new();
+            write_memory_at_a_stop(&mut line, short, never).expect("a string takes it");
+            line
+        };
+        let need = Shortfall::need_mib();
+        assert_eq!(
+            line(Shortfall::of(47 << 20), None),
+            format!("{TOO_LITTLE_MEMORY}47{TOO_LITTLE_FREE}{need} MiB\n")
+        );
+        assert_eq!(
+            line(None, NeverEnough::of(50 << 20)),
+            format!("{TOO_LITTLE_MEMORY}50{TOO_LITTLE_AT_MOST}{need} MiB\n")
+        );
         for (path, piece) in [
-            (
-                "framekernel/src/bootproof.rs",
-                format!("\"{{TOO_LITTLE_MEMORY}}{{}}{TOO_LITTLE_FREE}{{}} MiB\""),
-            ),
             (
                 "boot/uefi/src/main.rs",
                 format!("format_args!(\"{NOT_ALLOCATED}{{span_pages}} pages for the kernel\")"),

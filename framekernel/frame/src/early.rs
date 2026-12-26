@@ -367,6 +367,18 @@ impl core::fmt::Debug for KernelTables {
     }
 }
 
+/// Why [`Early::init_memory`] built no frame allocator. It has said so on the console, but for a second call.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoFrames {
+    /// It has run already.
+    Again,
+    /// The memory map cannot be used: its page tables cannot be counted, or the allocator refuses it.
+    Map,
+    /// No usable region can hold the allocator's bitmap and the table pool, as on a machine with too little memory
+    /// (TASKS item 424).
+    NoRoom,
+}
+
 /// The boot processor's right to take the boot steps: see the module documentation.
 pub struct Early {
     data: &'static BootData,
@@ -433,10 +445,14 @@ impl Early {
     }
 
     /// Builds the frame allocator, with its bitmap and then the page-table pool at the start
-    /// of the first usable region that can hold both. Returns whether it could.
-    pub fn init_memory(&mut self, com1: &mut dyn Write) -> bool {
+    /// of the first usable region that can hold both.
+    ///
+    /// # Errors
+    ///
+    /// Why it could not.
+    pub fn init_memory(&mut self, com1: &mut dyn Write) -> Result<(), NoFrames> {
         if self.memory_taken {
-            return false;
+            return Err(NoFrames::Again);
         }
         self.memory_taken = true;
         let regions = self.data.regions;
@@ -455,7 +471,7 @@ impl Early {
                 com1,
                 "intuence-kernel: the memory map needs more page tables than can be counted"
             );
-            return false;
+            return Err(NoFrames::Map);
         };
         let pages = bitmap_pages + table_frames;
         let slots = self.data.start_slots();
@@ -464,7 +480,7 @@ impl Early {
                 com1,
                 "intuence-kernel: no usable region can hold the {pages}-page frame bitmap and table pool"
             );
-            return false;
+            return Err(NoFrames::NoRoom);
         };
         let bitmap_ptr = ptr::with_exposed_provenance_mut::<u64>(phys::to_virt(home) as usize);
         // SAFETY: `home` lies in a `Usable` region from the validated boot info, so nothing else
@@ -502,7 +518,7 @@ impl Early {
             Ok(a) => a,
             Err(e) => {
                 let _ = writeln!(com1, "intuence-kernel: frame allocator: {e:?}");
-                return false;
+                return Err(NoFrames::Map);
             }
         };
         let _ = writeln!(
@@ -519,7 +535,7 @@ impl Early {
             pool,
             pool_base,
         });
-        true
+        Ok(())
     }
 
     /// Builds the kernel's address space from the boot data, without loading it. `None` if the

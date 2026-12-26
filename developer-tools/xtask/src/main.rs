@@ -26,6 +26,7 @@ mod coverage;
 mod disk;
 mod doctests;
 mod documents;
+mod early_stop;
 mod emulator;
 mod evidence;
 mod expected_warning;
@@ -1965,7 +1966,9 @@ fn boot_scenario(settings: &Settings) -> Scenario {
     if settings.network_card != NetworkCard::Virtio {
         other_card_markers(&mut scenario, settings.network_card);
     }
-    if settings.memory.mib() < LEAST_MEMORY_MIB {
+    if settings.memory.mib() <= EARLY_STOP_MIB {
+        early_stop_scenario(&mut scenario);
+    } else if settings.memory.mib() < LEAST_MEMORY_MIB {
         little_memory_scenario(&mut scenario);
     }
     if settings.machine_lacks("pit") {
@@ -6500,12 +6503,7 @@ const CONSOLE_PAYLOAD: usize = 60;
 /// must arrive whole and in order; a line that mixed two processors' bytes fails. No line
 /// of the whole log may hold two `intuence-kernel:` prefixes either.
 fn console_lines_intact(text: &str, cpus: usize) -> Result {
-    if let Some(line) = text
-        .lines()
-        .find(|l| l.matches("intuence-kernel:").count() > 1)
-    {
-        return Err(format!("two kernel lines ran together: {line:?}"));
-    }
+    one_kernel_line_each(text)?;
     let mut seen = std::collections::BTreeMap::<u64, Vec<usize>>::new();
     for line in text.lines() {
         let Some(rest) = line.strip_prefix("intuence-kernel: console: CPU ") else {
@@ -6522,6 +6520,15 @@ fn console_lines_intact(text: &str, cpus: usize) -> Result {
         ));
     }
     Ok(())
+}
+
+/// Fails if a line of `text` holds two `intuence-kernel:` prefixes: two of the kernel's lines ran together.
+fn one_kernel_line_each(text: &str) -> Result {
+    let prefixes = |line: &&str| line.matches("intuence-kernel:").count();
+    match text.lines().find(|line| prefixes(line) > 1) {
+        Some(line) => Err(format!("two kernel lines ran together: {line:?}")),
+        None => Ok(()),
+    }
 }
 
 /// How many dots follow the prefix of each of the kernel's long proof lines
@@ -8167,9 +8174,15 @@ const LITTLE_SPARSE_MIB: u32 = 112;
 /// [`framekernel::quota::CHECKS_NEED`] is then measured again. Even, as every machine's is.
 const LEAST_MEMORY_MIB: u32 = 136;
 
+/// `boot-little-memory`'s third machine, the plain one, in MiB: so little that the kernel's first tables may find no room
+/// (TASKS item 424). Whether they do depends on the memory map that QEMU's firmware leaves: with QEMU 11.2.0 they found
+/// none at this size, and with 11.1.3 the kernel got as far as its checks (2026-12-23).
+const EARLY_STOP_MIB: u32 = 64;
+
 /// Runs `boot-test` in this process with too little memory for the checks, which the kernel says as they begin and last,
-/// as it stops; and with the least with which they pass, which must pass whole (TASKS item 264). Below a person's floor
-/// of 512 MiB: no variable sets either.
+/// as it stops; with the least with which they pass, which must pass whole (TASKS item 264); and with so little that it
+/// may stop before them, and says so all the same (TASKS item 424). Below a person's floor of 512 MiB: no variable sets
+/// any of them.
 fn boot_little_memory(base: &Settings) -> Result {
     let runs = little_memory_runs(base);
     let machine = if runs[0].settings.topology == Topology::Sparse {
@@ -8180,12 +8193,13 @@ fn boot_little_memory(base: &Settings) -> Result {
     let little = runs[0].settings.memory.mib();
     boot_machines(runs)?;
     println!(
-        "xtask: boot-little-memory passed on {machine} ({little} MiB: refused, as the kernel said when the checks began and again last; {LEAST_MEMORY_MIB} MiB: passed, with nothing said of memory)"
+        "xtask: boot-little-memory passed on {machine} ({little} MiB: refused, as the kernel said when the checks began and again last; {LEAST_MEMORY_MIB} MiB: passed, with nothing said of memory) and on the plain machine ({EARLY_STOP_MIB} MiB: stopped, with its reason last, as said above)"
     );
     Ok(())
 }
 
-/// [`boot_little_memory`]'s two machines, at the processor count where [`framekernel::quota::CHECKS_NEED`] was measured
+/// [`boot_little_memory`]'s machines. The third is the plain one with the person's IOMMU and processors, wherever this
+/// runs (TASKS item 424). The first two are at the processor count where [`framekernel::quota::CHECKS_NEED`] was measured
 /// (the coordinating session's ruling on M1, 2026-12-11): `boot-sparse`'s machine ([`sparse_runs`]) wherever that one
 /// runs. Under KVM, and where the any-count machines are held out (CI), the plain one with the person's IOMMU and
 /// processors: it has more memory free at each size, so its two boots still show both lines and a passing boot that says
@@ -8197,11 +8211,16 @@ fn little_memory_runs(base: &Settings) -> Vec<MachineRun> {
         (base.clone(), LITTLE_MEMORY_MIB)
     };
     [
-        (little, "too little for the checks"),
-        (LEAST_MEMORY_MIB, "the least with which they pass"),
+        (&machine, little, "too little for the checks"),
+        (&machine, LEAST_MEMORY_MIB, "the least with which they pass"),
+        (
+            base,
+            EARLY_STOP_MIB,
+            "so little that it may stop before them",
+        ),
     ]
     .into_iter()
-    .map(|(mib, name)| MachineRun {
+    .map(|(machine, mib, name)| MachineRun {
         said: format!("xtask: boot-little-memory: {mib} MiB, {name}"),
         settings: Settings {
             memory: Memory::little(mib),
@@ -8294,6 +8313,28 @@ fn little_memory_said(serial: &str) -> Result {
         )),
         _ => Err("the record has too few lines".into()),
     }
+}
+
+/// The boot of a machine with so little memory that the kernel may stop at its first tables, before any check that needs
+/// memory (TASKS item 424). It has two right endings, and which one comes is the firmware's memory map's doing. So the
+/// markers are those before the first tables, and the beginning that both last lines share. [`early_stop::check`] tells
+/// the two apart and holds each whole.
+fn early_stop_scenario(scenario: &mut Scenario) {
+    let tables = "intuence-kernel: frame allocator: ";
+    let at = scenario.markers.iter().position(|m| m.starts_with(tables));
+    let at = at.unwrap_or(scenario.markers.len());
+    scenario.markers.truncate(at);
+    scenario
+        .markers
+        .push(framekernel::bootproof::TOO_LITTLE_MEMORY.into());
+    // In the later ending any check may be the one that cannot be paid for.
+    scenario.failures.retain(|f| {
+        !LITTLE_MEMORY_FAILS.contains(f) && *f != STOP_UNUSABLE[1] && !f.ends_with(" failed")
+    });
+    // As in `little_memory_scenario`: no device proof runs.
+    scenario.stderr = vec![];
+    scenario.quiet = Some(Duration::from_secs(2));
+    scenario.check = Some(early_stop::check);
 }
 
 /// The figure that ends just before `after` in the line of `serial` that begins with `prefix`.
@@ -12597,13 +12638,14 @@ mod pit_routed_tests {
     #[test]
     fn the_little_memory_machines_say_what_the_kernel_says() {
         use super::{
-            LEAST_MEMORY_MIB, LITTLE_MEMORY_MIB, LITTLE_SPARSE_MIB, Settings, little_memory_said,
+            EARLY_STOP_MIB, LEAST_MEMORY_MIB, LITTLE_MEMORY_MIB, LITTLE_SPARSE_MIB, Settings,
+            little_memory_said,
         };
         use framekernel::bootproof::{SHORT_MEMORY, TOO_LITTLE_MEMORY};
         let base = Settings::default();
         let runs = super::little_memory_runs(&base);
         let sizes: Vec<u32> = runs.iter().map(|run| run.settings.memory.mib()).collect();
-        assert_eq!(sizes, [LITTLE_SPARSE_MIB, LEAST_MEMORY_MIB]);
+        assert_eq!(sizes, [LITTLE_SPARSE_MIB, LEAST_MEMORY_MIB, EARLY_STOP_MIB]);
         assert!(sizes.iter().all(|mib| mib % 2 == 0 && *mib < 512));
         let markers = super::boot_scenario(&runs[0].settings).markers;
         let end: Vec<&str> = markers[markers.len() - 4..]
@@ -12620,11 +12662,14 @@ mod pit_routed_tests {
             ]
         );
         let sparse = super::sparse_runs(&base).remove(0).settings;
-        for run in &runs {
+        for run in &runs[..2] {
             assert_eq!(run.settings.topology, sparse.topology);
             assert_eq!(run.settings.iommu, sparse.iommu);
             assert_eq!(run.settings.timeout, sparse.timeout);
         }
+        // The third is the plain machine, wherever this runs.
+        assert_eq!(runs[2].settings.topology, base.topology);
+        assert_eq!(runs[2].settings.iommu, base.iommu);
         let plain = super::boot_scenario(&sparse);
         let least = super::boot_scenario(&runs[1].settings);
         assert_eq!(least.markers, plain.markers);
@@ -12640,7 +12685,7 @@ mod pit_routed_tests {
         for elsewhere in [kvm, ci] {
             let runs = super::little_memory_runs(&elsewhere);
             let sizes: Vec<u32> = runs.iter().map(|run| run.settings.memory.mib()).collect();
-            assert_eq!(sizes, [LITTLE_MEMORY_MIB, LEAST_MEMORY_MIB]);
+            assert_eq!(sizes, [LITTLE_MEMORY_MIB, LEAST_MEMORY_MIB, EARLY_STOP_MIB]);
             for run in runs {
                 assert_eq!(run.settings.topology, base.topology);
                 assert_eq!(run.settings.iommu, base.iommu);

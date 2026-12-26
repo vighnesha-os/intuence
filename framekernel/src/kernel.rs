@@ -13,7 +13,7 @@ use core::panic::PanicInfo;
 
 use crate::bootproof::{self, Proof, Tally};
 use intuence_boot_info::{BootInfo, SEGMENT_EXECUTE, SEGMENT_WRITE};
-use intuence_frame::early::{Early, Entry};
+use intuence_frame::early::{Early, Entry, NoFrames};
 use intuence_frame::once::SetOnce;
 
 use crate::console::Console;
@@ -209,7 +209,11 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(intuence_bench)] crumbs: 
 
     // M2, second step: the physical frame allocator over the boot-info regions, with a
     // pool of frames for page tables beside its bitmap.
-    if !early.init_memory(&mut com1) {
+    if let Err(why) = early.init_memory(&mut com1) {
+        // The reason it gave names no memory, and with too little of it that is the cause (TASKS item 424).
+        if why == NoFrames::NoRoom {
+            say_memory_at_a_stop(&mut com1);
+        }
         #[cfg(intuence_alpha)]
         crate::alpha::reveal();
         halt();
@@ -392,7 +396,7 @@ pub extern "sysv64" fn kernel_main(entry: Entry, #[cfg(intuence_bench)] crumbs: 
         let once = again.cpus().len() == 1
             && !again.complete()
             && early.reclaim_loader_memory(&online).is_none()
-            && !early.init_memory(&mut com1)
+            && early.init_memory(&mut com1) == Err(NoFrames::Again)
             && early.build_kernel_tables(&mut com1).is_none()
             && !early.start_heap(&mut com1)
             && !early.prove_user_isolation(flow, &mut com1)
@@ -700,11 +704,19 @@ fn stop_if_refused(com1: &mut Console, proofs: Tally) {
         #[cfg(intuence_alpha)]
         crate::alpha::stop_the_others(com1);
         let _ = proofs.write_refusal(com1);
-        let _ = bootproof::write_short_memory(com1, SHORTFALL.get().copied(), true);
+        say_memory_at_a_stop(com1);
         #[cfg(intuence_alpha)]
         crate::alpha::reveal();
         halt();
     }
+}
+
+/// The last word on memory of a boot that stops, if this machine has too little of it: what was free as the checks
+/// began, or, before the root is sized, what the memory map can give at most (TASKS items 264 and 424).
+fn say_memory_at_a_stop(com1: &mut Console) {
+    let never = intuence_frame::early::boot_data()
+        .and_then(|data| crate::quota::NeverEnough::of(data.summary().most_bytes()));
+    let _ = bootproof::write_memory_at_a_stop(com1, SHORTFALL.get().copied(), never);
 }
 
 /// ADR-0017 Z1: prints what the processors reported and set as they started, and says

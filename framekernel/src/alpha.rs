@@ -44,7 +44,8 @@ use intuence_frame::trap::Pinned;
 use intuence_version::{STAGE, Stage, VERSION};
 
 use crate::alpha_page::{
-    self, COLUMNS, Controls, Disk, Filter, Found, Host, Known, Others, Page, ROWS, Stopped,
+    self, COLUMNS, Controls, Disk, Filter, Found, Host, Known, Others, PAGE_STAYS_SECONDS, Page,
+    ROWS, Stopped,
 };
 use crate::bootproof::Tally;
 use crate::console::{self, Console, Held, LENDING};
@@ -230,9 +231,25 @@ fn firmware_tables(rsdp: u64) -> bool {
         && crate::cpc::FOUND.get().is_some()
 }
 
-/// Every check has ended: the picture is shown, and then the last page, which stays. Its result stands in the record
-/// too, before the last line of it. `rsdp` is where the firmware's tables are.
+/// The first page has its last mark: it stays as it is for [`PAGE_STAYS_SECONDS`], where a person can see it (TASKS item
+/// 426). The boot processor's scheduler has stopped, so there is nobody to yield to: this looks at the processor's time
+/// counter alone, and takes the interrupts that wait, as between two sections of a page.
+fn first_page_stays() {
+    if !ours() {
+        return;
+    }
+    let console = Console::boot_flow();
+    let start = cpu::rdtsc();
+    let ticks = crate::time::tsc_hz().wrapping_mul(PAGE_STAYS_SECONDS);
+    while cpu::rdtsc().wrapping_sub(start) < ticks {
+        console.pause();
+    }
+}
+
+/// Every check has ended: the first page stays a moment longer, then the picture is shown, and then the last page, which
+/// stays. Its result stands in the record too, before the last line of it. `rsdp` is where the firmware's tables are.
 pub(crate) fn finished(flow: Pinned<'_>, com1: &mut Console, tally: Tally, rsdp: u64) {
+    first_page_stays();
     let picture = crate::frame_proof::show(flow, com1, tally);
     let disk = if crate::storage::geometry().is_none() {
         Disk::None

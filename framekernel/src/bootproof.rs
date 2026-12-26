@@ -17,7 +17,7 @@
 
 use core::fmt::{self, Write};
 
-use crate::quota::Shortfall;
+use crate::quota::{NeverEnough, Shortfall};
 use crate::report::PREFIX;
 
 /// What failing a proof means for the rest of the boot.
@@ -233,11 +233,13 @@ impl fmt::Display for Names<'_> {
 /// The start files look for it.
 pub const SHORT_MEMORY: &str = "intuence-kernel: memory: too little for the checks: ";
 
-/// How the boot's last word on memory begins, where it had too little for its checks ([`write_short_memory`]).
+/// How the boot's last word on memory begins, where it had too little for its checks ([`write_short_memory`],
+/// [`write_never_enough`]).
 pub const TOO_LITTLE_MEMORY: &str = "intuence-kernel: too little memory: ";
 
 /// What stands between that line's two figures where the boot stopped before it had sized its root: the first is all the
-/// memory it could ever use (TASKS item 424). The start files tell the line's two forms apart by it.
+/// memory it could ever use ([`write_never_enough`]; TASKS item 424). The start files tell the line's two forms apart by
+/// it.
 pub const TOO_LITTLE_AT_MOST: &str = " MiB at most, and the checks need ";
 
 /// What stands between them where the root was sized: the first is what was free as the checks began
@@ -276,11 +278,46 @@ pub fn write_short_memory(
     match short {
         Some(short) if failed => writeln!(
             out,
-            "{TOO_LITTLE_MEMORY}{} MiB free as the checks began, and they need {} MiB",
+            "{TOO_LITTLE_MEMORY}{}{TOO_LITTLE_FREE}{} MiB",
             short.free_mib(),
             Shortfall::need_mib()
         ),
         _ => Ok(()),
+    }
+}
+
+/// Writes the last word on memory of a boot that stopped before its root was sized, on a machine that can never have
+/// enough for the checks: the most it could use, and what they need (TASKS item 424).
+///
+/// # Errors
+///
+/// What `out` returns.
+pub fn write_never_enough(out: &mut impl Write, never: NeverEnough) -> fmt::Result {
+    writeln!(
+        out,
+        "{TOO_LITTLE_MEMORY}{}{TOO_LITTLE_AT_MOST}{} MiB",
+        never.most_mib(),
+        Shortfall::need_mib()
+    )
+}
+
+/// Writes the last word on memory of a boot that stops, after its refusal: one line at most (TASKS item 424). What was
+/// free as the checks began comes first, where the root was sized with too little (`short`). Before then nobody knows
+/// that figure, and the line says what the machine could have at most, if that is never enough (`never`). A root that
+/// was sized with enough leaves neither, since what is free is never more than the most there can be.
+///
+/// # Errors
+///
+/// What `out` returns.
+pub fn write_memory_at_a_stop(
+    out: &mut impl Write,
+    short: Option<Shortfall>,
+    never: Option<NeverEnough>,
+) -> fmt::Result {
+    match (short, never) {
+        (Some(_), _) => write_short_memory(out, short, true),
+        (None, Some(never)) => write_never_enough(out, never),
+        (None, None) => Ok(()),
     }
 }
 
@@ -528,6 +565,38 @@ mod tests {
                 "intuence-kernel: memory: too little for the checks: 79 MiB free as they begin, and they need {need} MiB\n"
             )
         );
+    }
+
+    /// TASKS item 424: a boot that stops says one thing of its memory at most. The later figure comes first, and the
+    /// most there can be where nobody knows the later one yet. The start files read both lines, so each is pinned
+    /// letter for letter, and neither has the words that they know the other by.
+    #[test]
+    fn a_boot_that_stops_says_one_thing_of_its_memory_at_most() {
+        let last = |short, never| {
+            let mut out = String::new();
+            write_memory_at_a_stop(&mut out, short, never).unwrap();
+            out
+        };
+        let (short, never) = (Shortfall::of(47 << 20), NeverEnough::of((50 << 20) + 4096));
+        assert!(short.is_some() && never.is_some());
+        let need = Shortfall::need_mib();
+        let later = alloc::format!(
+            "intuence-kernel: too little memory: 47 MiB free as the checks began, and they need {need} MiB\n"
+        );
+        let early = alloc::format!(
+            "intuence-kernel: too little memory: 50 MiB at most, and the checks need {need} MiB\n"
+        );
+        assert_eq!(last(short, never), later);
+        assert_eq!(last(short, None), later);
+        assert_eq!(last(None, never), early);
+        assert_eq!(last(None, None), "");
+        for (line, own, other) in [
+            (&later, TOO_LITTLE_FREE, TOO_LITTLE_AT_MOST),
+            (&early, TOO_LITTLE_AT_MOST, TOO_LITTLE_FREE),
+        ] {
+            assert!(line.starts_with(TOO_LITTLE_MEMORY), "{line}");
+            assert!(line.contains(own) && !line.contains(other), "{line}");
+        }
     }
 
     /// Every proof whose failure stops the boot (ADR-0013 R1). Changing this list changes
