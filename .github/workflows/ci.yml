@@ -266,6 +266,8 @@ jobs:
           persist-credentials: false
       - name: Install the pinned Rust toolchain
         run: bash .github/ci/install-rust.sh
+      - name: "Control C1 of TASKS item 361: plant an unfetchable source beside Ubuntu's"
+        run: echo 'deb https://unfetchable.invalid/ubuntu noble main' | sudo tee /etc/apt/sources.list.d/planted.list
       - name: Build QEMU
         run: bash .github/ci/install-qemu.sh
       - run: cargo --locked xtask boot-matrix
