@@ -266,6 +266,10 @@ jobs:
           persist-credentials: false
       - name: Install the pinned Rust toolchain
         run: bash .github/ci/install-rust.sh
+      - name: "Control C2 of TASKS item 361: make Ubuntu's own sources unfetchable"
+        run: |
+          sudo sed -i -E 's#^URIs:.*#URIs: http://unfetchable.invalid/ubuntu/#' /etc/apt/sources.list.d/ubuntu.sources
+          grep '^URIs:' /etc/apt/sources.list.d/ubuntu.sources
       - name: Build QEMU
         run: bash .github/ci/install-qemu.sh
       - run: cargo --locked xtask boot-matrix
