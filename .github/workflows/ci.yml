@@ -266,6 +266,8 @@ jobs:
           persist-credentials: false
       - name: Install the pinned Rust toolchain
         run: bash .github/ci/install-rust.sh
+      - name: "Control C3 of TASKS item 361: take Ubuntu's sources file away"
+        run: sudo mv /etc/apt/sources.list.d/ubuntu.sources "$RUNNER_TEMP/"
       - name: Build QEMU
         run: bash .github/ci/install-qemu.sh
       - run: cargo --locked xtask boot-matrix
@@ -732,6 +734,8 @@ jobs:
         run: bash .github/ci/install-rust.sh
       - name: Write the blocks, with intuence-aml's results
         run: cargo --locked xtask aml-oracle write "$BLOCKS"
+      - name: "Control C3 of TASKS item 361: an indented deb line in sources.list"
+        run: printf '  deb http://unfetchable.invalid/ubuntu noble main\n' | sudo tee -a /etc/apt/sources.list
       - name: Build QEMU
         run: bash .github/ci/install-qemu.sh
       - name: Write QEMU's own tables, with intuence-aml's results
