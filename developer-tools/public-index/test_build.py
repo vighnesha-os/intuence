@@ -549,5 +549,9 @@ class BuildTest(unittest.TestCase):
             self.assertEqual(opened.call_count, 1)
 
 
+    def test_control_k5_of_tasks_item_358_fails(self):
+        """Control K5 of TASKS item 358: a test that fails, so the site job fails. A draft that never merges."""
+        self.fail("Control K5 of TASKS item 358: this test fails on purpose")
+
 if __name__ == "__main__":
     unittest.main()
